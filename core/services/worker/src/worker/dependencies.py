@@ -320,6 +320,7 @@ async def build_worker_dependencies(
         egress_rate_limits=MappingProxyType(merged_rate_limits),
         static_egress_slugs=tuple(sorted(merged_static_egress)),
         mtls_configured=mtls_config is not None,
+        mtls_dir=mtls_dir,
         tenancy_bundle=tenancy_bundle,
         db_closers=db_closers,
         temporal_client_interceptors=(

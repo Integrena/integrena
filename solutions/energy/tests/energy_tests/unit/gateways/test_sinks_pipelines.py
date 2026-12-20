@@ -761,7 +761,7 @@ async def test_reprocess_quarantine_enforces_surgical_scope_schema_error_policy(
             ],
             "row_index": pa.array([0, 1, 2], type=pa.int64()),
             "meter_serial": ["MTR-FIXED", "MTR-BADSCHEMA", "MTR-OTHER"],
-            "service_point_id": [None, None, None],
+            "service_point_code": [None, None, None],
             "profile_type": ["INTERVAL_LOAD", "INTERVAL_LOAD", "INTERVAL_LOAD"],
             "obis_code": ["1-0:1.8.0*255", "1-0:1.8.0*255", "1-0:1.8.0*255"],
             "raw_captured_at": [

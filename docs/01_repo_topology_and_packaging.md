@@ -144,12 +144,12 @@ utility-acme-power/
 │   ├── flows/                       # Plain Python Temporal Workflows (Git-diffable, tested)
 │   │   ├── mdm_hes_extract.py       #   Multi-HES scatter-gather (streaming or consolidated)
 │   │   ├── ami_batch_ingest.py      #   Bronze SFTP/S3 drop -> Polars Silver -> MDM Kafka
-│   │   ├── outage_storm.py          #   Last-Gasp -> OMS alert + durable 4h escalation
+│   │   ├── outage_burst.py          #   Last-Gasp -> OMS alert + durable 4h escalation
 │   │   └── sap_isu_billing.py       #   Validated reads & master data -> SAP IS-U
 │   ├── mappers/                     # Utility-specific SAP Z-tables & business rules
 │   │   └── sap_isu_z_mappings.py
 │   └── workers/                     # Physically isolated bulkhead entrypoints
-│       ├── storm_outage_worker.py   #   Kafka micro-batch + Queue: storm-escalations (low latency, <5s SLA)
+│       ├── outage_burst_worker.py   #   Kafka micro-batch + Queue: critical (low latency, <5s SLA)
 │       ├── ami_bulk_worker.py       #   Queue: ami-bulk (high RAM Polars/Arrow)
 │       └── command_worker.py        #   Queues: commands-erp, hes-landis_gyr, hes-itron
 ├── config/                          # Non-secret declarative config per environment
@@ -180,7 +180,7 @@ utility-acme-power/
 
 A dedicated internal repo structured **identically** to `utility-<customer>`, wired into `integrena` release CI:
 * Tests every new `integrena` release candidate against mock Landis+Gyr, Itron, Siemens, Oracle MDM, and SAP IS-U simulators.
-* Runs the 10M-interval Polars benchmark and 500K-event storm chaos test before a SemVer tag (`v1.x.y`) is published to the private PyPI / OCI artifact registry.
+* Runs the 10M-interval Polars benchmark and 500K-event outage-burst chaos test before a SemVer tag (`v1.x.y`) is published to the private PyPI / OCI artifact registry.
 * Doubles as the **golden cookiecutter template** when onboarding a new utility customer (new customer cell spun up in <1 day).
 
 ---
@@ -202,7 +202,7 @@ A dedicated internal repo structured **identically** to `utility-<customer>`, wi
    * Utility upgrades are explicit 1-line version bumps in `pyproject.toml` + `Dockerfile` reviewed via PR.
    * Promotes strictly through **`Dev → QA → UAT (Utility CAB Sign-Off) → Prod`**.
    * **Temporal Non-Determinism Protection (Mandatory):** Because multi-hour MDM extraction workflows may be mid-flight during deployments, any workflow logic change MUST use `workflow.patched("patch-id")` or Temporal **Worker Versioning (Build IDs)** — validated automatically by Temporal Replay Tests (`Replayer`) against exported production workflow histories in CI.
-   * During summer storm peak or winter freeze moratoriums, a utility stays pinned on its certified version with optional security patch backports (`v1.4.3`).
+   * During summer peak-demand or winter freeze moratoriums, a utility stays pinned on its certified version with optional security patch backports (`v1.4.3`).
 
 ---
 

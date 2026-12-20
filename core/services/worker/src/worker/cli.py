@@ -40,6 +40,7 @@ class WorkerCliOptions:
     stream_trigger: str | None = None
     stream_topic: str | None = None
     stream_consumer_group: str | None = None
+    stream_connection_slug: str | None = None
     enable_critical_worker: bool = False
 
 
@@ -104,6 +105,11 @@ def parse_worker_cli_args(
         help="Optional override for the Kafka consumer group ID (requires single trigger).",
     )
     stream_p.add_argument(
+        "--connection",
+        default=env_map.get("INTEGRENA_STREAM_CONNECTION", "").strip() or None,
+        help="Optional external broker connection slug to consume from via ConnectionBrokerPool.",
+    )
+    stream_p.add_argument(
         "--enable-critical-worker",
         action="store_true",
         help="Optionally co-host a Temporal critical-tier worker alongside the stream bridge.",
@@ -127,12 +133,18 @@ def parse_worker_cli_args(
             if isinstance(args.consumer_group, str) and args.consumer_group.strip()
             else None
         )
+        connection_slug = (
+            args.connection.strip().lower()
+            if isinstance(args.connection, str) and args.connection.strip()
+            else None
+        )
         return WorkerCliOptions(
             mode=WorkerMode.STREAM,
             check_config=bool(args.check_config),
             stream_trigger=trigger_name,
             stream_topic=topic_override,
             stream_consumer_group=group_override,
+            stream_connection_slug=connection_slug,
             enable_critical_worker=bool(args.enable_critical_worker),
         )
 

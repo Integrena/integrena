@@ -9,28 +9,20 @@ from pathlib import Path
 import structlog
 
 from connections import (
-    ConnectionAuthType,
-    ConnectionProtocol,
     ConnectionSecretLookupPort,
     ConnectionSpec,
-    ConnectionStatus,
     JsonMessagePublisherPort,
-    resolve_broker_connection_auth,
 )
 from http_client import OAuth2TokenManagerPort
 from pubsub import (
-    BrokerAuthMode,
-    BrokerConnectionProfile,
     BrokerScheme,
     ConnectionBrokerPool,
-    KafkaSaslMechanism,
     MessagePublisherPort,
-    OAuthTokenProviderPort,
     PubSubEnvelope,
 )
 from security import scrub_string_value
 from seedwork import DomainError, Result, TransientError, ValidationError
-from worker.pubsub_auth import _DistributedOAuth2KafkaTokenProvider
+from worker.broker_profile import build_broker_connection_profile
 
 logger = structlog.get_logger(__name__)
 
@@ -44,12 +36,6 @@ _RESERVED_PUBSUB_HEADERS: frozenset[str] = frozenset(
         "x-schema-id",
     }
 )
-_BROKER_AUTH_MODE_MAP: Mapping[ConnectionAuthType, BrokerAuthMode] = {
-    ConnectionAuthType.NONE: BrokerAuthMode.NONE,
-    ConnectionAuthType.MTLS: BrokerAuthMode.MTLS,
-    ConnectionAuthType.SASL_PLAINTEXT: BrokerAuthMode.SASL_PLAINTEXT,
-    ConnectionAuthType.SASL_SSL: BrokerAuthMode.SASL_SSL,
-}
 _FATAL_PRODUCER_ERROR_CODES: frozenset[str] = frozenset({"KAFKA_PRODUCER_FATAL", "PRODUCER_CLOSED"})
 
 
@@ -142,84 +128,16 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
         dest_uri: str,
         envelope: PubSubEnvelope,
     ) -> Result[str, DomainError]:
-        if connection.status is not ConnectionStatus.ACTIVE:
-            return Result.fail(
-                ValidationError(
-                    code="BROKER_CONNECTION_INACTIVE",
-                    message=(
-                        f"External broker connection '{connection.slug}' is not ACTIVE "
-                        f"(status={connection.status.value})."
-                    ),
-                    remediation_hint="Re-activate the broker connection before publishing.",
-                )
-            )
-        if connection.protocol is not ConnectionProtocol.KAFKA:
-            return Result.fail(
-                ValidationError(
-                    code="UNSUPPORTED_BROKER_SCHEME",
-                    message=(
-                        f"Connection '{connection.slug}' uses protocol '{connection.protocol.value}', "
-                        "which is not supported by the broker publisher."
-                    ),
-                    remediation_hint="Configure a KAFKA connection for broker command publishing.",
-                )
-            )
-        auth_res = resolve_broker_connection_auth(
-            connection_id=connection.id,
-            auth_type=connection.auth_type,
-            secret_ref=connection.secret_ref,
+        profile_res = build_broker_connection_profile(
+            connection,
             secret_provider=self._secret_provider,
-            public_config_json=connection.public_config_json,
+            oauth2_token_manager=self._oauth2_token_manager,
             mtls_dir=self._mtls_dir,
-            mtls_cert_path=connection.mtls_cert_path,
             allow_plaintext_brokers=self._allow_plaintext_brokers,
         )
-        if auth_res.is_err:
-            return Result.fail(auth_res.unwrap_err())
-        resolved_auth = auth_res.unwrap()
-
-        oauth_provider: OAuthTokenProviderPort | None = None
-        if resolved_auth.sasl_mechanism == KafkaSaslMechanism.OAUTHBEARER.value:
-            if self._oauth2_token_manager is None or resolved_auth.oauth2_config is None:
-                return Result.fail(
-                    TransientError(
-                        code="OAUTH2_TOKEN_MANAGER_UNAVAILABLE",
-                        message=(
-                            f"External broker connection '{connection.slug}' requires OAUTHBEARER "
-                            "but DistributedOAuth2TokenManager is not configured."
-                        ),
-                        remediation_hint=(
-                            "Configure INTEGRENA_TOKEN_CIPHER_KEY so workers can mint OAuth2 tokens."
-                        ),
-                    )
-                )
-            oauth_provider = _DistributedOAuth2KafkaTokenProvider(
-                self._oauth2_token_manager,
-                resolved_auth.oauth2_config,
-            )
-
-        try:
-            profile = BrokerConnectionProfile(
-                connection_id=connection.id,
-                scheme=BrokerScheme.KAFKA.value,
-                endpoints=connection.endpoint_url,
-                auth_mode=_BROKER_AUTH_MODE_MAP[resolved_auth.auth_type],
-                sasl_mechanism=resolved_auth.sasl_mechanism,
-                username=resolved_auth.username,
-                password=resolved_auth.password,
-                auth_fingerprint=resolved_auth.auth_fingerprint,
-                ca_file=resolved_auth.ca_file,
-                cert_file=resolved_auth.cert_file,
-                key_file=resolved_auth.key_file,
-            )
-        except ValueError as exc:
-            return Result.fail(
-                ValidationError(
-                    code="INVALID_BROKER_CONFIG",
-                    message=f"Invalid broker profile for '{connection.slug}': {exc}",
-                    remediation_hint="Verify endpoint_url, auth_type, and secret_ref on the connection.",
-                )
-            )
+        if profile_res.is_err:
+            return Result.fail(profile_res.unwrap_err())
+        profile, oauth_provider = profile_res.unwrap()
         leased_pub: MessagePublisherPort | None = None
         async with self._broker_pool.acquire_publisher(
             profile,

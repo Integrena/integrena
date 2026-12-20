@@ -246,8 +246,8 @@ def silver_parquet_bytes() -> bytes:
     table = pa.Table.from_pydict(
         {
             "meter_serial": ["LG-100001"],
-            "service_point_id": ["SP-100"],
-            "premise_id": ["PREM-100"],
+            "service_point_code": ["SP-100"],
+            "premise_code": ["PREM-100"],
             "feeder_id": ["FDR-10"],
             "transformer_id": ["TX-10"],
             "profile_type": ["INTERVAL_LOAD"],

@@ -13,7 +13,7 @@
 | **Layer 2: Golden-File Parser Contract Tests** | `pytest` + Polars/PyArrow against real sanitized vendor payloads | <5 sec | Exact parsing & Quarantine behavior on real Landis+Gyr CMEP, Itron MultiSpeak XML, **ZONOS DLMS/OBIS JSON** (`ZONOS_sample_DBReadfor_Profiles.json`), Siemens EnergyIP XML/NDJSON, malformed UTF-8, and duplicate/revised records. |
 | **Layer 3: Temporal Workflow Time-Skipping & Replay Tests** | `WorkflowEnvironment.start_time_skipping()` + `temporalio.worker.Replayer` | <5 sec | Tests **6-hour MDM extract SLA timeouts**, per-HES Child Workflows, out-of-order async signals, live `@workflow.query` progress, AND **NonDeterminism regression checks** against exported production histories in CI. |
 | **Layer 4: Narrow Integration Tests** | Real local PostgreSQL 16 (nested `SAVEPOINT` rollbacks) + Redpanda + MinIO S3 + Polaris Iceberg REST (and optional ClickHouse container) | <30 sec | SQLAlchemy explicit mappers, SCD-2 meter-swap joins, `ck_batch_zero_loss` DB constraint, `delivery_ledger` two-phase idempotency, Iceberg/ClickHouse `SilverReadingsSinkPort` contract parity, FastAPI OIDC/RBAC fail-closed `503`. |
-| **Layer 5: Scale, Soak & Storm Chaos Verification** | `simulators/` + `utility-reference-sandbox` on a Kubernetes Utility Cell | 15–30 min (release gate) | Proves 10M-meter / 1B-interval throughput, bounded worker RAM (<2 GB), zero data loss on worker `SIGKILL`, and **<5s Storm Outage SLA during simultaneous 50M-row billing backfill**. |
+| **Layer 5: Scale, Soak & Outage-Burst Chaos Verification** | `simulators/` (`outage_burst_bench`) + `utility-reference-sandbox` on a Kubernetes Utility Cell | 15–30 min (release gate) | Proves 10M-meter / 1B-interval throughput, bounded worker RAM (<2 GB), zero data loss on worker `SIGKILL`, and **<5s Outage Burst SLA during simultaneous 50M-row billing backfill**. |
 
 ---
 
@@ -30,7 +30,7 @@ Every core release (`integrena`) MUST pass these exact automated test cases:
 7. **HTTP 429 `Retry-After` Compliance:** Mock SAP IS-U returns `429 Retry-After: 45` → verifies Temporal reschedules with exact 45-second delay without marking the job failed.
 8. **ZONOS DLMS/OBIS Billing Profile & Dual-Timestamp Fidelity:** Parses `ZONOS_sample_DBReadfor_Profiles.json` verifying TOU tariff tiers `1-0:1.8.0*255`..`1.8.8*255`, `kVAh` (`1-0:9.8.0*255`), Max Demand `kW`/`kVA` preserving distinct `capturedAt` (`2026-10-31`) vs `measuredAt` (`2026-10-07`), `statusWord`, and `revision` superseding (`revision=1` overwrites `revision=0` in Iceberg/ClickHouse).
 9. **SCD Type-2 Meter Swap Backfill Accuracy:** Meter A swapped for Meter B at `service_point_id=SP-100` on Oct 15; backfilling Oct 1–30 assigns Oct 1–14 readings to Meter A's historical multiplier and Oct 15–30 to Meter B accurately.
-10. **Storm Outage Micro-Batch & Feeder Escalation Sweep:** Injects 500,000 Last-Gasp events over 120 seconds across 100 feeders; verifies <1s OMS alert P99 (zero Temporal start storm), feeder-grouped escalation after 4 hours, and clean cancellation when `OutageRestored` arrives before sweep.
+10. **Outage-Burst Micro-Batch & Feeder Escalation Sweep:** Injects 500,000 Last-Gasp events over 120 seconds across 100 feeders; verifies <1s OMS alert P99 (zero Temporal start surge), feeder-grouped escalation after 4 hours, and clean cancellation when `OutageRestored` arrives before sweep.
 11. **Temporal Replay Non-Determinism Gate:** Replays archived production `MdmHesExtractWorkflow` JSON histories through `temporalio.worker.Replayer` on every PR so in-flight workflows can never break on deploy.
 12. **Helm & Provider Infrastructure Contract Tests (`infra`):** Automated `helm unittest`, `kubeconform`, Trivy K8s checks, and provider IaC contract tests assert zero public DB/object buckets, WORM Object Lock enabled on Bronze (S3/MinIO), KMS/Vault encryption at rest, K8s `NetworkPolicy` bulkhead enforcement, and zero cloud SDK imports inside application packages.
 
@@ -44,7 +44,7 @@ Included inside `integrena` so engineers and CI never depend on live utility net
 * **Itron MultiSpeak SOAP Simulator:** SOAP 1.2 + WS-Security endpoint + streaming MultiSpeak XML generator (supports 2 GB file generation with DST/rollover/corrupt-row injection).
 * **Siemens EnergyIP Simulator:** REST/XML command receiver + NDJSON interval emitter.
 * **Oracle MDM & SAP IS-U Simulators:** Consumes Kafka + S3 claim-check + SOAP/REST billing upserts, verifies zero duplicates, and injects configurable `429`/`503` brownouts.
-* **Hurricane Storm Generator:** Fires **500,000 synthetic "Last Gasp" outage events over 120 seconds** onto `energy.outages.realtime` while `ami-bulk-worker` simultaneously ingests 50M historical interval readings — certifying bulkhead isolation before every major release.
+* **Outage-Burst Generator (`outage_burst_bench`):** Fires **500,000 synthetic "Last Gasp" outage events over 120 seconds** onto `energy.outages.realtime` while `ami-bulk-worker` simultaneously ingests 50M historical interval readings — certifying bulkhead isolation before every major release.
 
 ---
 

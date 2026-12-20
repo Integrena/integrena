@@ -13,16 +13,18 @@ from energy.entities.models import (
     QualityFlag,
 )
 from energy.logic.vee.ports.storage import BatchIngestContext
-from energy.normalizers.parsers._batch_builder import (
-    JsonByteSpan,
+from energy.normalizers.parsers._batch_builder import chunk_rows
+from energy.normalizers.parsers._json_scanner import iter_json_array_byte_spans
+from energy.normalizers.parsers._json_stream import (
+    find_direct_object_field_bytes,
+    iter_json_stream_spans,
+)
+from energy.normalizers.parsers._json_window import JsonByteSpan
+from energy.normalizers.parsers._row_coercion import (
     RawParsedRow,
-    chunk_rows,
     coerce_optional_int,
     coerce_optional_str,
-    find_direct_object_field_bytes,
     first_present,
-    iter_json_array_byte_spans,
-    iter_json_stream_spans,
     make_malformed_row,
     resolve_profile_type,
     validate_parse_stream_inputs,
@@ -46,15 +48,31 @@ def _extract_meter_serial(record: Mapping[str, object], default_serial: str | No
     return candidate if candidate is not None else default_serial
 
 
-def _extract_service_point_id(record: Mapping[str, object]) -> str | None:
+def _extract_service_point_code(record: Mapping[str, object]) -> str | None:
     tags = record.get("tags")
     if isinstance(tags, Mapping):
         candidate = coerce_optional_str(
-            first_present(tags, "servicePointId", "service_point_id", "spid")
+            first_present(
+                tags,
+                "servicePointCode",
+                "service_point_code",
+                "servicePointId",
+                "service_point_id",
+                "spid",
+            )
         )
         if candidate is not None:
             return candidate
-    return coerce_optional_str(first_present(record, "servicePointId", "service_point_id", "spid"))
+    return coerce_optional_str(
+        first_present(
+            record,
+            "servicePointCode",
+            "service_point_code",
+            "servicePointId",
+            "service_point_id",
+            "spid",
+        )
+    )
 
 
 def _quality_from_status_word(status_word: int) -> str:
@@ -183,7 +201,7 @@ class ZonosProfileParser:
             return
 
         meter_serial = _extract_meter_serial(record, context.default_meter_serial)
-        service_point_id = _extract_service_point_id(record)
+        service_point_code = _extract_service_point_code(record)
         captured_at = coerce_optional_str(first_present(record, "capturedAt", "captured_at"))
         revision = coerce_optional_int(first_present(record, "revision"))
         status_word = coerce_optional_int(first_present(record, "statusWord", "status_word"))
@@ -236,7 +254,7 @@ class ZonosProfileParser:
 
             yield RawParsedRow(
                 meter_serial=meter_serial,
-                service_point_id=service_point_id,
+                service_point_code=service_point_code,
                 profile_type=profile_type,
                 obis_code=register_id,
                 raw_captured_at=captured_at if captured_at is not None else measured_at,

@@ -130,7 +130,7 @@ def _sample_outage() -> MeterEvent:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_sends_bearer_token_strips_secret_and_caches_connection() -> None:
+async def test_oms_publisher_sends_bearer_token_strips_secret_caches_connection() -> None:
     conn = ConnectionSpec.create(
         slug="oms-primary",
         name="Primary OMS",
@@ -159,7 +159,7 @@ async def test_oms_publisher_sends_bearer_token_strips_secret_and_caches_connect
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_and_bad_protocol() -> None:
+async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() -> None:
     c1 = ConnectionSpec.create(
         slug="oms-a",
         name="OMS A",
@@ -316,7 +316,7 @@ async def test_oms_oauth2_401_rotation_failure_propagates_retryable_idp_error() 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_connection_auth_rejects_empty_control_chars_and_unconfigured_mtls() -> None:
+async def test_resolve_connection_auth_rejects_empty_control_chars_unconfigured_mtls() -> None:
     empty_res = await resolve_connection_auth(
         connection_id="ig_con_1",
         auth_type=ConnectionAuthType.BEARER_TOKEN,
@@ -345,7 +345,7 @@ async def test_resolve_connection_auth_rejects_empty_control_chars_and_unconfigu
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_does_not_cache_missing_connection_and_invalidates_on_error() -> None:
+async def test_oms_publisher_skips_missing_connection_cache_invalidates_on_error() -> None:
     lookup = _CountingConnLookup(())
     pub = ConnectionBackedOmsPublisher(
         connection_repo=lookup,

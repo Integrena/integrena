@@ -37,7 +37,7 @@ _NOW = datetime(2026, 7, 1, 12, 0, tzinfo=UTC)
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_consumer_repository_inserts_updates_and_reads_by_id_or_account(
+async def test_consumer_repository_crud_by_id_or_account(
     db_session: AsyncSession,
 ) -> None:
     repo = SqlAlchemyConsumerRepository(db_session)
@@ -106,7 +106,7 @@ async def test_consumer_repository_rejects_invalid_source_connection_fk(
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_premise_repository_inserts_updates_and_reads(db_session: AsyncSession) -> None:
+async def test_premise_repository_crud_roundtrip(db_session: AsyncSession) -> None:
     repo = SqlAlchemyPremiseRepository(db_session)
     code = f"PRM-{generate_id(EnergyIdPrefix.PREMISE)[-8:]}"
     premise = Premise(
@@ -157,7 +157,7 @@ async def test_premise_repository_inserts_updates_and_reads(db_session: AsyncSes
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_service_point_repository_inserts_updates_and_reads(
+async def test_service_point_repository_crud_roundtrip(
     db_session: AsyncSession,
 ) -> None:
     repo = SqlAlchemyServicePointRepository(db_session)
@@ -206,7 +206,7 @@ async def test_service_point_repository_inserts_updates_and_reads(
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_meter_hes_binding_repository_upserts_and_queries_by_hes(
+async def test_meter_hes_binding_repository_upserts_queries_by_hes(
     db_session: AsyncSession,
 ) -> None:
     repo = SqlAlchemyMeterHesBindingRepository(db_session)
@@ -263,7 +263,7 @@ async def test_meter_hes_binding_repository_upserts_and_queries_by_hes(
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_grid_topology_repository_inserts_updates_and_reads(
+async def test_grid_topology_repository_crud_roundtrip(
     db_session: AsyncSession,
 ) -> None:
     repo = SqlAlchemyGridTopologyRepository(db_session)

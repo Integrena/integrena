@@ -207,7 +207,7 @@ def build_sample_quarantine_parquet_bytes(raw_bronze_xml: bytes = _BRONZE_LANDIS
             "bronze_uri": [bronze_uri] * 3,
             "row_index": [1, 2, 3],
             "meter_serial": ["MTR-UNKNOWN-999", "MTR-DST-404", "MTR-LG-10002"],
-            "service_point_id": [None, None, "SP-SOUTH-2001"],
+            "service_point_code": [None, None, "SP-SOUTH-2001"],
             "profile_type": [ProfileType.INTERVAL_LOAD.value] * 3,
             "obis_code": ["1-0:1.8.0"] * 3,
             "raw_captured_at": [
@@ -270,8 +270,8 @@ def build_sample_silver_parquet_bytes(
         records.append(
             {
                 "meter_serial": serial,
-                "service_point_id": sp_code,
-                "premise_id": premise_code,
+                "service_point_code": sp_code,
+                "premise_code": premise_code,
                 "feeder_id": feeder_id,
                 "transformer_id": transformer_id,
                 "profile_type": ProfileType.INTERVAL_LOAD.value,

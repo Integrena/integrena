@@ -1,4 +1,4 @@
-# 04 — Temporal Durable Workflows, Kafka Storm Bulkheads & Reference Python Flows
+# 04 — Temporal Durable Workflows, Kafka Outage-Burst Bulkheads & Reference Python Flows
 
 **Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
 **Packages:** `platform/temporal` & `platform/pubsub` (100% domain-agnostic platform engines) + `solutions/energy/workflows` (`energy_workflows`) + `apps/worker` (`worker` unified CLI & stream bridge) + `utility-<customer>/src/*/flows/` (Customer Solution Engineer customizations)
@@ -7,10 +7,10 @@
 
 ## 1. Workload-Tier Execution Pools & Physical Isolation (`platform/temporal`)
 
-To guarantee that a 500M-row historical billing backfill **never** degrades a hurricane *"Last Gasp"* outage alert, Temporal execution pools are defined domain-agnostically in `platform/temporal` (`WorkflowTaskQueue` + `egress_task_queue()`) by **SLA and resource profile** — never by business event names — and run via one unified worker CLI (`python -m worker.main`):
+To guarantee that a 500M-row historical billing backfill **never** degrades a mass-outage *"Last Gasp"* alert, Temporal execution pools are defined domain-agnostically in `platform/temporal` (`WorkflowTaskQueue` + `egress_task_queue()`) by **SLA and resource profile** — never by business event names — and run via one unified worker CLI (`python -m worker.main`):
 
 ### Broker-Agnostic Pub/Sub (`platform/pubsub`) + Pluggable `BrokerTransportRegistry`
-Application workflows and storm workers depend **strictly** on broker-agnostic ports (`MessagePublisherPort`, `BatchConsumerPort`, `ConsumerManagerPort`) — never on Kafka or cloud SDK types:
+Application workflows and outage-burst workers depend **strictly** on broker-agnostic ports (`MessagePublisherPort`, `BatchConsumerPort`, `ConsumerManagerPort`) — never on Kafka or cloud SDK types:
 * **`platform/pubsub` Core (100% Cloud-SDK-Free):** Ships `BrokerTransportRegistry` (dynamic URI-scheme routing), the open **Apache Kafka wire-protocol adapter (`kafka://`)** built on **`confluent-kafka` (`librdkafka`)** supporting `PLAINTEXT`, `SSL`/mTLS, and `SASL_SSL` (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`, `OAUTHBEARER`) — covering **AWS MSK, Azure Event Hubs, GCP Managed Kafka, Confluent Cloud, Redpanda, and Air-Gapped On-Prem Strimzi** with one high-throughput C-backed adapter — plus **`memory://`** for deterministic unit tests.
 * **Optional Cloud-Native / Alternative Broker Plugins (On-Demand):** When a specific utility mandates AWS SQS/SNS (`sqs://`), GCP Pub/Sub (`gcp-pubsub://`), or RabbitMQ/Azure Service Bus (`amqp://`), a thin optional adapter package (`pubsub-aws`, `pubsub-gcp`, `pubsub-amqp`) registers itself into `BrokerTransportRegistry` at startup. Air-gapped and open-protocol OCI images never install cloud vendor SDKs, keeping Trivy CVE and NERC-CIP audit surfaces minimal.
 
@@ -125,24 +125,24 @@ class MdmHesExtractWorkflow:
 
 ---
 
-## 4. Reference Flow #2 — Hurricane-Safe AMI Storm Outages (Zero Per-Meter Temporal Meltdown)
+## 4. Reference Flow #2 — Burst-Safe AMI Outages (Zero Per-Meter Temporal Meltdown)
 
-> **Critical Scale Law:** During a hurricane, **500,000 smart meters** fire *"Last Gasp"* within 120 seconds (~4,200 events/sec). Starting 500,000 individual Temporal workflows against PostgreSQL would saturate Temporal persistence and violate the <5s storm SLA. Therefore, the hot alert path runs **pure Kafka micro-batch → Postgres bulk upsert + OMS publish**, while Temporal handles **Feeder/Transformer-level grouping** and **scheduled escalation sweeps**.
+> **Critical Scale Law:** During a major grid outage burst, **500,000 smart meters** fire *"Last Gasp"* within 120 seconds (~4,200 events/sec). Starting 500,000 individual Temporal workflows against PostgreSQL would saturate Temporal persistence and violate the <5s outage SLA. Therefore, the hot alert path runs **pure Kafka micro-batch → Postgres bulk upsert + OMS publish**, while Temporal handles **Feeder/Transformer-level grouping** and **scheduled escalation sweeps**.
 
 ```mermaid
 sequenceDiagram
     participant HES as Smart Meters / HES
     participant Kafka as Kafka (energy.outages.realtime)
-    participant Storm as storm-outage-worker<br/>(Micro-Batch: 1,000 events / 200ms)
+    participant Burst as outage-burst-worker<br/>(Micro-Batch: 1,000 events / 200ms)
     participant PG as PostgreSQL 16 (meter_events)
     participant OMS as Utility OMS / Grid Ops
     participant Sweep as Temporal Escalation Sweep<br/>(Every 2 min + Feeder Grouping)
 
     HES->>Kafka: 500K "Last Gasp" meter events in 2 min (key=meter_serial)
-    Kafka->>Storm: Poll micro-batch of 1,000 events
-    Storm->>PG: Bulk INSERT ... ON CONFLICT DO UPDATE (single round-trip, ~15ms)
-    Storm->>OMS: Publish outage alerts immediately (<1s end-to-end SLA!)
-    Note over Storm,OMS: Zero per-meter Temporal workflow starts on storm hot path!
+    Kafka->>Burst: Poll micro-batch of 1,000 events
+    Burst->>PG: Bulk INSERT ... ON CONFLICT DO UPDATE (single round-trip, ~15ms)
+    Burst->>OMS: Publish outage alerts immediately (<1s end-to-end SLA!)
+    Note over Burst,OMS: Zero per-meter Temporal workflow starts on outage hot path!
     loop Every 2 minutes (Temporal Schedule)
         Sweep->>PG: Atomic CTE SKIP LOCKED: OPEN -> ESCALATING (with lease expiry)
         Sweep->>OMS: Escalate Feeder / Transformer / Single-Meter P1 alerts (per-chunk digest key)

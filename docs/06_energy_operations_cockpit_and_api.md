@@ -9,7 +9,7 @@
 
 In Integrena, integrations are **engineered in Git**, while the Web UI is a **purpose-built Energy Operations & Regulatory Audit Cockpit** deployed into every Single-Tenant Utility Cell:
 
-* **What `web` DOES:** Global <2s Support Search & Plain-English Diagnosis, Live Visual Pipeline Graph (with per-stage counts & payload inspection via S3 Byte-Range GET / ClickHouse), Live HES Slice Progress, Meter-to-MDM Lineage Waterfall, Quarantine/Pre-VEE Workbench, **Surgical 4-Stage Replay + Dry-Run Preview Diff** (see [09_transactional_sync_support_and_reuse_map.md](./09_transactional_sync_support_and_reuse_map.md)), Storm Outage Monitoring, and Connection/mTLS Certificate Health. *(Reuses ~80% of existing `@soopa/ip-ui` pipeline, trace, payload inspector, and replay UI components.)*
+* **What `web` DOES:** Global <2s Support Search & Plain-English Diagnosis, Live Visual Pipeline Graph (with per-stage counts & payload inspection via S3 Byte-Range GET / ClickHouse), Live HES Slice Progress, Meter-to-MDM Lineage Waterfall, Quarantine/Pre-VEE Workbench, **Surgical 4-Stage Replay + Dry-Run Preview Diff** (see [09_transactional_sync_support_and_reuse_map.md](./09_transactional_sync_support_and_reuse_map.md)), Outage Burst Monitoring, and Connection/mTLS Certificate Health. *(Reuses ~80% of existing `@soopa/ip-ui` pipeline, trace, payload inspector, and replay UI components.)*
 * **What `web` NEVER DOES:** No drag-and-drop workflow builder, no browser Python IDE, no dynamic Blueprint card explosion, and no mutable production business rules outside Git/CAB governance.
 
 ---
@@ -18,7 +18,7 @@ In Integrena, integrations are **engineered in Git**, while the Web UI is a **pu
 
 | Screen | Primary Utility Persona | Key Capabilities |
 | :--- | :--- | :--- |
-| **1. Grid Integration Health (`/`)** | Grid Ops / Integration Lead | Live KPI strip: 24h Interval Completeness (`99.94%`), Storm Outage P99 Latency (`1.4s / 5s SLA`), Active Extraction Jobs, Quarantined Rows Pending, Per-HES Circuit-Breaker & Kafka Lag badges. |
+| **1. Grid Integration Health (`/`)** | Grid Ops / Integration Lead | Live KPI strip: 24h Interval Completeness (`99.94%`), Outage Burst P99 Latency (`1.4s / 5s SLA`), Active Extraction Jobs, Quarantined Rows Pending, Per-HES Circuit-Breaker & Kafka Lag badges. |
 | **2. Extraction Jobs & Slice Tracker (`/extractions`, `/extractions/$jobId`)** | AMI Operations Analyst | Live view combining PostgreSQL `extraction_jobs`/`extraction_slices` with Temporal `@workflow.query`: *"Job #8841 — 19/21 slices delivered, 1 waiting (Itron Jan 6), 1 failed (Landis Jan 3)"* with **1-Click Replay Slice** button. |
 | **3. Meter Lineage & Audit Search (`/lineage`)** | Billing Ops / NERC Auditor | Instant search by `meter_serial`, `service_point_id`, `obis_code`, `correlation_id`, or `batch_id`. Renders complete 4-stage waterfall: **Bronze S3 File (`sha256`) → Silver Iceberg (or ClickHouse) Canonical Batch (reconciliation proof) → Temporal Execution → MDM/SAP Delivery Receipt (`external_ack_id`)**. |
 | **4. Quarantine & Pre-VEE Workbench (`/quarantine`)** | Data Quality / VEE Analyst | Filter quarantined rows by `QuarantineReasonCode` (`UNKNOWN_METER_ASSET`, `AMBIGUOUS_DST_MISSING_OFFSET`, `NEGATIVE_CONSUMPTION_VALUE`, `UNSUPPORTED_UNIT_OR_OBIS`), stream preview directly from `quarantine.parquet` via DuckDB (or ClickHouse via `SilverReadingsQueryPort`), export CSV, and trigger **Reprocess Quarantine** once upstream asset/config is fixed. |

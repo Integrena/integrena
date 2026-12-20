@@ -1540,7 +1540,7 @@ async def test_connection_entity_sync_claim_check_spill_for_cim_entities() -> No
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_meter_asset_ingestor_rejects_zero_multiplier_and_invalid_status() -> None:
+async def test_meter_asset_ingestor_rejects_zero_multiplier_invalid_status() -> None:
     ingestor = MeterAssetRecordIngestor(InMemoryMeterAssetRepo())
     now = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
     zero_res = await ingestor.ingest_record(

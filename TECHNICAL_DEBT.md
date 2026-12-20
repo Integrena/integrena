@@ -41,38 +41,47 @@
      - Replaced monolithic HES disconnect command, remote-disconnect activity, `ops_read`, and `sqlalchemy_ops_store` god files with layered acyclic packages under `core/connectors/`, `solutions/energy/src/energy/workflows/activities/remote_disconnect/`, `solutions/energy/src/energy/entities/repositories/ops_read/`, and `core/services/api/src/api/adapters/sqlalchemy_ops_store/` + `api/ops_matchers.py`.
      - Split `master_data_repositories.py` (492 LOC) into 1 concrete repository per module (`consumer_repository.py`, `premise_repository.py`, `service_point_repository.py`, `meter_hes_binding_repository.py`, `grid_topology_repository.py`) backed by `_master_upsert.py`.
 
-5. **Canonical Model & Arrow Schema Clean V1 Alignment — PARTIALLY DONE**
-   - `solutions/energy/src/energy/logic/vee/schemas/arrow_schemas.py`: rename Arrow columns `service_point_id`/`premise_id` -> `service_point_code`/`premise_code` and update Parquet readers/writers/seeds together *(deferred until coordinated with simulator/sink column cutover)*.
+5. **Canonical Model & Arrow Schema Clean V1 Alignment — DONE (PR 6B)**
+   - **Completed (PR 6B)**: Renamed Arrow columns `service_point_id`/`premise_id` -> `service_point_code`/`premise_code` across `RAW_PARSED_SCHEMA`, `SILVER_READINGS_SCHEMA`, `QUARANTINE_READINGS_SCHEMA`, and `METER_ASSET_SNAPSHOT_SCHEMA` in `solutions/energy/src/energy/logic/vee/schemas/arrow_schemas.py` and updated Polars Pre-VEE engine, Quarantine reprocess projection, vendor parsers, replay overrides, seed scripts, and test suites together (zero shims).
    - *(DONE)* Replaced raw string `MeterHesBinding.protocol` (`"REST"`) with `HesProtocol(StrEnum)` + `ck_meter_hes_bindings_protocol` PostgreSQL `CheckConstraint` in `meter_hes_binding.py`, `tables/_master.py`, `0001_energy_schema.py`, and `meter_hes_binding_repository.py`.
    - *(DONE)* Added `MeterAssetVeeSnapshot.__post_init__` domain invariant validation in `meter_asset.py`.
    - *(Resolved/superseded: `DiscoveredEntitySchema.to_schema_json()` handles `canonical_entity_type=None` cleanly in `platform/connections/src/connections/discovery.py`, and `EntityConfigInputRequest.canonical_entity_type` stays `str | None` so API discovery payloads are vertical-agnostic while `SaveConnectionEntitiesUseCase` strictly validates against `ApiPluginBundle.supported_canonical_entity_types` with `422 UNSUPPORTED_ENTITY`.)*
 
-6. **Multi-Industry Connector & Multi-Broker Platform Generalization — DONE**
+6. **Multi-Industry Connector & Multi-Broker Platform Generalization — DONE (incl. PR 6B)**
    - **Completed**:
      - **Broker-Agnostic `ack_token` (`platform/pubsub` + `platform/temporal` + `apps/worker`):** Generalized `PublishReceipt` (`broker_ref`), `ReceivedMessage`, `BatchDisposition`, `build_dlq_envelope` (`x-dlq-source-ack-token`), `StreamMessageCoordinateDto`, `StreamBatchMessageDto`, `TemporalStreamBridge` (all 3 dispatch modes, `stream:<topic>:<message_id>` stable dedup + hashed S3 keys, configurable `source_transport`), `OutageBatchActivities`, and `outage_burst_bench` to opaque `ack_token: str`, with non-optional internal `_FetchedPartitionRecord` wrappers in Kafka and InMemory consumers.
-     - **Connection-Driven External Broker Factory (`platform/pubsub` + `platform/connections` + `apps/worker` + `apps/api`):** Added `BrokerConnectionProfile`, `BrokerConnectionBuilderPort`, `KafkaConnectionBuilder`, and ref-counted `ConnectionBrokerPool` (cancellation-safe async `acquire_publisher` leases, worker-side SSRF/DNS validation via `SsrfPolicy.from_cell_config`, idle-first LRU eviction, CAS `invalidate`, non-pooled `build_consumer`), `resolve_broker_connection_auth` (plaintext broker guard, file-and-directory `mtls_dir` symlink jail, SASL/OAUTHBEARER validation) wired into API `TestConnectionUseCase` Kafka preflight with `mtls_dir` parity, fail-closed `MdmCommandCallbackAdapter` & `KafkaHesDeviceCommandAdapter` external routing, and `ConnectionBackedCommandMessagePublisher` with default-bus and external-pool `KAFKA_PRODUCER_FATAL` auto-recovery. *(External inbound consumer wiring in `apps/worker/src/worker/runner.py` and non-Kafka broker builders AMQP/MQTT/JMS are clean Open-Closed follow-ups.)*
+     - **Connection-Driven External Broker Factory & Inbound Stream Consumer (`core/platform/pubsub` + `core/platform/connections` + `core/services/worker` + `core/services/api`):** Added `BrokerConnectionProfile`, `BrokerConnectionBuilderPort`, immutable `MappingProxyType`-backed `BrokerConnectionBuilderRegistry` (Open-Closed registration for non-Kafka AMQP/MQTT/JMS builders), `KafkaConnectionBuilder`, and ref-counted `ConnectionBrokerPool` (cancellation-safe async `acquire_publisher` leases, worker-side SSRF/DNS validation via `SsrfPolicy.from_cell_config`, idle-first LRU eviction, CAS `invalidate`, non-pooled `build_consumer`), `resolve_broker_connection_auth` (plaintext broker guard, file-and-directory `mtls_dir` symlink jail, SASL/OAUTHBEARER validation) wired into API `TestConnectionUseCase` Kafka preflight with `mtls_dir` parity, fail-closed `MdmCommandCallbackAdapter` & `KafkaHesDeviceCommandAdapter` external routing, `ConnectionBackedCommandMessagePublisher` with default-bus and external-pool `KAFKA_PRODUCER_FATAL` auto-recovery, and external inbound broker consumer wiring via `worker/broker_profile.py` + `python -m worker stream --connection <slug>` (`INTEGRENA_STREAM_CONNECTION`).
      - **Horizontal REST Discovery Promoted to `platform/connections`:** Moved `GenericRestDiscoveryConnector`, `EntityDiscoveryPort`, `DiscoveredEntitySchema` (`canonical_entity_type: str | None`), `EntityDiscoveryCatalogPort`, fail-closed `EmptyDiscoveryCatalog`, `ManifestDiscoveryCatalog`, and `_CANONICAL_ENTITY_TOKEN_RE` guard into `platform/connections/src/connections/{discovery,manifests}.py`, with per-family Energy connector manifests (`solutions/energy/api_plugin/src/energy_api_plugin/manifests/{erp,gis,hes,mdm,oms}.py`) composed automatically into `ApiPluginBundle.discovery_catalog`.
      - **Horizontal App Connector Rule:** Cross-industry enterprise connectors (Salesforce, QuickBooks, SAP S/4HANA Core, ServiceNow, EDI) belong in `platform/` returning generic records, while vertical solutions (`solutions/energy/connectors/`) own only industry-specific systems (Itron, Landis+Gyr, Sensus, ZONOS, Siemens EnergyIP, SAP IS-U) and thin canonical mappers.
 
 7. **Replace Dedicated `OutageRecord` / `outage_repository.py` with Canonical IEC 61968-9 `MeterEvent` (`meter_events` / `meter_event_repository.py`) — DONE**
    - **Completed**: Replaced `OutageRecord` / `OutageEvent` / `OutageSeverity` / `OutageStatus` / `OutageRepositoryPort` / `outage_repository.py` / `outages` table / `/api/v1/outages` cleanly with canonical IEC 61968-9 `MeterEvent` (`ig_mev_*`, `MeterEventCategory`, `MeterEventSeverity`, `MeterEventStatus`), `meter_events` table (in `0001_initial_utility_cell_schema.py`), `MeterEventRepositoryPort`, `meter_event_repository.py`, `/api/v1/meter-events`, Data Explorer `meter_events` entity, Web Cockpit UI, simulators, seed scripts, and docs — with zero legacy shims or facades. `"outage"` remains strictly scoped to UC-01 workflows (`OutageBatchWorkflow`, `OutageEscalationSweepWorkflow`), OMS HTTP wire payloads, HES Last-Gasp Kafka ACL, notification alert category, and UC-02 disconnect policy key.
 
+8. **Energy Workflow SLA Hardening, OCI Footprint Controls & VEE/Parser God-File Splits — DONE (PR #36 + PR 6B)**
+   - **Completed (PR #36)**: Added OCI memory/concurrency controls (`temporal_*_max_concurrent_activities`, `vee_max_decoded_table_bytes`) in `core/platform/config`, hardened Temporal SLA/timeout/heartbeat guards across `energy/workflows/definitions/`, decomposed `outage_batch/`, `mdm_extract/`, `connection_entity_sync/`, and `replay/` activity packages (`<= 320` LOC each), and locked them into `strict_350_roots`.
+   - **Completed (PR 6B)**: Decomposed `normalizers/parsers/_batch_builder.py` (1,566 LOC), `logic/vee/pipeline/{process_bronze_batch,reprocess_quarantine}.py` (516 + 704 LOC), and `logic/vee/engine_rules/{engine,timezone_dst}.py` (1,399 + 399 LOC) into cohesive `<= 350` LOC modules and locked all three roots into `strict_350_roots` in `test_architecture_v8_guards.py`.
+
+9. **Ergonomic Solution-Facing `notify(...)` Facade (Zero Platform Knowledge Required) — OPEN (Next Ticket)**
+   - Expose a clean business-only `NotifierPort` and module-level `await notify(event_type=..., title=..., summary=..., severity=..., category=..., dedup_key=..., details=...)` function in `core/platform/notification` so solution engineers only specify business/error context and never interact with Temporal clients, `client_resolver`, task queues, `WorkflowTenantScopePort`, or `build_notification_idempotency_key`.
+   - Automatically instantiate and inject `PlatformNotifier` on `RuntimeContext.notifier` (workers, bound to the worker's Temporal client + tenant `workflow_scope`) and `ApiHostContext.notifier` / `ApiHostServices.notifier` (API plugins), plus process/context binding for `notify(...)`.
+   - Migrate `solutions/energy/src/energy/workflows/worker.py` and `outage_escalation_activities.py` off manual `TemporalNotificationDispatchTrigger` wiring onto `NotifierPort` / `notify(...)`.
+
 ---
 
-## P2 — Performance, Schema & Operational Hardening — **MOSTLY DONE**
+## P2 — Performance, Schema & Operational Hardening — **DONE**
 
 1. **Migration & Index Alignment (`0001_energy_schema.py` & `tables/`) — DONE**
    - Added `(effective_from_utc DESC, meter_serial)` index (`ix_meter_assets_updated_sort`) on `meter_assets` in `tables/_master.py` and `0001_energy_schema.py` (alongside explicit `fk_*` lineage constraint names in `_LINEAGE_FOREIGN_KEYS`).
 2. **Worker & Ingestor Cleanups — DONE**
    - Unused silent-fallback parsing helpers removed from `ingestors/base.py` and duplicate failure handling deduplicated via `_fail_run_and_raise` in `connection_entity_sync_activities.py`.
-3. **Minor Backend Polish — DONE (excl. notification coverage ratchet)**
+3. **Minor Backend Polish & Notification Coverage Ratchet — DONE (PR 6B)**
    - `lineage.py` includes `service_point`, `hes_binding`, and `grid_topology` in `has_any`.
    - `meter_asset_to_record` maps `updated_at_utc` in `meter_asset_repository.py`.
-   - Raise `core/platform/notification/src/` coverage floor in `scripts/check_coverage.py` from 65% ratchet floor to 80% as adapter tests expand *(open)*.
+   - Expanded zero-mock unit/adapter/Temporal coverage for `core/platform/notification` (`notification_tests/`) and raised `scripts/check_coverage.py` thresholds to `90%` (`notification-domain`) / `80%` (`notification`).
 
 ---
 
-## P3 — Frontend Design System, Polish & Documentation — **MOSTLY DONE (PR 4B)**
+## P3 — Frontend Design System, Polish & Documentation — **DONE (PR 4B + PR 6B)**
 
 1. **Theme & Styling Token Cleanup — DONE (PR 4B)**
    - Moved `localStorage.setItem` side effect out of `setThemeState` updater in `core/services/web/src/application/theme.tsx` and updated `core/services/web/index.html` to `<meta name="color-scheme" content="light dark" />`.
@@ -81,18 +90,16 @@
 2. **Accessibility & Validation Polish — DONE (PR 4B)**
    - Verified `aria-pressed` on template buttons (`CreateConnectionPage.tsx`) and added `aria-pressed` on heatmap cells (`activity-heatmap.tsx`), `role="img"` + `aria-hidden="true"` on tooltip icon (`form-layout.tsx`), and `aria-hidden="true"` on decorative status dots (`RowReconciliationCard.tsx`) and legend swatches.
    - Added client-side `secretRef` / `mtlsCertPath` required validation on `ConnectionSettingsTab.tsx` + `use-connection-settings-form.ts` matching `CreateConnectionPage.tsx`.
-3. **Architecture Documentation Sync**
-   - `docs/00_*.md`–`docs/11_*.md`: replace legacy `storm` / `hurricane` terminology and `storm_chaos_bench` references with cause-agnostic `outage_burst` / `outage_burst_bench` naming.
-   - `docs/07_infrastructure_security_and_utility_cells.md:59`: fix dangling Mermaid node `GRAF` -> `OO`.
-   - `scripts/seed_local_cell.py:217`: update docstring from `29-column` to `30-column`.
+3. **Architecture Documentation Sync — DONE (PR 6B)**
+   - Replaced all legacy `storm` / `hurricane` terminology across `docs/00_*.md`–`docs/11_*.md` with cause-agnostic `outage-burst` / `outage_burst_bench` naming, verified `docs/07_infrastructure_security_and_utility_cells.md:59` (`OO`), and verified `scripts/seed_local_cell.py` 30-column `SILVER_READINGS_SCHEMA` docstring.
 
 ---
 
-## P4 — Testing & Live-Database Verification Debt
+## P4 — Testing & Live-Database Verification Debt — **DONE (PR 6B)**
 
 1. **Live PostgreSQL Integration Suite — DONE**
    - All PG narrow integration suites (`core/services/api/tests/api_tests/test_pg_{platform_ops_store,connection_stores,replay_ledger_adapter}.py` via shared `_pg_savepoint.py`, plus `solutions/energy/tests/energy_tests/integration/`) now use nested `SAVEPOINT` rollbacks with zero live commits or manual `DELETE` cleanups.
-2. **SRP Test Naming & Regression Coverage**
-   - Split remaining conjoined `_and_` test functions across legacy tests *(worker & architecture guard tests completed; backend security regression tests for `resource_id` propagation across entity-scoped connection routes, `premises` PII masking over HTTP, and `source_entity_name` path traversal rejection completed)*.
+2. **SRP Test Naming & Regression Coverage — DONE (PR 6B)**
+   - Renamed all remaining conjoined `_and_` test functions across `core/`, `solutions/`, `apps/`, and `simulators/` to single-behavior SRP names.
    - **Frontend Regression Suites — DONE (PR 4B):** Verified Vitest coverage for `AppThemeProvider`, `recoverOidcSessionAfterUnauthorized` 401 silent-renew recovery, `resolveConnectionStatusBadge` (`DISABLED` + `HEALTHY`), `EntityDetailPage` paused-entity resume / `CUSTOM` sync window, `DataExplorerPage` entity-switch isolation, and `CodeBlockViewer`.
-   - **Mechanical AST Architecture Guards — DONE:** Added `test_architecture_v8_guards.py` enforcing 0-byte empty parent `__init__.py` sandboxes in `solutions/energy/`, zero `tenant_id`/`scope_id` leakage in `solutions/`, zero mocks/`monkeypatch`, and `<= 350` LOC ceilings across refactored modules/tests.
+   - **Mechanical AST Architecture Guards — DONE:** Enforced 0-byte empty parent `__init__.py` sandboxes in `solutions/energy/`, zero `tenant_id`/`scope_id` leakage in `solutions/`, zero mocks/`monkeypatch`, and `<= 350` LOC ceilings across refactored modules/tests (including `normalizers/parsers`, `logic/vee/pipeline`, and `logic/vee/engine_rules`).

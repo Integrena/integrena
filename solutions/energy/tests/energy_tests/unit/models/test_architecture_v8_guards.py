@@ -62,6 +62,8 @@ def test_solutions_contain_zero_tenancy_columns() -> None:
 def test_refactored_tests_forbid_test_doubles() -> None:
     guarded_test_roots = (
         _REPO_ROOT / "core" / "platform" / "config" / "tests",
+        _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
+        _REPO_ROOT / "core" / "platform" / "pubsub" / "tests" / "pubsub_tests",
         _REPO_ROOT / "core" / "platform" / "runtime" / "tests",
         _REPO_ROOT / "core" / "platform" / "sharding" / "tests",
         _REPO_ROOT / "core" / "platform" / "identity" / "tests",
@@ -105,6 +107,9 @@ def test_refactored_tests_forbid_test_doubles() -> None:
 def test_refactored_modules_respect_loc_ceilings() -> None:
     strict_350_roots = (
         _REPO_ROOT / "core" / "platform" / "config" / "src",
+        _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
+        _REPO_ROOT / "core" / "platform" / "pubsub" / "src" / "pubsub" / "connection_factory",
+        _REPO_ROOT / "core" / "platform" / "pubsub" / "tests" / "pubsub_tests",
         _REPO_ROOT / "core" / "platform" / "runtime" / "src",
         _REPO_ROOT / "core" / "platform" / "http_api" / "src",
         _REPO_ROOT / "core" / "platform" / "identity" / "src",
@@ -119,6 +124,9 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         _REPO_ROOT / "core" / "services" / "worker" / "tests",
         _REPO_ROOT / "core" / "services" / "api" / "src" / "api" / "routers" / "workflows",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "entities" / "tables",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "normalizers" / "parsers",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "logic" / "vee" / "pipeline",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "logic" / "vee" / "engine_rules",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "workflows" / "definitions",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "workflows" / "activities",
     )
@@ -145,3 +153,26 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         if loc > 350:
             oversized.append(f"{py_file.relative_to(_REPO_ROOT)} ({loc} LOC)")
     assert not oversized, f"Modules exceeding 350 LOC ceiling: {oversized}"
+
+
+@pytest.mark.unit
+def test_repository_tests_forbid_conjoined_names() -> None:
+    violations: list[str] = []
+    for root_name in ("core", "solutions", "apps", "simulators", "scripts"):
+        root_dir = _REPO_ROOT / root_name
+        if not root_dir.is_dir():
+            continue
+        for py_file in sorted(root_dir.rglob("test_*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in tree.body:
+                if (
+                    isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and node.name.startswith("test_")
+                    and "_and_" in node.name
+                ):
+                    violations.append(
+                        f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} {node.name}"
+                    )
+    assert not violations, f"Conjoined '_and_' test function names detected: {violations}"

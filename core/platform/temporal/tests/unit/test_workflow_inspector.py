@@ -801,9 +801,7 @@ async def test_schedule_control_operations_lifecycle() -> None:
 
 
 @pytest.mark.unit
-def test_build_visibility_query_workflow_types_deduplicates_and_rejects_blank_or_oversized() -> (
-    None
-):
+def test_build_visibility_query_workflow_types_deduplicates_rejects_invalid() -> None:
     single = build_visibility_query(
         workflow_types=["energy.OutageBatchWorkflow", "energy.OutageBatchWorkflow"]
     )

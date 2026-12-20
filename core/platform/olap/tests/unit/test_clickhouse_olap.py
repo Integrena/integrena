@@ -56,7 +56,7 @@ async def test_clickhouse_execute_query_returns_ok_rows() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_clickhouse_owned_client_disables_trust_env_and_redirects() -> None:
+async def test_clickhouse_owned_client_disables_trust_env_redirects() -> None:
     adapter = ClickHouseHttpAdapter(endpoint_url="http://clickhouse.local:8123")
     try:
         assert adapter._client._trust_env is False

@@ -32,7 +32,7 @@ async def test_parquet_silver_query_adapter_reads_silver_quarantine_snippets() -
             "bronze_uri": ["bronze/landis_gyr/raw.csv"],
             "row_index": [0],
             "meter_serial": ["LG-100001"],
-            "service_point_id": ["SP-100001"],
+            "service_point_code": ["SP-100001"],
             "profile_type": ["LOAD_PROFILE"],
             "obis_code": ["1-0:1.8.0"],
             "raw_captured_at": ["2026-06-01T00:15:00Z"],

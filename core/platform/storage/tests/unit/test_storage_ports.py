@@ -91,7 +91,7 @@ def test_build_partitioned_key_appends_gzip_suffix_when_extension_is_mygz() -> N
 
 
 @pytest.mark.unit
-def test_storage_top_level_and_ports_import_zero_heavy_sdks() -> None:
+def test_storage_packages_import_zero_heavy_sdks() -> None:
     proc = subprocess.run(
         [
             sys.executable,

@@ -485,7 +485,7 @@ def test_scrubber_runs_in_linear_time_on_adversarial_pem_xml_inputs() -> None:
 
 
 @pytest.mark.unit
-def test_sanitize_url_for_logging_handles_schemeless_kafka_and_sftp_endpoints() -> None:
+def test_sanitize_url_for_logging_handles_schemeless_broker_endpoints() -> None:
     assert (
         sanitize_url_for_logging("redpanda:9092,redpanda-2:9093") == "redpanda:9092,redpanda-2:9093"
     )

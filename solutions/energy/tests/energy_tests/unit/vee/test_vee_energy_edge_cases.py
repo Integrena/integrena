@@ -522,7 +522,7 @@ def test_dst_cross_timezone_scd2_swap_preserves_both_fallback_hours() -> None:
         datetime(2026, 11, 1, 6, 15, tzinfo=UTC),
         datetime(2026, 11, 1, 7, 15, tzinfo=UTC),
     }
-    assert all(r["service_point_id"] == "SP-CHI" for r in rows)
+    assert all(r["service_point_code"] == "SP-CHI" for r in rows)
 
 
 @pytest.mark.unit
@@ -564,7 +564,7 @@ def test_cross_timezone_scd2_recovers_historical_non_dst_spring_forward_timestam
     )
     assert res.counts.valid_row_count == 1
     row = res.silver_table.to_pylist()[0]
-    assert row["service_point_id"] == "SP-PHX"
+    assert row["service_point_code"] == "SP-PHX"
     assert row["measured_at_utc"] == datetime(2026, 3, 8, 9, 15, tzinfo=UTC)
 
 

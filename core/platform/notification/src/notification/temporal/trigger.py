@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
+from typing import Protocol
 
 import structlog
 from temporalio.client import Client
@@ -22,7 +23,26 @@ from temporal import WorkflowTaskQueue, WorkflowTenantScopePort
 
 logger = structlog.get_logger(__name__)
 
-type ClientResolverFn = Callable[[], Awaitable[Result[Client, DomainError]]]
+
+class TemporalWorkflowStarterPort(Protocol):
+    """Minimal ISP port matching temporalio.client.Client.start_workflow."""
+
+    async def start_workflow(
+        self,
+        workflow: str,
+        arg: object,
+        *,
+        id: str,
+        task_queue: str,
+        id_reuse_policy: WorkflowIDReusePolicy,
+        rpc_timeout: timedelta | None = None,
+    ) -> object: ...
+
+
+type ClientResolverFn = (
+    Callable[[], Awaitable[Result[Client, DomainError]]]
+    | Callable[[], Awaitable[Result[TemporalWorkflowStarterPort, DomainError]]]
+)
 
 
 class TemporalNotificationDispatchTrigger:

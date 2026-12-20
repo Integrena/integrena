@@ -205,7 +205,7 @@ def test_window_feeder_moratorium_does_not_block_other_feeders() -> None:
     assert res_b.decision is WindowDecisionKind.ALLOWED_NOW
 
 
-def test_window_handles_us_dst_spring_forward_and_fall_back_safely() -> None:
+def test_window_handles_us_dst_spring_forward_fall_back_safely() -> None:
     chi = ZoneInfo("America/Chicago")
     policy = _policy(tz="America/Chicago")
     # 2026-03-08 is US Spring-Forward Sunday -> next open is Monday 2026-03-09 09:00 CDT (UTC-5)
@@ -272,7 +272,7 @@ def test_eligibility_fails_closed_when_cis_billing_check_unavailable() -> None:
     assert res.reason_code is DisconnectReasonCode.FAILED_CIS_UNAVAILABLE
 
 
-def test_eligibility_skips_paid_and_blocks_outage_and_approves_eligible() -> None:
+def test_eligibility_evaluates_paid_outage_eligible_rules() -> None:
     policy = _policy()
     paid_res = evaluate_meter_eligibility(
         context=_base_eligibility_context(
@@ -307,7 +307,7 @@ def test_eligibility_skips_paid_and_blocks_outage_and_approves_eligible() -> Non
     assert ok_res.reason_code is DisconnectReasonCode.ELIGIBLE
 
 
-def test_window_dst_spring_forward_gap_and_fall_back_repeated_hour_are_monotonic() -> None:
+def test_window_dst_spring_forward_gap_fall_back_repeated_hour_are_monotonic() -> None:
     chi = ZoneInfo("America/Chicago")
 
     # 1) US Spring-Forward Sunday (2026-03-08): 02:00 CST -> 03:00 CDT at 08:00 UTC.
@@ -384,7 +384,7 @@ def test_window_dst_spring_forward_gap_and_fall_back_repeated_hour_are_monotonic
     assert fb_blocked_res.next_open_utc.astimezone(chi).minute == 45
 
 
-def test_eligibility_rejects_non_energized_meters_and_ignores_unverified_billing_fields() -> None:
+def test_eligibility_rejects_non_energized_meters_ignores_unverified_billing_fields() -> None:
     policy = DisconnectPolicy.create(
         iana_timezone="Asia/Kolkata",
         require_payment_recheck=False,
@@ -422,7 +422,7 @@ def test_eligibility_rejects_non_energized_meters_and_ignores_unverified_billing
     assert unverified_res.rule_snapshot["billing_active_dispute"] is None
 
 
-def test_disconnect_policy_rejects_bool_weekdays_and_device_command_terminal_is_immutable() -> None:
+def test_disconnect_policy_rejects_bool_weekdays_terminal_command_immutable() -> None:
     bad_policy = DisconnectPolicy.create(allowed_weekdays=(True, 1, 2))
     assert bad_policy.is_err and bad_policy.unwrap_err().code == "INVALID_ALLOWED_WEEKDAYS"
 

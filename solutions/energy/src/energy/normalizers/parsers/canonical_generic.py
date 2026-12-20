@@ -19,18 +19,17 @@ from energy.logic.vee.schemas.arrow_schemas import (
     MAX_UNCOMPRESSED_TABLE_BYTES,
     RAW_PARSED_SCHEMA,
 )
-from energy.normalizers.parsers._batch_builder import (
+from energy.normalizers.parsers._batch_builder import chunk_rows
+from energy.normalizers.parsers._csv_stream import CsvRowSpan, iter_csv_stream_spans
+from energy.normalizers.parsers._json_stream import iter_json_stream_spans
+from energy.normalizers.parsers._json_window import JsonByteSpan
+from energy.normalizers.parsers._row_coercion import (
     DEFAULT_IMPORT_OBIS,
-    CsvRowSpan,
-    JsonByteSpan,
     RawParsedRow,
-    chunk_rows,
     coerce_optional_float,
     coerce_optional_int,
     coerce_optional_str,
     first_present,
-    iter_csv_stream_spans,
-    iter_json_stream_spans,
     make_malformed_row,
     map_vendor_quality,
     peek_stream_prefix,
@@ -41,8 +40,8 @@ from seedwork import DomainError, PayloadTooLargeError, Result, ValidationError
 
 GENERIC_VENDOR_KEY = "canonical"
 
-_VALID_PROFILE_TYPES: list[str] = [p.value for p in ProfileType]
-_VALID_QUALITY_FLAGS: list[str] = [q.value for q in QualityFlag]
+_VALID_PROFILE_TYPES: tuple[str, ...] = tuple(p.value for p in ProfileType)
+_VALID_QUALITY_FLAGS: tuple[str, ...] = tuple(q.value for q in QualityFlag)
 
 
 def _pl_col_or_lit(
@@ -218,9 +217,9 @@ class CanonicalGenericParser:
                         pl.String(),
                         default_scalar=context.default_meter_serial,
                     ).alias("meter_serial"),
-                    _pl_col_or_lit(df_obj, ("service_point_id",), pl.String()).alias(
-                        "service_point_id"
-                    ),
+                    _pl_col_or_lit(
+                        df_obj, ("service_point_code", "service_point_id"), pl.String()
+                    ).alias("service_point_code"),
                     norm_profile_expr.alias("profile_type"),
                     _pl_col_or_lit(
                         df_obj,
@@ -306,7 +305,9 @@ class CanonicalGenericParser:
             coerce_optional_str(first_present(payload, "meter_serial", "source_meter_id"))
             or context.default_meter_serial
         )
-        service_point_id = coerce_optional_str(first_present(payload, "service_point_id"))
+        service_point_code = coerce_optional_str(
+            first_present(payload, "service_point_code", "service_point_id")
+        )
         raw_measured = coerce_optional_str(
             first_present(
                 payload, "measured_at", "measured_at_utc", "interval_end_utc", "timestamp"
@@ -318,7 +319,7 @@ class CanonicalGenericParser:
         sw = coerce_optional_int(first_present(payload, "status_word"))
         return RawParsedRow(
             meter_serial=meter_serial,
-            service_point_id=service_point_id,
+            service_point_code=service_point_code,
             profile_type=resolve_profile_type(
                 first_present(payload, "profile_type"), context.default_profile_type
             ),

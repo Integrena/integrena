@@ -36,11 +36,10 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("temporal", "core/platform/temporal/src/", 80.0),
     PackageCoverageTarget("strace", "core/platform/strace/src/", 80.0),
     PackageCoverageTarget("replay", "core/platform/replay/src/", 80.0),
-    # Ratchet floor for core/platform/notification (tracked in TECHNICAL_DEBT.md to raise to 90%/80%)
     PackageCoverageTarget(
-        "notification-domain", "core/platform/notification/src/notification/domain/", 85.0
+        "notification-domain", "core/platform/notification/src/notification/domain/", 90.0
     ),
-    PackageCoverageTarget("notification", "core/platform/notification/src/", 65.0),
+    PackageCoverageTarget("notification", "core/platform/notification/src/", 80.0),
     PackageCoverageTarget("audit", "core/platform/audit/src/", 80.0),
     PackageCoverageTarget("connections", "core/platform/connections/src/", 80.0),
     PackageCoverageTarget("delivery-ledger", "core/platform/delivery_ledger/src/", 80.0),
