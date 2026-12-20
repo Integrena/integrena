@@ -19,7 +19,7 @@
 
 ## 2. Mandatory Energy Edge-Case Test Matrix (Non-Negotiable)
 
-Every core release (`integrena-core`) MUST pass these exact automated test cases:
+Every core release (`integrena`) MUST pass these exact automated test cases:
 
 1. **DST Spring Forward (23-Hour Day):** `America/Chicago` second Sunday of March — validates 92 valid 15-min intervals (not 96) and quarantines impossible `02:15` local timestamps as `INVALID_TIMESTAMP`.
 2. **DST Fall Back (25-Hour Day):** `America/Chicago` first Sunday of November — validates 100 valid 15-min intervals with distinct UTC timestamps (`01:00-05:00` vs `01:00-06:00`), and quarantines offset-less ambiguous timestamps as `AMBIGUOUS_DST_MISSING_OFFSET`.
@@ -32,13 +32,13 @@ Every core release (`integrena-core`) MUST pass these exact automated test cases
 9. **SCD Type-2 Meter Swap Backfill Accuracy:** Meter A swapped for Meter B at `service_point_id=SP-100` on Oct 15; backfilling Oct 1–30 assigns Oct 1–14 readings to Meter A's historical multiplier and Oct 15–30 to Meter B accurately.
 10. **Storm Outage Micro-Batch & Feeder Escalation Sweep:** Injects 500,000 Last-Gasp events over 120 seconds across 100 feeders; verifies <1s OMS alert P99 (zero Temporal start storm), feeder-grouped escalation after 4 hours, and clean cancellation when `OutageRestored` arrives before sweep.
 11. **Temporal Replay Non-Determinism Gate:** Replays archived production `MdmHesExtractWorkflow` JSON histories through `temporalio.worker.Replayer` on every PR so in-flight workflows can never break on deploy.
-12. **Helm & Provider Infrastructure Contract Tests (`integrena-infra`):** Automated `helm unittest`, `kubeconform`, Trivy K8s checks, and provider IaC contract tests assert zero public DB/object buckets, WORM Object Lock enabled on Bronze (S3/MinIO), KMS/Vault encryption at rest, K8s `NetworkPolicy` bulkhead enforcement, and zero cloud SDK imports inside application packages.
+12. **Helm & Provider Infrastructure Contract Tests (`infra`):** Automated `helm unittest`, `kubeconform`, Trivy K8s checks, and provider IaC contract tests assert zero public DB/object buckets, WORM Object Lock enabled on Bronze (S3/MinIO), KMS/Vault encryption at rest, K8s `NetworkPolicy` bulkhead enforcement, and zero cloud SDK imports inside application packages.
 
 ---
 
 ## 3. Built-In Utility Simulator Suite (`simulators/`)
 
-Included inside `integrena-core` so engineers and CI never depend on live utility networks:
+Included inside `integrena` so engineers and CI never depend on live utility networks:
 
 * **Landis+Gyr Simulator:** REST extract endpoint + deterministic CMEP CSV generator (configurable row counts, error injection, 429 throttling, async SFTP drop delay).
 * **Itron MultiSpeak SOAP Simulator:** SOAP 1.2 + WS-Security endpoint + streaming MultiSpeak XML generator (supports 2 GB file generation with DST/rollover/corrupt-row injection).
@@ -50,7 +50,7 @@ Included inside `integrena-core` so engineers and CI never depend on live utilit
 
 ## 4. Mandatory CI Quality Gates (Every PR)
 
-### Python (`integrena-core` & `utility-<customer>`)
+### Python (`integrena` & `utility-<customer>`)
 1. `uv run ruff check .` & `uv run ruff format --check .` (zero warnings, zero file-level `# ruff: noqa`)
 2. `uv run mypy platform solutions apps simulators scripts migrations` (`--strict`, zero `# type: ignore`, zero `typing.Any`)
 3. `uv run tach check` (strict 29-package 2-layer DAG + AST cross-package DAG, pure-domain, Option B engine purity, cloud-agnostic, and no-logging guards)
@@ -59,7 +59,7 @@ Included inside `integrena-core` so engineers and CI never depend on live utilit
    * **Pure Business Logic (`platform/seedwork`, `platform/authz/domain`, `solutions/energy/canonical`):** **≥ 90%**
    * **All Other Core Packages (`platform/*`, `solutions/energy/{store,ami,connectors,workflows}`, `apps/{api,worker}`, `simulators`):** **≥ 80%**
    * **Utility Customer Repos (`utility-<customer>`):** **≥ 85%**
-6. **OCI Docker Build + Trivy CRITICAL CVE Scan** (`Dockerfile.runtime`, `Dockerfile.api`, `utility-<customer>/Dockerfile`) + **Trivy K8s Misconfiguration Scan** (`integrena-infra`).
+6. **OCI Docker Build + Trivy CRITICAL CVE Scan** (`Dockerfile.runtime`, `Dockerfile.api`, `utility-<customer>/Dockerfile`) + **Trivy K8s Misconfiguration Scan** (`infra`).
 
 ### TypeScript (`core/services/web` & `core/ui`)
 1. `pnpm run typecheck:web` (`tsc --noEmit`)

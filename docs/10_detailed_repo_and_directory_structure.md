@@ -10,17 +10,17 @@
 
 | Repo Name | Count | Owner | Purpose & Publishing Artifacts |
 | :--- | :--- | :--- | :--- |
-| **`integrena-core`** | **1** | Core App Engineering | Reusable Platform & Energy Application IP: 29 Python workspace members (`platform/*`, `solutions/energy/*`, `apps/{api,worker}`, `simulators`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
-| **`integrena-infra`** | **1** | Cloud & Platform Security | Universal Cloud-Agnostic **Kubernetes Helm Chart (`charts/integrena-cell`)**, thin provider bootstraps (`providers/{aws,azure,gcp,onprem}`), Air-Gap Offline Bundle toolkit, and internal `shared-services` registry. |
-| **`utility-<customer>`** *(e.g. `utility-acme-power`)* | **N** *(1 per utility)* | Utility Delivery Team (+ optional utility engineers) | Single-tenant utility flows (plain Python Temporal workflows), custom SAP/MDM mappings, Helm values (`dev`/`qa`/`uat`/`prod`), and thin provider infra pinning `integrena-infra==1.x.y`. |
+| **`integrena`** | **1** | Core App Engineering | Reusable Platform & Energy Application IP: 29 Python workspace members (`platform/*`, `solutions/energy/*`, `apps/{api,worker}`, `simulators`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
+| **`infra`** | **1** | Cloud & Platform Security | Universal Cloud-Agnostic **Kubernetes Helm Chart (`charts/integrena-cell`)**, thin provider bootstraps (`providers/{aws,azure,gcp,onprem}`), Air-Gap Offline Bundle toolkit, and internal `shared-services` registry. |
+| **`utility-<customer>`** *(e.g. `utility-acme-power`)* | **N** *(1 per utility)* | Utility Delivery Team (+ optional utility engineers) | Single-tenant utility flows (plain Python Temporal workflows), custom SAP/MDM mappings, Helm values (`dev`/`qa`/`uat`/`prod`), and thin provider infra pinning `infra==1.x.y`. |
 | **`utility-reference-sandbox`** | **1** | Core Platform Engineering (CI) | Golden cookiecutter template & E2E/10M-meter release-certification repo matching `utility-<customer>` 1:1. |
 
 ---
 
-## 2. Repo 1: `integrena-core` — Complete Directory Tree
+## 2. Repo 1: `integrena` — Complete Directory Tree
 
 ```text
-integrena-core/
+integrena/
 ├── .agents/
 │   ├── AGENTS.md                                    # Architectural laws (Hexagonal, Option B purity, typing, TDD, OTel)
 │   └── skills/                                      # Role playbooks (architect, backend-engineer, frontend-engineer, reviewer, testing)
@@ -128,12 +128,12 @@ integrena-core/
 
 ---
 
-## 3. Repo 2: `integrena-infra` — Cloud-Agnostic Helm & Multi-Cloud/On-Prem Bootstrap
+## 3. Repo 2: `infra` — Cloud-Agnostic Helm & Multi-Cloud/On-Prem Bootstrap
 
 *(Full specification in [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md))*
 
 ```text
-integrena-infra/
+infra/
 ├── charts/integrena-cell/                           # Universal K8s Helm Chart (EKS / AKS / GKE / OpenShift / Bare-Metal)
 ├── providers/
 │   ├── aws/                                         # Thin AWS bootstrap (VPC, EKS, RDS, MSK, S3 WORM, KMS, ESO)
@@ -180,7 +180,7 @@ utility-acme-power/
 │   ├── uat.yaml
 │   └── prod.yaml                                    #   Secrets NEVER stored here (logical secret_ref keys mounted via K8s ESO)
 ├── deploy/                                          # Customer's live deployment (AWS / Azure / GCP / On-Prem K8s)
-│   ├── helm/                                        #   Overrides integrena-infra/charts/integrena-cell==1.x.y
+│   ├── helm/                                        #   Overrides infra/charts/integrena-cell==1.x.y
 │   │   ├── values-base.yaml
 │   │   ├── values-dev.yaml
 │   │   ├── values-qa.yaml
@@ -205,6 +205,6 @@ utility-acme-power/
 
 1. **Zero Circular Imports (`tach.toml`):** `platform/*` (100% industry-agnostic capabilities) → `solutions/energy/{canonical,store,ami,connectors,workflows}` → `{apps/api, apps/worker}`. Never import upward; `platform/*` MUST NEVER import `solutions/*`, `apps/api` MUST NEVER import `solutions/energy/workflows`, and `solutions/energy/ami` MUST NEVER depend on `solutions/energy/connectors` or `storage.adapters`.
 2. **Co-Located CQRS DTOs:** Command and Query frozen dataclasses live directly inside the Use Case file that handles them (`solutions/energy/ami/src/energy_ami/pipeline/*.py`, `apps/api/src/api/application/*.py`) — never create a monolithic `dto.py` god file.
-3. **Zero Utility-Specific Hardcoding in `integrena-core`:** Custom SAP Z-tables, customer-specific tariff schedules, and customer sample meter data belong **strictly** inside `utility-<customer>`, never in `integrena-core`.
+3. **Zero Utility-Specific Hardcoding in `integrena`:** Custom SAP Z-tables, customer-specific tariff schedules, and customer sample meter data belong **strictly** inside `utility-<customer>`, never in `integrena`.
 4. **One Single Development Migration File:** Keep a single clean `0001_initial_utility_cell_schema.py` inside repo-root `migrations/versions/` (`migrations/alembic.ini`) during active V1 development, amended in place until first production utility cutover.
 5. **Single Image per Utility, Multiple Entrypoints:** `utility-<customer>/Dockerfile` builds **one** immutable Cosign-signed OCI image per release, deployed as physically isolated Kubernetes Deployments via distinct command entrypoints (`storm_outage_worker`, `ami_bulk_worker`, `command_erp_worker`).

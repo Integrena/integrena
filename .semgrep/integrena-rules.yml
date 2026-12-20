@@ -2,7 +2,7 @@ rules:
   - id: integrena-no-cloud-vendor-sdks
     languages: [python]
     severity: ERROR
-    message: "Cloud-vendor SDKs (boto3, botocore, azure, google.cloud, google.auth, google.api_core) are forbidden in integrena-core. Use open wire protocol ports (obstore, K8s ESO, Polaris, Kafka)."
+    message: "Cloud-vendor SDKs (boto3, botocore, azure, google.cloud, google.auth, google.api_core) are forbidden in integrena. Use open wire protocol ports (obstore, K8s ESO, Polaris, Kafka)."
     pattern-regex: '^\s*(?:from|import)\s+(?:boto3|botocore|azure|google\.cloud|google\.auth|google\.api_core)(?:\.|\b)'
 
   - id: integrena-no-stdlib-logging

@@ -52,7 +52,7 @@ s3://<utility>-integrena-data-<env>/
 Zero framework, ORM, Pydantic, or AWS SDK imports. All domain objects are immutable `@dataclass(frozen=True)` with explicit `StrEnum` constants, prefix-based IDs (`ig_mtr_`, `ig_bat_`, `ig_job_`, `ig_slc_`, `ig_mev_`, `ig_dlv_`), and `Result[T, E]` error handling.
 
 ### Extensibility Rule (Open-Closed Vendors & OBIS Profiles)
-* Built-in `HesVendor` constants cover common vendors (`landis_gyr`, `itron`, `siemens`, `zonos`, `sensus`), while all runtime registries (`VendorParserRegistry`, `HesConnectorRegistry`, `ObisMappingRegistry`) accept **custom string keys registered via Python `entry_points` or customer startup hooks** inside `utility-<customer>`. Adding a regional meter vendor (e.g., `genus`, `secure`, `kamstrup`) or utility-specific OBIS code requires **zero modifications to `integrena-core`**.
+* Built-in `HesVendor` constants cover common vendors (`landis_gyr`, `itron`, `siemens`, `zonos`, `sensus`), while all runtime registries (`VendorParserRegistry`, `HesConnectorRegistry`, `ObisMappingRegistry`) accept **custom string keys registered via Python `entry_points` or customer startup hooks** inside `utility-<customer>`. Adding a regional meter vendor (e.g., `genus`, `secure`, `kamstrup`) or utility-specific OBIS code requires **zero modifications to `integrena`**.
 * Every `QuarantineReasonCode` carries a structured `remediation_hint` surfaced directly in `web` so Customer Support immediately knows how to resolve and replay the row.
 
 ```python

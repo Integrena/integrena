@@ -1,4 +1,4 @@
-# Integrena Core (`integrena-core`)
+# Integrena Core (`integrena`)
 
 **Cloud-Agnostic, Single-Tenant-by-Infrastructure Integration Platform & Energy Solution**
 

@@ -1,4 +1,4 @@
-# Technical Debt Register — `integrena-core`
+# Technical Debt Register — `integrena`
 
 > Single source of truth for intentionally deferred architectural refactors, non-blocking cleanups, and verification follow-ups identified during Principal Architect & Principal Code Reviewer audits on `development`.
 >

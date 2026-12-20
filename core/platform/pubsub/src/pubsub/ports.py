@@ -75,7 +75,7 @@ class BrokerTransportPlugin(Protocol):
     Built-in core plugins cover ``kafka://`` (AWS MSK, Azure Event Hubs, GCP Managed Kafka,
     Confluent, Redpanda, Strimzi) and ``memory://``. Optional external plugins (such as
     ``pubsub-aws`` for ``sqs://`` or ``pubsub-gcp`` for ``gcp-pubsub://``)
-    implement this Protocol without pulling cloud SDKs into ``integrena-core``.
+    implement this Protocol without pulling cloud SDKs into ``integrena``.
     """
 
     @property

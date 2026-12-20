@@ -1,6 +1,6 @@
 # Integrena Core — Architectural Standards (Single Source of Truth)
 
-These laws apply globally to every engineer, agent, PR, and package across `integrena-core`.
+These laws apply globally to every engineer, agent, PR, and package across `integrena`.
 
 1. **Zero Cloud-Vendor SDK Lock-In:** Never import `boto3`, `azure-*`, or `google-cloud-*` inside application packages. Use open wire protocols exclusively: PostgreSQL, Kafka, `obstore` (S3/RustFS/ADLS/GCS), Apache Iceberg REST (Polaris), ClickHouse `ArrowStream`, Temporal gRPC, Standard OIDC JWKS, Mounted K8s ESO/Vault secrets, and OpenTelemetry (OTLP).
 2. **Strict 3-Root Capability DAG & Container Isolation (`tach check` — ZERO legacy `packages/` or `platform/` root):**

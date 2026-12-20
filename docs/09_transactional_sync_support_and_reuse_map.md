@@ -105,7 +105,7 @@ Integrena **does NOT rebuild solved engineering from scratch**. Roughly **75–8
 
 ### 4.1 Package-by-Package Reuse Verdict for `soopa_mono/core/platform/packages/` (21 Packages Audited)
 
-| `soopa_mono/core/platform/packages/` | Verdict | Target in `integrena-core` | Notes / Adaptation |
+| `soopa_mono/core/platform/packages/` | Verdict | Target in `integrena` | Notes / Adaptation |
 | :--- | :--- | :--- | :--- |
 | **`seedwork`** | **✅ REUSE 100%** | `platform/seedwork` (`seedwork`) | Pure `Result[T, E]`, prefix IDs, `AggregateRoot`, `JsonDict`/`JsonValue`, `DomainEvent`, UTC/SHA-256 validators. |
 | **`observability`** | **✅ REUSE 100%** | `platform/observability` (`observability`) | `structlog` structured logging + OpenTelemetry OTLP instrumentation + secret scrubber. |
@@ -129,7 +129,7 @@ Integrena **does NOT rebuild solved engineering from scratch**. Roughly **75–8
 | **`outbox`** | **🔄 SIMPLIFY** | Temporal + `delivery_ledger` | Mostly superseded by Temporal durability + Two-Phase `delivery_ledger` (only retain tiny outbox if transactional CDC→Kafka atomicity is needed). |
 | **`identity`** (4-Layer Local PDP + `ltree`) | **✅ REUSE AUTHZ (~70%)** | `platform/authz` + `apps/api/auth` | **Keep** the 4-Layer Local PDP (`ltree` utility Region/Circle/Division hierarchy + fail-closed `503` capability checks); **drop** multi-tenant SaaS signup & Casdoor-specific admin coupling — authenticate purely via standard OIDC (`Entra ID` / `Okta` / `Keycloak`). |
 
-**Scorecard:** **15 of 21 `soopa core` packages** carry directly over into `integrena-core`!
+**Scorecard:** **15 of 21 `soopa core` packages** carry directly over into `integrena`!
 
 ### 4.2 Domain, AMI & UI Reuse (`soopa_mono/apps/ip/` → `integrena`)
 

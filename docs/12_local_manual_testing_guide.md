@@ -10,7 +10,7 @@ All use cases are organized into **3 clear workload categories** matching produc
 All commands run from the repository root:
 
 ```bash
-cd <repo-root>/integrena-core
+cd <repo-root>/integrena
 ```
 
 ---

@@ -2,7 +2,7 @@
 
 **Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
 **Cloud-Agnostic & On-Prem Companion:** [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md)  
-**Dedicated Repository:** **`integrena-infra`** (Universal K8s Helm Chart `charts/integrena-cell` + Thin Provider Bootstraps `providers/{aws,azure,gcp,onprem}`)  
+**Dedicated Repository:** **`infra`** (Universal K8s Helm Chart `charts/integrena-cell` + Thin Provider Bootstraps `providers/{aws,azure,gcp,onprem}`)  
 **Deployment Modes:** AWS (EKS) | Microsoft Azure (AKS) | GCP (GKE) | Air-Gapped Private Data Center (OpenShift / Rancher RKE2 / Bare-Metal K8s)
 
 ---
@@ -63,7 +63,7 @@ flowchart TD
 
 ## 2. Expand-and-Contract Infrastructure Separation
 
-Every utility cell is strictly split into **two independent deployment layers** inside `integrena-infra` + `utility-<customer>/deploy/`:
+Every utility cell is strictly split into **two independent deployment layers** inside `infra` + `utility-<customer>/deploy/`:
 
 | Layer | Deployed By | Resources Owned | Rollout Cadence |
 | :--- | :--- | :--- | :--- |

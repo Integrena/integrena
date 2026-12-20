@@ -1,6 +1,6 @@
 # Modular Utility Component Simulator Suite, Replay Gate & Outage Burst Benchmark
 
-Zero-external-dependency modular utility component simulators and scale verification harness for `integrena-core`
+Zero-external-dependency modular utility component simulators and scale verification harness for `integrena`
 (strictly excluded from production runtime OCI images and enforced non-importable from production
 packages via `tach.toml`).
 

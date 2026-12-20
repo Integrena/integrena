@@ -1,7 +1,7 @@
 # 11 — Cloud-Agnostic, Private Cloud & Air-Gapped On-Premises Deployment Architecture
 
 **Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
-**Dedicated Repository:** **`integrena-infra`** (`2 + N` Repo Topology)  
+**Dedicated Repository:** **`infra`** (`2 + N` Repo Topology)  
 **Supported Targets:** AWS (EKS) | Microsoft Azure (AKS) | GCP (GKE) | Private Cloud / Bare Metal / Air-Gapped On-Prem Data Centers (OpenShift, Rancher RKE2, k3s)
 
 ---
@@ -14,7 +14,7 @@ Real electric, gas, and water utilities operate across wildly different hosting 
 
 To serve every utility from **one single codebase** without forks or rewrites, Integrena enforces a strict **Open-Wire-Protocol Law**:
 
-> **Hard Architectural Law:** Core application packages in `integrena-core` MUST NEVER import cloud-vendor SDKs (`boto3`, `azure-*`, `google-cloud-*`) for core runtime paths. Every core integration runs exclusively over open wire protocols (`kafka://`, S3-compatible HTTP, Iceberg REST, PostgreSQL, OIDC, OTLP) and standard Kubernetes primitives. If a specific utility mandates a cloud-proprietary broker (e.g., AWS SQS/SNS or GCP Pub/Sub), it plugs in via a thin optional adapter package (`pubsub-aws` / `pubsub-gcp`) registered into `BrokerTransportRegistry` — keeping air-gapped on-prem and cross-cloud OCI images 100% free of third-party cloud SDKs.
+> **Hard Architectural Law:** Core application packages in `integrena` MUST NEVER import cloud-vendor SDKs (`boto3`, `azure-*`, `google-cloud-*`) for core runtime paths. Every core integration runs exclusively over open wire protocols (`kafka://`, S3-compatible HTTP, Iceberg REST, PostgreSQL, OIDC, OTLP) and standard Kubernetes primitives. If a specific utility mandates a cloud-proprietary broker (e.g., AWS SQS/SNS or GCP Pub/Sub), it plugs in via a thin optional adapter package (`pubsub-aws` / `pubsub-gcp`) registered into `BrokerTransportRegistry` — keeping air-gapped on-prem and cross-cloud OCI images 100% free of third-party cloud SDKs.
 
 ---
 
@@ -35,12 +35,12 @@ To serve every utility from **one single codebase** without forks or rewrites, I
 
 ---
 
-## 3. Repository Structure of `integrena-infra`
+## 3. Repository Structure of `infra`
 
-`integrena-infra` is owned by **Cloud / Platform Security Engineering** — strictly separated from `integrena-core` (application code) so utility CloudOps/Security teams can audit infrastructure modules independently without exposing application IP.
+`infra` is owned by **Cloud / Platform Security Engineering** — strictly separated from `integrena` (application code) so utility CloudOps/Security teams can audit infrastructure modules independently without exposing application IP.
 
 ```text
-integrena-infra/
+infra/
 ├── charts/
 │   └── integrena-cell/                    # 100% CLOUD & ON-PREM AGNOSTIC HELM CHART (Versioned OCI Chart)
 │       ├── Chart.yaml                     #   SemVer versioned (e.g. 1.2.0)
@@ -95,7 +95,7 @@ utility-acme-power/
 │   │   ├── values-dev.yaml
 │   │   ├── values-qa.yaml
 │   │   └── values-prod.yaml               # Points to AWS / Azure / On-Prem endpoints & ESO SecretStore
-│   └── infra/                             # Thin bootstrap calling ONE provider from integrena-infra==1.2.0
+│   └── infra/                             # Thin bootstrap calling ONE provider from infra==1.2.0
 │       └── main.tf (or __main__.py)       #   e.g. providers/aws  OR  providers/azure  OR  providers/onprem
 ```
 
@@ -118,6 +118,6 @@ Because the app layer runs on Kubernetes everywhere, **bulkhead security isolati
 
 ## 6. Air-Gapped / Offline Utility Release Process
 
-1. **Build & Sign (Connected CI):** `integrena-core` + `integrena-infra` build immutable Docker images (`runtime`, `api`, `web`, `sftpgo`, `polaris`, `temporal`), generate CycloneDX SBOMs, scan with Trivy (0 Critical/High CVEs), and sign with Cosign.
+1. **Build & Sign (Connected CI):** `integrena` + `infra` build immutable Docker images (`runtime`, `api`, `web`, `sftpgo`, `polaris`, `temporal`), generate CycloneDX SBOMs, scan with Trivy (0 Critical/High CVEs), and sign with Cosign.
 2. **Package Offline Bundle:** `airgap-bundle/build-bundle.sh` produces `integrena-cell-v1.2.0-airgap.tar.zst` + SHA-256 manifest.
 3. **Transfer & Verify (Utility Data Center):** Utility security team verifies Cosign signatures, pushes images to their internal Harbor/Nexus registry, and deploys via `helm upgrade --install` — **100% deterministic, zero external cloud calls**.

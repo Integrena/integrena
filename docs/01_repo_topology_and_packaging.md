@@ -1,7 +1,7 @@
 # 01 — Repository Topology, Package Boundaries & Release Governance
 
 **Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
-**Architectural Pattern:** `2 + N` Repository Model (`integrena-core` App Monorepo + `integrena-infra` Cloud-Agnostic K8s/Helm & IaC Repo + 1 Thin Delivery Repo per Utility + 1 Reference Sandbox)
+**Architectural Pattern:** `2 + N` Repository Model (`integrena` App Monorepo + `infra` Cloud-Agnostic K8s/Helm & IaC Repo + 1 Thin Delivery Repo per Utility + 1 Reference Sandbox)
 
 ---
 
@@ -11,20 +11,20 @@
 | :--- | :--- | :--- |
 | **Single Monorepo (Core + Infra + All Utilities)** | **Rejected** | Legal/NERC CIP risk (Utility A's custom SAP Z-table code and sample payloads sit beside Utility B's); impossible to grant Utility A direct Git access or clean BYOC IaC audit. |
 | **15 Core Micro-Repos** | **Rejected** | Cross-package refactoring across canonical models, Polars engine, connectors, platform libraries, and Ops UI turns into painful lockstep version PRs. |
-| **`2 + N` (`integrena-core` + `integrena-infra` + `utility-<name>`)** | **Selected (Gold Standard)** | Atomic velocity inside Core App IP + dedicated Cloud Security ownership of `integrena-infra` (clean BYOC & On-Prem audits) + hard security/legal/release isolation per utility. |
+| **`2 + N` (`integrena` + `infra` + `utility-<name>`)** | **Selected (Gold Standard)** | Atomic velocity inside Core App IP + dedicated Cloud Security ownership of `infra` (clean BYOC & On-Prem audits) + hard security/legal/release isolation per utility. |
 
 ---
 
-## 2. Repo 1: `integrena-core` (Core Product Monorepo — Zero Cloud/IaC Lock-In)
+## 2. Repo 1: `integrena` (Core Product Monorepo — Zero Cloud/IaC Lock-In)
 
-Owned by Core Application Engineering. Publishes versioned SemVer Python wheels (Private PyPI / OCI registry) and signed container images (`integrena-runtime` base worker image, `api`, `integrena-web`). **Contains zero cloud-vendor SDKs, zero cloud IaC, and zero live customer infra.** *(For `integrena-infra`, see [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md).)*
+Owned by Core Application Engineering. Publishes versioned SemVer Python wheels (Private PyPI / OCI registry) and signed container images (`integrena-runtime` base worker image, `api`, `integrena-web`). **Contains zero cloud-vendor SDKs, zero cloud IaC, and zero live customer infra.** *(For `infra`, see [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md).)*
 
 Directory names, distribution names in `pyproject.toml`, and Python import namespaces follow a **strict 2-layer capability architecture** (`platform/` + `solutions/`) with zero `packages/` middle layer and no redundant `integrena-` / `integrena_` prefix:
 * **Layer 1 (`platform/*`)**: 100% industry-agnostic single-capability packages (`seedwork`, `config`, `observability`, `secret_store`, `security`, `authz`, `database`, `pubsub`, `temporal`, `strace`, `replay`, `notification`, `audit`, `connections`, `delivery_ledger`, `entity_map`, `webhooks`, `storage`, `sftp`, `http_client`, `olap`), with `@integrena/ui` under `core/ui` so Python platform packages stay 100% Python.
 * **Layer 2 (`solutions/energy/*`)**: All Energy vertical packages (`energy_canonical`, `energy_store`, `energy_ami`, `energy_connectors`, `energy_workflows`).
 
 ```text
-integrena-core/
+integrena/
 ├── platform/                        # LAYER 1: 100% Industry-Agnostic Single-Capability Libraries
 │   ├── seedwork/                    # Distribution: seedwork — 100% Pure Stdlib Kernel (Result, DomainError, AggregateRoot, prefix IDs)
 │   ├── config/                      # Distribution: config (CellSettings)
@@ -158,11 +158,11 @@ utility-acme-power/
 │   ├── uat.yaml
 │   └── prod.yaml                    #   Secrets NEVER stored here (K8s External Secrets / Vault refs)
 ├── deploy/                          # Customer's live deployment (AWS / Azure / GCP / On-Prem K8s)
-│   ├── helm/                        #   Helm values overriding integrena-infra/charts/integrena-cell==1.4.2
+│   ├── helm/                        #   Helm values overriding infra/charts/integrena-cell==1.4.2
 │   │   ├── values-dev.yaml
 │   │   ├── values-qa.yaml
 │   │   └── values-prod.yaml
-│   └── infra/                       #   Thin provider bootstrap (aws / azure / onprem) pinning integrena-infra==1.4.2
+│   └── infra/                       #   Thin provider bootstrap (aws / azure / onprem) pinning infra==1.4.2
 ├── tests/
 │   ├── unit/                        # Pure mapper & Temporal time-skipping flow tests
 │   └── fixtures/                    # Sanitized sample CMEP / MultiSpeak XML files
@@ -178,8 +178,8 @@ utility-acme-power/
 
 ## 5. Reference Sandbox Repo (`utility-reference-sandbox`)
 
-A dedicated internal repo structured **identically** to `utility-<customer>`, wired into `integrena-core` release CI:
-* Tests every new `integrena-core` release candidate against mock Landis+Gyr, Itron, Siemens, Oracle MDM, and SAP IS-U simulators.
+A dedicated internal repo structured **identically** to `utility-<customer>`, wired into `integrena` release CI:
+* Tests every new `integrena` release candidate against mock Landis+Gyr, Itron, Siemens, Oracle MDM, and SAP IS-U simulators.
 * Runs the 10M-interval Polars benchmark and 500K-event storm chaos test before a SemVer tag (`v1.x.y`) is published to the private PyPI / OCI artifact registry.
 * Doubles as the **golden cookiecutter template** when onboarding a new utility customer (new customer cell spun up in <1 day).
 
@@ -193,11 +193,11 @@ A dedicated internal repo structured **identically** to `utility-<customer>`, wi
 * **Branch Protection:** Both `development` and `main` require Pull Requests + passing CI status checks (no direct pushes).
 
 ### Release Cadence
-1. **Core Release (`integrena-core`):**
+1. **Core Release (`integrena`):**
    * Merge to `main` → CI runs `ruff`, `mypy --strict`, `tach check`, Semgrep, unit + Postgres Narrow Integration tests, `scripts/check_coverage.py`, `web` (`tsc`, `oxlint`, `vitest`), and `utility-reference-sandbox` E2E suite.
    * Tagging `v1.4.2` publishes:
      * Python wheels (`seedwork`, `config`, `observability`, `secret-store`, `security`, `authz`, `database`, `pubsub`, `temporal`, `strace`, `replay`, `notification`, `audit`, `connections`, `delivery-ledger`, `entity-map`, `webhooks`, `storage`, `sftp`, `http-client`, `olap`, `energy-canonical`, `energy-store`, `energy-ami`, `energy-connectors`, `energy-workflows`) to private PyPI / OCI registry.
-     * Immutable Docker images (`integrena-runtime:1.4.2` base worker image, `integrena-api:1.4.2`, `integrena-web:1.4.2`) signed with Cosign + SBOM to private OCI registry (and offline air-gap bundle via `integrena-infra`).
+     * Immutable Docker images (`integrena-runtime:1.4.2` base worker image, `integrena-api:1.4.2`, `integrena-web:1.4.2`) signed with Cosign + SBOM to private OCI registry (and offline air-gap bundle via `infra`).
 2. **Utility Promotion & Safe Temporal Workflow Rollouts (`utility-<customer>`):**
    * Utility upgrades are explicit 1-line version bumps in `pyproject.toml` + `Dockerfile` reviewed via PR.
    * Promotes strictly through **`Dev → QA → UAT (Utility CAB Sign-Off) → Prod`**.

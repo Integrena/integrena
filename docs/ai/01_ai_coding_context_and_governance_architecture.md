@@ -1,4 +1,4 @@
-# AI Coding Context, Live Metadata MCP & Governance Architecture (`integrena-core`)
+# AI Coding Context, Live Metadata MCP & Governance Architecture (`integrena`)
 
 **Status:** Planned (Future Implementation Blueprint)  
 **Target Audience:** Platform Engineers, Solution Engineers, and AI Coding Agents (**Codex, Antigravity, Claude Code, Cursor**)
@@ -9,7 +9,7 @@
 
 When Solution Engineers build new customer workflows, entity mappings, and connector integrations using AI coding assistants (**Codex, Antigravity, Claude Code, Cursor**), the AI needs three concrete capabilities to produce production-grade code on the first pass:
 
-1. **Architectural & Pattern Fluency:** Authoritative repo-native instructions and skills so generated code follows `integrena-core` Temporal, Canonical, and Hexagonal standards automatically.
+1. **Architectural & Pattern Fluency:** Authoritative repo-native instructions and skills so generated code follows `integrena` Temporal, Canonical, and Hexagonal standards automatically.
 2. **Live Utility Cell Metadata Context:** Zero-lag access via **Model Context Protocol (MCP)** to live Canonical schemas, discovered source connection schemas, Lakehouse tables, registered workflows, and PII classifications.
 3. **Deterministic Governance & Verification:** Automated static, dependency, security, and replay checks plus PII/lineage metadata enforcement across both local IDE workflows and CI.
 
@@ -72,7 +72,7 @@ Extend `.agents/` so every coding assistant receives consistent, actionable inst
 
 ## 4. Pillar 2 — Lightweight Read-Only "Integrena Catalog MCP"
 
-Implement a clean, read-only **Integrena Catalog MCP Server** (invokable locally via `uv run python -m ...` over `stdio` or HTTP SSE for IDE/agent clients) backed directly by `integrena-core` introspection, PostgreSQL, and Polaris REST.
+Implement a clean, read-only **Integrena Catalog MCP Server** (invokable locally via `uv run python -m ...` over `stdio` or HTTP SSE for IDE/agent clients) backed directly by `integrena` introspection, PostgreSQL, and Polaris REST.
 
 ### 4.1 MCP Tool Surface
 

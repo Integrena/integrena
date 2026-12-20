@@ -24,7 +24,7 @@ members = [
     "http-api",
     "http-client",
     "identity",
-    "integrena-core",
+    "integrena",
     "notification",
     "observability",
     "olap",
@@ -1323,7 +1323,7 @@ wheels = [
 ]
 
 [[package]]
-name = "integrena-core"
+name = "integrena"
 version = "0.1.0"
 source = { virtual = "." }
 
