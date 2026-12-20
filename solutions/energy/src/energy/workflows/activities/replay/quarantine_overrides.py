@@ -59,7 +59,7 @@ _INT64_COERCER = _ColumnCoercer(arrow_type=pa.int64(), coerce=_coerce_int)
 _EDITABLE_QUARANTINE_COERCERS: Mapping[str, _ColumnCoercer] = MappingProxyType(
     {
         "meter_serial": _STR_COERCER,
-        "service_point_id": _STR_COERCER,
+        "service_point_code": _STR_COERCER,
         "profile_type": _STR_COERCER,
         "obis_code": _STR_COERCER,
         "raw_captured_at": _STR_COERCER,

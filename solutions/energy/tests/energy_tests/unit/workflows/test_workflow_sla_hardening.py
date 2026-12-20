@@ -233,7 +233,7 @@ async def test_reprocess_quarantine_coordinator_enforces_decoded_table_budget() 
         "bronze_uri": ["bronze/q1.csv"],
         "row_index": [0],
         "meter_serial": ["M-1"],
-        "service_point_id": ["SP-1"],
+        "service_point_code": ["SP-1"],
         "profile_type": ["INTERVAL"],
         "obis_code": ["1-0:1.8.0"],
         "raw_captured_at": ["2026-06-01T00:15:00Z"],

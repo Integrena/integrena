@@ -35,7 +35,7 @@ from energy.logic.vee.engine_rules.policy import (
     DstAmbiguousPolicy,
     VeePolicy,
 )
-from energy.logic.vee.pipeline.process_bronze_batch import (
+from energy.logic.vee.pipeline import (
     InMemoryMeterAssetSnapshot,
     ProcessBronzeBatchCommand,
     ProcessBronzeBatchCoordinator,

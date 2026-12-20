@@ -7,7 +7,7 @@
 
 ## 1. Transactional App-to-App Sync in Utilities (Lane 3: `commands-erp`)
 
-Alongside high-volume AMI telemetry (Lane 1) and Storm Outages (Lane 2), every utility runs mission-critical **transactional app-to-app synchronizations**:
+Alongside high-volume AMI telemetry (Lane 1) and Outage Bursts (Lane 2), every utility runs mission-critical **transactional app-to-app synchronizations**:
 
 * **CIS / CRM (SAP IS-U, Oracle CC&B, Salesforce) ↔ MDM ↔ HES:** Customer Move-In / Move-Out, Meter Install / Swap / Retire (`meter_assets` SCD Type-2), Service Point lifecycle, Remote Connect / Disconnect commands.
 * **Field Service (IBM Maximo, SAP PM) ↔ CIS / ERP:** Truck-roll Work Orders, Field Meter Verification, Contractor Vendor Invoices & Purchase Orders.
@@ -125,7 +125,7 @@ Integrena **does NOT rebuild solved engineering from scratch**. Roughly **75–8
 | **`config-sync`** | **❌ DROP (0%)** | — | Control-Plane → Data-Plane SSE replication — eliminated by Single-Tenant Utility Cells. |
 | **`orchestration`** | **🔄 SWAP TO TEMPORAL** | `platform/temporal` (Temporal Python SDK) | Replaced by Temporal (native multi-hour workflows, signals, live `@workflow.query`, `Replayer`, Web UI). |
 | **`scheduler`** | **🔄 SWAP TO TEMPORAL** | Temporal Schedules | Replaced by native Temporal Schedules (Iceberg compaction, Cert expiry, Feeder outage sweep). |
-| **`pubsub` (`db://`)** | **🔄 SWAP TO KAFKA** | `platform/pubsub` (`confluent-kafka` / `librdkafka` + Redpanda / Strimzi) | Postgres pub/sub cannot absorb 500K storm Last-Gasp events/2 min; Kafka handles it natively. |
+| **`pubsub` (`db://`)** | **🔄 SWAP TO KAFKA** | `platform/pubsub` (`confluent-kafka` / `librdkafka` + Redpanda / Strimzi) | Postgres pub/sub cannot absorb 500K outage-burst Last-Gasp events/2 min; Kafka handles it natively. |
 | **`outbox`** | **🔄 SIMPLIFY** | Temporal + `delivery_ledger` | Mostly superseded by Temporal durability + Two-Phase `delivery_ledger` (only retain tiny outbox if transactional CDC→Kafka atomicity is needed). |
 | **`identity`** (4-Layer Local PDP + `ltree`) | **✅ REUSE AUTHZ (~70%)** | `platform/authz` + `apps/api/auth` | **Keep** the 4-Layer Local PDP (`ltree` utility Region/Circle/Division hierarchy + fail-closed `503` capability checks); **drop** multi-tenant SaaS signup & Casdoor-specific admin coupling — authenticate purely via standard OIDC (`Entra ID` / `Okta` / `Keycloak`). |
 

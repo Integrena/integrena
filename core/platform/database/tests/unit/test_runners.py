@@ -51,7 +51,7 @@ class _StubRunnerProvider(DatabaseProvider):
 
 
 @pytest.mark.unit
-def test_redact_database_url_hides_credentials_for_valid_and_malformed_dsns() -> None:
+def test_redact_database_url_hides_credentials_for_all_dsns() -> None:
     redacted_valid = redact_database_url("postgresql://admin:super_secret_pw@db.local:5432/cell")
     assert "super_secret_pw" not in redacted_valid
     assert "db.local" in redacted_valid
@@ -125,7 +125,7 @@ async def test_run_db_write_result_rolls_back_on_err() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_run_db_write_result_rolls_back_and_reraises_on_exception() -> None:
+async def test_run_db_write_result_rolls_back_reraises_on_exception() -> None:
     fake_session = _StubRunnerSession()
     provider = _StubRunnerProvider(fake_session)
 

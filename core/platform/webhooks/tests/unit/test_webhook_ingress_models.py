@@ -124,7 +124,7 @@ def test_webhook_event_route_enforces_data_vs_command_dispatch_invariants() -> N
 
 
 @pytest.mark.unit
-def test_webhook_endpoint_enforces_mtls_subject_and_explicit_case_insensitive_priority() -> None:
+def test_webhook_endpoint_enforces_mtls_subject_explicit_priority() -> None:
     missing_mtls = WebhookEndpoint.create(
         endpoint_slug="mtls-partner",
         name="mTLS Partner",

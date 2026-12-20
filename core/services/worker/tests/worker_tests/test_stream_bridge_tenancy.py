@@ -152,7 +152,7 @@ async def test_stream_bridge_isolates_nack_to_failing_tenant_group() -> None:
 
 
 @pytest.mark.unit
-def test_stream_tenancy_merge_dispositions_and_scope_helpers() -> None:
+def test_stream_tenancy_merge_dispositions_scope_helpers() -> None:
     msg = _make_message(ack_token="t1", tenant_id="tenant-a")
     empty_disp = merge_batch_dispositions((), {}, ())
     assert empty_disp.default_verdict is ConsumerVerdict.ACK
@@ -178,7 +178,7 @@ def test_stream_tenancy_merge_dispositions_and_scope_helpers() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_build_standalone_stream_tenancy_bundle_wires_and_closes_cleanly() -> None:
+async def test_build_standalone_stream_tenancy_bundle_wires_closes_cleanly() -> None:
     bundle = build_standalone_stream_tenancy_bundle(
         RuntimeSettings.from_env(
             {
@@ -200,7 +200,7 @@ async def test_build_standalone_stream_tenancy_bundle_wires_and_closes_cleanly()
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_stream_bridge_signal_and_start_async_enforce_workflow_scope() -> None:
+async def test_stream_bridge_signal_start_async_enforce_workflow_scope() -> None:
     raw_repo = _InMemoryRawEventRepo()
     resolver = _FakeCorrelationResolver(
         {

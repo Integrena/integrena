@@ -10,6 +10,7 @@ import ssl
 from collections.abc import Mapping
 from datetime import UTC, datetime
 from email.message import EmailMessage
+from typing import Protocol
 from urllib.parse import urlsplit
 
 import httpx
@@ -664,6 +665,26 @@ def _send_smtp_sync(
     raise OSError(f"Unable to connect to any SSRF-validated IP for SMTP host '{smtp_host}'")
 
 
+class SmtpSenderFn(Protocol):
+    """Typed callable contract for synchronous IP-pinned SMTP message transmission."""
+
+    def __call__(
+        self,
+        *,
+        pinned_ips: tuple[str, ...],
+        smtp_host: str,
+        smtp_port: int,
+        use_tls: bool,
+        implicit_tls: bool,
+        username: str | None,
+        password: str | None,
+        from_address: str,
+        to_addresses: list[str],
+        subject: str,
+        body: str,
+    ) -> None: ...
+
+
 class SmtpEmailChannelStrategy:
     """Off-loop IP-pinned SSRF-guarded SMTP email delivery using secret_store credentials and TLS."""
 
@@ -674,11 +695,13 @@ class SmtpEmailChannelStrategy:
         ssrf_policy: SsrfPolicy | None = None,
         resolver: AsyncHostResolverPort | None = None,
         default_from_address: str = "alerts@localhost",
+        smtp_sender: SmtpSenderFn = _send_smtp_sync,
     ) -> None:
         self._secrets = secret_provider
         self._ssrf = ssrf_policy or SsrfPolicy()
         self._resolver = resolver
         self._default_from_address = default_from_address.strip() or "alerts@localhost"
+        self._smtp_sender = smtp_sender
 
     async def deliver(
         self, context: ChannelDeliveryContext
@@ -804,7 +827,7 @@ class SmtpEmailChannelStrategy:
 
         try:
             await asyncio.to_thread(
-                _send_smtp_sync,
+                self._smtp_sender,
                 pinned_ips=pinned_ips,
                 smtp_host=cleaned_host,
                 smtp_port=raw_port,
@@ -819,19 +842,19 @@ class SmtpEmailChannelStrategy:
                 subject=title,
                 body=body_text,
             )
-        except ValueError as exc:
-            return Result.fail(
-                NotificationTerminalDeliveryError(
-                    code="EMAIL_INVALID_HEADER",
-                    message=f"Invalid SMTP message headers: {scrub_string_value(str(exc))}",
-                )
-            )
         except ssl.SSLCertVerificationError as exc:
             return Result.fail(
                 NotificationTerminalDeliveryError(
                     code="SMTP_TLS_CERT_ERROR",
                     message=f"SMTP TLS certificate verification failed: {scrub_string_value(str(exc))}",
                     remediation_hint="Install a valid TLS certificate matching the SMTP hostname.",
+                )
+            )
+        except ValueError as exc:
+            return Result.fail(
+                NotificationTerminalDeliveryError(
+                    code="EMAIL_INVALID_HEADER",
+                    message=f"Invalid SMTP message headers: {scrub_string_value(str(exc))}",
                 )
             )
         except smtplib.SMTPAuthenticationError as exc:

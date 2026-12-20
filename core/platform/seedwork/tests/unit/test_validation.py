@@ -15,7 +15,7 @@ from seedwork import (
 
 
 @pytest.mark.unit
-def test_is_valid_sha256_accepts_lowercase_hex_and_rejects_invalid() -> None:
+def test_is_valid_sha256_validates_lowercase_hex_format() -> None:
     assert is_valid_sha256("a" * 64) is True
     assert is_valid_sha256("0123456789abcdef" * 4) is True
     assert is_valid_sha256("A" * 64) is False
@@ -49,7 +49,7 @@ def test_normalize_optional_utc_converts_offset_timestamps() -> None:
 
 
 @pytest.mark.unit
-def test_validate_http_status_code_checks_rfc_range_and_booleans() -> None:
+def test_validate_http_status_code_checks_rfc_range_rejects_booleans() -> None:
     assert validate_http_status_code(None) is None
     assert validate_http_status_code(200) is None
     assert validate_http_status_code(599) is None

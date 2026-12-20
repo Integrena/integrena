@@ -197,7 +197,7 @@ def test_zonos_parser_quarantines_malformed_envelopes_direct_records() -> None:
     assert sum(1 for r in rows if r["parse_error_code"] == "MALFORMED_RECORD_SCHEMA") == 5
     valid_row = next(r for r in rows if r["parse_error_code"] is None)
     assert valid_row["meter_serial"] == "MTR-FALLBACK"
-    assert valid_row["service_point_id"] == "SP-Z1"
+    assert valid_row["service_point_code"] == "SP-Z1"
     assert valid_row["vendor_quality_flag"] == QualityFlag.POWER_FAIL_PARTIAL.value
 
 
@@ -305,7 +305,7 @@ def test_siemens_parser_streams_energyip_xml_payload_preserves_small_wh_fixed_po
     rows = table.to_pylist()
     assert len(rows) == 2
     assert rows[0]["meter_serial"] == "SIE-XML-1"
-    assert rows[0]["service_point_id"] == "PRM-9"
+    assert rows[0]["service_point_code"] == "PRM-9"
     assert rows[0]["raw_value"] == "1.5"
     assert rows[0]["vendor_quality_flag"] == QualityFlag.ESTIMATED.value
     assert rows[1]["obis_code"] == "1-0:2.8.0*255"
@@ -462,7 +462,7 @@ def test_csv_parser_handles_utf8_bom_uppercase_headers_multiline_quotes() -> Non
     row = table.to_pylist()[0]
     assert row["meter_serial"] == "MTR-BOM"
     assert row["raw_value"] == "0.0"
-    assert row["service_point_id"] == "SP line1\nline2"
+    assert row["service_point_code"] == "SP line1\nline2"
 
 
 @pytest.mark.unit

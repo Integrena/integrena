@@ -25,7 +25,7 @@ To serve every utility from **one single codebase** without forks or rewrites, I
 | **Compute & Bulkheads** | **Kubernetes (1 Universal Helm Chart)** | Amazon EKS | Azure AKS | Red Hat OpenShift / Rancher RKE2 / Bare-Metal K8s |
 | **Object Storage (Bronze / Silver / Claim-Check)** | **S3-Compatible HTTP API** (`obstore` / Rust `object_store`) | Amazon S3 (Object Lock WORM) | Azure Blob / ADLS Gen2 (native `obstore` or S3 Gateway) | **MinIO** or **Ceph RGW** (native S3 Object Lock WORM!) |
 | **Lakehouse Table Format** | **Apache Iceberg REST Catalog** (Open HTTP Spec) | **Apache Polaris** / Lakekeeper *(or Glue Iceberg REST)* | **Apache Polaris** / Lakekeeper on AKS | **Apache Polaris** / Lakekeeper on K8s |
-| **Event Streaming & Storm Bus** | **Apache Kafka Wire Protocol** (`confluent-kafka` / `librdkafka`) | Amazon MSK / Confluent | Azure Event Hubs (Kafka API) / Confluent | **Strimzi Kafka** or **Redpanda** on K8s |
+| **Event Streaming & Outage-Burst Bus** | **Apache Kafka Wire Protocol** (`confluent-kafka` / `librdkafka`) | Amazon MSK / Confluent | Azure Event Hubs (Kafka API) / Confluent | **Strimzi Kafka** or **Redpanda** on K8s |
 | **Operational Database** | **PostgreSQL 16 Wire Protocol** | Amazon RDS / Aurora Multi-AZ | Azure Database for PostgreSQL Flexible | **CloudNativePG** Operator on K8s (HA + PITR) |
 | **Inbound SFTP Drop** | **SFTP → S3 API + Webhook/Kafka Event** | **SFTPGo** on EKS *(or optional AWS Transfer Family)* | **SFTPGo** on AKS | **SFTPGo** on K8s (100% air-gap compatible) |
 | **Secrets & mTLS Certs** | **K8s External Secrets Operator (ESO)** → mounted files / env | AWS Secrets Manager + KMS | Azure Key Vault | **HashiCorp Vault** or **OpenBao** (OSS) |
@@ -49,7 +49,7 @@ infra/
 │       └── templates/
 │           ├── temporal/                  #   Self-hosted Temporal Server (Frontend/History/Matching/Worker)
 │           ├── workers/
-│           │   ├── storm-outage-deploy.yaml   # HPA/KEDA auto-scaling on Kafka lag (2..30 pods)
+│           │   ├── outage-burst-deploy.yaml   # HPA/KEDA auto-scaling on Kafka lag (2..30 pods)
 │           │   ├── ami-bulk-deploy.yaml       # High-RAM Polars/Arrow pods (4 vCPU / 8-16 GB)
 │           │   └── command-erp-deploy.yaml    # Per-HES rate-limited command/ERP workers
 │           ├── ops-cockpit/
@@ -109,7 +109,7 @@ utility-acme-power/
 ## 5. Kubernetes Zero-Trust NetworkPolicy Bulkheads (Enforced Everywhere)
 
 Because the app layer runs on Kubernetes everywhere, **bulkhead security isolation works identically on AWS, Azure, and On-Premises** via K8s `NetworkPolicy`:
-* `storm-outage-worker` pods can **ONLY** talk to Kafka (`energy.outages.realtime`), PostgreSQL, and OMS — **blocked at L3/L4** from S3 Bronze/Silver billing data and HES mTLS credentials.
+* `outage-burst-worker` pods can **ONLY** talk to Kafka (`energy.outages.realtime`), PostgreSQL, and OMS — **blocked at L3/L4** from S3 Bronze/Silver billing data and HES mTLS credentials.
 * `ami-bulk-worker` pods can **ONLY** talk to S3/MinIO, Polaris Iceberg Catalog, ClickHouse (optional), PostgreSQL, and Temporal — **blocked** from HES/SAP mTLS credentials.
 * `command-erp-worker` pods can **ONLY** reach explicitly allowlisted HES/MDM/SAP PrivateLink/VPN CIDRs.
 * `api` / `web` pods accept inbound traffic **only** from the internal utility Ingress/ALB and have **zero** egress to external HES/SAP endpoints.

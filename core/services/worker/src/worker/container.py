@@ -6,6 +6,7 @@ import asyncio
 import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 from types import MappingProxyType
 
 import httpx
@@ -109,6 +110,7 @@ class WorkerDependencies:
     egress_rate_limits: Mapping[str, float]
     static_egress_slugs: tuple[str, ...] = field(default=())
     mtls_configured: bool = False
+    mtls_dir: Path | None = None
     tenancy_bundle: WorkerTenancyBundle | None = None
     db_closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()
     temporal_client_interceptors: tuple[ClientInterceptor, ...] = ()

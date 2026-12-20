@@ -119,8 +119,8 @@ class MeterAsset:
     service_point_id: str | None           # MDM / CIS Service Point ID
     premise_id: str | None                 # Utility Premise ID
     sap_equipment_id: str | None           # ERP / SAP IS-U Device ID
-    transformer_id: str | None             # Distribution transformer ID (for storm outage grouping)
-    feeder_id: str | None                  # Substation feeder ID (for storm outage grouping)
+    transformer_id: str | None             # Distribution transformer ID (for outage-burst grouping)
+    feeder_id: str | None                  # Substation feeder ID (for outage-burst grouping)
     iana_timezone: str                     # e.g. "Asia/Kolkata" or "America/Chicago"
     multiplier: Decimal                    # CT/PT scaling factor (default Decimal("1"))
     register_digits: int                   # e.g. 5 or 6 (for rollover detection)
@@ -174,8 +174,8 @@ erDiagram
         varchar service_point_id "Indexed"
         varchar premise_id
         varchar sap_equipment_id "Indexed"
-        varchar transformer_id "Indexed — Storm outage grouping"
-        varchar feeder_id "Indexed — Storm outage grouping"
+        varchar transformer_id "Indexed — Outage-burst grouping"
+        varchar feeder_id "Indexed — Outage-burst grouping"
         varchar iana_timezone "Asia/Kolkata | America/Chicago"
         numeric multiplier "DEFAULT 1"
         int register_digits "DEFAULT 5"

@@ -12,6 +12,7 @@ from pubsub.adapters import (
 from pubsub.connection_factory import (
     BrokerAuthMode,
     BrokerConnectionBuilderPort,
+    BrokerConnectionBuilderRegistry,
     BrokerConnectionProfile,
     ConnectionBrokerPool,
     KafkaConnectionBuilder,
@@ -56,6 +57,7 @@ __all__ = [
     "BatchMessageHandler",
     "BrokerAuthMode",
     "BrokerConnectionBuilderPort",
+    "BrokerConnectionBuilderRegistry",
     "BrokerConnectionProfile",
     "BrokerScheme",
     "BrokerTransportPlugin",

@@ -26,7 +26,7 @@ flowchart TD
 
         subgraph Apps["Stateless App Layer (Universal Helm Chart: charts/integrena-cell)"]
             TEMP_SVC["Temporal Server Cluster"]
-            STORM_SVC["storm-outage-worker (KEDA Auto-Scale 2..30)"]
+            OUTAGE_SVC["outage-burst-worker (KEDA Auto-Scale 2..30)"]
             AMI_SVC["ami-bulk-worker (4 vCPU / 8-16 GB RAM)"]
             CMD_SVC["command-erp-worker (Per-HES Queues)"]
             API_SVC["api + web (Pure HTTP Serving)"]
@@ -68,7 +68,7 @@ Every utility cell is strictly split into **two independent deployment layers** 
 | Layer | Deployed By | Resources Owned | Rollout Cadence |
 | :--- | :--- | :--- | :--- |
 | **`providers/{aws,azure,onprem}` (Stateful Bootstrap)** | `provision-infra.yml` (Manual CAB approval in Prod) | Private Network, K8s Cluster (EKS/AKS/OpenShift), KMS/Vault, PostgreSQL 16 HA, Kafka/Redpanda, S3/MinIO WORM Buckets, Optional ClickHouse, External Secrets Store | Rare (infra upgrades only) — **MUST complete before Helm app rollout consumes new endpoints** |
-| **`charts/integrena-cell` (Stateless Helm Chart)** | `deploy-apps.yml` (Automated Dev→QA; Gated UAT→Prod; Offline Air-Gap Tarball) | Temporal Server, `storm-outage-worker`, `ami-bulk-worker`, `command-erp-worker`, `api`, `web`, `sftpgo`, `polaris`, K8s `NetworkPolicy` bulkheads, Alembic migration Job, OTel alerts | Frequent (utility flow releases & core upgrades via Cosign-signed OCI digests) |
+| **`charts/integrena-cell` (Stateless Helm Chart)** | `deploy-apps.yml` (Automated Dev→QA; Gated UAT→Prod; Offline Air-Gap Tarball) | Temporal Server, `outage-burst-worker`, `ami-bulk-worker`, `command-erp-worker`, `api`, `web`, `sftpgo`, `polaris`, K8s `NetworkPolicy` bulkheads, Alembic migration Job, OTel alerts | Frequent (utility flow releases & core upgrades via Cosign-signed OCI digests) |
 
 * **Zero Runtime Cloud Discovery:** App containers NEVER call AWS/Azure/GCP APIs at runtime; all endpoints, bucket URIs, and mounted secret paths are injected deterministically via Helm values and External Secrets Operator.
 
@@ -83,7 +83,7 @@ Every utility cell is strictly split into **two independent deployment layers** 
 3. **Immutable Regulatory Audit (WORM):** Bronze object storage enables **S3 Object Lock (WORM)** — natively supported on both Amazon S3 and On-Prem **MinIO** — with utility-configurable retention (typically 3–7 years for billing disputes) + lifecycle archival.
 4. **Least-Privilege Bulkheads (K8s `NetworkPolicy` + ServiceAccount RBAC):**
    * `ami-bulk-worker` pods: Read Bronze + Write Silver/Quarantine + Postgres + Kafka (blocked at L3/L4 from HES mTLS private keys!).
-   * `storm-outage-worker` pods: Read `energy.outages.realtime` + Postgres `meter_events` + OMS secret only (blocked from Bronze/Silver billing data!).
+   * `outage-burst-worker` pods: Read `energy.outages.realtime` + Postgres `meter_events` + OMS secret only (blocked from Bronze/Silver billing data!).
    * `command-erp-worker` pods: Mounted strictly with HES/MDM/SAP ESO secrets and egress-restricted to allowlisted utility endpoints.
 5. **Supply-Chain Integrity:** All OCI container images built in CI are scanned with Trivy (0 Critical/High CVEs), CycloneDX SBOM-generated, and signed with Cosign (verifiable offline in air-gapped data centers).
 
@@ -116,7 +116,7 @@ Because `energy_canonical`, `energy_ami`, and `energy_connectors` depend strictl
 * **Mandatory Correlation Context on Every Span & Log:**
   `trace_id`, `correlation_id`, `batch_id`, `hes_vendor`, `slice_id`, `workflow_id`, `meter_count` (never logging PII/customer addresses).
 * **Production SLOs & PagerDuty/Opsgenie Alert Triggers:**
-  * **Storm Outage Latency SLO:** P99 `outage_detected → oms_notified` **< 5.0 seconds** (alert at >3s sustained for 1 min).
+  * **Outage Burst Latency SLO:** P99 `outage_detected → oms_notified` **< 5.0 seconds** (alert at >3s sustained for 1 min).
   * **AMI Completeness SLO:** ≥ 99.9% of active meters reporting expected intervals within the utility's morning billing window (alert on completeness drop >0.5%).
   * **Quarantine Spike Alert:** >1.0% of rows in any HES batch quarantined (indicates vendor format drift or missing MeterAsset sync).
   * **Zero-Loss Integrity Alert:** Any `BatchManifest` failing reconciliation or stuck in `PROCESSING` > 30 min → immediate P1 page.
@@ -129,7 +129,7 @@ Because `energy_canonical`, `energy_ami`, and `energy_connectors` depend strictl
 | Tier | Utility Profile | PostgreSQL 16 HA | Kafka / Redpanda | K8s Compute (Workers + Temporal + Ops + SFTPGo + Polaris) | Object Storage (Bronze/Silver) + Optional ClickHouse | Est. Monthly Cloud Equivalent |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Small (Co-op / Muni)** | 100K meters (~10M rows/day) | 2 vCPU / 16 GB HA | 3 small brokers | ~12 vCPU total | ~500 GB/yr | **~\$1,800 – \$2,800 / mo** |
-| **Medium (Regional Utility)** | 1M meters (~100M rows/day) | 4 vCPU / 32 GB HA | 3 medium brokers | ~32 vCPU total (burst to 80 in storms) | ~5 TB/yr (+ ClickHouse node) | **~\$4,500 – \$7,500 / mo** |
-| **Large (IOU)** | 5M–10M meters (~1B rows/day) | 8 vCPU / 64 GB HA + Replica | 6 large brokers | ~80 vCPU baseline (burst to 250 in storms/backfills) | ~40 TB/yr (+ ClickHouse HA) | **~\$14,000 – \$24,000 / mo** |
+| **Medium (Regional Utility)** | 1M meters (~100M rows/day) | 4 vCPU / 32 GB HA | 3 medium brokers | ~32 vCPU total (burst to 80 in outage bursts) | ~5 TB/yr (+ ClickHouse node) | **~\$4,500 – \$7,500 / mo** |
+| **Large (IOU)** | 5M–10M meters (~1B rows/day) | 8 vCPU / 64 GB HA + Replica | 6 large brokers | ~80 vCPU baseline (burst to 250 in outage bursts/backfills) | ~40 TB/yr (+ ClickHouse HA) | **~\$14,000 – \$24,000 / mo** |
 
 *(Runs equivalently on AWS EKS, Azure AKS, GCP GKE, or existing On-Premises Kubernetes hardware at marginal capex — representing <5% of typical \$300K–\$2M annual utility software contracts.)*

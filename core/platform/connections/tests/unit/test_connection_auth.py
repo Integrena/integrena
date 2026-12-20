@@ -114,7 +114,7 @@ async def test_resolve_connection_auth_mtls_succeeds_when_configured() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_connection_auth_resolves_basic_json_and_colon_formats() -> None:
+async def test_resolve_connection_auth_parses_basic_secret_formats() -> None:
     json_res = await resolve_connection_auth(
         connection_id="ig_con_basic",
         auth_type=ConnectionAuthType.BASIC,

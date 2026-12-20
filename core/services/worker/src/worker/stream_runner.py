@@ -8,10 +8,9 @@ from collections.abc import Awaitable, Callable, Sequence
 
 import structlog
 
-from config import RuntimeSettings, TenancyMode
+from config import RuntimeEnvironment, RuntimeSettings, TenancyMode
 from pubsub import (
     BatchConsumerPort,
-    BrokerTransportRegistry,
     KafkaBrokerPlugin,
     MessagePublisherPort,
     dlq_topic_for,
@@ -22,6 +21,7 @@ from security import scrub_string_value
 from temporal import StreamDispatchMode, WorkflowCatalog, connect_temporal_client
 from worker._identity import unique_runtime_identity
 from worker._shutdown import run_until_shutdown
+from worker.broker_profile import build_stream_consumer_for_trigger
 from worker.catalog import build_cell_stream_triggers, build_cell_workflow_catalog
 from worker.cli import WorkerCliOptions
 from worker.container import _close_resources_safely
@@ -38,7 +38,12 @@ from worker.stream_bridge import (
     build_temporal_client_dispatcher,
     build_temporal_signal_dispatcher,
 )
-from worker.stream_specs import resolve_stream_specs as _resolve_stream_specs
+from worker.stream_specs import (
+    resolve_stream_specs as _resolve_stream_specs,
+)
+from worker.stream_specs import (
+    validate_stream_connection_tenancy as _validate_stream_connection_tenancy,
+)
 from worker.stream_tenancy import build_standalone_stream_tenancy_bundle
 from worker.temporal_runner import _build_critical_tier_worker
 
@@ -108,7 +113,7 @@ async def run_stream_consumer_loop(
             topic=topic,
             group_id=group_id,
             error_code=domain_err.code,
-            error=domain_err.message,
+            error=scrub_string_value(domain_err.message),
             consecutive_errors=consecutive_errors,
             retry_backoff_seconds=backoff_s,
         )
@@ -136,24 +141,24 @@ async def run_stream_worker(
         else resolve_worker_modules(resolved_manifests)
     )
     validate_worker_startup_config(settings, worker_modules=resolved_modules)
-    resolved_catalog = (
-        workflow_catalog
-        if workflow_catalog is not None
-        else build_cell_workflow_catalog(resolved_modules)
-    )
+    _validate_stream_connection_tenancy(options, settings.tenancy_mode)
+    resolved_catalog = workflow_catalog or build_cell_workflow_catalog(resolved_modules)
     triggers_map = build_cell_stream_triggers(resolved_manifests, resolved_catalog)
     resolved_specs = _resolve_stream_specs(options, stream_triggers=triggers_map)
     role_name = (
         f"stream-{resolved_specs[0][0].trigger_name}" if len(resolved_specs) == 1 else "stream-all"
     )
-    needs_deps = options.enable_critical_worker or any(
-        spec.dispatch_mode is not StreamDispatchMode.EXECUTE_SYNC for spec, _, _ in resolved_specs
+    needs_deps = (
+        options.enable_critical_worker
+        or options.stream_connection_slug is not None
+        or any(
+            spec.dispatch_mode is not StreamDispatchMode.EXECUTE_SYNC
+            for spec, _, _ in resolved_specs
+        )
     )
     deps: WorkerDependencies | None = (
         await build_worker_dependencies(
-            settings,
-            manifests=resolved_manifests,
-            worker_modules=resolved_modules,
+            settings, manifests=resolved_manifests, worker_modules=resolved_modules
         )
         if needs_deps
         else None
@@ -192,9 +197,7 @@ async def run_stream_worker(
                 bridge = TemporalStreamBridge(
                     trigger=spec,
                     dispatch_workflow=build_temporal_client_dispatcher(
-                        temporal_client,
-                        spec,
-                        workflow_scope=workflow_scope,
+                        temporal_client, spec, workflow_scope=workflow_scope
                     ),
                     bound_tenant_scope=bound_tenant_scope,
                     workflow_scope=workflow_scope,
@@ -207,9 +210,7 @@ async def run_stream_worker(
                 bridge = TemporalStreamBridge(
                     trigger=spec,
                     start_workflow=build_temporal_async_start_dispatcher(
-                        temporal_client,
-                        spec,
-                        workflow_scope=workflow_scope,
+                        temporal_client, spec, workflow_scope=workflow_scope
                     ),
                     raw_event_repo=deps.raw_event_repo,
                     object_storage=deps.object_storage,
@@ -224,8 +225,7 @@ async def run_stream_worker(
                 resolver = resolvers.get(spec.trigger_name.strip().lower())
                 if resolver is None:
                     raise RuntimeError(
-                        f"No StreamCorrelationResolverPort registered for SIGNAL_WORKFLOW "
-                        f"trigger '{spec.trigger_name}'."
+                        f"No StreamCorrelationResolverPort registered for SIGNAL_WORKFLOW trigger '{spec.trigger_name}'."
                     )
                 bridge = TemporalStreamBridge(
                     trigger=spec,
@@ -236,39 +236,40 @@ async def run_stream_worker(
                     bound_tenant_scope=bound_tenant_scope,
                     workflow_scope=workflow_scope,
                 )
-            source_uri = f"kafka://{topic}"
-            dlq_uri = f"kafka://{dlq_topic_for(topic)}"
-            trigger_registry = BrokerTransportRegistry(
-                (
-                    KafkaBrokerPlugin(
-                        bootstrap_servers=settings.kafka_bootstrap_servers,
-                        security=security,
-                        client_id=unique_runtime_identity(
-                            f"{settings.instance_id}-stream-{spec.trigger_name}"
-                        ),
-                    ),
-                )
-            )
-            plugin_res = trigger_registry.resolve_plugin(source_uri)
-            if plugin_res.is_err:
-                err = plugin_res.unwrap_err()
-                logger.error(
-                    "stream_worker_broker_resolve_failed",
-                    source_uri=source_uri,
-                    error_code=err.code,
-                    error=err.message,
-                )
-                raise ValueError(f"Unable to resolve broker for '{source_uri}': {err.message}")
-            plugin, _ = plugin_res.unwrap()
-            consumer = plugin.build_consumer(
-                source_uri=source_uri,
+            consumer_res = await build_stream_consumer_for_trigger(
+                connection_slug=options.stream_connection_slug,
+                bootstrap_servers=settings.kafka_bootstrap_servers,
+                security=security,
+                client_id=unique_runtime_identity(
+                    f"{settings.instance_id}-stream-{spec.trigger_name}"
+                ),
+                topic=topic,
                 group_id=group_id,
                 handler=bridge.handle_batch,
                 dlq_publisher=dlq_publisher,
-                dlq_destination_uri=dlq_uri,
+                dlq_destination_uri=f"kafka://{dlq_topic_for(topic)}",
                 max_batch_size=spec.max_batch_size,
                 max_batch_wait_ms=spec.max_batch_wait_ms,
+                connection_repo=deps.connection_repo if deps is not None else None,
+                broker_pool=deps.broker_pool if deps is not None else None,
+                secret_provider=deps.secret_provider if deps is not None else None,
+                oauth2_token_manager=deps.oauth2_token_manager if deps is not None else None,
+                mtls_dir=deps.mtls_dir if deps is not None else None,
+                allow_plaintext_brokers=settings.env is RuntimeEnvironment.LOCAL,
             )
+            if consumer_res.is_err:
+                err = consumer_res.unwrap_err()
+                safe_msg = scrub_string_value(err.message)
+                logger.error(
+                    "stream_worker_broker_resolve_failed",
+                    trigger_name=spec.trigger_name,
+                    connection_slug=options.stream_connection_slug,
+                    topic=topic,
+                    error_code=err.code,
+                    error=safe_msg,
+                )
+                raise ValueError(f"Unable to build stream consumer for '{topic}': {safe_msg}")
+            consumer, _ = consumer_res.unwrap()
             consumer_bindings.append((spec, topic, group_id, consumer))
 
         fatal_errors: list[BaseException] = []
@@ -343,8 +344,4 @@ async def run_stream_worker(
             await _close_resources_safely(list(reversed(standalone_tenancy.closers)))
 
 
-__all__ = [
-    "_resolve_stream_specs",
-    "run_stream_consumer_loop",
-    "run_stream_worker",
-]
+__all__ = ["_resolve_stream_specs", "run_stream_consumer_loop", "run_stream_worker"]

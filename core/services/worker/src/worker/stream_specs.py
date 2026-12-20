@@ -4,10 +4,23 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
+from config import TenancyMode
 from runtime import StreamTriggerSpec, load_module_manifests
 from runtime.worker import resolve_worker_modules
 from worker.catalog import build_cell_stream_triggers, build_cell_workflow_catalog
 from worker.cli import WorkerCliOptions
+
+
+def validate_stream_connection_tenancy(
+    options: WorkerCliOptions,
+    tenancy_mode: TenancyMode,
+) -> None:
+    """Fail closed when --connection is used in MULTI_TENANT mode without a tenant binding."""
+    if options.stream_connection_slug is not None and tenancy_mode is TenancyMode.MULTI_TENANT:
+        raise ValueError(
+            "--connection stream overrides are not supported in MULTI_TENANT mode "
+            "because external connection slugs are tenant-scoped."
+        )
 
 
 def resolve_stream_specs(
@@ -39,11 +52,13 @@ def resolve_stream_specs(
     if not all_triggers:
         raise ValueError("No stream triggers are registered in enabled module manifests.")
     if len(all_triggers) > 1 and (
-        options.stream_topic is not None or options.stream_consumer_group is not None
+        options.stream_topic is not None
+        or options.stream_consumer_group is not None
+        or options.stream_connection_slug is not None
     ):
         raise ValueError(
-            "--topic and --consumer-group overrides require --trigger when multiple stream "
-            "triggers are registered."
+            "--topic, --consumer-group, and --connection overrides require --trigger when "
+            "multiple stream triggers are registered."
         )
     return tuple(
         (
@@ -55,4 +70,4 @@ def resolve_stream_specs(
     )
 
 
-__all__ = ["resolve_stream_specs"]
+__all__ = ["resolve_stream_specs", "validate_stream_connection_tenancy"]

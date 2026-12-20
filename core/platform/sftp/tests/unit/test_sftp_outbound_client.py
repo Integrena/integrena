@@ -132,9 +132,7 @@ async def test_sftp_outbound_client_rejects_overlong_filename() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_sftp_outbound_client_cleans_staging_file_on_transfer_error_and_scrubs_secret() -> (
-    None
-):
+async def test_sftp_outbound_client_cleans_staging_scrubs_secret_on_error() -> None:
     fail_transfer = _FakeSftpTransfer(
         fail_rename_message="remote disk full Bearer super-secret-sftp-token",
         fail_remove=True,

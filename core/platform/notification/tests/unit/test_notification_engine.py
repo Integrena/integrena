@@ -1273,7 +1273,7 @@ async def test_compile_clamps_long_rendered_title_to_256_chars() -> None:
 
 
 @pytest.mark.unit
-def test_meets_minimum_severity_and_cooldown_bucket_boundaries() -> None:
+def test_severity_cooldown_bucket_boundaries() -> None:
     assert meets_minimum_severity(NotificationSeverity.CRITICAL, NotificationSeverity.WARNING)
     assert not meets_minimum_severity(NotificationSeverity.INFO, NotificationSeverity.WARNING)
     t = datetime(2026, 12, 11, 10, 5, 30, tzinfo=UTC)

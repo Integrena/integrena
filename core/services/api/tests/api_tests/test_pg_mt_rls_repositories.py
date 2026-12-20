@@ -147,7 +147,7 @@ async def mt_pg_repos_env() -> AsyncIterator[tuple[str, str]]:
 
 @pytest.mark.narrow_integration
 @pytest.mark.asyncio
-async def test_unmodified_repositories_under_mt_rls_and_session_rebinding(
+async def test_unmodified_repositories_under_mt_rls_session_rebinding(
     mt_pg_repos_env: tuple[str, str],
 ) -> None:
     admin_url, rls_url = mt_pg_repos_env

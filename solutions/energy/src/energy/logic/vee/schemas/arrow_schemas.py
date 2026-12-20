@@ -23,7 +23,7 @@ RAW_PARSED_SCHEMA: pa.Schema = pa.schema(
     (
         pa.field("row_index", pa.int64(), nullable=False),
         pa.field("meter_serial", pa.string(), nullable=True),
-        pa.field("service_point_id", pa.string(), nullable=True),
+        pa.field("service_point_code", pa.string(), nullable=True),
         pa.field("profile_type", pa.string(), nullable=False),
         pa.field("obis_code", pa.string(), nullable=True),
         pa.field("raw_captured_at", pa.string(), nullable=True),
@@ -47,8 +47,8 @@ RAW_PARSED_SCHEMA: pa.Schema = pa.schema(
 SILVER_READINGS_SCHEMA: pa.Schema = pa.schema(
     (
         pa.field("meter_serial", pa.string(), nullable=False),
-        pa.field("service_point_id", pa.string(), nullable=True),
-        pa.field("premise_id", pa.string(), nullable=True),
+        pa.field("service_point_code", pa.string(), nullable=True),
+        pa.field("premise_code", pa.string(), nullable=True),
         pa.field("feeder_id", pa.string(), nullable=True),
         pa.field("transformer_id", pa.string(), nullable=True),
         pa.field("profile_type", pa.string(), nullable=False),
@@ -88,7 +88,7 @@ QUARANTINE_READINGS_SCHEMA: pa.Schema = pa.schema(
         pa.field("bronze_uri", pa.string(), nullable=False),
         pa.field("row_index", pa.int64(), nullable=False),
         pa.field("meter_serial", pa.string(), nullable=True),
-        pa.field("service_point_id", pa.string(), nullable=True),
+        pa.field("service_point_code", pa.string(), nullable=True),
         pa.field("profile_type", pa.string(), nullable=False),
         pa.field("obis_code", pa.string(), nullable=True),
         pa.field("raw_captured_at", pa.string(), nullable=True),
@@ -114,8 +114,8 @@ QUARANTINE_READINGS_SCHEMA: pa.Schema = pa.schema(
 METER_ASSET_SNAPSHOT_SCHEMA: pa.Schema = pa.schema(
     (
         pa.field("meter_serial", pa.string(), nullable=False),
-        pa.field("service_point_id", pa.string(), nullable=True),
-        pa.field("premise_id", pa.string(), nullable=True),
+        pa.field("service_point_code", pa.string(), nullable=True),
+        pa.field("premise_code", pa.string(), nullable=True),
         pa.field("feeder_id", pa.string(), nullable=True),
         pa.field("transformer_id", pa.string(), nullable=True),
         pa.field("iana_timezone", pa.string(), nullable=False),
@@ -139,8 +139,8 @@ def empty_table(schema: pa.Schema) -> pa.Table:
 def meter_assets_to_arrow_table(assets: Sequence[MeterAssetVeeSnapshot]) -> pa.Table:
     """Convert SCD-2 MeterAssetVeeSnapshot projections into a compact Arrow snapshot table.
 
-    ``service_point_id`` / ``premise_id`` Arrow columns carry upstream business codes
-    (``service_point_code`` / ``premise_code``) so Silver Parquet never stores surrogate IDs.
+    ``service_point_code`` / ``premise_code`` Arrow columns carry upstream business codes
+    so Silver Parquet never stores surrogate IDs.
     """
     if not assets:
         return empty_table(METER_ASSET_SNAPSHOT_SCHEMA)

@@ -56,7 +56,7 @@ class _FakeScheduleClient:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_save_entities_persists_scoped_schedule_id_and_deletes_via_mt_ops() -> None:
+async def test_save_entities_persists_scoped_schedule_id_deletes_via_mt_ops() -> None:
     repo = InMemoryConnectionRepo()
     ops_store = InMemoryPlatformOpsStore()
     now = datetime(2026, 12, 18, 12, 0, tzinfo=UTC)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+from types import MappingProxyType
 from typing import BinaryIO
 
 import pyarrow as pa
@@ -12,13 +13,13 @@ from energy.entities.models import (
     QualityFlag,
 )
 from energy.logic.vee.ports.storage import BatchIngestContext
-from energy.normalizers.parsers._batch_builder import (
+from energy.normalizers.parsers._batch_builder import dispatch_vendor_stream
+from energy.normalizers.parsers._row_coercion import (
     RawParsedRow,
     coerce_optional_float,
     coerce_optional_int,
     coerce_optional_str,
     default_interval_minutes_for_profile,
-    dispatch_vendor_stream,
     emit_dual_channel_rows,
     first_present,
     map_vendor_quality,
@@ -26,16 +27,18 @@ from energy.normalizers.parsers._batch_builder import (
 )
 from seedwork import DomainError, Result
 
-LANDIS_QUALITY_FLAGS: dict[str, QualityFlag] = {
-    "VALID": QualityFlag.VALIDATED,
-    "VALIDATED": QualityFlag.VALIDATED,
-    "OK": QualityFlag.VALIDATED,
-    "ESTIMATED": QualityFlag.ESTIMATED,
-    "EST": QualityFlag.ESTIMATED,
-    "POWER_FAIL": QualityFlag.POWER_FAIL_PARTIAL,
-    "POWER_DOWN": QualityFlag.POWER_FAIL_PARTIAL,
-    "RAW": QualityFlag.RAW_UNVALIDATED,
-}
+LANDIS_QUALITY_FLAGS: Mapping[str, QualityFlag] = MappingProxyType(
+    {
+        "VALID": QualityFlag.VALIDATED,
+        "VALIDATED": QualityFlag.VALIDATED,
+        "OK": QualityFlag.VALIDATED,
+        "ESTIMATED": QualityFlag.ESTIMATED,
+        "EST": QualityFlag.ESTIMATED,
+        "POWER_FAIL": QualityFlag.POWER_FAIL_PARTIAL,
+        "POWER_DOWN": QualityFlag.POWER_FAIL_PARTIAL,
+        "RAW": QualityFlag.RAW_UNVALIDATED,
+    }
+)
 
 _XML_READING_TAGS = frozenset({"meterreading", "intervalreading", "reading"})
 _XML_ANCESTOR_KEYS = frozenset(
@@ -90,8 +93,10 @@ class LandisGyrParser:
             )
             or context.default_meter_serial
         )
-        service_point_id = coerce_optional_str(
-            first_present(payload, "service_point_id", "servicepointid", "spid")
+        service_point_code = coerce_optional_str(
+            first_present(
+                payload, "service_point_code", "service_point_id", "servicepointid", "spid"
+            )
         )
         raw_ts = coerce_optional_str(
             first_present(
@@ -134,7 +139,7 @@ class LandisGyrParser:
 
         yield from emit_dual_channel_rows(
             meter_serial=meter_serial,
-            service_point_id=service_point_id,
+            service_point_code=service_point_code,
             profile_type=profile_type,
             explicit_obis=explicit_obis,
             raw_captured_at=raw_captured if raw_captured is not None else raw_ts,

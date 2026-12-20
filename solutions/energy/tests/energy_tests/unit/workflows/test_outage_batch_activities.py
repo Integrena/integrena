@@ -204,7 +204,7 @@ async def test_outage_batch_activities_chunks_unmapped_singles_into_batched_oms_
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_batch_activities_enriches_topology_and_rejects_corrupt() -> None:
+async def test_outage_batch_activities_enriches_topology_rejects_corrupt() -> None:
     asset_repo = InMemoryMeterAssetRepo(
         [
             make_meter_asset("M-100", HesVendor.LANDIS_GYR, "lg-1"),
@@ -265,7 +265,7 @@ async def test_outage_batch_activities_enriches_topology_and_rejects_corrupt() -
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_batch_activities_deduplicates_skips_restored_and_groups_xfmr() -> None:
+async def test_outage_batch_activities_deduplicates_skips_restored_groups_xfmr() -> None:
     meter_event_repo = InMemoryMeterEventRepo()
     t0 = datetime(2026, 6, 1, 9, 0, tzinfo=UTC)
     resolved = MeterEvent.from_inbound(
@@ -346,7 +346,7 @@ async def test_outage_batch_activities_deduplicates_skips_restored_and_groups_xf
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_batch_activities_nacks_and_raises_retryable_on_db_or_oms_failure() -> None:
+async def test_outage_batch_activities_nacks_raises_retryable_on_db_or_oms_failure() -> None:
     payload = json.dumps(
         {
             "external_outage_id": "out-retry",
@@ -472,7 +472,7 @@ async def test_outage_batch_activities_persists_inbound_raw_event_audit() -> Non
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_batch_activities_audits_before_oms_failure_and_labels_multi_vendor() -> None:
+async def test_outage_batch_activities_audits_before_oms_failure_labels_multi_vendor() -> None:
     raw_repo = _InMemoryRawEventRepo()
     activities = OutageBatchActivities(
         meter_asset_repo=InMemoryMeterAssetRepo(),

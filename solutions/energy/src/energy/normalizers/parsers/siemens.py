@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
 from decimal import Decimal, InvalidOperation
+from types import MappingProxyType
 from typing import BinaryIO
 
 import pyarrow as pa
@@ -13,13 +14,13 @@ from energy.entities.models import (
     QualityFlag,
 )
 from energy.logic.vee.ports.storage import BatchIngestContext
-from energy.normalizers.parsers._batch_builder import (
+from energy.normalizers.parsers._batch_builder import dispatch_vendor_stream
+from energy.normalizers.parsers._row_coercion import (
     RawParsedRow,
     coerce_optional_float,
     coerce_optional_int,
     coerce_optional_str,
     default_interval_minutes_for_profile,
-    dispatch_vendor_stream,
     emit_dual_channel_rows,
     first_present,
     map_vendor_quality,
@@ -27,16 +28,18 @@ from energy.normalizers.parsers._batch_builder import (
 )
 from seedwork import DomainError, Result
 
-SIEMENS_QUALITY_FLAGS: dict[str, QualityFlag] = {
-    "VALID": QualityFlag.VALIDATED,
-    "OK": QualityFlag.VALIDATED,
-    "VALIDATED": QualityFlag.VALIDATED,
-    "ESTIMATED": QualityFlag.ESTIMATED,
-    "SUSPECT": QualityFlag.ESTIMATED,
-    "EST": QualityFlag.ESTIMATED,
-    "MISSING": QualityFlag.POWER_FAIL_PARTIAL,
-    "POWER_FAIL": QualityFlag.POWER_FAIL_PARTIAL,
-}
+SIEMENS_QUALITY_FLAGS: Mapping[str, QualityFlag] = MappingProxyType(
+    {
+        "VALID": QualityFlag.VALIDATED,
+        "OK": QualityFlag.VALIDATED,
+        "VALIDATED": QualityFlag.VALIDATED,
+        "ESTIMATED": QualityFlag.ESTIMATED,
+        "SUSPECT": QualityFlag.ESTIMATED,
+        "EST": QualityFlag.ESTIMATED,
+        "MISSING": QualityFlag.POWER_FAIL_PARTIAL,
+        "POWER_FAIL": QualityFlag.POWER_FAIL_PARTIAL,
+    }
+)
 
 _XML_READING_TAGS = frozenset({"intervalreading", "meterreading", "reading"})
 _XML_ANCESTOR_KEYS = frozenset(
@@ -115,8 +118,16 @@ class SiemensEnergyIpParser:
             )
             or context.default_meter_serial
         )
-        service_point_id = coerce_optional_str(
-            first_present(payload, "service_point_id", "servicepointid", "premise_id", "premiseid")
+        service_point_code = coerce_optional_str(
+            first_present(
+                payload,
+                "service_point_code",
+                "service_point_id",
+                "servicepointid",
+                "premise_code",
+                "premise_id",
+                "premiseid",
+            )
         )
         raw_ts = coerce_optional_str(
             first_present(
@@ -184,7 +195,7 @@ class SiemensEnergyIpParser:
 
         yield from emit_dual_channel_rows(
             meter_serial=meter_serial,
-            service_point_id=service_point_id,
+            service_point_code=service_point_code,
             profile_type=profile_type,
             explicit_obis=explicit_obis,
             raw_captured_at=raw_captured if raw_captured is not None else raw_ts,

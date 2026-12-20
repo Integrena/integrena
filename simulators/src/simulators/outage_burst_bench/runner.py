@@ -31,7 +31,7 @@ from energy.entities.models import (
     MeterAssetVeeSnapshot,
 )
 from energy.logic.vee.engine_rules.engine import PolarsPreVeeEngine
-from energy.logic.vee.pipeline.process_bronze_batch import (
+from energy.logic.vee.pipeline import (
     InMemoryMeterAssetSnapshot,
     ProcessBronzeBatchCommand,
     ProcessBronzeBatchCoordinator,

@@ -140,7 +140,7 @@ def _sample_quarantine_parquet_bytes(meter_serial: str) -> bytes:
             "bronze_uri": ["bronze/landis_gyr/ig_bat_q1.csv"],
             "row_index": [0],
             "meter_serial": [meter_serial],
-            "service_point_id": ["SP-10"],
+            "service_point_code": ["SP-10"],
             "profile_type": ["INTERVAL_LOAD"],
             "obis_code": ["1-0:1.8.0"],
             "raw_captured_at": ["2026-06-01T00:15:00Z"],
@@ -167,7 +167,7 @@ def _sample_quarantine_parquet_bytes(meter_serial: str) -> bytes:
 
 
 @pytest.mark.unit
-async def test_replay_stage0_dispatches_hes_connector_and_updates_slice() -> None:
+async def test_replay_stage0_dispatches_hes_connector_updates_slice() -> None:
     now = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
     slc = ExtractionSlice(
         id="ig_slc_fail_1",
@@ -257,7 +257,7 @@ async def test_replay_stage1_bronze_reprocesses_into_silver_parquet() -> None:
 
 
 @pytest.mark.unit
-async def test_replay_stage2_quarantine_applies_override_and_promotes_to_silver() -> None:
+async def test_replay_stage2_quarantine_applies_override_promotes_to_silver() -> None:
     q_uri = "quarantine/landis_gyr/2026/06/01/ig_bat_q1.parquet"
     storage = InMemoryObjectStorage({q_uri: _sample_quarantine_parquet_bytes("UNKNOWN-MTR-999")})
     meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
@@ -286,9 +286,7 @@ async def test_replay_stage2_quarantine_applies_override_and_promotes_to_silver(
 
 
 @pytest.mark.unit
-async def test_replay_stage2_quarantine_multi_row_requires_selector_and_targets_single_row() -> (
-    None
-):
+async def test_replay_stage2_quarantine_multi_row_requires_selector_targets_single_row() -> None:
     two_row_table = pa.Table.from_pydict(
         {
             "batch_id": ["ig_bat_q2", "ig_bat_q2"],
@@ -298,7 +296,7 @@ async def test_replay_stage2_quarantine_multi_row_requires_selector_and_targets_
             "bronze_uri": ["bronze/landis_gyr/q2.csv", "bronze/landis_gyr/q2.csv"],
             "row_index": [0, 1],
             "meter_serial": ["BAD-MTR-1", "BAD-MTR-2"],
-            "service_point_id": ["SP-10", "SP-20"],
+            "service_point_code": ["SP-10", "SP-20"],
             "profile_type": ["INTERVAL_LOAD", "INTERVAL_LOAD"],
             "obis_code": ["1-0:1.8.0", "1-0:1.8.0"],
             "raw_captured_at": ["2026-06-01T00:15:00Z", "2026-06-01T00:15:00Z"],
@@ -374,7 +372,7 @@ async def test_replay_stage2_quarantine_multi_row_requires_selector_and_targets_
 
 
 @pytest.mark.unit
-async def test_replay_stage3_redelivers_failed_erp_and_mdm_entries() -> None:
+async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
     now = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
     order = ServiceOrder.create(
         external_order_id="CIS-SO-900",
