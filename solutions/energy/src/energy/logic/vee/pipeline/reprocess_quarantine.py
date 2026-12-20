@@ -43,6 +43,7 @@ from energy.logic.vee.ports.storage import (
     SilverCommitReceipt,
 )
 from energy.logic.vee.schemas.arrow_schemas import (
+    MAX_UNCOMPRESSED_TABLE_BYTES,
     QUARANTINE_READINGS_SCHEMA,
     RAW_PARSED_SCHEMA,
     SILVER_READINGS_SCHEMA,
@@ -298,11 +299,15 @@ class ReprocessQuarantineCoordinator:
         pre_vee_engine: PolarsPreVeeEngine,
         silver_sink: SilverReadingsSinkPort,
         manifest_repo: BatchManifestRepositoryPort | None = None,
+        max_decoded_table_bytes: int = MAX_UNCOMPRESSED_TABLE_BYTES,
     ) -> None:
+        if max_decoded_table_bytes <= 0:
+            raise ValueError("max_decoded_table_bytes must be positive")
         self._storage = storage
         self._pre_vee_engine = pre_vee_engine
         self._silver_sink = silver_sink
         self._manifest_repo = manifest_repo
+        self._max_decoded_table_bytes = max_decoded_table_bytes
 
     async def _resolve_assets_table(
         self,
@@ -375,7 +380,11 @@ class ReprocessQuarantineCoordinator:
             reason_codes=command.reason_codes,
         )
 
-        decoded_res = await asyncio.to_thread(parquet_bytes_to_table, quarantine_bytes)
+        decoded_res = await asyncio.to_thread(
+            parquet_bytes_to_table,
+            quarantine_bytes,
+            max_uncompressed_bytes=self._max_decoded_table_bytes,
+        )
         if decoded_res.is_err:
             return Result.fail(decoded_res.unwrap_err())
         quarantine_table = decoded_res.unwrap()

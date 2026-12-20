@@ -143,6 +143,7 @@ def build_energy_worker_bundle(
         hes_registry=final_hes,
         object_storage=context.object_storage,
         mdm_registry=final_mdm,
+        max_decoded_table_bytes=context.settings.vee_max_decoded_table_bytes,
     )
     gem_activities = GemCrosswalkActivities(gem_repo=context.gem_repo)
     service_order_activities = ServiceOrderSyncActivities(
@@ -170,6 +171,7 @@ def build_energy_worker_bundle(
         hes_registry=final_hes,
         mdm_registry=final_mdm,
         erp_registry=final_erp,
+        max_decoded_table_bytes=context.settings.vee_max_decoded_table_bytes,
     )
     entity_ingestor_registry = build_default_entity_ingestor_registry(
         consumer_repo=consumer_repo,

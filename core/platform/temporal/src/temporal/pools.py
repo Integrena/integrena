@@ -179,7 +179,7 @@ def build_batch_worker(
     workflow_catalog: WorkflowCatalog,
     activity_handlers: Sequence[object] = (),
     passthrough_modules: Sequence[str] = (),
-    max_concurrent_activities: int = 8,
+    max_concurrent_activities: int = 4,
     graceful_shutdown_timeout_seconds: float = 30.0,
     build_id: str | None = None,
     identity: str | None = None,

@@ -34,7 +34,16 @@ class ConnectionEntitySyncWorkflow:
             start_to_close_timeout=timedelta(minutes=10),
             schedule_to_close_timeout=timedelta(minutes=30),
             heartbeat_timeout=timedelta(minutes=2),
-            retry_policy=build_activity_retry_policy(maximum_attempts=0),
+            retry_policy=build_activity_retry_policy(
+                maximum_attempts=10,
+                maximum_interval_seconds=300.0,
+                non_retryable_error_types=(
+                    "VALIDATION_ERROR",
+                    "UNSUPPORTED_ENTITY",
+                    "INVALID_CONNECTION",
+                    "NOT_FOUND",
+                ),
+            ),
             result_type=ConnectionEntitySyncOutcomeDto,
         )
         return outcome

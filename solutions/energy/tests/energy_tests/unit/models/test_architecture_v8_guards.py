@@ -61,6 +61,7 @@ def test_solutions_contain_zero_tenancy_columns() -> None:
 @pytest.mark.unit
 def test_refactored_tests_forbid_test_doubles() -> None:
     guarded_test_roots = (
+        _REPO_ROOT / "core" / "platform" / "config" / "tests",
         _REPO_ROOT / "core" / "platform" / "runtime" / "tests",
         _REPO_ROOT / "core" / "platform" / "sharding" / "tests",
         _REPO_ROOT / "core" / "platform" / "identity" / "tests",
@@ -103,6 +104,7 @@ def test_refactored_tests_forbid_test_doubles() -> None:
 @pytest.mark.unit
 def test_refactored_modules_respect_loc_ceilings() -> None:
     strict_350_roots = (
+        _REPO_ROOT / "core" / "platform" / "config" / "src",
         _REPO_ROOT / "core" / "platform" / "runtime" / "src",
         _REPO_ROOT / "core" / "platform" / "http_api" / "src",
         _REPO_ROOT / "core" / "platform" / "identity" / "src",
@@ -117,6 +119,8 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         _REPO_ROOT / "core" / "services" / "worker" / "tests",
         _REPO_ROOT / "core" / "services" / "api" / "src" / "api" / "routers" / "workflows",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "entities" / "tables",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "workflows" / "definitions",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "workflows" / "activities",
     )
     repos_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "entities" / "repositories"
     strict_350_files = (

@@ -1,0 +1,247 @@
+"""Thin Temporal activity facade for MDM Multi-HES Historical Interval Extraction."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
+
+from temporalio import activity
+
+from energy.entities.models import (
+    ExtractionJob,
+    ExtractionJobRepositoryPort,
+    ExtractionSliceStatus,
+    MeterHesBindingRepositoryPort,
+)
+from energy.logic.vee.schemas import MAX_UNCOMPRESSED_TABLE_BYTES
+from energy.workflows.activities._errors import raise_for_domain_error
+from energy.workflows.activities.mdm_extract.manifest_store import (
+    parse_aware_iso_utc,
+    parse_serial_list_bytes,
+)
+from energy.workflows.activities.mdm_extract.silver_delivery import (
+    deliver_consolidated_batches,
+    deliver_silver_slice,
+)
+from energy.workflows.activities.mdm_extract.slice_planner import plan_hes_slices
+from energy.workflows.contracts import (
+    ConsolidatedDeliverRequestDto,
+    DispatchSliceRequestDto,
+    DispatchSliceResultDto,
+    FinalizeExtractJobRequestDto,
+    MdmExtractWorkflowInput,
+    MultiHesSlicePlanDto,
+    SliceDeliverRequestDto,
+    SliceDeliverResultDto,
+    resolve_extraction_job_status,
+)
+from energy.workflows.gateways.enterprise import MdmEgressRegistry
+from energy.workflows.gateways.hes import HesConnectorRegistry
+from energy.workflows.gateways.ports import HesSliceDispatchSpec
+from seedwork import ConflictError
+from storage import ObjectStoragePort
+from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
+
+
+class MdmExtractActivities:
+    """Hexagonal activity adapter set for Flow 1 (Claim-Check-safe, retry-idempotent)."""
+
+    def __init__(
+        self,
+        *,
+        hes_binding_repo: MeterHesBindingRepositoryPort,
+        extraction_job_repo: ExtractionJobRepositoryPort,
+        hes_registry: HesConnectorRegistry,
+        object_storage: ObjectStoragePort,
+        mdm_registry: MdmEgressRegistry,
+        allowed_mdm_systems: Sequence[str] | None = None,
+        max_decoded_table_bytes: int = MAX_UNCOMPRESSED_TABLE_BYTES,
+        clock: Callable[[], datetime] | None = None,
+    ) -> None:
+        if max_decoded_table_bytes <= 0:
+            raise ValueError("max_decoded_table_bytes must be positive.")
+        self._hes_binding_repo = hes_binding_repo
+        self._extraction_job_repo = extraction_job_repo
+        self._hes_registry = hes_registry
+        self._object_storage = object_storage
+        self._mdm_registry = mdm_registry
+        self._max_decoded_table_bytes = max_decoded_table_bytes
+        self._allowed_mdm_systems: frozenset[str] | None = None
+        if allowed_mdm_systems is not None:
+            if isinstance(allowed_mdm_systems, str):
+                raise TypeError(
+                    "allowed_mdm_systems must be a sequence of MDM system names, not a bare str."
+                )
+            normalized = frozenset(s.strip().lower() for s in allowed_mdm_systems if s.strip())
+            if not normalized:
+                raise ValueError("allowed_mdm_systems must contain at least one non-blank name.")
+            self._allowed_mdm_systems = normalized
+        self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
+
+    @activity_tier(ActivityQueueTarget.DEFAULT)
+    @activity.defn(name="energy.resolve_and_plan_hes_slices")
+    async def resolve_and_plan_hes_slices(
+        self, cmd: MdmExtractWorkflowInput
+    ) -> MultiHesSlicePlanDto:
+        return await plan_hes_slices(
+            cmd,
+            hes_binding_repo=self._hes_binding_repo,
+            extraction_job_repo=self._extraction_job_repo,
+            object_storage=self._object_storage,
+            mdm_registry=self._mdm_registry,
+            allowed_mdm_systems=self._allowed_mdm_systems,
+            clock=self._clock,
+        )
+
+    @activity_tier(ActivityQueueTarget.EGRESS)
+    @activity.defn(name="energy.dispatch_hes_extract_slice")
+    async def dispatch_hes_extract_slice(
+        self, req: DispatchSliceRequestDto
+    ) -> DispatchSliceResultDto:
+        """Load Claim-Check meter serials from storage, dispatch to HES, and mark DISPATCHED."""
+        connector_res = self._hes_registry.resolve(req.slice.hes_vendor)
+        if connector_res.is_err:
+            raise_for_domain_error(connector_res.unwrap_err())
+
+        manifest_res = await self._object_storage.get_bytes(req.slice.meter_serials_uri)
+        if manifest_res.is_err:
+            raise_for_domain_error(manifest_res.unwrap_err())
+        meter_serials = tuple(parse_serial_list_bytes(manifest_res.unwrap()))
+        if not meter_serials:
+            raise_temporal_non_retryable_error(
+                code="INVALID_METER_MANIFEST",
+                message=f"Meter manifest '{req.slice.meter_serials_uri}' contains zero serials.",
+            )
+
+        spec = HesSliceDispatchSpec(
+            slice_id=req.slice.slice_id,
+            job_id=req.slice.job_id,
+            correlation_id=req.correlation_id,
+            hes_vendor=req.slice.hes_vendor,
+            hes_endpoint_key=req.slice.hes_endpoint_key,
+            meter_serials=meter_serials,
+            range_start_utc=parse_aware_iso_utc(
+                req.slice.slice_start_iso, field_name="slice_start_iso"
+            ),
+            range_end_utc=parse_aware_iso_utc(req.slice.slice_end_iso, field_name="slice_end_iso"),
+            callback_url=req.callback_url,
+            idempotency_key=f"hes:extract:{req.correlation_id}:{req.slice.slice_id}",
+        )
+        if activity.in_activity():
+            activity.heartbeat(f"dispatch_hes:{req.slice.slice_id}")
+
+        dispatch_res = await connector_res.unwrap().dispatch_interval_extract(spec)
+        if dispatch_res.is_err:
+            raise_for_domain_error(dispatch_res.unwrap_err())
+        ack = dispatch_res.unwrap()
+
+        update_res = await self._extraction_job_repo.update_slice_status(
+            slice_id=req.slice.slice_id,
+            status=ExtractionSliceStatus.DISPATCHED,
+            updated_at_utc=self._clock(),
+        )
+        if update_res.is_err:
+            err = update_res.unwrap_err()
+            if not isinstance(err, ConflictError):
+                raise_for_domain_error(err)
+
+        return DispatchSliceResultDto(
+            slice_id=req.slice.slice_id,
+            hes_vendor=req.slice.hes_vendor,
+            external_request_id=ack.external_request_id,
+            delivery_ledger_id=ack.delivery_ledger_id or "",
+        )
+
+    @activity_tier(ActivityQueueTarget.BATCH)
+    @activity.defn(name="energy.deliver_silver_slice_to_mdm")
+    async def deliver_silver_slice_to_mdm(
+        self, req: SliceDeliverRequestDto
+    ) -> SliceDeliverResultDto:
+        return await deliver_silver_slice(
+            req,
+            mdm_registry=self._mdm_registry,
+            object_storage=self._object_storage,
+            extraction_job_repo=self._extraction_job_repo,
+            max_decoded_table_bytes=self._max_decoded_table_bytes,
+            clock=self._clock,
+        )
+
+    @activity_tier(ActivityQueueTarget.BATCH)
+    @activity.defn(name="energy.deliver_consolidated_batches_to_mdm")
+    async def deliver_consolidated_batches_to_mdm(
+        self, req: ConsolidatedDeliverRequestDto
+    ) -> list[SliceDeliverResultDto]:
+        return await deliver_consolidated_batches(
+            req,
+            mdm_registry=self._mdm_registry,
+            object_storage=self._object_storage,
+            extraction_job_repo=self._extraction_job_repo,
+            max_decoded_table_bytes=self._max_decoded_table_bytes,
+            clock=self._clock,
+        )
+
+    @activity_tier(ActivityQueueTarget.DEFAULT)
+    @activity.defn(name="energy.finalize_extraction_job")
+    async def finalize_extraction_job(self, req: FinalizeExtractJobRequestDto) -> str:
+        """Mark failed/timed-out slices FAILED in PG (preventing Tier 2 poisoning) and close job."""
+        now_utc = self._clock()
+        for idx, failed_id in enumerate(req.failed_slice_ids):
+            if activity.in_activity() and idx % 25 == 0:
+                activity.heartbeat(f"finalize_failed:{idx}/{len(req.failed_slice_ids)}")
+            upd = await self._extraction_job_repo.update_slice_status(
+                slice_id=failed_id,
+                status=ExtractionSliceStatus.FAILED,
+                error_code="SLICE_FAILED",
+                error_detail="Marked failed during extraction job finalization.",
+                updated_at_utc=now_utc,
+            )
+            if upd.is_err and not isinstance(upd.unwrap_err(), ConflictError):
+                raise_for_domain_error(upd.unwrap_err())
+        for idx, timed_out_id in enumerate(req.timed_out_slice_ids):
+            if activity.in_activity() and idx % 25 == 0:
+                activity.heartbeat(f"finalize_timed_out:{idx}/{len(req.timed_out_slice_ids)}")
+            upd = await self._extraction_job_repo.update_slice_status(
+                slice_id=timed_out_id,
+                status=ExtractionSliceStatus.FAILED,
+                error_code="SLA_TIMEOUT",
+                error_detail="HES did not deliver Silver batch before job SLA timeout.",
+                updated_at_utc=now_utc,
+            )
+            if upd.is_err and not isinstance(upd.unwrap_err(), ConflictError):
+                raise_for_domain_error(upd.unwrap_err())
+
+        existing = await self._extraction_job_repo.get_job_by_id(req.job_id)
+        if existing is None:
+            existing = await self._extraction_job_repo.get_job_by_correlation_id(req.correlation_id)
+        if existing is None:
+            raise_temporal_non_retryable_error(
+                code="ENTITY_NOT_FOUND",
+                message=f"ExtractionJob '{req.job_id}' does not exist.",
+            )
+
+        final_status = resolve_extraction_job_status(
+            total_slices=req.total_slices,
+            completed_slices=req.completed_slices,
+            failed_slices=req.failed_slices,
+            timed_out_slices=req.timed_out_slices,
+        )
+
+        updated = ExtractionJob(
+            id=existing.id,
+            correlation_id=existing.correlation_id,
+            temporal_workflow_id=existing.temporal_workflow_id,
+            requested_by_system=existing.requested_by_system,
+            range_start_utc=existing.range_start_utc,
+            range_end_utc=existing.range_end_utc,
+            delivery_mode=existing.delivery_mode,
+            total_slices=req.total_slices,
+            completed_slices=req.completed_slices,
+            failed_slices=req.failed_slices + req.timed_out_slices,
+            status=final_status,
+            created_at_utc=existing.created_at_utc,
+            completed_at_utc=now_utc,
+        )
+        save_res = await self._extraction_job_repo.save_job(updated)
+        if save_res.is_err:
+            raise_for_domain_error(save_res.unwrap_err())
+        return final_status.value

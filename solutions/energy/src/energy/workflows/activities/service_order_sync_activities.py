@@ -44,6 +44,8 @@ class ServiceOrderSyncActivities:
                 code="ENTITY_NOT_FOUND",
                 message=f"ServiceOrder '{req.service_order_id}' does not exist.",
             )
+        if activity.in_activity():
+            activity.heartbeat(f"sync_service_order:{req.service_order_id}")
         sync_res = await connector_res.unwrap().sync_service_order(
             order,
             idempotency_key=req.idempotency_key,
