@@ -572,6 +572,10 @@ path = "notification.application"
 depends_on = ["seedwork", "notification.domain", "notification.ports"]
 
 [[modules]]
+path = "notification.facade"
+depends_on = ["seedwork", "security", "notification.domain", "notification.ports"]
+
+[[modules]]
 path = "notification.models"
 depends_on = ["seedwork", "database"]
 
@@ -636,12 +640,12 @@ depends_on = [
     "notification.domain",
     "notification.ports",
     "notification.application",
+    "notification.facade",
     "notification.models",
     "notification.adapters",
     "notification.temporal",
     "notification.temporal.contracts",
     "notification.temporal.activities",
-    "notification.temporal.trigger",
 ]
 
 # Audit (Immutable operator audit log + inbound raw event audit)
@@ -1535,7 +1539,6 @@ depends_on = [
     "delivery_ledger",
     "entity_map",
     "http_client",
-    "notification",
     "security",
     "seedwork",
     "storage",
@@ -1631,6 +1634,8 @@ depends_on = [
     "temporal",
     "replay",
     "notification",
+    "notification.facade",
+    "notification.temporal.trigger",
     "audit",
     "connections",
     "connectors",
@@ -1657,6 +1662,8 @@ depends_on = [
     "pubsub",
     "temporal",
     "notification",
+    "notification.facade",
+    "notification.temporal.trigger",
     "notification.temporal.workflows",
     "audit",
     "connections",

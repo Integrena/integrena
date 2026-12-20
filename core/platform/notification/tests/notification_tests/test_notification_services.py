@@ -15,7 +15,6 @@ from notification import (
     NotificationSeverity,
     UpdateUserPreferenceCommand,
     UpsertNotificationRouteCommand,
-    build_notification_idempotency_key,
     validate_route_channel_config,
 )
 from notification.application.services import (
@@ -26,6 +25,7 @@ from notification.application.services import (
     MarkNotificationReadCommand,
     SendTestNotificationCommand,
 )
+from notification.domain import build_notification_idempotency_key
 from seedwork import DomainError, JsonDict, Result
 
 from ._notification_fakes import (

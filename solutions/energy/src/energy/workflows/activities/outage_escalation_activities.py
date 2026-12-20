@@ -7,7 +7,6 @@ import json
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from urllib.parse import quote
 
 import structlog
 from temporalio import activity
@@ -24,12 +23,7 @@ from energy.workflows.contracts import (
     OutageEscalationSweepInput,
 )
 from energy.workflows.gateways.ports import OmsPublisherPort
-from notification import (
-    AlertCategory,
-    NotificationDispatchTriggerPort,
-    NotificationSeverity,
-    build_notification_idempotency_key,
-)
+from notification import AlertCategory, NotificationSeverity, notify
 from temporal import ActivityQueueTarget, activity_tier
 
 logger = structlog.get_logger(__name__)
@@ -82,12 +76,10 @@ class OutageEscalationActivities:
         *,
         meter_event_repo: MeterEventRepositoryPort,
         oms_publisher: OmsPublisherPort,
-        notification_trigger: NotificationDispatchTriggerPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._meter_event_repo = meter_event_repo
         self._oms_publisher = oms_publisher
-        self._notification_trigger = notification_trigger
         self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
 
     @activity_tier(ActivityQueueTarget.CRITICAL)
@@ -206,58 +198,31 @@ class OutageEscalationActivities:
                     feeder_groups += 1
                 else:
                     single_outages += confirmed_count
-                if self._notification_trigger is not None:
-                    cluster_ref = cluster_refs[group_key]
-                    dedup_key = f"outage-escalation:{group_key}"
-                    is_transformer = group_key.startswith("xfmr:")
-                    asset_label = "Transformer" if is_transformer else "Feeder"
-                    deep_link = (
-                        f"/explorer?entityKey=meter_events&q={quote(cluster_ref, safe='')}"
-                        if cluster_ref and is_topology_group[group_key]
-                        else (
-                            f"/explorer/meter_events/{quote(records[0].id, safe='')}"
-                            if len(records) == 1
-                            else "/explorer?entityKey=meter_events"
-                        )
-                    )
-                    dispatch_res = await self._notification_trigger.dispatch(
-                        event_type="energy.outage.escalated",
-                        category=AlertCategory.OUTAGE,
-                        severity=NotificationSeverity.CRITICAL
+                cluster_ref = cluster_refs[group_key]
+                asset_label = "Transformer" if group_key.startswith("xfmr:") else "Feeder"
+                await notify(
+                    event_type="energy.outage.escalated",
+                    title=(
+                        f"{asset_label} outage escalated: {cluster_ref} ({confirmed_count} meters)"
+                        if cluster_ref
+                        else f"Outage escalated ({confirmed_count} meter)"
+                    ),
+                    message=(
+                        f"Confirmed OMS escalation for {confirmed_count} overdue outage(s) "
+                        f"under group '{group_key}'."
+                    ),
+                    severity=(
+                        NotificationSeverity.CRITICAL
                         if is_topology_group[group_key]
-                        else NotificationSeverity.HIGH,
-                        title=(
-                            f"{asset_label} outage escalated: {cluster_ref} ({confirmed_count} meters)"
-                            if cluster_ref
-                            else f"Outage escalated ({confirmed_count} meter)"
-                        ),
-                        summary=(
-                            f"Confirmed OMS escalation for {confirmed_count} overdue outage(s) "
-                            f"under group '{group_key}'."
-                        ),
-                        dedup_key=dedup_key,
-                        idempotency_key=build_notification_idempotency_key(
-                            event_type="energy.outage.escalated",
-                            dedup_key=dedup_key,
-                            seed_token=workflow_id,
-                        ),
-                        source_service="energy.outage_escalation",
-                        correlation_id=workflow_id,
-                        deep_link_path=deep_link,
-                        payload={
-                            "group_key": group_key,
-                            "cluster_ref": cluster_ref or "",
-                            "confirmed_count": confirmed_count,
-                        },
-                    )
-                    if dispatch_res.is_err:
-                        logger.error(
-                            "outage_escalation_notification_dispatch_failed",
-                            workflow_id=workflow_id,
-                            correlation_id=workflow_id,
-                            group_key=group_key,
-                            error_code=dispatch_res.unwrap_err().code,
-                        )
+                        else NotificationSeverity.HIGH
+                    ),
+                    category=AlertCategory.OUTAGE,
+                    details={
+                        "group_key": group_key,
+                        "cluster_ref": cluster_ref or "",
+                        "confirmed_count": confirmed_count,
+                    },
+                )
 
         logger.info(
             "overdue_outages_escalated",

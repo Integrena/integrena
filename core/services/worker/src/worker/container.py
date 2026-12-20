@@ -11,7 +11,6 @@ from types import MappingProxyType
 
 import httpx
 import structlog
-from temporalio.client import Client
 from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.worker import Interceptor as WorkerInterceptor
 
@@ -108,6 +107,9 @@ class WorkerDependencies:
     stream_triggers: Mapping[str, StreamTriggerSpec]
     passthrough_modules: tuple[str, ...]
     egress_rate_limits: Mapping[str, float]
+    notification_link_templates: Mapping[str, str] = field(
+        default_factory=lambda: MappingProxyType({})
+    )
     static_egress_slugs: tuple[str, ...] = field(default=())
     mtls_configured: bool = False
     mtls_dir: Path | None = None
@@ -168,14 +170,6 @@ class WorkerDependencies:
         handlers: list[object] = [self.notification_activities]
         for bundle in self.module_bundles:
             handlers.extend(bundle.activity_handlers)
-        return tuple(handlers)
-
-    def build_critical_activity_handlers(self, *, temporal_client: Client) -> tuple[object, ...]:
-        """Assemble critical-lane activity handlers backed by the shared DI container."""
-        handlers: list[object] = list(self.all_activity_handlers())
-        for bundle in self.module_bundles:
-            if bundle.build_critical_handlers is not None:
-                handlers.extend(bundle.build_critical_handlers(temporal_client))
         return tuple(handlers)
 
     async def aclose(self) -> None:
@@ -259,4 +253,27 @@ def assemble_module_bundles(
     return merged_static_egress, merged_rate_limits
 
 
-__all__ = ["WorkerDependencies", "_close_resources_safely", "assemble_module_bundles"]
+def merge_notification_link_templates(
+    manifests: Sequence[ModuleManifest],
+) -> Mapping[str, str]:
+    """Merge declarative module notification link templates with fail-closed conflict checks."""
+    merged: dict[str, str] = {}
+    owners: dict[str, str] = {}
+    for manifest in manifests:
+        for evt, tmpl in manifest.notification_link_templates.items():
+            if evt in owners and merged[evt] != tmpl:
+                raise ValueError(
+                    f"Conflicting notification_link_templates for '{evt}' between "
+                    f"'{owners[evt]}' and '{manifest.name}'."
+                )
+            owners[evt] = manifest.name
+            merged[evt] = tmpl
+    return MappingProxyType(merged)
+
+
+__all__ = [
+    "WorkerDependencies",
+    "_close_resources_safely",
+    "assemble_module_bundles",
+    "merge_notification_link_templates",
+]

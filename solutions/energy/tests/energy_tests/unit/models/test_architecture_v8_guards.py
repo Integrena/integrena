@@ -11,6 +11,26 @@ _REPO_ROOT = Path(__file__).resolve().parents[6]
 
 _FORBIDDEN_TEST_MOCK_NAMES: frozenset[str] = frozenset({"MagicMock", "AsyncMock", "monkeypatch"})
 _FORBIDDEN_TENANCY_NAMES: frozenset[str] = frozenset({"tenant_id", "scope_id"})
+_FORBIDDEN_SOLUTION_NOTIFY_SYMBOLS: frozenset[str] = frozenset(
+    {
+        "TemporalNotificationDispatchTrigger",
+        "NotificationDispatchTriggerPort",
+        "build_notification_idempotency_key",
+        "bind_platform_notifier",
+        "bind_notify_backend",
+        "create_platform_notify_backend",
+        "NotifyBackendPort",
+    }
+)
+_FORBIDDEN_SOLUTION_IMPORT_PREFIXES: tuple[str, ...] = (
+    "notification.temporal",
+    "notification.adapters",
+    "notification.models",
+    "notification.facade",
+    "notification.application",
+    "notification.ports",
+    "temporalio.client",
+)
 
 
 @pytest.mark.unit
@@ -107,6 +127,7 @@ def test_refactored_tests_forbid_test_doubles() -> None:
 def test_refactored_modules_respect_loc_ceilings() -> None:
     strict_350_roots = (
         _REPO_ROOT / "core" / "platform" / "config" / "src",
+        _REPO_ROOT / "core" / "platform" / "notification" / "src" / "notification" / "facade",
         _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
         _REPO_ROOT / "core" / "platform" / "pubsub" / "src" / "pubsub" / "connection_factory",
         _REPO_ROOT / "core" / "platform" / "pubsub" / "tests" / "pubsub_tests",
@@ -176,3 +197,35 @@ def test_repository_tests_forbid_conjoined_names() -> None:
                         f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} {node.name}"
                     )
     assert not violations, f"Conjoined '_and_' test function names detected: {violations}"
+
+
+@pytest.mark.unit
+def test_solutions_use_only_business_notify_function() -> None:
+    violations: list[str] = []
+    for root_name in ("solutions", "apps"):
+        root_dir = _REPO_ROOT / root_name
+        if not root_dir.is_dir():
+            continue
+        for py_file in sorted(root_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts or "tests" in py_file.parts:
+                continue
+            rel = py_file.relative_to(_REPO_ROOT)
+            tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.Import):
+                    for alias in node.names:
+                        if alias.name.startswith(_FORBIDDEN_SOLUTION_IMPORT_PREFIXES):
+                            violations.append(f"{rel}:{node.lineno} imports {alias.name}")
+                elif isinstance(node, ast.ImportFrom) and node.module is not None:
+                    if node.module.startswith(_FORBIDDEN_SOLUTION_IMPORT_PREFIXES):
+                        violations.append(f"{rel}:{node.lineno} imports from {node.module}")
+                    for alias in node.names:
+                        if alias.name in _FORBIDDEN_SOLUTION_NOTIFY_SYMBOLS:
+                            violations.append(f"{rel}:{node.lineno} imports {alias.name}")
+                        elif alias.name == "*" and (
+                            node.module == "notification" or node.module.startswith("notification.")
+                        ):
+                            violations.append(f"{rel}:{node.lineno} wildcard imports {node.module}")
+                elif isinstance(node, ast.Name) and node.id in _FORBIDDEN_SOLUTION_NOTIFY_SYMBOLS:
+                    violations.append(f"{rel}:{node.lineno} references {node.id}")
+    assert not violations, f"Solutions must use only business notify() function: {violations}"

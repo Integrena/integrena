@@ -8,7 +8,6 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from types import MappingProxyType, ModuleType
 
-from temporalio.client import Client
 from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.worker import Interceptor as WorkerInterceptor
 
@@ -77,7 +76,6 @@ class WorkerModuleBundle:
 
     module_name: str
     activity_handlers: tuple[object, ...] = ()
-    build_critical_handlers: Callable[[Client], tuple[object, ...]] | None = None
     static_egress_slugs: tuple[str, ...] = ()
     egress_rate_limits: Mapping[str, float] = field(default_factory=lambda: _EMPTY_RATE_LIMITS)
     discover_egress_slugs_fn: (

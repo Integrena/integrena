@@ -95,6 +95,16 @@ _INLINE_AUTH_SCHEME_RE = re.compile(
     r"\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}",
     re.IGNORECASE,
 )
+_INLINE_SECRET_QUOTED_RE = re.compile(
+    r"(?P<prefix>\b(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|client[_-]?secret|private[_-]?key|passphrase)"
+    r"[\"']?\s*+[=:]\s*+)(?P<quote>[\"'])(?P<val>[^\"'\r\n]*+)(?P=quote)",
+    re.IGNORECASE,
+)
+_INLINE_SECRET_UNQUOTED_RE = re.compile(
+    r"(?P<prefix>\b(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|client[_-]?secret|private[_-]?key|passphrase)"
+    r"\s*+[=:]\s*+)(?!\[\s*REDACTED\s*\])[^\s,;&}\"']+",
+    re.IGNORECASE,
+)
 # General RFC 3986 scheme userinfo matcher (http, https, postgresql, sftp, amqps, rediss, etc.).
 _URL_USERINFO_RE = re.compile(
     r"([a-z][a-z0-9+.-]*://)([^/@\s:]+:[^/@\s]+)@",
@@ -118,6 +128,11 @@ def _tokenize_key(key: str) -> tuple[str, ...]:
     step1 = _ACRONYM_BOUNDARY_RE.sub(r"\1_\2", key.strip())
     step2 = _CAMEL_BOUNDARY_RE.sub(r"\1_\2", step1)
     return tuple(part for part in _NON_ALNUM_SPLIT_RE.split(step2.lower()) if part)
+
+
+def normalize_key_name(key: str) -> str:
+    """Normalize camelCase, ACRONYM, hyphenated, or dotted keys into lowercase snake_case."""
+    return "_".join(_tokenize_key(key))
 
 
 def is_sensitive_key(key: str) -> bool:
@@ -171,10 +186,14 @@ def _scrub_pem_private_keys_linear(value: str) -> str:
 
 
 def scrub_string_value(value: str) -> str:
-    """Redact inline PEM private keys, Bearer/Basic tokens, and URL/DSN userinfo credentials."""
+    """Redact PEM keys, Bearer/Basic headers, URL/DSN userinfo, and inline secret key-value pairs."""
     redacted = _scrub_pem_private_keys_linear(value)
     redacted = _INLINE_AUTH_SCHEME_RE.sub(rf"\1 {REDACTED_VALUE}", redacted)
     redacted = _URL_USERINFO_RE.sub(rf"\1{REDACTED_VALUE}@", redacted)
+    redacted = _INLINE_SECRET_QUOTED_RE.sub(
+        rf"\g<prefix>\g<quote>{REDACTED_VALUE}\g<quote>", redacted
+    )
+    redacted = _INLINE_SECRET_UNQUOTED_RE.sub(rf"\g<prefix>{REDACTED_VALUE}", redacted)
     return redacted
 
 

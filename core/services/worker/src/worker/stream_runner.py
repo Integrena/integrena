@@ -32,6 +32,7 @@ from worker.dependencies import (
     build_worker_dependencies,
     validate_worker_startup_config,
 )
+from worker.notify_binding import bind_worker_notifier
 from worker.stream_bridge import (
     TemporalStreamBridge,
     build_temporal_async_start_dispatcher,
@@ -204,9 +205,7 @@ async def run_stream_worker(
                 )
             elif spec.dispatch_mode is StreamDispatchMode.START_ASYNC:
                 if deps is None:
-                    raise RuntimeError(
-                        "WorkerDependencies must be initialized for START_ASYNC triggers."
-                    )
+                    raise RuntimeError("WorkerDependencies required for START_ASYNC triggers.")
                 bridge = TemporalStreamBridge(
                     trigger=spec,
                     start_workflow=build_temporal_async_start_dispatcher(
@@ -219,13 +218,11 @@ async def run_stream_worker(
                 )
             else:
                 if deps is None:
-                    raise RuntimeError(
-                        "WorkerDependencies must be initialized for SIGNAL_WORKFLOW triggers."
-                    )
+                    raise RuntimeError("WorkerDependencies required for SIGNAL_WORKFLOW triggers.")
                 resolver = resolvers.get(spec.trigger_name.strip().lower())
                 if resolver is None:
                     raise RuntimeError(
-                        f"No StreamCorrelationResolverPort registered for SIGNAL_WORKFLOW trigger '{spec.trigger_name}'."
+                        f"Missing StreamCorrelationResolverPort for trigger '{spec.trigger_name}'."
                     )
                 bridge = TemporalStreamBridge(
                     trigger=spec,
@@ -250,11 +247,11 @@ async def run_stream_worker(
                 dlq_destination_uri=f"kafka://{dlq_topic_for(topic)}",
                 max_batch_size=spec.max_batch_size,
                 max_batch_wait_ms=spec.max_batch_wait_ms,
-                connection_repo=deps.connection_repo if deps is not None else None,
-                broker_pool=deps.broker_pool if deps is not None else None,
-                secret_provider=deps.secret_provider if deps is not None else None,
-                oauth2_token_manager=deps.oauth2_token_manager if deps is not None else None,
-                mtls_dir=deps.mtls_dir if deps is not None else None,
+                connection_repo=deps.connection_repo if deps else None,
+                broker_pool=deps.broker_pool if deps else None,
+                secret_provider=deps.secret_provider if deps else None,
+                oauth2_token_manager=deps.oauth2_token_manager if deps else None,
+                mtls_dir=deps.mtls_dir if deps else None,
                 allow_plaintext_brokers=settings.env is RuntimeEnvironment.LOCAL,
             )
             if consumer_res.is_err:
@@ -269,8 +266,7 @@ async def run_stream_worker(
                     error=safe_msg,
                 )
                 raise ValueError(f"Unable to build stream consumer for '{topic}': {safe_msg}")
-            consumer, _ = consumer_res.unwrap()
-            consumer_bindings.append((spec, topic, group_id, consumer))
+            consumer_bindings.append((spec, topic, group_id, consumer_res.unwrap()[0]))
 
         fatal_errors: list[BaseException] = []
 
@@ -286,6 +282,13 @@ async def run_stream_worker(
                 shutdown_event.set()
 
             async with contextlib.AsyncExitStack() as stack:
+                stack.enter_context(
+                    bind_worker_notifier(
+                        temporal_client=temporal_client,
+                        workflow_scope=workflow_scope,
+                        link_templates=deps.notification_link_templates if deps else None,
+                    )
+                )
                 if options.enable_critical_worker and deps is not None:
                     critical_worker = _build_critical_tier_worker(
                         client=temporal_client,

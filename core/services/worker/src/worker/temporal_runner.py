@@ -34,6 +34,7 @@ from worker.dependencies import (
     build_temporal_connection_config,
     build_worker_dependencies,
 )
+from worker.notify_binding import bind_worker_notifier
 
 logger = structlog.get_logger(__name__)
 
@@ -103,9 +104,7 @@ def _build_critical_tier_worker(
     factories: TemporalWorkerFactories = _DEFAULT_WORKER_FACTORIES,
 ) -> Worker:
     resolved_handlers = (
-        activity_handlers
-        if activity_handlers is not None
-        else deps.build_critical_activity_handlers(temporal_client=client)
+        activity_handlers if activity_handlers is not None else deps.all_activity_handlers()
     )
     return factories.critical(
         client=client,
@@ -164,9 +163,8 @@ def _build_temporal_workers(
         )
 
     if options.tier in (WorkerTierOption.CRITICAL, WorkerTierOption.ALL):
-        critical_handlers = deps.build_critical_activity_handlers(temporal_client=client)
         if options.tier is WorkerTierOption.ALL and _tier_is_empty(
-            WorkflowTaskQueue.CRITICAL, critical_handlers
+            WorkflowTaskQueue.CRITICAL, handlers
         ):
             logger.info("worker_tier_skipped_empty", tier=WorkflowTaskQueue.CRITICAL.value)
         else:
@@ -176,7 +174,7 @@ def _build_temporal_workers(
                     settings=settings,
                     deps=deps,
                     workflow_catalog=workflow_catalog,
-                    activity_handlers=critical_handlers,
+                    activity_handlers=handlers,
                     on_fatal_error=on_fatal_error,
                     factories=factories,
                 )
@@ -298,6 +296,17 @@ async def run_temporal_worker(settings: RuntimeSettings, options: WorkerCliOptio
                 task_queues=task_queues,
             )
             async with contextlib.AsyncExitStack() as stack:
+                stack.enter_context(
+                    bind_worker_notifier(
+                        temporal_client=client,
+                        workflow_scope=(
+                            deps.tenancy_bundle.workflow_scope
+                            if deps.tenancy_bundle is not None
+                            else None
+                        ),
+                        link_templates=deps.notification_link_templates,
+                    )
+                )
                 for worker in workers:
                     await stack.enter_async_context(worker)
                 await shutdown_event.wait()

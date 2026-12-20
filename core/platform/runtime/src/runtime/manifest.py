@@ -26,6 +26,7 @@ _TRIGGER_NAME_RE = re.compile(r"\A[a-z][a-z0-9_]{1,63}\Z")
 _ENTITY_KEY_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,63}\Z")
 _MAX_TOPIC_OR_GROUP_LEN = 249
 _EMPTY_MAPPINGS: Mapping[tuple[str, str], str] = MappingProxyType({})
+_EMPTY_LINK_TEMPLATES: Mapping[str, str] = MappingProxyType({})
 
 
 def _validate_non_empty_bounded(value: str, *, field_name: str) -> str:
@@ -189,6 +190,9 @@ class ModuleManifest:
     capability_descriptors: tuple[CapabilityDescriptor, ...] = ()
     role_definitions: tuple[RoleDefinitionDTO, ...] = ()
     egress_connection_categories: frozenset[str] = frozenset()
+    notification_link_templates: Mapping[str, str] = field(
+        default_factory=lambda: _EMPTY_LINK_TEMPLATES
+    )
     default_replay_workflow_name: str | None = None
     default_connection_sync_workflow_name: str | None = None
     api_module_factory: CallableRef | None = None
@@ -258,6 +262,22 @@ class ModuleManifest:
             "egress_connection_categories",
             frozenset(c.strip().upper() for c in self.egress_connection_categories if c.strip()),
         )
+        clean_links: dict[str, str] = {}
+        for event_type, tmpl in self.notification_link_templates.items():
+            clean_evt = event_type.strip()
+            clean_tmpl = tmpl.strip()
+            if not clean_evt or not clean_tmpl.startswith("/") or clean_tmpl.startswith("//"):
+                raise ValueError(
+                    f"Module '{self.name}' declared invalid notification link template "
+                    f"for '{event_type}': must be a relative '/...' path."
+                )
+            if "://" in clean_tmpl:
+                raise ValueError(
+                    f"Module '{self.name}' notification link template for '{event_type}' "
+                    "must not contain a URL scheme."
+                )
+            clean_links[clean_evt] = clean_tmpl
+        object.__setattr__(self, "notification_link_templates", MappingProxyType(clean_links))
 
     @property
     def supported_canonical_entity_types(self) -> frozenset[str]:

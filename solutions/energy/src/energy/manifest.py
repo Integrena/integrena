@@ -215,6 +215,9 @@ def build_module() -> ModuleManifest:
         pipeline_specs=default_energy_pipeline_specs(),
         policy_type_descriptors=(build_remote_disconnect_policy_descriptor(),),
         egress_connection_categories=frozenset({ConnectionCategory.HES.value}),
+        notification_link_templates=MappingProxyType(
+            {"energy.outage.escalated": "/explorer?entityKey=meter_events&q={cluster_ref}"}
+        ),
         default_replay_workflow_name=ENERGY_REPLAY_WORKFLOW_NAME,
         default_connection_sync_workflow_name=ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
         api_module_factory=CallableRef("energy.api.module", "build_api_module"),

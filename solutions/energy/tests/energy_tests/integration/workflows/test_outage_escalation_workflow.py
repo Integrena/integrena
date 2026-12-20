@@ -19,6 +19,7 @@ from energy.workflows.definitions import (
     ENERGY_PASSTHROUGH_MODULES,
     OutageEscalationSweepWorkflow,
 )
+from notification import AlertCategory, NotificationSeverity, capture_notifications
 from temporal import (
     WorkflowCatalog,
     WorkflowTaskQueue,
@@ -84,28 +85,35 @@ async def test_outage_escalation_sweep_workflow_processes_multiple_chunks() -> N
             workflow_catalog=WorkflowCatalog.from_workflows((OutageEscalationSweepWorkflow,)),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
-        async with worker:
-            handle = await env.client.start_workflow(
-                OutageEscalationSweepWorkflow.run,
-                OutageEscalationSweepInput(
-                    escalation_threshold_seconds=300,
-                    batch_limit=2,
-                    max_chunks_per_run=5,
-                ),
-                id="outage-sweep-test-1",
-                task_queue=WorkflowTaskQueue.CRITICAL.value,
-            )
-            summary = await handle.result()
-            assert summary.total_claimed == 3
-            assert summary.chunks_executed == 2
-            assert summary.total_feeder_groups == 1
-            assert summary.total_single_outages == 1
+        with capture_notifications() as sent_notifications:
+            async with worker:
+                handle = await env.client.start_workflow(
+                    OutageEscalationSweepWorkflow.run,
+                    OutageEscalationSweepInput(
+                        escalation_threshold_seconds=300,
+                        batch_limit=2,
+                        max_chunks_per_run=5,
+                    ),
+                    id="outage-sweep-test-1",
+                    task_queue=WorkflowTaskQueue.CRITICAL.value,
+                )
+                summary = await handle.result()
+                assert summary.total_claimed == 3
+                assert summary.chunks_executed == 2
+                assert summary.total_feeder_groups == 1
+                assert summary.total_single_outages == 1
+                assert len(sent_notifications) == 2
+                assert {n.severity for n in sent_notifications} == {
+                    NotificationSeverity.CRITICAL,
+                    NotificationSeverity.HIGH,
+                }
+                assert all(n.category is AlertCategory.OUTAGE for n in sent_notifications)
 
-            history = await handle.fetch_history()
-            replay_res = await replay_workflow_history_json(
-                workflows=(OutageEscalationSweepWorkflow,),
-                workflow_id="outage-sweep-test-1",
-                history_json=history.to_json(),
-                passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
-            )
-            assert replay_res.is_ok
+                history = await handle.fetch_history()
+                replay_res = await replay_workflow_history_json(
+                    workflows=(OutageEscalationSweepWorkflow,),
+                    workflow_id="outage-sweep-test-1",
+                    history_json=history.to_json(),
+                    passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+                )
+                assert replay_res.is_ok

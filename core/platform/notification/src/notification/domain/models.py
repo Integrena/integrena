@@ -300,24 +300,6 @@ class UserNotificationPreference:
 
 
 @dataclass(frozen=True)
-class EmitNotificationRequest:
-    """Domain-agnostic request to emit an operational notification."""
-
-    event_type: str
-    category: AlertCategory
-    severity: NotificationSeverity
-    title: str
-    summary: str
-    dedup_key: str
-    idempotency_key: str
-    source_service: str
-    correlation_id: str | None = None
-    deep_link_path: str | None = None
-    payload: JsonDict = field(default_factory=dict)
-    recipient_subject: str | None = None
-
-
-@dataclass(frozen=True)
 class CompileNotificationResult:
     """Outcome of Stage 2 notification compilation."""
 
