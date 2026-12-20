@@ -42,6 +42,8 @@ class WorkOrderSyncActivities:
                 code="ENTITY_NOT_FOUND",
                 message=f"WorkOrder '{req.work_order_id}' does not exist.",
             )
+        if activity.in_activity():
+            activity.heartbeat(f"sync_work_order:{req.work_order_id}")
         sync_res = await connector_res.unwrap().sync_work_order(
             work_order,
             idempotency_key=req.idempotency_key,

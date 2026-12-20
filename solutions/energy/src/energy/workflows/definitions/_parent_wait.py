@@ -1,14 +1,15 @@
-"""Shared deterministic Temporal helper for validated Signal-driven GEM parent crosswalk waiting."""
+"""Shared deterministic Temporal helpers for validated Signal-driven GEM parent crosswalk waiting."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import timedelta
 
 from temporalio import workflow
 
 from energy.entities.models import GemEntityType
 from energy.workflows.contracts import (
+    ErpSyncOutcomeDto,
     ParentLinkCheckRequestDto,
     ParentLinkCheckResultDto,
     ParentLinkedSignal,
@@ -129,3 +130,46 @@ async def await_parent_service_point_link(
             target_system=clean_sys,
         ),
     )
+
+
+async def await_and_sync_parent_gated_entity(
+    *,
+    activity_name: str,
+    canonical_id: str,
+    target_system: str,
+    required_service_point_id: str | None,
+    parent_wait_timeout_seconds: int,
+    signal_buffer: Sequence[ParentLinkedSignal],
+    build_request: Callable[[str | None], object],
+) -> ErpSyncOutcomeDto:
+    """Wait for parent ServicePoint GEM linkage, then execute the ERP sync activity with heartbeat."""
+    parent_ready, external_sp_id = await await_parent_service_point_link(
+        required_service_point_id=required_service_point_id,
+        target_system=target_system,
+        timeout_seconds=parent_wait_timeout_seconds,
+        signal_buffer=signal_buffer,
+    )
+    if not parent_ready:
+        return ErpSyncOutcomeDto(
+            canonical_id=canonical_id,
+            target_system=target_system,
+            external_entity_id=None,
+            delivery_ledger_id=None,
+            skipped_unchanged=False,
+            parent_wait_timed_out=True,
+        )
+
+    outcome: ErpSyncOutcomeDto = await workflow.execute_activity(
+        activity_name,
+        build_request(external_sp_id),
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
+        start_to_close_timeout=timedelta(minutes=2),
+        heartbeat_timeout=timedelta(seconds=30),
+        retry_policy=build_activity_retry_policy(
+            initial_interval_seconds=2.0,
+            maximum_interval_seconds=120.0,
+            maximum_attempts=5,
+        ),
+        result_type=ErpSyncOutcomeDto,
+    )
+    return outcome

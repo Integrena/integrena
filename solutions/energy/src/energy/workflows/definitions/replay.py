@@ -32,6 +32,7 @@ class ReplayWorkflow:
             cmd,
             task_queue=WorkflowTaskQueue.DEFAULT.value,
             start_to_close_timeout=timedelta(minutes=5),
+            heartbeat_timeout=timedelta(seconds=30),
             retry_policy=build_activity_retry_policy(maximum_attempts=3),
             result_type=ReplayWorkflowOutcomeDto,
         )

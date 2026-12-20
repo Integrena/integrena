@@ -52,6 +52,8 @@ class MeterAssetSyncActivities:
             if self._hes_binding_repo is not None
             else None
         )
+        if activity.in_activity():
+            activity.heartbeat(f"sync_meter_asset:{req.meter_serial}")
         sync_res = await connector_res.unwrap().sync_meter_asset(
             asset,
             hes_binding=hes_binding,

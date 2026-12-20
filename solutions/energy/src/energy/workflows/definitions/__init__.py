@@ -1,10 +1,8 @@
 """100% deterministic Energy Solution Temporal workflows."""
 
 from energy.workflows.definitions.connection_entity_sync import ConnectionEntitySyncWorkflow
-from energy.workflows.definitions.mdm_hes_extract import (
-    HesVendorExtractChildWorkflow,
-    MdmHesExtractWorkflow,
-)
+from energy.workflows.definitions.mdm_hes_extract import MdmHesExtractWorkflow
+from energy.workflows.definitions.mdm_hes_extract_child import HesVendorExtractChildWorkflow
 from energy.workflows.definitions.meter_asset_sync import MeterAssetSyncWorkflow
 from energy.workflows.definitions.outage_batch import OutageBatchWorkflow
 from energy.workflows.definitions.outage_escalation_sweep import OutageEscalationSweepWorkflow

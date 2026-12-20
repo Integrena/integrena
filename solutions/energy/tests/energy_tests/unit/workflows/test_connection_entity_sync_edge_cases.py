@@ -37,10 +37,14 @@ from energy.normalizers.ingestors import (
     EntityRecordIngestorPort,
     EntityRecordIngestorRegistry,
 )
-from energy.workflows.activities.connection_entity_sync_activities import (
+from energy.workflows.activities.connection_entity_sync import (
     ConnectionEntitySyncActivities,
-    _parse_sync_strategy,
-    _parse_trigger_type,
+)
+from energy.workflows.activities.connection_entity_sync.run_lifecycle import (
+    parse_sync_strategy as _parse_sync_strategy,
+)
+from energy.workflows.activities.connection_entity_sync.run_lifecycle import (
+    parse_trigger_type as _parse_trigger_type,
 )
 from energy.workflows.contracts import ConnectionEntitySyncInput
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError

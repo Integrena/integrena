@@ -3,11 +3,24 @@
 from __future__ import annotations
 
 import os
-import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
+
+from config._parsers import (
+    DEFAULT_ENABLED_MODULES,
+    DEFAULT_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES,
+    DEFAULT_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES,
+    DEFAULT_TEMPORAL_DEFAULT_MAX_CONCURRENT_ACTIVITIES,
+    DEFAULT_VEE_MAX_DECODED_TABLE_BYTES,
+    INSTANCE_ID_RE,
+    parse_csv_tuple,
+    parse_enabled_modules,
+    parse_positive_int,
+    parse_statement_cache_size,
+    require_env,
+)
 
 
 class RuntimeEnvironment(StrEnum):
@@ -35,60 +48,6 @@ class ObjectStoreScheme(StrEnum):
     GCS = "gcs"
 
 
-_INSTANCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-
-
-def _require_env(
-    environ: Mapping[str, str],
-    key: str,
-    *,
-    local_default: str,
-    is_local: bool,
-) -> str:
-    raw = environ.get(key, "").strip()
-    if raw:
-        return raw
-    if is_local:
-        return local_default
-    raise ValueError(f"Missing required environment variable '{key}' for non-local environment.")
-
-
-_MODULE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
-
-
-def _parse_csv_tuple(raw: str) -> tuple[str, ...]:
-    return tuple(item.strip() for item in raw.split(",") if item.strip())
-
-
-DEFAULT_ENABLED_MODULES: tuple[str, ...] = ()
-
-
-def _parse_enabled_modules(environ: Mapping[str, str]) -> tuple[str, ...]:
-    if "INTEGRENA_ENABLED_MODULES" not in environ:
-        return DEFAULT_ENABLED_MODULES
-    raw = environ["INTEGRENA_ENABLED_MODULES"].strip()
-    if not raw:
-        return ()
-    seen: set[str] = set()
-    modules: list[str] = []
-    for token in raw.split(","):
-        cleaned = token.strip().lower()
-        if not cleaned:
-            raise ValueError(
-                "INTEGRENA_ENABLED_MODULES must not contain empty comma-separated entries."
-            )
-        if not _MODULE_NAME_RE.fullmatch(cleaned):
-            raise ValueError(
-                f"Invalid module name {token!r} in INTEGRENA_ENABLED_MODULES. "
-                "Expected lowercase identifier matching ^[a-z][a-z0-9_-]{0,63}$."
-            )
-        if cleaned in seen:
-            raise ValueError(f"Duplicate module name {cleaned!r} in INTEGRENA_ENABLED_MODULES.")
-        seen.add(cleaned)
-        modules.append(cleaned)
-    return tuple(modules)
-
-
 def _parse_tenancy_mode(environ: Mapping[str, str]) -> TenancyMode:
     raw = environ.get("INTEGRENA_TENANCY_MODE", TenancyMode.DEDICATED.value).strip().lower()
     resolved = raw or TenancyMode.DEDICATED.value
@@ -99,26 +58,6 @@ def _parse_tenancy_mode(environ: Mapping[str, str]) -> TenancyMode:
         raise ValueError(
             f"Unsupported INTEGRENA_TENANCY_MODE '{resolved}'. Expected one of: {valid}."
         ) from exc
-
-
-def _parse_statement_cache_size(
-    environ: Mapping[str, str], *, tenancy_mode: TenancyMode
-) -> int | None:
-    raw = environ.get("INTEGRENA_DB_STATEMENT_CACHE_SIZE")
-    if raw is None or not raw.strip():
-        return 0 if tenancy_mode is TenancyMode.MULTI_TENANT else None
-    clean = raw.strip()
-    try:
-        parsed = int(clean)
-    except ValueError as exc:
-        raise ValueError(
-            f"Invalid INTEGRENA_DB_STATEMENT_CACHE_SIZE '{clean}'. Expected a non-negative integer."
-        ) from exc
-    if parsed < 0:
-        raise ValueError(
-            f"Invalid INTEGRENA_DB_STATEMENT_CACHE_SIZE '{clean}'. Expected a non-negative integer."
-        )
-    return parsed
 
 
 @dataclass(frozen=True)
@@ -158,6 +97,14 @@ class RuntimeSettings:
     egress_allowed_cidrs: tuple[str, ...] = ()
     egress_allowed_hosts: tuple[str, ...] = ()
     enabled_modules: tuple[str, ...] = DEFAULT_ENABLED_MODULES
+    temporal_critical_max_concurrent_activities: int = (
+        DEFAULT_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES
+    )
+    temporal_default_max_concurrent_activities: int = (
+        DEFAULT_TEMPORAL_DEFAULT_MAX_CONCURRENT_ACTIVITIES
+    )
+    temporal_batch_max_concurrent_activities: int = DEFAULT_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES
+    vee_max_decoded_table_bytes: int = DEFAULT_VEE_MAX_DECODED_TABLE_BYTES
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> RuntimeSettings:
@@ -177,7 +124,7 @@ class RuntimeSettings:
             env_map.get("INTEGRENA_CLICKHOUSE_ENABLED", "false").strip().lower() == "true"
         )
         clickhouse_url = (
-            _require_env(
+            require_env(
                 env_map,
                 "INTEGRENA_CLICKHOUSE_URL",
                 local_default="http://localhost:8123",
@@ -212,18 +159,18 @@ class RuntimeSettings:
                 f"Unsupported INTEGRENA_OBJECT_STORE_SCHEME '{raw_scheme}'. "
                 f"Expected one of: {valid_schemes}."
             ) from exc
-        instance_id = _require_env(
+        instance_id = require_env(
             env_map,
             "INTEGRENA_INSTANCE_ID",
             local_default="reference-sandbox",
             is_local=is_local,
         )
-        if not _INSTANCE_ID_RE.fullmatch(instance_id):
+        if not INSTANCE_ID_RE.fullmatch(instance_id):
             raise ValueError(
                 f"Invalid INTEGRENA_INSTANCE_ID '{instance_id}'. "
                 "Expected 1-64 characters matching ^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$."
             )
-        database_url = _require_env(
+        database_url = require_env(
             env_map,
             "INTEGRENA_DATABASE_URL",
             local_default="postgresql+asyncpg://integrena:integrena_local@localhost:5432/integrena",
@@ -231,7 +178,7 @@ class RuntimeSettings:
         )
         raw_cp_url = env_map.get("INTEGRENA_CONTROL_PLANE_DATABASE_URL", "").strip()
         if tenancy_mode is TenancyMode.MULTI_TENANT:
-            control_plane_database_url = raw_cp_url or _require_env(
+            control_plane_database_url = raw_cp_url or require_env(
                 env_map,
                 "INTEGRENA_CONTROL_PLANE_DATABASE_URL",
                 local_default=database_url,
@@ -240,25 +187,25 @@ class RuntimeSettings:
         else:
             control_plane_database_url = raw_cp_url
         mt_app_slug = env_map.get("INTEGRENA_MT_APP_SLUG", "platform").strip() or "platform"
-        temporal_address = _require_env(
+        temporal_address = require_env(
             env_map,
             "INTEGRENA_TEMPORAL_ADDRESS",
             local_default="localhost:7233",
             is_local=is_local,
         )
-        kafka_bootstrap_servers = _require_env(
+        kafka_bootstrap_servers = require_env(
             env_map,
             "INTEGRENA_KAFKA_BOOTSTRAP_SERVERS",
             local_default="localhost:19092",
             is_local=is_local,
         )
-        object_store_endpoint = _require_env(
+        object_store_endpoint = require_env(
             env_map,
             "INTEGRENA_OBJECT_STORE_ENDPOINT",
             local_default="http://localhost:9000",
             is_local=is_local,
         )
-        object_store_bucket = _require_env(
+        object_store_bucket = require_env(
             env_map,
             "INTEGRENA_OBJECT_STORE_BUCKET",
             local_default="integrena-data",
@@ -268,32 +215,34 @@ class RuntimeSettings:
             iceberg_rest_uri = env_map["INTEGRENA_ICEBERG_REST_URI"].strip()
         else:
             iceberg_rest_uri = "http://localhost:8181/api/catalog" if is_local else ""
-        oidc_issuer_url = _require_env(
+        oidc_issuer_url = require_env(
             env_map,
             "INTEGRENA_OIDC_ISSUER_URL",
             local_default="http://localhost:8088/realms/integrena",
             is_local=is_local,
         )
-        oidc_jwks_uri = _require_env(
+        oidc_jwks_uri = require_env(
             env_map,
             "INTEGRENA_OIDC_JWKS_URI",
             local_default="http://localhost:8088/realms/integrena/protocol/openid-connect/certs",
             is_local=is_local,
         )
-        raw_audiences = _require_env(
+        raw_audiences = require_env(
             env_map,
             "INTEGRENA_OIDC_AUDIENCE",
             local_default="integrena-api",
             is_local=is_local,
         )
-        oidc_allowed_audiences = _parse_csv_tuple(raw_audiences)
+        oidc_allowed_audiences = parse_csv_tuple(raw_audiences)
         if not oidc_allowed_audiences:
             raise ValueError("INTEGRENA_OIDC_AUDIENCE must contain at least one non-empty value.")
         return cls(
             env=env,
             instance_id=instance_id,
             tenancy_mode=tenancy_mode,
-            db_statement_cache_size=_parse_statement_cache_size(env_map, tenancy_mode=tenancy_mode),
+            db_statement_cache_size=parse_statement_cache_size(
+                env_map, is_multi_tenant=tenancy_mode is TenancyMode.MULTI_TENANT
+            ),
             control_plane_database_url=control_plane_database_url,
             mt_app_slug=mt_app_slug,
             database_url=database_url,
@@ -309,7 +258,7 @@ class RuntimeSettings:
             oidc_issuer_url=oidc_issuer_url,
             oidc_jwks_uri=oidc_jwks_uri,
             secrets_dir=Path(
-                _require_env(
+                require_env(
                     env_map,
                     "INTEGRENA_SECRETS_DIR",
                     local_default="/tmp/secret-store",
@@ -317,7 +266,7 @@ class RuntimeSettings:
                 )
             ),
             oidc_allowed_audiences=oidc_allowed_audiences,
-            trusted_proxy_cidrs=_parse_csv_tuple(env_map.get("INTEGRENA_TRUSTED_PROXY_CIDRS", "")),
+            trusted_proxy_cidrs=parse_csv_tuple(env_map.get("INTEGRENA_TRUSTED_PROXY_CIDRS", "")),
             cell_org_unit_id=cell_org_unit_id,
             authz_manifest_path=Path(raw_authz_manifest) if raw_authz_manifest else None,
             connectors_manifest_path=(
@@ -339,11 +288,27 @@ class RuntimeSettings:
                 or env_map.get("AWS_REGION", "").strip()
             ),
             egress_allow_private_ips=raw_egress_private.strip().lower() == "true",
-            egress_allowed_cidrs=_parse_csv_tuple(
-                env_map.get("INTEGRENA_EGRESS_ALLOWED_CIDRS", "")
+            egress_allowed_cidrs=parse_csv_tuple(env_map.get("INTEGRENA_EGRESS_ALLOWED_CIDRS", "")),
+            egress_allowed_hosts=parse_csv_tuple(env_map.get("INTEGRENA_EGRESS_ALLOWED_HOSTS", "")),
+            enabled_modules=parse_enabled_modules(env_map),
+            temporal_critical_max_concurrent_activities=parse_positive_int(
+                env_map,
+                "INTEGRENA_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES",
+                default=DEFAULT_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES,
             ),
-            egress_allowed_hosts=_parse_csv_tuple(
-                env_map.get("INTEGRENA_EGRESS_ALLOWED_HOSTS", "")
+            temporal_default_max_concurrent_activities=parse_positive_int(
+                env_map,
+                "INTEGRENA_TEMPORAL_DEFAULT_MAX_CONCURRENT_ACTIVITIES",
+                default=DEFAULT_TEMPORAL_DEFAULT_MAX_CONCURRENT_ACTIVITIES,
             ),
-            enabled_modules=_parse_enabled_modules(env_map),
+            temporal_batch_max_concurrent_activities=parse_positive_int(
+                env_map,
+                "INTEGRENA_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES",
+                default=DEFAULT_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES,
+            ),
+            vee_max_decoded_table_bytes=parse_positive_int(
+                env_map,
+                "INTEGRENA_VEE_MAX_DECODED_TABLE_BYTES",
+                default=DEFAULT_VEE_MAX_DECODED_TABLE_BYTES,
+            ),
         )
