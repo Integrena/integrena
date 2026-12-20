@@ -8,7 +8,6 @@ from types import MappingProxyType
 from typing import cast
 
 import pytest
-from temporalio.client import Client
 from temporalio.worker import Worker
 
 from connections import ConnectionSpec
@@ -190,7 +189,6 @@ def _make_stub_worker_module(
     close_log: list[str] | None = None,
     close_exc: BaseException | None = None,
     fail_build: bool = False,
-    build_critical_handlers: Callable[[Client], tuple[object, ...]] | None = None,
     discover_egress_slugs_fn: Callable[[object], Awaitable[tuple[str, ...]]] | None = None,
 ) -> WorkerModuleSpec:
     rate_limits = dict(egress_rate_limits or {})
@@ -210,7 +208,6 @@ def _make_stub_worker_module(
             module_name=module_name,
             static_egress_slugs=static_egress_slugs,
             egress_rate_limits=MappingProxyType(rate_limits),
-            build_critical_handlers=build_critical_handlers,
             discover_egress_slugs_fn=discover_egress_slugs_fn,
             closers=((module_name, _close),),
         )

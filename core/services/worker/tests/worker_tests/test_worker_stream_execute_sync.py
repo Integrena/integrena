@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime
-from typing import cast
 
 import pytest
-from temporalio.client import Client, WorkflowFailureError
+from temporalio.client import WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 
 from config import RuntimeSettings
@@ -206,23 +205,19 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             for fn in collect_activities_for_tier(handlers, ActivityQueueTarget.EGRESS)
         ]
         assert critical_names == [
+            "energy.process_outage_batch",
+            "energy.sweep_overdue_open_outages",
             "platform.compile_notification",
             "platform.deliver_notification_channel",
         ]
         combined_critical = collect_activities_for_tier(
-            deps.build_critical_activity_handlers(temporal_client=cast("Client", object())),
+            handlers,
             ActivityQueueTarget.CRITICAL,
         )
         default_cell_workflow_catalog(("energy",)).validate_activities_for_tier(
             WorkflowTaskQueue.CRITICAL,
             combined_critical,
         )
-        assert [resolve_activity_name(fn) for fn in combined_critical] == [
-            "energy.process_outage_batch",
-            "energy.sweep_overdue_open_outages",
-            "platform.compile_notification",
-            "platform.deliver_notification_channel",
-        ]
         assert default_names == [
             "energy.check_parent_gem_link",
             "energy.dispatch_hes_command_chunk",

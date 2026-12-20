@@ -9,12 +9,14 @@ import structlog
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api._lifespan import build_production_lifespan
 from api.ports import ApiRuntime
 from api.routers import ALL_ROUTERS
 from config import RuntimeSettings
 from database import DatabaseError
+from notification.facade import NotifyBackendPort, bind_notify_backend
 from runtime import (
     ModuleManifest,
     load_module_manifests,
@@ -29,6 +31,31 @@ from runtime.api import (
 from security import scrub_string_value
 
 logger = structlog.get_logger(__name__)
+
+
+class _NotifyBackendMiddleware:
+    """Bind this app instance's stateless NotifyBackendPort per HTTP request ContextVar."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        app_obj = scope.get("app")
+        backend: NotifyBackendPort | None = None
+        if isinstance(app_obj, FastAPI):
+            try:
+                raw = app_obj.state.notify_backend
+            except AttributeError:
+                raw = None
+            backend = raw
+        if backend is None:
+            await self._app(scope, receive, send)
+            return
+        with bind_notify_backend(backend):
+            await self._app(scope, receive, send)
 
 
 def _register_exception_handlers(app: FastAPI) -> None:
@@ -142,6 +169,8 @@ def create_app(
     )
     app.state.settings = resolved
     app.state.api_host = hydrated_runtime
+    app.state.notify_backend = None
+    app.add_middleware(_NotifyBackendMiddleware)
     _register_exception_handlers(app)
 
     for router in ALL_ROUTERS:
@@ -180,6 +209,8 @@ def create_production_app(
     )
     app.state.settings = resolved
     app.state.api_host = ApiRuntime(authz_runtime=None)
+    app.state.notify_backend = None
+    app.add_middleware(_NotifyBackendMiddleware)
     _register_exception_handlers(app)
 
     for router in ALL_ROUTERS:

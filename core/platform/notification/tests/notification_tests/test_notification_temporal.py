@@ -23,14 +23,16 @@ from notification import (
     NotificationRoute,
     NotificationSeverity,
     NotificationTerminalDeliveryError,
-    TemporalNotificationDispatchTrigger,
 )
 from notification.temporal.contracts import (
     CRITICAL_NOTIFICATION_DISPATCH_WORKFLOW_NAME,
     NOTIFICATION_DISPATCH_WORKFLOW_NAME,
     DeliverChannelActivityInput,
 )
-from notification.temporal.trigger import TemporalWorkflowStarterPort
+from notification.temporal.trigger import (
+    TemporalNotificationDispatchTrigger,
+    TemporalWorkflowStarterPort,
+)
 from seedwork import DomainError, Result, TransientError, ValidationError
 from temporal import WorkflowTaskQueue
 

@@ -23,7 +23,6 @@ from notification.domain import (
     CompileNotificationResult,
     CooldownBucketOutcome,
     DeliveryStatus,
-    EmitNotificationRequest,
     NotificationChannel,
     NotificationDelivery,
     NotificationDeliveryError,
@@ -38,7 +37,6 @@ from notification.domain import (
     NotificationTemplateError,
     NotificationTerminalDeliveryError,
     UserNotificationPreference,
-    build_notification_idempotency_key,
     compute_cooldown_bucket_epoch,
     meets_minimum_severity,
     validate_route_channel_config,
@@ -91,19 +89,25 @@ if TYPE_CHECKING:
         UpdateUserPreferenceCommand,
         UpsertNotificationRouteCommand,
     )
+    from notification.facade import (
+        BusinessDetailValue,
+        CapturedNotification,
+        capture_notifications,
+        notify,
+    )
     from notification.ports import (
         ChannelDeliveryContext,
         ChannelDeliveryReceipt,
         NotificationChannelStrategyPort,
-        NotificationDispatchTriggerPort,
         NotificationUnitOfWorkPort,
         TemplateRendererPort,
     )
     from notification.temporal.activities import NotificationActivities
-    from notification.temporal.trigger import TemporalNotificationDispatchTrigger
 
 _LAZY_EXPORTS: dict[str, str] = {
     "AcknowledgeNotificationCommand": "notification.application",
+    "BusinessDetailValue": "notification.facade",
+    "CapturedNotification": "notification.facade",
     "ChannelDeliveryContext": "notification.ports",
     "ChannelDeliveryReceipt": "notification.ports",
     "CompileNotificationCommand": "notification.application",
@@ -123,7 +127,6 @@ _LAZY_EXPORTS: dict[str, str] = {
     "NotificationActivities": "notification.temporal.activities",
     "NotificationAdminService": "notification.application",
     "NotificationChannelStrategyPort": "notification.ports",
-    "NotificationDispatchTriggerPort": "notification.ports",
     "NotificationInboxService": "notification.application",
     "NotificationPreferenceService": "notification.application",
     "NotificationRetentionService": "notification.application",
@@ -137,10 +140,11 @@ _LAZY_EXPORTS: dict[str, str] = {
     "SqlAlchemyNotificationUnitOfWork": "notification.adapters",
     "TeamsWebhookChannelStrategy": "notification.adapters",
     "TemplateRendererPort": "notification.ports",
-    "TemporalNotificationDispatchTrigger": "notification.temporal.trigger",
     "UpdateUserPreferenceCommand": "notification.application",
     "UpsertNotificationRouteCommand": "notification.application",
     "build_default_channel_strategies": "notification.adapters",
+    "capture_notifications": "notification.facade",
+    "notify": "notification.facade",
 }
 
 
@@ -168,6 +172,8 @@ __all__ = [
     "WILDCARD_AUDIENCE",
     "AcknowledgeNotificationCommand",
     "AlertCategory",
+    "BusinessDetailValue",
+    "CapturedNotification",
     "ChannelDeliveryContext",
     "ChannelDeliveryReceipt",
     "CompileNotificationCommand",
@@ -181,7 +187,6 @@ __all__ = [
     "DeliverNotificationChannelUseCase",
     "DeliveriesPageDto",
     "DeliveryStatus",
-    "EmitNotificationRequest",
     "InAppChannelStrategy",
     "InboxPageDto",
     "Jinja2TemplateRenderer",
@@ -197,7 +202,6 @@ __all__ = [
     "NotificationChannelStrategyPort",
     "NotificationDelivery",
     "NotificationDeliveryError",
-    "NotificationDispatchTriggerPort",
     "NotificationDispatchWorkflowInput",
     "NotificationDispatchWorkflowOutput",
     "NotificationIdPrefix",
@@ -223,13 +227,13 @@ __all__ = [
     "SqlAlchemyNotificationUnitOfWork",
     "TeamsWebhookChannelStrategy",
     "TemplateRendererPort",
-    "TemporalNotificationDispatchTrigger",
     "UpdateUserPreferenceCommand",
     "UpsertNotificationRouteCommand",
     "UserNotificationPreference",
     "build_default_channel_strategies",
-    "build_notification_idempotency_key",
+    "capture_notifications",
     "compute_cooldown_bucket_epoch",
     "meets_minimum_severity",
+    "notify",
     "validate_route_channel_config",
 ]

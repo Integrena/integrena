@@ -7,7 +7,6 @@ from pathlib import Path
 from types import MappingProxyType
 
 import structlog
-from temporalio.client import Client
 
 from config import RuntimeSettings
 from connections import ConnectionRepositoryPort, ConnectionStatus, GenericRestDiscoveryConnector
@@ -63,9 +62,7 @@ from energy.workflows.manifest_loader import (
     load_energy_connector_registries_from_manifest,
     validate_energy_connector_manifest_file,
 )
-from notification import TemporalNotificationDispatchTrigger
 from runtime.worker import RuntimeContext, WorkerModuleBundle, WorkerModuleSpec
-from seedwork import DomainError, Result
 from temporal import StreamCorrelationResolverPort, egress_task_queue
 
 logger = structlog.get_logger(__name__)
@@ -241,33 +238,25 @@ def build_energy_worker_bundle(
         mdm_callback_port=mdm_callback_adapter,
     )
 
-    def _build_critical_handlers(temporal_client: Client) -> tuple[object, ...]:
-        oms_publisher = ConnectionBackedOmsPublisher(
-            connection_repo=context.connection_repo,
-            http_client=context.http_client,
-            delivery_executor=context.delivery_executor,
-            secret_provider=context.secret_provider,
-            oauth2_token_manager=context.oauth2_token_manager,
-            mtls_configured=context.mtls_configured,
-        )
-
-        async def _resolve_client() -> Result[Client, DomainError]:
-            return Result.ok(temporal_client)
-
-        notification_trigger = TemporalNotificationDispatchTrigger(client_resolver=_resolve_client)
-        escalation_activities = OutageEscalationActivities(
-            meter_event_repo=meter_event_repo,
-            oms_publisher=oms_publisher,
-            notification_trigger=notification_trigger,
-        )
-        outage_batch_activities = OutageBatchActivities(
-            meter_asset_repo=meter_asset_repo,
-            meter_event_repo=meter_event_repo,
-            oms_publisher=oms_publisher,
-            raw_event_repo=context.raw_event_repo,
-            object_storage=context.object_storage,
-        )
-        return (escalation_activities, outage_batch_activities)
+    oms_publisher = ConnectionBackedOmsPublisher(
+        connection_repo=context.connection_repo,
+        http_client=context.http_client,
+        delivery_executor=context.delivery_executor,
+        secret_provider=context.secret_provider,
+        oauth2_token_manager=context.oauth2_token_manager,
+        mtls_configured=context.mtls_configured,
+    )
+    escalation_activities = OutageEscalationActivities(
+        meter_event_repo=meter_event_repo,
+        oms_publisher=oms_publisher,
+    )
+    outage_batch_activities = OutageBatchActivities(
+        meter_asset_repo=meter_asset_repo,
+        meter_event_repo=meter_event_repo,
+        oms_publisher=oms_publisher,
+        raw_event_repo=context.raw_event_repo,
+        object_storage=context.object_storage,
+    )
 
     async def _discover_egress_slugs(
         connection_repo: ConnectionRepositoryPort,
@@ -315,8 +304,9 @@ def build_energy_worker_bundle(
             replay_activities,
             connection_entity_sync_activities,
             remote_disconnect_activities,
+            escalation_activities,
+            outage_batch_activities,
         ),
-        build_critical_handlers=_build_critical_handlers,
         static_egress_slugs=final_hes.registered_vendors,
         egress_rate_limits=MappingProxyType(egress_rate_limits),
         discover_egress_slugs_fn=_discover_egress_slugs,

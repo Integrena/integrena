@@ -13,11 +13,14 @@ from config import RuntimeSettings
 from energy.workflows.gateways.enterprise import (
     ConnectionBackedOmsPublisher,
 )
+from notification import AlertCategory, NotificationSeverity, notify
+from seedwork import DomainError, Result
+from temporal import WorkflowTaskQueue, WorkflowTenantScopePort
 from worker.dependencies import build_worker_dependencies
+from worker.notify_binding import bind_worker_notifier, resolve_worker_notification_context
 from worker.runner import _build_temporal_workers, parse_worker_cli_args
 
 from ._worker_test_fakes import (
-    _make_stub_worker_module,
     _PassThroughDeliveryExecutor,
     _RecordingHttpClient,
     _sample_outage_record,
@@ -277,37 +280,56 @@ async def test_build_temporal_workers_all_tier_includes_no_max_rps_hes_excludes_
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_build_temporal_workers_all_tier_builds_critical_handlers_once() -> None:
-    build_calls = 0
+async def test_bind_worker_notifier_dispatches_with_tenant_scope() -> None:
+    started: list[tuple[str, str, str]] = []
 
-    def _build_critical(client: Client) -> tuple[object, ...]:
-        nonlocal build_calls
-        _ = client
-        build_calls += 1
-        return ()
+    class _FakeClient:
+        async def start_workflow(
+            self,
+            workflow: str,
+            arg: object,
+            *,
+            id: str,
+            task_queue: str,
+            id_reuse_policy: object,
+            rpc_timeout: object = None,
+        ) -> object:
+            _ = (arg, id_reuse_policy, rpc_timeout)
+            started.append((workflow, id, task_queue))
+            return object()
 
-    settings = RuntimeSettings.from_env(
-        {
-            "INTEGRENA_ENV": "local",
-            "INTEGRENA_OBJECT_STORE_ENDPOINT": "memory://critical-once-test",
-        }
-    )
-    factories, _recorded = build_recording_worker_factories()
-    deps = await build_worker_dependencies(
-        settings,
-        worker_modules=(
-            _make_stub_worker_module("counting", build_critical_handlers=_build_critical),
-        ),
-    )
-    try:
-        opts = parse_worker_cli_args(["temporal", "--tier", "all"], environ={})
-        _build_temporal_workers(
-            factories=factories,
-            client=cast("Client", object()),
-            settings=settings,
-            options=opts,
-            deps=deps,
+    class _TenantScope(WorkflowTenantScopePort):
+        def format_workflow_id(self, raw_id: str) -> Result[str, DomainError]:
+            return Result.ok(f"ten_alpha:{raw_id}")
+
+        def format_schedule_id(self, raw_id: str) -> Result[str, DomainError]:
+            return Result.ok(f"ten_alpha:{raw_id}")
+
+        def strip_tenant_prefix(self, scoped_id: str) -> str:
+            return scoped_id.removeprefix("ten_alpha:")
+
+        def assert_owned_id(self, scoped_id: str) -> Result[str, DomainError]:
+            return Result.ok(scoped_id)
+
+        def scope_visibility_query(self, user_query: str = "") -> Result[str, DomainError]:
+            return Result.ok(user_query)
+
+    ctx = resolve_worker_notification_context()
+    assert ctx.source_service == "worker"
+    assert ctx.in_deterministic_workflow is False
+
+    with bind_worker_notifier(
+        temporal_client=cast("Client", _FakeClient()),
+        workflow_scope=_TenantScope(),
+    ):
+        await notify(
+            event_type="energy.outage.escalated",
+            title="Feeder F1 outage",
+            message="10 meters offline",
+            severity=NotificationSeverity.CRITICAL,
+            category=AlertCategory.OUTAGE,
+            details={"feeder": "F1", "tenant_id": "must-strip"},
         )
-        assert build_calls == 1
-    finally:
-        await deps.aclose()
+    assert len(started) == 1
+    assert started[0][1].startswith("ten_alpha:ntf-")
+    assert started[0][2] == WorkflowTaskQueue.CRITICAL.value

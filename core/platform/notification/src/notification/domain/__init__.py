@@ -28,7 +28,6 @@ from notification.domain.errors import (
 from notification.domain.models import (
     CompileNotificationResult,
     CooldownBucketOutcome,
-    EmitNotificationRequest,
     NotificationDelivery,
     NotificationInboxItem,
     NotificationRecord,
@@ -53,7 +52,6 @@ __all__ = [
     "CompileNotificationResult",
     "CooldownBucketOutcome",
     "DeliveryStatus",
-    "EmitNotificationRequest",
     "NotificationChannel",
     "NotificationDelivery",
     "NotificationDeliveryError",

@@ -21,6 +21,7 @@ from security import (
     TimestampWindowValidator,
     evaluate_ip_ssrf_policy,
     is_sensitive_key,
+    normalize_key_name,
     sanitize_url_for_logging,
     scrub_headers,
     scrub_json_dict,
@@ -498,3 +499,26 @@ def test_sanitize_url_for_logging_handles_schemeless_broker_endpoints() -> None:
         == "files.utility.internal:22/drops"
     )
     assert sanitize_url_for_logging("not-a-url") == "<invalid-url>"
+
+
+@pytest.mark.unit
+def test_normalize_key_name_handles_camel_acronym_keys() -> None:
+    assert normalize_key_name("tenantId") == "tenant_id"
+    assert normalize_key_name("DatabaseURL") == "database_url"
+    assert normalize_key_name("X-Tenant-ID") == "x_tenant_id"
+    assert normalize_key_name("set-cookie") == "set_cookie"
+    assert normalize_key_name("workflow.id") == "workflow_id"
+
+
+@pytest.mark.unit
+def test_scrub_string_value_redacts_inline_quoted_secrets() -> None:
+    assert scrub_string_value("login password=supersecret failed") == (
+        f"login password={REDACTED_VALUE} failed"
+    )
+    assert scrub_string_value("https://host/cb?token=tok_123&mode=fast") == (
+        f"https://host/cb?token={REDACTED_VALUE}&mode=fast"
+    )
+    assert scrub_string_value("{'password': 'xyz', 'token': \"abc\"}") == (
+        f"{{'password': '{REDACTED_VALUE}', 'token': \"{REDACTED_VALUE}\"}}"
+    )
+    assert scrub_string_value(f"password={REDACTED_VALUE}") == f"password={REDACTED_VALUE}"

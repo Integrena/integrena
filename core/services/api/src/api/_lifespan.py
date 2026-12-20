@@ -40,8 +40,12 @@ from notification import (
     NotificationInboxService,
     NotificationPreferenceService,
     SqlAlchemyNotificationUnitOfWork,
-    TemporalNotificationDispatchTrigger,
 )
+from notification.facade import (
+    NotificationExecutionContext,
+    create_platform_notify_backend,
+)
+from notification.temporal.trigger import TemporalNotificationDispatchTrigger
 from policies import DatabaseProviderPolicyRepository
 from replay import UniversalReplayCoordinator
 from runtime.api import (
@@ -57,6 +61,17 @@ from temporal import TemporalConnectionConfig
 from webhooks import DatabaseProviderWebhookEndpointRepository
 
 logger = structlog.get_logger(__name__)
+
+
+def _resolve_api_notification_context() -> NotificationExecutionContext:
+    raw = structlog.contextvars.get_contextvars().get("correlation_id")
+    corr = raw.strip() if isinstance(raw, str) and raw.strip() else None
+    return NotificationExecutionContext(
+        source_service="api",
+        correlation_id=corr,
+        execution_seed=corr,
+    )
+
 
 _RESOURCE_CLOSE_TIMEOUT_SECONDS = 10.0
 
@@ -186,9 +201,7 @@ def build_production_lifespan(
 
             notification_trigger = TemporalNotificationDispatchTrigger(
                 client_resolver=temporal_ops.resolve_client,
-                workflow_scope=tenancy_bundle.workflow_scope
-                if tenancy_bundle is not None
-                else None,
+                workflow_scope=tenancy_bundle.workflow_scope if tenancy_bundle else None,
             )
             notification_inbox = NotificationInboxService(uow_factory=_make_notification_uow)
             notification_admin = NotificationAdminService(
@@ -285,6 +298,11 @@ def build_production_lifespan(
                 module_catalog=module_catalog,
                 module_extensions=module_extensions,
             )
+            application.state.notify_backend = create_platform_notify_backend(
+                dispatcher=notification_trigger,
+                default_source="api",
+                context_resolver=_resolve_api_notification_context,
+            )
             logger.info(
                 "ops_api_production_runtime_initialized",
                 instance_id=resolved.instance_id,
@@ -293,6 +311,7 @@ def build_production_lifespan(
             )
             yield
         finally:
+            application.state.notify_backend = None
             application.state.api_host = ApiRuntime(authz_runtime=None)
             closers: tuple[tuple[str, Callable[[], Awaitable[None]] | None], ...] = (
                 *reversed(registered_plugin_closers),

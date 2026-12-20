@@ -66,7 +66,12 @@ from worker.config_validation import (
     resolve_mtls_dir,
     validate_worker_startup_config,
 )
-from worker.container import WorkerDependencies, _close_resources_safely, assemble_module_bundles
+from worker.container import (
+    WorkerDependencies,
+    _close_resources_safely,
+    assemble_module_bundles,
+    merge_notification_link_templates,
+)
 from worker.pubsub_auth import _DistributedOAuth2KafkaTokenProvider, build_kafka_security_config
 from worker.pubsub_publisher import ConnectionBackedCommandMessagePublisher
 
@@ -100,6 +105,7 @@ async def build_worker_dependencies(
     workflow_catalog = build_cell_workflow_catalog(resolved_modules)
     stream_triggers = build_cell_stream_triggers(resolved_manifests, workflow_catalog)
     passthrough_modules = build_cell_passthrough_modules(resolved_manifests)
+    merged_link_templates = merge_notification_link_templates(resolved_manifests)
 
     base_object_storage: ObjectStoragePort = ObstoreObjectStorage.from_cell_config(
         scheme=settings.object_store_scheme.value,
@@ -318,6 +324,7 @@ async def build_worker_dependencies(
         stream_triggers=stream_triggers,
         passthrough_modules=passthrough_modules,
         egress_rate_limits=MappingProxyType(merged_rate_limits),
+        notification_link_templates=merged_link_templates,
         static_egress_slugs=tuple(sorted(merged_static_egress)),
         mtls_configured=mtls_config is not None,
         mtls_dir=mtls_dir,
