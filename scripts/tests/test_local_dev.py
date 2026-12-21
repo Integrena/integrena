@@ -498,6 +498,7 @@ def test_run_infra_up_cold_start_passes_remove_orphans(
     assert "--remove-orphans" in invoked[1]
     assert "runtime.migrate" in invoked[2]
     assert "scripts/seed_local_cell.py" in invoked[4]
+    assert invoked[5][-3:] == ("run", "--rm", "redpanda-init")
 
 
 @pytest.mark.unit
