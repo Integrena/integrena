@@ -102,3 +102,18 @@
    - Renamed all remaining conjoined `_and_` test functions across `core/`, `solutions/`, `apps/`, and `simulators/` to single-behavior SRP names.
    - **Frontend Regression Suites — DONE (PR 4B):** Verified Vitest coverage for `AppThemeProvider`, `recoverOidcSessionAfterUnauthorized` 401 silent-renew recovery, `resolveConnectionStatusBadge` (`DISABLED` + `HEALTHY`), `EntityDetailPage` paused-entity resume / `CUSTOM` sync window, `DataExplorerPage` entity-switch isolation, and `CodeBlockViewer`.
    - **Mechanical AST Architecture Guards — DONE:** Enforced 0-byte empty parent `__init__.py` sandboxes in `solutions/energy/`, zero `tenant_id`/`scope_id` leakage in `solutions/`, zero mocks/`monkeypatch`, and `<= 350` LOC ceilings across refactored modules/tests (including `normalizers/parsers`, `logic/vee/pipeline`, and `logic/vee/engine_rules`).
+
+---
+
+## P5 — Production Rollout, Scale & Release Hardening (Open — Post-V0)
+
+1. **Explicit Zero-Downtime Rolling Strategy on Worker Deployments (`infra/charts/integrena-cell/templates/worker-*.yaml`) — OPEN**
+   - `api-deployment.yaml` and `web-deployment.yaml` explicitly enforce `strategy: RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`). Mirror the same explicit `maxUnavailable: 0` / `maxSurge: 1` strategy across all 5 worker templates (`stream`, `critical`, `default`, `batch`, `egress`) rather than relying on Kubernetes' default `25%` `maxUnavailable`.
+2. **Temporal Worker Versioning / Rainbow Deployments (`core/platform/temporal` + `infra`) — OPEN**
+   - Today, modifying existing long-running workflows relies on `workflow.patched("patch-id")` verified by our CI `Replayer` gate. Once multi-day production workflows evolve at high velocity, adopt Temporal **Worker Versioning (Deployment Build IDs / Rainbow Deployments)** so v2 worker pools run alongside draining v1 pools with zero `workflow.patched()` branching and automatic v1 scale-to-zero once empty.
+3. **Declarative Pipeline Graph Interpreter Workflow (Future Horizon — AI & Visual Canvas Roadmap) — OPEN**
+   - Tracked in `docs/ai/02_enterprise_ai_platform_and_copilot_strategy.md`: execute versioned declarative workflow specs composed of pre-audited activity blocks inside a stable generic Temporal interpreter workflow so new user/AI-authored workflows activate with **zero** worker pod rolling updates.
+4. **500K Instant Outage-Burst `<5s` E2E P99 Scale-Out Verification — OPEN**
+   - Phase 5 `--preset full-burst` (`500,000` instant burst) verified zero data loss (`502,500` OMS deliveries, `480,250` AMI readings, `peak_arrow_pool_mb: 39.46MB`), while single-process local Python throughput (`2,540.7 eps`) reached `197.4s` E2E P99. Validate `<5s` E2E P99 under multi-partition Kafka + horizontally scaled `stream` and `critical` worker pods on live Kubernetes (OKE/EKS).
+5. **Local Polaris `1.9.1` OAuth Token Realm Alignment (`docker/docker-compose.local.yml`) — OPEN**
+   - Local Polaris `/q/health/ready` reports `UP`, while `/api/catalog/v1/oauth/tokens` returned `404` on `Polaris-Realm: default-realm`. Align local Polaris bootstrap realm configuration so local Iceberg catalog E2E tests authenticate cleanly against Polaris `1.9.1`.
