@@ -903,6 +903,19 @@ def run_infra_up(
         sys.stderr.write("Local Utility Cell Day-0 config bootstrap failed.\n")
         return 1
 
+    topic_init_cmd = [
+        "docker",
+        "compose",
+        "-f",
+        str(compose_file),
+        "run",
+        "--rm",
+        "redpanda-init",
+    ]
+    if runner(topic_init_cmd, False).returncode != 0:
+        sys.stderr.write("Redpanda topic initialization failed.\n")
+        return 1
+
     sys.stdout.write(format_ready_summary(env_vars))
     return 0
 

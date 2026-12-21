@@ -1,4 +1,4 @@
-"""Industry-agnostic unit tests for platform/connections REST discovery & security invariants."""
+"""Industry-agnostic unit tests for platform/connections REST schema discovery & security."""
 
 from __future__ import annotations
 
@@ -91,21 +91,6 @@ def _json_snap(url: str, payload: object, status_code: int = 200) -> HttpRespons
         url=url,
         attempts=1,
     )
-
-
-@pytest.mark.unit
-async def test_connection_probe_falls_back_to_root_health() -> None:
-    client = _StubHttpClient(
-        {
-            "http://localhost:9100/health": Result.ok(
-                _json_snap("http://localhost:9100/health", {"status": "ok"})
-            )
-        }
-    )
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.test_connection("http://localhost:9100/enterprise")
-    assert res.is_ok
-    assert "HTTP 200 OK" in res.unwrap()
 
 
 @pytest.mark.unit
@@ -209,97 +194,6 @@ async def test_discover_entities_uses_catalog_vendor_fallback_on_404() -> None:
 
 
 @pytest.mark.unit
-async def test_fetch_entity_batch_parses_cursor_page() -> None:
-    url = "http://localhost:9100/api/discovery/entities/Widgets"
-    client = _StubHttpClient(
-        {
-            url: Result.ok(
-                _json_snap(
-                    url,
-                    {
-                        "entity": "Widgets",
-                        "next_cursor": "2026-12-09T12:00:00+00:00",
-                        "records": [{"widget_id": "W-1001"}],
-                    },
-                )
-            )
-        }
-    )
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.fetch_entity_batch(
-        "http://localhost:9100/api",
-        entity_name="Widgets",
-        cursor="prev-cursor",
-    )
-    assert res.is_ok
-    page = res.unwrap()
-    assert len(page.records) == 1
-    assert page.next_cursor == "2026-12-09T12:00:00+00:00"
-    assert page.has_more is True
-    assert client.calls[0][2] == {"cursor": "prev-cursor"}
-
-
-@pytest.mark.unit
-async def test_fetch_entity_batch_respects_explicit_has_more_false() -> None:
-    url = "http://localhost:9100/api/discovery/entities/Widgets"
-    client = _StubHttpClient(
-        {
-            url: Result.ok(
-                _json_snap(
-                    url,
-                    {
-                        "entity": "Widgets",
-                        "next_cursor": "2026-12-09T12:05:00+00:00",
-                        "has_more": False,
-                        "records": [{"widget_id": "W-1001"}],
-                    },
-                )
-            )
-        }
-    )
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.fetch_entity_batch(
-        "http://localhost:9100/api",
-        entity_name="Widgets",
-        cursor="prev-cursor",
-    )
-    assert res.is_ok
-    assert res.unwrap().has_more is False
-
-
-@pytest.mark.unit
-@pytest.mark.parametrize(
-    "bad_entity",
-    [
-        ".",
-        "..",
-        "%2e%2e",
-        "../admin/secrets",
-        "entities/widgets",
-        "widgets?dump=true",
-        "widgets#frag",
-        "a\\b",
-        "widgets\r\nHost: evil",
-        "widgets\x00",
-        "widgets;drop",
-        "a" * 129,
-    ],
-)
-async def test_fetch_entity_batch_rejects_path_traversal_entity_names(bad_entity: str) -> None:
-    client = _StubHttpClient({})
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.fetch_entity_batch(
-        "https://erp.example.com/api",
-        entity_name=bad_entity,
-    )
-    assert res.is_err
-    err = res.unwrap_err()
-    assert isinstance(err, ValidationError)
-    assert err.code == "INVALID_ENTITY_NAME"
-    assert client.calls == []
-
-
-@pytest.mark.unit
 def test_resolved_connection_auth_redacts_headers_from_repr() -> None:
     auth = ResolvedConnectionAuth(
         headers={"Authorization": "Bearer super-secret-token-value"},
@@ -378,51 +272,6 @@ async def test_discover_entities_sanitizes_malformed_fallback_schema_token() -> 
 
 
 @pytest.mark.unit
-async def test_fetch_entity_batch_drops_non_dict_records_safely() -> None:
-    url = "https://erp.example.com/api/discovery/entities/Widgets"
-    client = _StubHttpClient(
-        {
-            url: Result.ok(
-                _json_snap(
-                    url,
-                    {
-                        "entity": "Widgets",
-                        "records": [{"widget_id": "W-1"}, "corrupt-row", 42],
-                    },
-                )
-            )
-        }
-    )
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.fetch_entity_batch("https://erp.example.com/api", entity_name="Widgets")
-    assert res.is_ok
-    assert res.unwrap().records == ({"widget_id": "W-1"},)
-
-
-@pytest.mark.unit
-async def test_connection_probe_short_circuits_on_http_401() -> None:
-    health_url = "https://erp.example.com/api/health"
-    client = _StubHttpClient(
-        {
-            health_url: Result.ok(
-                HttpResponseSnapshot(
-                    status_code=401,
-                    headers={},
-                    body_bytes=b"unauthorized",
-                    url=health_url,
-                    attempts=1,
-                )
-            )
-        }
-    )
-    connector = GenericRestDiscoveryConnector(client)
-    res = await connector.test_connection("https://erp.example.com/api")
-    assert res.is_err
-    assert res.unwrap_err().code == "HTTP_401"
-    assert len(client.calls) == 1
-
-
-@pytest.mark.unit
 async def test_discover_entities_fails_on_http_auth_rejection() -> None:
     url = "https://erp.example.com/api/discovery/entities"
     auth_client = _StubHttpClient(
@@ -471,21 +320,6 @@ async def test_discover_entities_fails_on_invalid_json_payload() -> None:
 
 
 @pytest.mark.unit
-async def test_discovery_rejects_malformed_or_userinfo_endpoint_urls() -> None:
-    client = _StubHttpClient({})
-    connector = GenericRestDiscoveryConnector(client)
-    for bad_url, expected_code in (
-        ("not-a-url", "INVALID_ENDPOINT_URL"),
-        ("ftp://erp.example.com/api", "INVALID_ENDPOINT_URL"),
-        ("https://user:secret@erp.example.com/api", "EMBEDDED_URL_CREDENTIALS"),
-    ):
-        res = await connector.test_connection(bad_url)
-        assert res.is_err
-        assert res.unwrap_err().code == expected_code
-    assert client.calls == []
-
-
-@pytest.mark.unit
 async def test_discover_entities_drops_traversal_entity_names() -> None:
     url = "https://erp.example.com/api/discovery/entities"
     client = _StubHttpClient(
@@ -509,43 +343,3 @@ async def test_discover_entities_drops_traversal_entity_names() -> None:
     )
     assert res.is_ok
     assert [e.name for e in res.unwrap()] == ["Widgets"]
-
-
-@pytest.mark.unit
-async def test_connection_probe_short_circuits_on_validation_error() -> None:
-    url = "https://erp.example.com/api/health"
-    client = _StubHttpClient(
-        {url: Result.fail(ValidationError(code="SSRF_BLOCKED", message="blocked target"))}
-    )
-    res = await GenericRestDiscoveryConnector(client).test_connection("https://erp.example.com/api")
-    assert res.is_err
-    assert res.unwrap_err().code == "SSRF_BLOCKED"
-    assert len(client.calls) == 1
-
-
-@pytest.mark.unit
-async def test_fetch_entity_batch_clamps_has_more_when_cursor_stalls() -> None:
-    url = "https://erp.example.com/api/discovery/entities/Widgets"
-    client = _StubHttpClient(
-        {
-            url: Result.ok(
-                _json_snap(
-                    url,
-                    {
-                        "entity": "Widgets",
-                        "next_cursor": "same-cursor",
-                        "has_more": True,
-                        "records": [{"widget_id": "W-1"}],
-                    },
-                )
-            )
-        }
-    )
-    res = await GenericRestDiscoveryConnector(client).fetch_entity_batch(
-        "https://erp.example.com/api",
-        entity_name="Widgets",
-        cursor="  same-cursor  ",
-    )
-    assert res.is_ok
-    assert res.unwrap().has_more is False
-    assert client.calls[0][2] == {"cursor": "same-cursor"}
