@@ -32,6 +32,10 @@ class OtelSpan(SpanPort):
     def set_status_error(self, description: str) -> None:
         self._span.set_status(StatusCode.ERROR, description)
 
+    def trace_id_hex(self) -> str | None:
+        ctx = self._span.get_span_context()
+        return format(ctx.trace_id, "032x") if ctx.is_valid else None
+
 
 class OtelTracer(TracerPort):
     """OpenTelemetry implementation of TracerPort exporting traces via OTLP gRPC."""

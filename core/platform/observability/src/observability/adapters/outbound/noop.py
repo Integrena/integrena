@@ -22,6 +22,9 @@ class NoOpSpan(SpanPort):
     def set_status_error(self, description: str) -> None:
         pass
 
+    def trace_id_hex(self) -> str | None:
+        return None
+
 
 class NoOpTracer(TracerPort):
     @contextmanager

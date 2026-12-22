@@ -64,3 +64,22 @@ def test_distroless_openobserve_omits_shell_healthcheck() -> None:
     depends_on_block = _extract_indented_block(otel_block, "depends_on", indent=4)
     openobserve_dep = _extract_indented_block(depends_on_block, "openobserve", indent=6)
     assert "condition: service_started" in openobserve_dep
+
+
+@pytest.mark.unit
+def test_local_compose_configures_postgres_dbm_clickhouse_metrics() -> None:
+    compose_text = COMPOSE_FILE.read_text(encoding="utf-8")
+    postgres_block = _extract_indented_block(compose_text, "postgres", indent=2)
+    assert "shared_preload_libraries=pg_stat_statements" in postgres_block
+    assert "postgres-init-observability.sql" in postgres_block
+
+    clickhouse_block = _extract_indented_block(compose_text, "clickhouse", indent=2)
+    assert "clickhouse-prometheus.xml" in clickhouse_block
+
+    otel_config = (REPO_ROOT / "docker" / "config" / "otel-collector-config.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "_o2_dbm_server" in otel_config
+    assert "hostmetrics:" in otel_config
+    assert "kafkametrics:" in otel_config
+    assert "clickhouse:9363" in otel_config
