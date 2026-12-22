@@ -28,6 +28,9 @@ class NoOpTracer(TracerPort):
     def start_span(self, name: str) -> Generator[SpanPort]:
         yield NoOpSpan()
 
+    def shutdown(self) -> None:
+        pass
+
 
 class NoOpMetrics(MetricsPort):
     def increment(
@@ -36,6 +39,9 @@ class NoOpMetrics(MetricsPort):
         pass
 
     def observe(self, name: str, value: float, labels: dict[str, str] | None = None) -> None:
+        pass
+
+    def shutdown(self) -> None:
         pass
 
 

@@ -28,3 +28,6 @@ class TracerPort(ABC):
     @abstractmethod
     @contextmanager
     def start_span(self, name: str) -> Generator[SpanPort]: ...
+
+    @abstractmethod
+    def shutdown(self) -> None: ...

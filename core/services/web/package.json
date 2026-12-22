@@ -13,7 +13,6 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@fontsource-variable/geist": "^5.2.5",
     "@fontsource-variable/plus-jakarta-sans": "^5.2.5",
     "@integrena/ui": "workspace:*",
     "@tanstack/react-query": "^5.76.2",

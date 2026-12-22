@@ -1626,6 +1626,7 @@ path = "api"
 depends_on = [
     "seedwork",
     "config",
+    "observability",
     "secret_store",
     "security",
     "http_api",

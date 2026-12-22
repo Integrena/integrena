@@ -6,6 +6,7 @@ export * from './CodeBlockViewer';
 export * from './ConnectorIcon';
 export * from './CursorPaginationBar';
 export * from './EntityRecordsGrid';
+export * from './IntegrenaBrandLockup';
 export * from './navigation';
 export * from './OffsetPaginationBar';
 export * from './OpsCommandPalette';

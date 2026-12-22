@@ -31,6 +31,7 @@ DEFAULT_ENV_EXAMPLE_PATH = REPO_ROOT / ".env.example"
 DEFAULT_VENV_PYTHON_PATH = REPO_ROOT / ".venv" / "bin" / "python"
 DEFAULT_SECRETS_DIR = "/tmp/integrena-secrets"
 _LOOPBACK_HOST = "127.0.0.1"
+_LOOPBACK_HOST_IPV6 = "::1"
 _PROBE_TIMEOUT_SECONDS = 2.0
 _HOST_PORT_RE = re.compile(r"(?:[0-9a-fA-F.:*\[\]]+):(\d+)(?:-(\d+))?->")
 
@@ -694,14 +695,31 @@ def ensure_env_file(
     return EnvEnsureStatus.CREATED
 
 
-def evaluate_probe(probe: LocalServiceProbe, timeout_seconds: float = 1.0) -> bool:
+def _default_tcp_connect(host: str, port: int, timeout_seconds: float) -> bool:
+    """Attempt a single bounded TCP connection to ``(host, port)``."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout_seconds):
+            return True
+    except OSError:
+        return False
+
+
+def evaluate_probe(
+    probe: LocalServiceProbe,
+    timeout_seconds: float = 1.0,
+    *,
+    tcp_connect: Callable[[str, int, float], bool] = _default_tcp_connect,
+) -> bool:
     """Execute a bounded local TCP or HTTP(S) 2xx probe."""
     if probe.kind is ProbeKind.TCP:
-        try:
-            with socket.create_connection((probe.host, probe.port), timeout=timeout_seconds):
+        hosts: tuple[str, ...] = (
+            (_LOOPBACK_HOST, _LOOPBACK_HOST_IPV6) if probe.host == _LOOPBACK_HOST else (probe.host,)
+        )
+        per_attempt_timeout = timeout_seconds / len(hosts)
+        for target_host in hosts:
+            if tcp_connect(target_host, probe.port, per_attempt_timeout):
                 return True
-        except OSError:
-            return False
+        return False
 
     path = probe.http_path or "/"
     url = f"{probe.scheme}://{probe.host}:{probe.port}{path}"

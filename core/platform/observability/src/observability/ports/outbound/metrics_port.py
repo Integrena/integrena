@@ -15,3 +15,6 @@ class MetricsPort(ABC):
 
     @abstractmethod
     def observe(self, name: str, value: float, labels: dict[str, str] | None = None) -> None: ...
+
+    @abstractmethod
+    def shutdown(self) -> None: ...

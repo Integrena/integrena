@@ -1,6 +1,7 @@
 import { Button, Input, Label } from '@integrena/ui';
-import { AlertCircle, Zap } from 'lucide-react';
+import { AlertCircle } from 'lucide-react';
 import React, { type FormEvent, useId, useState } from 'react';
+import { IntegrenaBrandLockup } from '../presentation/shared';
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -41,9 +42,9 @@ export function EmailFirstSignInView({
 
   return (
     <main className="flex min-h-screen flex-col items-center justify-center bg-muted/40 px-4">
-      <div className="w-full max-w-md rounded-2xl border border-border bg-card p-8 shadow-sm">
-        <div className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-xl bg-gradient-to-br from-primary to-brand-ink text-primary-foreground shadow-md shadow-primary/20">
-          <Zap aria-hidden="true" className="h-6 w-6" />
+      <div className="w-full max-w-md rounded-xl border border-border bg-card p-8 shadow-sm">
+        <div className="mb-6 flex justify-center">
+          <IntegrenaBrandLockup size="auth" />
         </div>
 
         <div className="mb-6 text-center">

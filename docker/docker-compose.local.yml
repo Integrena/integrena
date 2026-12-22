@@ -92,7 +92,7 @@ services:
       - |
         set -eu
         existing="$$(rpk topic list --brokers redpanda:9092 | awk 'NR>1 {print $$1}')"
-        for topic in energy.outages.realtime energy.outages.realtime.dlq energy.commands.inbound energy.commands.inbound.dlq; do
+        for topic in energy.outages.realtime energy.outages.realtime.dlq energy.commands.inbound energy.commands.inbound.dlq energy.hes.command_responses energy.hes.command_responses.dlq; do
           if printf '%s\n' "$$existing" | grep -Fxq "$$topic"; then
             echo "Topic $$topic already exists"
           else
@@ -187,12 +187,8 @@ services:
     ports:
       - "5080:5080"
       - "5081:5081"
-    healthcheck:
-      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:5080/healthz || exit 1"]
-      start_period: 10s
-      interval: 5s
-      timeout: 3s
-      retries: 12
+    # Note: openobserve/openobserve:v0.14.6 is distroless (no /bin/sh or curl).
+    # Readiness is verified via HTTP GET http://localhost:5080/healthz in scripts/local_dev.py.
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.119.0
@@ -200,7 +196,7 @@ services:
     restart: on-failure
     depends_on:
       openobserve:
-        condition: service_healthy
+        condition: service_started
     command: ["--config=/etc/otelcol-contrib/config.yaml"]
     volumes:
       - ./observability/otel-collector-config.yml:/etc/otelcol-contrib/config.yaml:ro
