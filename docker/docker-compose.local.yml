@@ -131,6 +131,8 @@ services:
         condition: service_healthy
     environment:
       POLARIS_BOOTSTRAP_CREDENTIALS: default-realm,root,s3cr3t
+      POLARIS_REALM_CONTEXT_REALMS: default-realm
+      POLARIS_REALM_CONTEXT_REQUIRE_HEADER: "false"
     ports:
       - "8181:8181"
       - "8182:8182"

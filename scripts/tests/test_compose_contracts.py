@@ -83,3 +83,12 @@ def test_local_compose_configures_postgres_dbm_clickhouse_metrics() -> None:
     assert "hostmetrics:" in otel_config
     assert "kafkametrics:" in otel_config
     assert "clickhouse:9363" in otel_config
+
+
+@pytest.mark.unit
+def test_polaris_local_realm_matches_bootstrap_credentials() -> None:
+    compose_text = COMPOSE_FILE.read_text(encoding="utf-8")
+    polaris_block = _extract_indented_block(compose_text, "polaris", indent=2)
+    assert "POLARIS_BOOTSTRAP_CREDENTIALS: default-realm,root,s3cr3t" in polaris_block
+    assert "POLARIS_REALM_CONTEXT_REALMS: default-realm" in polaris_block
+    assert 'POLARIS_REALM_CONTEXT_REQUIRE_HEADER: "false"' in polaris_block
