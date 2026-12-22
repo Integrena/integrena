@@ -1,0 +1,152 @@
+# Integrena Local OpenTelemetry Collector (OTLP-First + Infra Scrapers -> OpenObserve)
+# Applications emit pure OTLP (gRPC :4317 / HTTP :4318) with zero vendor credentials.
+# Infrastructure receivers feed OpenObserve Infra > Host, Infra > Database, and all local cluster metrics.
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+
+  hostmetrics:
+    collection_interval: 15s
+    scrapers:
+      cpu:
+        metrics:
+          system.cpu.utilization:
+            enabled: true
+      memory:
+        metrics:
+          system.memory.utilization:
+            enabled: true
+      disk: {}
+      filesystem: {}
+      network: {}
+      load: {}
+      paging: {}
+
+  postgresql:
+    endpoint: postgres:5432
+    transport: tcp
+    username: integrena
+    password: integrena_local
+    databases:
+      - integrena
+    collection_interval: 15s
+    tls:
+      insecure: true
+    query_sample_collection:
+      max_rows_per_query: 200
+    top_query_collection:
+      top_n_query: 50
+    events:
+      db.server.query_sample:
+        enabled: true
+      db.server.top_query:
+        enabled: true
+
+  kafkametrics:
+    brokers:
+      - redpanda:9092
+    protocol_version: 2.0.0
+    scrapers:
+      - brokers
+      - topics
+      - consumers
+    collection_interval: 15s
+
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: redpanda
+          scrape_interval: 15s
+          metrics_path: /public_metrics
+          static_configs:
+            - targets: ["redpanda:9644"]
+        - job_name: temporal
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["temporal:9090"]
+        - job_name: keycloak
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["keycloak:9000"]
+        - job_name: clickhouse
+          scrape_interval: 15s
+          metrics_path: /metrics
+          static_configs:
+            - targets: ["clickhouse:9363"]
+        - job_name: polaris
+          scrape_interval: 15s
+          metrics_path: /q/metrics
+          static_configs:
+            - targets: ["polaris:8182"]
+
+  httpcheck:
+    collection_interval: 15s
+    targets:
+      - endpoint: http://clickhouse:8123/ping
+        method: GET
+      - endpoint: http://rustfs:9000/health
+        method: GET
+      - endpoint: http://polaris:8182/q/health
+        method: GET
+      - endpoint: http://sftpgo:8080/healthz
+        method: GET
+      - endpoint: http://keycloak:9000/health/ready
+        method: GET
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  resourcedetection:
+    detectors: [env, system]
+    system:
+      hostname_sources: [os]
+  batch:
+    timeout: 1s
+    send_batch_size: 1024
+
+exporters:
+  otlphttp/openobserve:
+    endpoint: "${env:OPENOBSERVE_OTLP_ENDPOINT}"
+    headers:
+      Authorization: "Basic ${env:OPENOBSERVE_BASIC_AUTH}"
+      organization: "default"
+      stream-name: "default"
+  otlphttp/openobserve_dbm:
+    endpoint: "${env:OPENOBSERVE_OTLP_ENDPOINT}"
+    headers:
+      Authorization: "Basic ${env:OPENOBSERVE_BASIC_AUTH}"
+      organization: "default"
+      stream-name: "_o2_dbm_server"
+
+service:
+  extensions: [health_check]
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/openobserve]
+    metrics:
+      receivers: [otlp, hostmetrics, postgresql, kafkametrics, prometheus, httpcheck]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlphttp/openobserve]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlphttp/openobserve]
+    logs/dbm:
+      receivers: [postgresql]
+      processors: [memory_limiter, resourcedetection, batch]
+      exporters: [otlphttp/openobserve_dbm]

@@ -64,13 +64,14 @@ def scrub_sensitive_fields(
     return event_dict
 
 
-def _inject_trace_context(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> EventDict:
+def inject_trace_context(_logger: WrappedLogger, _method: str, event_dict: EventDict) -> EventDict:
     """structlog processor injecting active OTel trace_id/span_id for log-trace correlation."""
     span = trace.get_current_span()
     if span and span.is_recording():
         ctx = span.get_span_context()
-        event_dict["trace_id"] = format(ctx.trace_id, "032x")
-        event_dict["span_id"] = format(ctx.span_id, "016x")
+        if ctx.is_valid:
+            event_dict["trace_id"] = format(ctx.trace_id, "032x")
+            event_dict["span_id"] = format(ctx.span_id, "016x")
     return event_dict
 
 
@@ -112,7 +113,7 @@ def _configure_structlog(log_level: str) -> None:
             structlog.contextvars.merge_contextvars,
             structlog.processors.add_log_level,
             structlog.processors.TimeStamper(fmt="iso", utc=True),
-            _inject_trace_context,
+            inject_trace_context,
             scrub_sensitive_fields,
             structlog.processors.StackInfoRenderer(),
             structlog.processors.format_exc_info,

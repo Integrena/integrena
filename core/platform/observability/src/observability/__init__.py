@@ -9,6 +9,7 @@ from observability.adapters.outbound import (
     OtelSpan,
     OtelTracer,
     StructlogLogger,
+    inject_trace_context,
     install_process_exception_hooks,
     scrub_sensitive_fields,
 )
@@ -40,6 +41,7 @@ __all__ = [
     "SpanPort",
     "StructlogLogger",
     "TracerPort",
+    "inject_trace_context",
     "install_process_exception_hooks",
     "scrub_sensitive_fields",
 ]

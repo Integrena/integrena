@@ -93,6 +93,7 @@ def test_http_observability_records_matched_route_telemetry() -> None:
         spans = span_exporter.get_finished_spans()
         assert len(spans) == 1
         assert spans[0].name == "HTTP GET"
+        assert resp.headers.get("x-trace-id") == format(spans[0].context.trace_id, "032x")
         assert spans[0].attributes is not None
         assert spans[0].attributes["http.request.method"] == "GET"
         assert spans[0].attributes["http.route"] == "/healthz"
@@ -127,6 +128,7 @@ def test_http_observability_uses_template_for_parameterized_route() -> None:
         spans = span_exporter.get_finished_spans()
         assert len(spans) == 1
         assert spans[0].name == "HTTP GET"
+        assert resp.headers.get("x-trace-id") == format(spans[0].context.trace_id, "032x")
         assert spans[0].attributes is not None
         assert spans[0].attributes["http.route"] == "/demo-items/{item_id}"
         assert _extract_counter_routes(metric_reader) == {"/demo-items/{item_id}"}

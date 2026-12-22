@@ -21,6 +21,9 @@ class SpanPort(ABC):
     @abstractmethod
     def set_status_error(self, description: str) -> None: ...
 
+    @abstractmethod
+    def trace_id_hex(self) -> str | None: ...
+
 
 class TracerPort(ABC):
     """Port for distributed tracing instrumentation."""

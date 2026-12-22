@@ -24,6 +24,7 @@ from observability import (
     SpanPort,
     StructlogLogger,
     TracerPort,
+    inject_trace_context,
     scrub_sensitive_fields,
 )
 from observability.adapters.outbound._otlp import (
@@ -239,3 +240,35 @@ def test_resolve_export_interval_millis_validates_bounds() -> None:
         OtelMetrics(service_name="integrena-test", export_interval_millis=0)
     with pytest.raises(ValueError, match="OTEL_METRIC_EXPORT_INTERVAL"):
         resolve_export_interval_millis(None, environ={"OTEL_METRIC_EXPORT_INTERVAL": "-5"})
+
+
+@pytest.mark.unit
+def test_inject_trace_context_attaches_active_otel_span_ids() -> None:
+    exporter = InMemorySpanExporter()
+    tracer = OtelTracer(
+        service_name="integrena-test",
+        span_processor=SimpleSpanProcessor(exporter),
+    )
+    try:
+        with tracer.start_span("trace.correlate") as span:
+            event_dict: dict[str, object] = {"event": "meter_ingested"}
+            enriched = inject_trace_context(None, "info", event_dict)
+            trace_id_hex = span.trace_id_hex()
+            assert trace_id_hex is not None
+            assert enriched["trace_id"] == trace_id_hex
+            assert isinstance(enriched["span_id"], str)
+            assert len(enriched["span_id"]) == 16
+
+        finished = exporter.get_finished_spans()
+        assert len(finished) == 1
+        assert format(finished[0].context.trace_id, "032x") == trace_id_hex
+    finally:
+        tracer.shutdown()
+
+
+@pytest.mark.unit
+def test_inject_trace_context_omits_ids_without_active_span() -> None:
+    event_dict: dict[str, object] = {"event": "background_heartbeat"}
+    enriched = inject_trace_context(None, "info", event_dict)
+    assert "trace_id" not in enriched
+    assert "span_id" not in enriched
