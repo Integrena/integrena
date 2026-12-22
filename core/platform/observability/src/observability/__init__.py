@@ -18,9 +18,15 @@ from observability.ports.outbound import (
     SpanPort,
     TracerPort,
 )
-from observability.provider import ObservabilityContainer
+from observability.provider import (
+    SERVICE_STARTUP_METRIC,
+    SERVICE_STARTUP_SPAN,
+    ObservabilityContainer,
+)
 
 __all__ = [
+    "SERVICE_STARTUP_METRIC",
+    "SERVICE_STARTUP_SPAN",
     "LoggerPort",
     "MetricsPort",
     "NoOpLogger",

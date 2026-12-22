@@ -13,6 +13,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor, SimpleSpanProcess
 from opentelemetry.trace import StatusCode
 from opentelemetry.util.types import AttributeValue
 
+from observability.adapters.outbound._otlp import is_insecure_otlp_endpoint
 from observability.ports.outbound.tracer_port import SpanPort, TracerPort
 
 
@@ -40,6 +41,7 @@ class OtelTracer(TracerPort):
         service_name: str,
         otlp_endpoint: str | None = None,
         span_processor: BatchSpanProcessor | SimpleSpanProcessor | None = None,
+        insecure: bool | None = None,
     ) -> None:
         resource = Resource(attributes={SERVICE_NAME: service_name})
         self._trace_provider = TracerProvider(resource=resource)
@@ -47,7 +49,13 @@ class OtelTracer(TracerPort):
         if span_processor is not None:
             self._trace_provider.add_span_processor(span_processor)
         elif otlp_endpoint:
-            trace_exporter = OTLPSpanExporter(endpoint=otlp_endpoint)
+            use_insecure = (
+                is_insecure_otlp_endpoint(otlp_endpoint) if insecure is None else insecure
+            )
+            trace_exporter = OTLPSpanExporter(
+                endpoint=otlp_endpoint.strip(),
+                insecure=use_insecure,
+            )
             self._trace_provider.add_span_processor(BatchSpanProcessor(trace_exporter))
 
         self._tracer = self._trace_provider.get_tracer(service_name)
@@ -61,3 +69,6 @@ class OtelTracer(TracerPort):
     def start_span(self, name: str) -> Generator[SpanPort]:
         with self._tracer.start_as_current_span(name) as span:
             yield OtelSpan(span)
+
+    def shutdown(self) -> None:
+        self._trace_provider.shutdown()

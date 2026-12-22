@@ -2,19 +2,34 @@
 
 from __future__ import annotations
 
+from collections.abc import Generator
+from contextlib import contextmanager
+
+import pytest
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from observability import (
+    SERVICE_STARTUP_METRIC,
+    SERVICE_STARTUP_SPAN,
+    MetricsPort,
     NoOpLogger,
     NoOpMetrics,
+    NoOpSpan,
     NoOpTracer,
     ObservabilityContainer,
     OtelMetrics,
     OtelTracer,
+    SpanPort,
     StructlogLogger,
+    TracerPort,
     scrub_sensitive_fields,
+)
+from observability.adapters.outbound._otlp import (
+    DEFAULT_OTLP_METRIC_EXPORT_INTERVAL_MILLIS,
+    is_insecure_otlp_endpoint,
+    resolve_export_interval_millis,
 )
 
 
@@ -103,3 +118,124 @@ def test_observability_container_supports_di_factories() -> None:
     assert isinstance(env_container.tracer, OtelTracer)
     assert isinstance(env_container.metrics, OtelMetrics)
     assert isinstance(env_container.logger("api"), StructlogLogger)
+    assert env_container.service_name == "api"
+    env_container.shutdown()
+    noop_container.shutdown()
+
+
+@pytest.mark.unit
+def test_from_env_respects_otel_service_name_override() -> None:
+    container = ObservabilityContainer.from_env(
+        "integrena-api",
+        environ={"OTEL_SERVICE_NAME": "custom-utility-api"},
+    )
+    try:
+        assert container.service_name == "custom-utility-api"
+    finally:
+        container.shutdown()
+
+
+@pytest.mark.unit
+def test_record_service_startup_emits_uniform_telemetry() -> None:
+    exporter = InMemorySpanExporter()
+    reader = InMemoryMetricReader()
+    container = ObservabilityContainer(
+        tracer=OtelTracer(
+            service_name="integrena-api",
+            span_processor=SimpleSpanProcessor(exporter),
+        ),
+        metrics=OtelMetrics(
+            service_name="integrena-api",
+            metric_reader=reader,
+        ),
+        default_logger=NoOpLogger(),
+        service_name="integrena-api",
+    )
+    try:
+        container.record_service_startup(role="api", env="local")
+        spans = exporter.get_finished_spans()
+        assert len(spans) == 1
+        assert spans[0].name == SERVICE_STARTUP_SPAN
+        assert spans[0].attributes is not None
+        assert spans[0].attributes["service.name"] == "integrena-api"
+        assert spans[0].attributes["service.role"] == "api"
+        assert spans[0].attributes["deployment.environment"] == "local"
+
+        data = reader.get_metrics_data()
+        assert data is not None
+        metric_names = {
+            m.name for rm in data.resource_metrics for sm in rm.scope_metrics for m in sm.metrics
+        }
+        assert SERVICE_STARTUP_METRIC in metric_names
+    finally:
+        container.shutdown()
+
+
+class _FailingShutdownTracer(TracerPort):
+    @contextmanager
+    def start_span(self, name: str) -> Generator[SpanPort]:
+        yield NoOpSpan()
+
+    def shutdown(self) -> None:
+        raise RuntimeError("tracer_flush_failed")
+
+
+class _TrackingMetrics(MetricsPort):
+    def __init__(self) -> None:
+        self.shutdown_called = False
+
+    def increment(
+        self, name: str, value: float = 1.0, labels: dict[str, str] | None = None
+    ) -> None:
+        pass
+
+    def observe(self, name: str, value: float, labels: dict[str, str] | None = None) -> None:
+        pass
+
+    def shutdown(self) -> None:
+        self.shutdown_called = True
+
+
+@pytest.mark.unit
+def test_container_shutdown_closes_metrics_even_when_tracer_fails() -> None:
+    metrics = _TrackingMetrics()
+    container = ObservabilityContainer(
+        tracer=_FailingShutdownTracer(),
+        metrics=metrics,
+        default_logger=NoOpLogger(),
+    )
+    with pytest.raises(RuntimeError, match="tracer_flush_failed"):
+        container.shutdown()
+    assert metrics.shutdown_called is True
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("endpoint", "environ", "expected"),
+    [
+        ("http://localhost:4317", None, True),
+        ("  HTTP://otel-collector:4317  ", None, True),
+        ("https://otel.example.com:4317", None, False),
+        ("otel-collector:4317", {"OTEL_EXPORTER_OTLP_INSECURE": "true"}, True),
+        ("http://localhost:4317", {"OTEL_EXPORTER_OTLP_INSECURE": "false"}, False),
+    ],
+)
+def test_is_insecure_otlp_endpoint_resolution(
+    endpoint: str,
+    environ: dict[str, str] | None,
+    expected: bool,
+) -> None:
+    assert is_insecure_otlp_endpoint(endpoint, environ=environ) is expected
+
+
+@pytest.mark.unit
+def test_resolve_export_interval_millis_validates_bounds() -> None:
+    assert resolve_export_interval_millis(None) == DEFAULT_OTLP_METRIC_EXPORT_INTERVAL_MILLIS
+    assert (
+        resolve_export_interval_millis(None, environ={"OTEL_METRIC_EXPORT_INTERVAL": "2500"})
+        == 2500
+    )
+    with pytest.raises(ValueError, match="export_interval_millis"):
+        OtelMetrics(service_name="integrena-test", export_interval_millis=0)
+    with pytest.raises(ValueError, match="OTEL_METRIC_EXPORT_INTERVAL"):
+        resolve_export_interval_millis(None, environ={"OTEL_METRIC_EXPORT_INTERVAL": "-5"})

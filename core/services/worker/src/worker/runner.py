@@ -12,7 +12,7 @@ Invoked via ``python -m worker``:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Coroutine, Mapping, Sequence
 
 import structlog
 
@@ -48,6 +48,25 @@ from worker.temporal_runner import (
 
 logger = structlog.get_logger(__name__)
 
+_WORKER_SERVICE_NAME_PREFIX = "integrena-worker"
+
+
+def _run_with_observability(
+    *,
+    service_name: str,
+    role: str,
+    env: str,
+    environ: Mapping[str, str] | None,
+    run_coro: Callable[[], Coroutine[object, object, None]],
+) -> int:
+    obs = ObservabilityContainer.from_env(service_name=service_name, environ=environ)
+    try:
+        obs.record_service_startup(role=role, env=env)
+        asyncio.run(run_coro())
+        return 0
+    finally:
+        obs.shutdown()
+
 
 def main(
     argv: Sequence[str] | None = None,
@@ -57,11 +76,8 @@ def main(
     """CLI entrypoint for ``python -m worker``."""
     options = parse_worker_cli_args(argv, environ=environ)
     settings = RuntimeSettings.from_env(environ)
-    _obs = ObservabilityContainer.from_env(
-        service_name=f"integrena-worker-{options.mode.value}",
-        environ=environ,
-    )
     install_process_exception_hooks()
+
     if options.mode is WorkerMode.STREAM:
         resolved_manifests = load_module_manifests(settings.enabled_modules)
         resolved_modules = resolve_worker_modules(resolved_manifests)
@@ -93,16 +109,19 @@ def main(
                 critical_worker_enabled=options.enable_critical_worker,
             )
             return 0
-        asyncio.run(
-            run_stream_worker(
+        return _run_with_observability(
+            service_name=f"{_WORKER_SERVICE_NAME_PREFIX}-{options.mode.value}",
+            role=role_name,
+            env=settings.env.value,
+            environ=environ,
+            run_coro=lambda: run_stream_worker(
                 settings,
                 options,
                 manifests=resolved_manifests,
                 worker_modules=resolved_modules,
                 workflow_catalog=workflow_catalog,
-            )
+            ),
         )
-        return 0
 
     role_name = _resolve_temporal_role_name(options)
     if options.check_config:
@@ -138,8 +157,13 @@ def main(
             temporal_address=settings.temporal_address,
         )
         return 0
-    asyncio.run(run_temporal_worker(settings, options))
-    return 0
+    return _run_with_observability(
+        service_name=f"{_WORKER_SERVICE_NAME_PREFIX}-{options.mode.value}",
+        role=role_name,
+        env=settings.env.value,
+        environ=environ,
+        run_coro=lambda: run_temporal_worker(settings, options),
+    )
 
 
 __all__ = [

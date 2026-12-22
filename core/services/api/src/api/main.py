@@ -12,11 +12,13 @@ from sqlalchemy.exc import SQLAlchemyError
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from api._lifespan import build_production_lifespan
+from api._observability_middleware import HttpObservabilityMiddleware
 from api.ports import ApiRuntime
 from api.routers import ALL_ROUTERS
 from config import RuntimeSettings
 from database import DatabaseError
 from notification.facade import NotifyBackendPort, bind_notify_backend
+from observability import ObservabilityContainer
 from runtime import (
     ModuleManifest,
     load_module_manifests,
@@ -114,6 +116,29 @@ def _register_exception_handlers(app: FastAPI) -> None:
         )
 
 
+def _wire_app_shell(
+    app: FastAPI,
+    *,
+    settings: RuntimeSettings,
+    runtime: ApiRuntime,
+    api_modules: Sequence[ApiModuleSpec],
+    observability: ObservabilityContainer | None = None,
+) -> FastAPI:
+    """Attach shared state, ASGI middlewares, exception handlers, and routers."""
+    app.state.settings = settings
+    app.state.api_host = runtime
+    app.state.notify_backend = None
+    app.state.observability = observability or ObservabilityContainer.noop()
+    app.add_middleware(_NotifyBackendMiddleware)
+    app.add_middleware(HttpObservabilityMiddleware)
+    _register_exception_handlers(app)
+
+    for router in ALL_ROUTERS:
+        app.include_router(router)
+    mount_module_routers(app, api_modules)
+    return app
+
+
 def create_app(
     settings: RuntimeSettings | None = None,
     *,
@@ -121,6 +146,7 @@ def create_app(
     manifests: Sequence[ModuleManifest] | None = None,
     api_modules: Sequence[ApiModuleSpec] | None = None,
     module_extensions: ApiModuleExtensions | None = None,
+    observability: ObservabilityContainer | None = None,
 ) -> FastAPI:
     """Build the pure HTTP Operations Cockpit FastAPI application.
 
@@ -167,17 +193,13 @@ def create_app(
         title=module_catalog.api_title,
         version="0.1.0",
     )
-    app.state.settings = resolved
-    app.state.api_host = hydrated_runtime
-    app.state.notify_backend = None
-    app.add_middleware(_NotifyBackendMiddleware)
-    _register_exception_handlers(app)
-
-    for router in ALL_ROUTERS:
-        app.include_router(router)
-    mount_module_routers(app, resolved_api_modules)
-
-    return app
+    return _wire_app_shell(
+        app,
+        settings=resolved,
+        runtime=hydrated_runtime,
+        api_modules=resolved_api_modules,
+        observability=observability,
+    )
 
 
 def create_production_app(
@@ -207,14 +229,9 @@ def create_production_app(
             module_catalog=module_catalog,
         ),
     )
-    app.state.settings = resolved
-    app.state.api_host = ApiRuntime(authz_runtime=None)
-    app.state.notify_backend = None
-    app.add_middleware(_NotifyBackendMiddleware)
-    _register_exception_handlers(app)
-
-    for router in ALL_ROUTERS:
-        app.include_router(router)
-    mount_module_routers(app, resolved_api_modules)
-
-    return app
+    return _wire_app_shell(
+        app,
+        settings=resolved,
+        runtime=ApiRuntime(authz_runtime=None),
+        api_modules=resolved_api_modules,
+    )

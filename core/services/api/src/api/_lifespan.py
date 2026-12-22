@@ -46,6 +46,7 @@ from notification.facade import (
     create_platform_notify_backend,
 )
 from notification.temporal.trigger import TemporalNotificationDispatchTrigger
+from observability import ObservabilityContainer
 from policies import DatabaseProviderPolicyRepository
 from replay import UniversalReplayCoordinator
 from runtime.api import (
@@ -62,12 +63,15 @@ from webhooks import DatabaseProviderWebhookEndpointRepository
 
 logger = structlog.get_logger(__name__)
 
+_API_SERVICE_NAME = "integrena-api"
+_API_SERVICE_ROLE = "api"
+
 
 def _resolve_api_notification_context() -> NotificationExecutionContext:
     raw = structlog.contextvars.get_contextvars().get("correlation_id")
     corr = raw.strip() if isinstance(raw, str) and raw.strip() else None
     return NotificationExecutionContext(
-        source_service="api",
+        source_service=_API_SERVICE_ROLE,
         correlation_id=corr,
         execution_seed=corr,
     )
@@ -96,8 +100,12 @@ def build_production_lifespan(
         discovery_http_client: ResilientHttpClient | None = None
         oauth2_token_store: DatabaseProviderOAuth2TokenRepository | None = None
         oauth2_token_manager: DistributedOAuth2TokenManager | None = None
+        observability: ObservabilityContainer | None = None
         registered_plugin_closers: list[tuple[str, Callable[[], Awaitable[None]]]] = []
         try:
+            observability = ObservabilityContainer.from_env(service_name=_API_SERVICE_NAME)
+            application.state.observability = observability
+            observability.record_service_startup(role=_API_SERVICE_ROLE, env=resolved.env.value)
             if not is_local and resolved.authz_manifest_path is None:
                 logger.error(
                     "ops_api_missing_authz_manifest_non_local",
@@ -300,7 +308,7 @@ def build_production_lifespan(
             )
             application.state.notify_backend = create_platform_notify_backend(
                 dispatcher=notification_trigger,
-                default_source="api",
+                default_source=_API_SERVICE_ROLE,
                 context_resolver=_resolve_api_notification_context,
             )
             logger.info(
@@ -313,6 +321,8 @@ def build_production_lifespan(
         finally:
             application.state.notify_backend = None
             application.state.api_host = ApiRuntime(authz_runtime=None)
+            application.state.observability = ObservabilityContainer.noop()
+            obs_to_close = observability
             closers: tuple[tuple[str, Callable[[], Awaitable[None]] | None], ...] = (
                 *reversed(registered_plugin_closers),
                 (
@@ -326,6 +336,12 @@ def build_production_lifespan(
                 ("temporal_ops", temporal_ops.aclose if temporal_ops is not None else None),
                 ("token_verifier", token_verifier.aclose if token_verifier is not None else None),
                 ("db_provider", raw_db_provider.close if raw_db_provider is not None else None),
+                (
+                    "observability",
+                    (lambda: asyncio.to_thread(obs_to_close.shutdown))
+                    if obs_to_close is not None
+                    else None,
+                ),
             )
             for resource_name, close_fn in closers:
                 if close_fn is None:
