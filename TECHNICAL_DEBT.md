@@ -115,5 +115,5 @@
    - Tracked in `docs/ai/02_enterprise_ai_platform_and_copilot_strategy.md`: execute versioned declarative workflow specs composed of pre-audited activity blocks inside a stable generic Temporal interpreter workflow so new user/AI-authored workflows activate with **zero** worker pod rolling updates.
 4. **500K Instant Outage-Burst `<5s` E2E P99 Scale-Out Verification — OPEN**
    - Phase 5 `--preset full-burst` (`500,000` instant burst) verified zero data loss (`502,500` OMS deliveries, `480,250` AMI readings, `peak_arrow_pool_mb: 39.46MB`), while single-process local Python throughput (`2,540.7 eps`) reached `197.4s` E2E P99. Validate `<5s` E2E P99 under multi-partition Kafka + horizontally scaled `stream` and `critical` worker pods on live Kubernetes (OKE/EKS).
-5. **Local Polaris `1.9.1` OAuth Token Realm Alignment (`docker/docker-compose.local.yml`) — OPEN**
-   - Local Polaris `/q/health/ready` reports `UP`, while `/api/catalog/v1/oauth/tokens` returned `404` on `Polaris-Realm: default-realm`. Align local Polaris bootstrap realm configuration so local Iceberg catalog E2E tests authenticate cleanly against Polaris `1.9.1`.
+5. **Local Polaris `1.9.1` OAuth Token Realm Alignment (`docker/docker-compose.local.yml`) — DONE**
+   - Added `POLARIS_REALM_CONTEXT_REALMS: default-realm` and `POLARIS_REALM_CONTEXT_REQUIRE_HEADER: "false"` matching `POLARIS_BOOTSTRAP_CREDENTIALS` and verified live HTTP `200 OK` OAuth token issuance at `/api/catalog/v1/oauth/tokens`.
