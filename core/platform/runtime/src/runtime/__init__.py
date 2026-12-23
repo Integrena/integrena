@@ -30,6 +30,7 @@ from runtime.manifest import (
     StreamTriggerSpec,
     TenancyManifest,
     TenantTableOverlaySpec,
+    UseCaseSlice,
 )
 
 __all__ = [
@@ -48,6 +49,7 @@ __all__ = [
     "StreamTriggerSpec",
     "TenancyManifest",
     "TenantTableOverlaySpec",
+    "UseCaseSlice",
     "load_control_migration_manifests",
     "load_entry_point_factories",
     "load_module_manifests",

@@ -69,6 +69,11 @@ from connections.ports import (
     SyncRunQueryPort,
     SyncRunRepositoryPort,
 )
+from connections.resolver import (
+    ConnectionResolutionErrorCode,
+    find_active_connection,
+    resolve_active_connection,
+)
 
 __all__ = [
     "PLATFORM_CONNECTOR_CATALOG",
@@ -80,6 +85,7 @@ __all__ = [
     "ConnectionProtocol",
     "ConnectionRecord",
     "ConnectionRepositoryPort",
+    "ConnectionResolutionErrorCode",
     "ConnectionSecretLookupPort",
     "ConnectionSpec",
     "ConnectionStatus",
@@ -120,7 +126,9 @@ __all__ = [
     "connection_entity_to_record",
     "connection_to_domain",
     "connection_to_record",
+    "find_active_connection",
     "oauth2_token_to_domain",
+    "resolve_active_connection",
     "resolve_broker_connection_auth",
     "resolve_connection_auth",
     "sync_run_to_domain",

@@ -7,6 +7,7 @@ never loads ``pyarrow``, ``structlog``, or ``obstore`` into lightweight callers:
 - ``storage.adapters``: Concrete ``ObstoreObjectStorage`` & ``FileSystemObjectStorage`` adapters
 """
 
+from storage.bronze import BronzeArchiveErrorCode, BronzeArchiveReceipt, archive_bronze_payload
 from storage.ports import (
     DEFAULT_MAX_BUFFER_DECOMPRESSED_BYTES,
     DEFAULT_MAX_COMPRESSION_RATIO,
@@ -26,6 +27,8 @@ __all__ = [
     "DEFAULT_MAX_BUFFER_DECOMPRESSED_BYTES",
     "DEFAULT_MAX_COMPRESSION_RATIO",
     "DEFAULT_MAX_STREAM_DECOMPRESSED_BYTES",
+    "BronzeArchiveErrorCode",
+    "BronzeArchiveReceipt",
     "ClaimCheckEnvelope",
     "ClaimCheckMode",
     "ClaimCheckPort",
@@ -34,5 +37,6 @@ __all__ = [
     "ObjectNotFoundError",
     "ObjectStoragePort",
     "StorageLayer",
+    "archive_bronze_payload",
     "build_partitioned_key",
 ]

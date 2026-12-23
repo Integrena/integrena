@@ -34,6 +34,11 @@ from delivery_ledger.domain import (
     IdempotencyPayloadMismatchError,
 )
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
+from delivery_ledger.kafka_delivery import (
+    BrokerJsonPublisherPort,
+    execute_kafka_ledger_delivery,
+    normalize_kafka_audit_payload,
+)
 from delivery_ledger.models import DeliveryLedgerRecord
 from delivery_ledger.ports import (
     DeliveryExecutorPort,
@@ -44,6 +49,7 @@ from delivery_ledger.ports import (
 __all__ = [
     "DEFAULT_DELIVERY_LEASE_SECONDS",
     "INLINE_DELIVERY_PAYLOAD_MAX_BYTES",
+    "BrokerJsonPublisherPort",
     "DatabaseProviderDeliveryLedgerRepository",
     "DeliveryClaimOutcome",
     "DeliveryClaimResult",
@@ -73,6 +79,8 @@ __all__ = [
     "delivery_ledger_to_record",
     "delivery_not_found_error",
     "evaluate_existing_delivery_claim",
+    "execute_kafka_ledger_delivery",
+    "normalize_kafka_audit_payload",
     "validate_delivery_claim_input",
     "validate_delivery_final_input",
     "validate_delivery_final_update",

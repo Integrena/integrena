@@ -5,17 +5,20 @@ from __future__ import annotations
 from connections import (
     ConnectionProtocol,
     ConnectionSpec,
-    ConnectionStatus,
     JsonMessagePublisherPort,
+    find_active_connection,
 )
-from delivery_ledger import DeliveryExecutorPort, DeliveryReceipt
-from energy.domain.models import (
-    ConnectionCategory,
-    DeviceCommandBatch,
-)
-from energy.use_cases.remote_disconnection.dispatchers._shared import (
+from delivery_ledger import (
+    DeliveryExecutorPort,
+    DeliveryReceipt,
     execute_kafka_ledger_delivery,
 )
+from energy.domain.models import (
+    ConnectionCategory,
+    DeliverySourceRefType,
+    DeviceCommandBatch,
+)
+from http_client.response_parsing import is_retryable_transport_error
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
 
 _DEFAULT_MDM_CALLBACK_TOPIC = "energy.mdm.command_callbacks"
@@ -26,76 +29,13 @@ def _resolve_mdm_kafka_connection(
     *,
     source_slug: str,
 ) -> Result[ConnectionSpec | None, DomainError]:
-    all_mdm_kafka = [
-        c
-        for c in all_conns
-        if c.category == ConnectionCategory.MDM.value and c.protocol is ConnectionProtocol.KAFKA
-    ]
-    active_mdm_kafka = [c for c in all_mdm_kafka if c.status is ConnectionStatus.ACTIVE]
-    slug_match = next((c for c in all_mdm_kafka if c.slug == source_slug), None)
-    if slug_match is not None:
-        if slug_match.status is not ConnectionStatus.ACTIVE:
-            return Result.fail(
-                ValidationError(
-                    code="BROKER_CONNECTION_INACTIVE",
-                    message=(
-                        f"MDM Kafka connection '{slug_match.slug}' is not ACTIVE "
-                        f"(status={slug_match.status.value})."
-                    ),
-                    remediation_hint=(
-                        "Re-activate the MDM Kafka connection before delivering callbacks."
-                    ),
-                )
-            )
-        return Result.ok(slug_match)
-    if len(active_mdm_kafka) == 1:
-        sole_mdm = active_mdm_kafka[0]
-        if (
-            source_slug
-            and sole_mdm.slug != source_slug
-            and sole_mdm.vendor.strip().lower() != source_slug
-        ):
-            return Result.fail(
-                ValidationError(
-                    code="MDM_KAFKA_CONNECTION_MISMATCH",
-                    message=(
-                        f"Batch source_system '{source_slug}' does not match active MDM "
-                        f"Kafka connection '{sole_mdm.slug}' (vendor='{sole_mdm.vendor}')."
-                    ),
-                    remediation_hint=(
-                        "Configure a dedicated active MDM Kafka connection matching "
-                        "source_system before delivering callbacks."
-                    ),
-                )
-            )
-        return Result.ok(sole_mdm)
-    if len(active_mdm_kafka) > 1:
-        return Result.fail(
-            ValidationError(
-                code="AMBIGUOUS_MDM_KAFKA_CONNECTION",
-                message=(
-                    "Multiple active MDM Kafka connections exist and none matched "
-                    f"source_system '{source_slug}'."
-                ),
-                remediation_hint=(
-                    "Match batch source_system to an explicit MDM Kafka connection slug."
-                ),
-            )
-        )
-    if all_mdm_kafka:
-        return Result.fail(
-            ValidationError(
-                code="BROKER_CONNECTION_INACTIVE",
-                message=(
-                    "Configured MDM Kafka connection(s) are inactive; refusing silent "
-                    "fallback to the internal cell bus."
-                ),
-                remediation_hint=(
-                    "Re-activate an MDM Kafka connection to resume callback delivery."
-                ),
-            )
-        )
-    return Result.ok(None)
+    return find_active_connection(
+        all_conns,
+        categories=ConnectionCategory.MDM.value,
+        protocol=ConnectionProtocol.KAFKA,
+        slug=source_slug,
+        target_label="MDM",
+    )
 
 
 async def deliver_mdm_kafka_callback(
@@ -162,12 +102,14 @@ async def deliver_mdm_kafka_callback(
             headers={"event_kind": event_kind, "batch_id": batch.id},
             idempotency_key=part_idem,
             target_system=batch.source_system,
-            batch_id=batch.id,
+            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH.value,
+            source_ref_id=batch.id,
             record_count=part_count,
-            payload_dict=part_dict,
+            audit_payload_json=part_dict,
             payload_bytes=part_bytes,
             correlation_id=correlation_id,
             fallback_ack_id=f"mdm_cb:{batch.id}",
+            is_retryable_fn=is_retryable_transport_error,
         )
         if part_res.is_err:
             return Result.fail(part_res.unwrap_err())
