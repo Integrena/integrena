@@ -26,6 +26,7 @@ from energy.domain.models import (
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.policies.remote_disconnect import build_remote_disconnect_policy_descriptor
 from energy.mappers.registry import ENERGY_SOURCE_ENTITY_MAPPINGS
+from energy.use_cases.obis_catalog.slice import OBIS_CATALOG_SLICE
 from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
@@ -199,6 +200,7 @@ def build_module() -> ModuleManifest:
         group_signal_names=ENERGY_GROUP_SIGNAL_NAMES,
         workflow_classes=ENERGY_WORKFLOW_CLASSES,
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
+        use_case_slices=(OBIS_CATALOG_SLICE,),
         startup_validators=(
             CallableRef(
                 "connectors.runtime.manifest_loader",

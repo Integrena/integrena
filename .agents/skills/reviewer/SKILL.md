@@ -63,6 +63,7 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
   - `solutions/<vertical>/src/<vertical>/{domain,mappers,data,use_cases}/` + `manifest.py`
 - Verify 0-byte empty parent & vertical-slice `__init__.py` sandboxes in `solutions/`.
 - Reject any platform plumbing or UI-metaphor files/dirs inside `solutions/` (`worker.py`, `correlation.py`, `manifest_loader.py`, `gateways/`, `cockpit/`, `_shared/`, `data_explorer/`, `support_diagnostics/`, `extensions/`, top-level `api/`, `entities/`, `logic/`, `normalizers/`, `workflows/`, `contracts/`) and reject `sqlalchemy` imports anywhere outside `data/`.
+- **Platform-First Audit:** Flag as **MAJOR** any generic, industry-agnostic infrastructure shortcut embedded inside `solutions/` (e.g., hand-rolled TTL caches, SHA-256 request hashers, connection resolvers, Bronze archivers, Kafka delivery wrappers, or raw JSON body parsers) — require promoting it cleanly to `core/platform/*` (Root 1) with zero vertical vocabulary.
 
 ### Criterion 9 — Zero Dual Taxonomy (`src/` vs `tests/` & Docs Parity) (MAJOR)
 - Verify `solutions/<vertical>/tests/<vertical>_tests/` mirrors the Option A `src/` taxonomy 1:1 (`unit/{architecture,domain,mappers,data,use_cases}`, `integration/{data,use_cases}`) — flag any leftover legacy top-level test directories (`entities/`, `gateways/`, `api/`, `worker/`, `workflows/`, `models/`, `vee/`).

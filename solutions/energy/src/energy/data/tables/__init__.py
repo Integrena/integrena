@@ -19,6 +19,7 @@ from energy.data.tables._master import (
     PremiseRecord,
     ServicePointRecord,
 )
+from energy.data.tables._obis import ObisCodeDefinitionRecord
 from energy.data.tables._orders_grid import (
     GridTopologyRecord,
     ServiceOrderRecord,
@@ -42,6 +43,7 @@ __all__ = [
     "MeterAssetRecord",
     "MeterEventRecord",
     "MeterHesBindingRecord",
+    "ObisCodeDefinitionRecord",
     "PremiseRecord",
     "ServiceOrderRecord",
     "ServicePointRecord",

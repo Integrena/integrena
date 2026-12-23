@@ -1674,6 +1674,10 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.domain.entity_specs_obis"
+depends_on = ["runtime.entity_specs", "energy.domain.models"]
+
+[[modules]]
 path = "energy.domain.entity_specs_ops"
 depends_on = ["runtime.entity_specs", "energy.domain.models"]
 
@@ -1742,6 +1746,7 @@ depends_on = [
     "policies",
     "energy.domain.models",
     "energy.domain.policies",
+    "energy.domain.rules",
     "energy.data.tables",
 ]
 
@@ -1808,7 +1813,7 @@ depends_on = [
 
 [[modules]]
 path = "energy.data.migrations"
-depends_on = []
+depends_on = ["energy.domain.models"]
 
 [[modules]]
 path = "energy.data"
@@ -2214,6 +2219,62 @@ depends_on = [
     "energy.use_cases.replay.contracts",
 ]
 
+# Slice: obis_catalog
+[[modules]]
+path = "energy.use_cases.obis_catalog.commands"
+depends_on = [
+    "seedwork",
+    "http_api",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog.import_commands"
+depends_on = [
+    "seedwork",
+    "http_api",
+    "energy.domain.models",
+    "energy.use_cases.obis_catalog.commands",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog.queries"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog.schemas"
+depends_on = [
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog.routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.obis_catalog.commands",
+    "energy.use_cases.obis_catalog.import_commands",
+    "energy.use_cases.obis_catalog.queries",
+    "energy.use_cases.obis_catalog.schemas",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog.slice"
+depends_on = [
+    "runtime",
+    "energy.domain.entity_specs_obis",
+]
+
+[[modules]]
+path = "energy.use_cases.obis_catalog"
+depends_on = []
+
 [[modules]]
 path = "energy.use_cases"
 depends_on = []
@@ -2229,6 +2290,7 @@ depends_on = [
     "energy.domain.orphan_rules",
     "energy.domain.policies",
     "energy.mappers.registry",
+    "energy.use_cases.obis_catalog.slice",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.remote_disconnection.contracts",
 ]

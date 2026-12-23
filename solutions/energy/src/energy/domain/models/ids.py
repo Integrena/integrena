@@ -24,3 +24,4 @@ class EnergyIdPrefix(StrEnum):
     POLICY = "ig_pol"
     CALENDAR_EVENT = "ig_cal"
     DEVICE_COMMAND_BATCH = "ig_cmb"
+    OBIS_CODE = "ig_obis"

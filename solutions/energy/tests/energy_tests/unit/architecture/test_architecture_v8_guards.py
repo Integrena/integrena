@@ -48,6 +48,7 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_pkg / "use_cases" / "bulk_ami_extract" / "__init__.py",
         energy_pkg / "use_cases" / "master_data_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "obis_catalog" / "__init__.py",
         energy_pkg / "use_cases" / "replay" / "__init__.py",
     )
     non_empty = [
@@ -108,6 +109,14 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         / "unit"
         / "use_cases"
         / "http_api",
+        _REPO_ROOT
+        / "solutions"
+        / "energy"
+        / "tests"
+        / "energy_tests"
+        / "unit"
+        / "use_cases"
+        / "obis_catalog",
     )
     violations: list[str] = []
     for root_dir in guarded_test_roots:
@@ -176,10 +185,26 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         / "remote_disconnection",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "bulk_ami_extract",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "master_data_sync",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "obis_catalog",
+        _REPO_ROOT
+        / "solutions"
+        / "energy"
+        / "tests"
+        / "energy_tests"
+        / "unit"
+        / "use_cases"
+        / "obis_catalog",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "replay",
     )
     repos_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "repositories"
+    models_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "domain" / "models"
+    unit_data_dir = _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "data"
     strict_350_files = (
+        unit_data_dir / "test_obis_catalog_provider.py",
+        models_dir / "_obis_seed_static.py",
+        models_dir / "obis_catalog.py",
+        models_dir / "obis_catalog_ports.py",
+        models_dir / "obis_seed.py",
         repos_dir / "_master_upsert.py",
         repos_dir / "consumer_repository.py",
         repos_dir / "premise_repository.py",
@@ -187,6 +212,9 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         repos_dir / "meter_hes_binding_repository.py",
         repos_dir / "grid_topology_repository.py",
         repos_dir / "meter_asset_repository.py",
+        repos_dir / "obis_catalog_repository.py",
+        repos_dir / "obis_catalog_db_provider.py",
+        repos_dir / "obis_catalog_provider.py",
     )
     oversized: list[str] = []
     candidate_files: list[Path] = [

@@ -61,6 +61,18 @@ from energy.data.repositories.meter_hes_binding_repository import (
     SqlAlchemyMeterHesBindingRepository,
     meter_hes_binding_to_domain,
 )
+from energy.data.repositories.obis_catalog_db_provider import (
+    DatabaseProviderObisCatalogRepository,
+)
+from energy.data.repositories.obis_catalog_provider import (
+    DEFAULT_OBIS_CACHE_TTL_SECONDS,
+    CachedObisCatalogProvider,
+)
+from energy.data.repositories.obis_catalog_repository import (
+    SqlAlchemyObisCatalogRepository,
+    obis_definition_to_domain,
+    obis_definition_to_record,
+)
 from energy.data.repositories.ops_read import SqlAlchemyOpsReadRepository
 from energy.data.repositories.premise_repository import (
     SqlAlchemyPremiseRepository,
@@ -80,6 +92,8 @@ from energy.data.repositories.transactional_repositories import (
 )
 
 __all__ = [
+    "DEFAULT_OBIS_CACHE_TTL_SECONDS",
+    "CachedObisCatalogProvider",
     "DatabaseProviderBatchManifestRepository",
     "DatabaseProviderConsumerRepository",
     "DatabaseProviderDeviceCommandRepository",
@@ -89,6 +103,7 @@ __all__ = [
     "DatabaseProviderMeterAssetRepository",
     "DatabaseProviderMeterEventRepository",
     "DatabaseProviderMeterHesBindingRepository",
+    "DatabaseProviderObisCatalogRepository",
     "DatabaseProviderPremiseRepository",
     "DatabaseProviderServiceOrderRepository",
     "DatabaseProviderServicePointRepository",
@@ -102,6 +117,7 @@ __all__ = [
     "SqlAlchemyMeterAssetRepository",
     "SqlAlchemyMeterEventRepository",
     "SqlAlchemyMeterHesBindingRepository",
+    "SqlAlchemyObisCatalogRepository",
     "SqlAlchemyOpsReadRepository",
     "SqlAlchemyPremiseRepository",
     "SqlAlchemyServiceOrderRepository",
@@ -126,6 +142,8 @@ __all__ = [
     "meter_event_to_domain",
     "meter_event_to_record",
     "meter_hes_binding_to_domain",
+    "obis_definition_to_domain",
+    "obis_definition_to_record",
     "premise_to_domain",
     "service_order_to_domain",
     "service_order_to_record",

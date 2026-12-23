@@ -11,6 +11,8 @@ from energy.domain.models import (
     ENERGY_MODULE_NAME,
     DeviceCommandRepositoryPort,
     DisconnectPolicyRepositoryPort,
+    ObisCatalogProviderPort,
+    ObisCatalogRepositoryPort,
 )
 from energy.domain.vee.ports import SilverReadingsQueryPort
 from runtime.read_model_contracts import IngressTemporalDispatcherPort
@@ -32,6 +34,8 @@ class EnergyApiState:
     connection_repo: ConnectionRepositoryPort | None = None
     disconnect_policy_repo: DisconnectPolicyRepositoryPort | None = None
     device_command_repo: DeviceCommandRepositoryPort | None = None
+    obis_catalog_repo: ObisCatalogRepositoryPort | None = None
+    obis_catalog_provider: ObisCatalogProviderPort | None = None
 
 
 __all__ = [
