@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from types import ModuleType
 
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
@@ -18,12 +17,10 @@ from temporal import WorkflowCatalog, discover_workflow_catalog
 
 def build_cell_workflow_catalog(worker_modules: Sequence[WorkerModuleSpec]) -> WorkflowCatalog:
     """Discover all ``@workflow_tier`` workflows across platform + enabled worker modules."""
-    modules: list[ModuleType] = [notification_workflows]
     explicit_classes: list[type[object]] = []
     for mod_spec in worker_modules:
-        modules.extend(mod_spec.workflow_modules)
         explicit_classes.extend(mod_spec.workflow_classes)
-    discovered = discover_workflow_catalog(*modules)
+    discovered = discover_workflow_catalog(notification_workflows)
     if not explicit_classes:
         return discovered
     return WorkflowCatalog.from_workflows((*discovered.all_workflows(), *explicit_classes))

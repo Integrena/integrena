@@ -16,6 +16,7 @@ dependencies = [
     "audit",
     "connections",
     "connectors[clients,parsers]",
+    "correlation",
     "delivery-ledger",
     "entity-map",
     "http-client",
@@ -41,6 +42,7 @@ notification = { workspace = true }
 audit = { workspace = true }
 connections = { workspace = true }
 connectors = { workspace = true }
+correlation = { workspace = true }
 delivery-ledger = { workspace = true }
 entity-map = { workspace = true }
 http-client = { workspace = true }

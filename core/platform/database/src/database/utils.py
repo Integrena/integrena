@@ -20,6 +20,12 @@ DATABASE_CONNECTION_ERRORS: Final[tuple[type[Exception], ...]] = (
 )
 
 
+def escape_ilike(raw: str) -> str:
+    """Escape SQL LIKE/ILIKE wildcards (\\, %, _) and wrap with leading/trailing %."""
+    escaped = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def redact_database_url(raw_url: str) -> str:
     """Return a credential-redacted database URL safe for exceptions and logs."""
     stripped = raw_url.strip()

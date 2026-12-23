@@ -12,7 +12,7 @@ import structlog
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.entities.models import (
+from energy.domain.models import (
     HesDispatchMode,
     HesVendor,
 )

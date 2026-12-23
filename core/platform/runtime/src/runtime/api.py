@@ -19,6 +19,10 @@ from http_api.module_extensions import (
 )
 from http_api.ports import AuthenticatedOperator, ReadinessProbePort
 from http_api.tenancy_ports import ApiTenancyBundle, ApiTenancyContext
+from runtime._api_extensions_builder import (
+    build_declarative_extensions_factory,
+    has_declarative_api_extensions,
+)
 from runtime.catalog import (
     DEFAULT_API_TITLE,
     ApiModuleCatalog,
@@ -35,7 +39,7 @@ _PATH_PARAM_RE = re.compile(r"\{[^}:]+(?::([^}]+))?\}")
 
 @dataclass(frozen=True)
 class ApiModuleSpec:
-    """Lazy API-only registration returned by ``ModuleManifest.api_module_factory``."""
+    """Lazy API-only registration synthesized from declarative ``ModuleManifest`` refs."""
 
     name: str
     routers: tuple[APIRouter, ...] = ()
@@ -48,35 +52,39 @@ class ApiModuleSpec:
         object.__setattr__(self, "name", clean)
 
 
+def _resolve_declarative_api_module(manifest: ModuleManifest) -> ApiModuleSpec:
+    """Synthesize an ``ApiModuleSpec`` purely from declarative ``ModuleManifest`` refs."""
+    routers: list[APIRouter] = []
+    for router_ref in manifest.api_routers:
+        res = resolve_callable_ref(router_ref)
+        if res.is_err:
+            raise RuntimeError(
+                f"Failed to load API router '{router_ref}' for '{manifest.name}': "
+                f"{res.unwrap_err().message}"
+            )
+        router_obj = res.unwrap()
+        if not isinstance(router_obj, APIRouter):
+            raise TypeError(
+                f"API router reference '{router_ref}' for '{manifest.name}' must be an "
+                f"APIRouter, got {type(router_obj).__name__}."
+            )
+        routers.append(router_obj)
+
+    ext_factory = build_declarative_extensions_factory(manifest)
+
+    return ApiModuleSpec(
+        name=manifest.name,
+        routers=tuple(routers),
+        build_extensions=ext_factory,
+    )
+
+
 def resolve_api_modules(manifests: Sequence[ModuleManifest]) -> tuple[ApiModuleSpec, ...]:
-    """Lazily resolve ``api_module_factory`` for each enabled ``ModuleManifest``."""
+    """Lazily resolve declarative API registrations for each enabled ``ModuleManifest``."""
     resolved: list[ApiModuleSpec] = []
     for manifest in manifests:
-        if manifest.api_module_factory is None:
-            continue
-        factory_res = resolve_callable_ref(manifest.api_module_factory)
-        if factory_res.is_err:
-            err = factory_res.unwrap_err()
-            raise RuntimeError(
-                f"Failed to load API module factory for '{manifest.name}': {err.message}"
-            )
-        factory = factory_res.unwrap()
-        if not callable(factory):
-            raise TypeError(
-                f"API module factory for '{manifest.name}' is not callable "
-                f"(got {type(factory).__name__})."
-            )
-        spec = factory()
-        if not isinstance(spec, ApiModuleSpec):
-            raise TypeError(
-                f"API module factory for '{manifest.name}' returned {type(spec).__name__}, "
-                "expected ApiModuleSpec."
-            )
-        if spec.name != manifest.name:
-            raise ValueError(
-                f"API module factory for '{manifest.name}' returned mismatched name '{spec.name}'."
-            )
-        resolved.append(spec)
+        if manifest.api_routers or has_declarative_api_extensions(manifest):
+            resolved.append(_resolve_declarative_api_module(manifest))
     return tuple(resolved)
 
 

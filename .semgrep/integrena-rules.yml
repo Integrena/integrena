@@ -68,7 +68,9 @@ rules:
     severity: ERROR
     paths:
       include:
-        - "**/src/**/workflows/definitions/**"
+        - "**/src/**/use_cases/**/workflow.py"
+        - "**/src/**/use_cases/**/*_workflow.py"
+        - "**/src/**/use_cases/**/workflows/**"
         - "**/src/**/temporal/workflows/**"
       exclude:
         - "**/activities/**"

@@ -13,19 +13,17 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
+from connectors.apps.itron_ee.entities.batches import ItronEeMdmEgressAdapter
+from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.entities.models import (
+from energy.domain.models import (
     HesVendor,
     MeterAsset,
     MeterLifecycleStatus,
+    UtilityTopic,
 )
-from energy.workflows.activities import OutageBatchActivities
-from energy.workflows.contracts import UtilityTopic
-from energy.workflows.gateways.enterprise import (
-    ItronEeMdmEgressAdapter,
-    OmsHttpPublisher,
-)
-from energy.workflows.gateways.ports.outbound import BatchDeliveryMetadata
+from energy.use_cases.outage_detection.batch_activities import OutageBatchActivities
+from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
 from http_client.soap import SoapMtlsClient
 from pubsub import InMemoryEventBus, InMemoryMessagePublisher
 from security import HmacSha256Verifier

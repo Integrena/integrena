@@ -17,6 +17,7 @@ members = [
     "connections",
     "connectors",
     "control-plane",
+    "correlation",
     "database",
     "delivery-ledger",
     "energy",
@@ -101,6 +102,7 @@ dependencies = [
     { name = "config" },
     { name = "connections" },
     { name = "connectors" },
+    { name = "correlation" },
     { name = "cryptography" },
     { name = "database" },
     { name = "delivery-ledger" },
@@ -132,7 +134,8 @@ requires-dist = [
     { name = "authz", editable = "core/platform/authz" },
     { name = "config", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
-    { name = "connectors", editable = "core/connectors" },
+    { name = "connectors", editable = "connectors" },
+    { name = "correlation", editable = "core/platform/correlation" },
     { name = "cryptography", specifier = ">=44.0.0,<47.0.0" },
     { name = "database", editable = "core/platform/database" },
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
@@ -607,7 +610,7 @@ requires-dist = [
 [[package]]
 name = "connectors"
 version = "0.1.0"
-source = { editable = "core/connectors" }
+source = { editable = "connectors" }
 dependencies = [
     { name = "connections" },
     { name = "seedwork" },
@@ -685,6 +688,29 @@ requires-dist = [
     { name = "structlog", specifier = ">=24.1.0" },
 ]
 provides-extras = ["migrations"]
+
+[[package]]
+name = "correlation"
+version = "0.1.0"
+source = { editable = "core/platform/correlation" }
+dependencies = [
+    { name = "database" },
+    { name = "security" },
+    { name = "seedwork" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
+    { name = "structlog" },
+    { name = "temporal" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "database", editable = "core/platform/database" },
+    { name = "security", editable = "core/platform/security" },
+    { name = "seedwork", editable = "core/platform/seedwork" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
+    { name = "structlog", specifier = ">=25.1.0" },
+    { name = "temporal", editable = "core/platform/temporal" },
+]
 
 [[package]]
 name = "coverage"
@@ -908,6 +934,7 @@ dependencies = [
     { name = "authz" },
     { name = "config" },
     { name = "connections" },
+    { name = "correlation" },
     { name = "database" },
     { name = "delivery-ledger" },
     { name = "entity-map" },
@@ -952,7 +979,8 @@ requires-dist = [
     { name = "authz", editable = "core/platform/authz" },
     { name = "config", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
-    { name = "connectors", extras = ["clients", "parsers"], marker = "extra == 'worker'", editable = "core/connectors" },
+    { name = "connectors", extras = ["clients", "parsers"], marker = "extra == 'worker'", editable = "connectors" },
+    { name = "correlation", editable = "core/platform/correlation" },
     { name = "database", editable = "core/platform/database" },
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
     { name = "duckdb", marker = "extra == 'worker'", specifier = ">=1.1.0" },
@@ -1181,6 +1209,7 @@ dependencies = [
     { name = "authz" },
     { name = "config" },
     { name = "connections" },
+    { name = "correlation" },
     { name = "database" },
     { name = "delivery-ledger" },
     { name = "fastapi" },
@@ -1203,6 +1232,7 @@ requires-dist = [
     { name = "authz", editable = "core/platform/authz" },
     { name = "config", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
+    { name = "correlation", editable = "core/platform/correlation" },
     { name = "database", editable = "core/platform/database" },
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
     { name = "fastapi", specifier = ">=0.115.0" },
@@ -2725,6 +2755,7 @@ migrations = [
     { name = "audit" },
     { name = "config" },
     { name = "connections" },
+    { name = "correlation" },
     { name = "database" },
     { name = "delivery-ledger" },
     { name = "entity-map" },
@@ -2739,6 +2770,7 @@ worker = [
     { name = "audit" },
     { name = "config" },
     { name = "connectors" },
+    { name = "correlation" },
     { name = "database" },
     { name = "delivery-ledger" },
     { name = "entity-map" },
@@ -2761,8 +2793,10 @@ requires-dist = [
     { name = "config", marker = "extra == 'worker'", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
     { name = "connections", marker = "extra == 'migrations'", editable = "core/platform/connections" },
-    { name = "connectors", marker = "extra == 'api'", editable = "core/connectors" },
-    { name = "connectors", marker = "extra == 'worker'", editable = "core/connectors" },
+    { name = "connectors", marker = "extra == 'api'", editable = "connectors" },
+    { name = "connectors", marker = "extra == 'worker'", editable = "connectors" },
+    { name = "correlation", marker = "extra == 'migrations'", editable = "core/platform/correlation" },
+    { name = "correlation", marker = "extra == 'worker'", editable = "core/platform/correlation" },
     { name = "database", marker = "extra == 'api'", editable = "core/platform/database" },
     { name = "database", marker = "extra == 'migrations'", editable = "core/platform/database" },
     { name = "database", marker = "extra == 'worker'", editable = "core/platform/database" },
@@ -2963,7 +2997,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "config", editable = "core/platform/config" },
-    { name = "connectors", extras = ["clients", "parsers"], editable = "core/connectors" },
+    { name = "connectors", extras = ["clients", "parsers"], editable = "connectors" },
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
     { name = "energy", extras = ["worker"], editable = "solutions/energy" },
     { name = "entity-map", editable = "core/platform/entity_map" },
@@ -3347,6 +3381,7 @@ dependencies = [
     { name = "config" },
     { name = "connections" },
     { name = "connectors", extra = ["clients", "parsers"] },
+    { name = "correlation" },
     { name = "database", extra = ["migrations"] },
     { name = "delivery-ledger" },
     { name = "entity-map" },
@@ -3377,7 +3412,8 @@ requires-dist = [
     { name = "audit", editable = "core/platform/audit" },
     { name = "config", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
-    { name = "connectors", extras = ["clients", "parsers"], editable = "core/connectors" },
+    { name = "connectors", extras = ["clients", "parsers"], editable = "connectors" },
+    { name = "correlation", editable = "core/platform/correlation" },
     { name = "database", extras = ["migrations"], editable = "core/platform/database" },
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
     { name = "entity-map", editable = "core/platform/entity_map" },

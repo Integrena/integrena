@@ -66,7 +66,7 @@ jobs:
               - '.env.example'
               - '.semgrep/**'
               - 'core/platform/**'
-              - 'core/connectors/**'
+              - 'connectors/**'
               - 'core/control-plane/**'
               - 'core/services/api/**'
               - 'core/services/worker/**'
@@ -93,7 +93,7 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'core/platform/**'
-              - 'core/connectors/**'
+              - 'connectors/**'
               - 'core/control-plane/**'
               - 'core/services/worker/**'
               - 'solutions/**'
@@ -107,7 +107,7 @@ jobs:
               - 'pyproject.toml'
               - 'uv.lock'
               - 'core/platform/**'
-              - 'core/connectors/**'
+              - 'connectors/**'
               - 'solutions/energy/**'
               - 'core/services/api/**'
               - '**/pyproject.toml'
@@ -254,13 +254,13 @@ jobs:
           uv run ruff format --check .
 
       - name: Strict Type Check (mypy)
-        run: uv run mypy core solutions simulators scripts migrations
+        run: uv run mypy core connectors solutions simulators scripts migrations
 
       - name: Architecture Boundary Check (tach)
         run: uv run tach check
 
       - name: Enterprise & Cloud-Agnostic Static Analysis (Semgrep)
-        run: uv run --with "semgrep==${SEMGREP_VERSION}" semgrep --metrics=off --config=.semgrep/integrena-rules.yml --error core solutions simulators scripts migrations
+        run: uv run --with "semgrep==${SEMGREP_VERSION}" semgrep --metrics=off --config=.semgrep/integrena-rules.yml --error core connectors solutions simulators scripts migrations
 
   test-pyramid:
     name: Unit + Postgres Narrow Integration & Coverage Gate (>=90% Domain / >=80% Packages)

@@ -9,8 +9,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from temporalio import workflow
 
-from connections import ConnectionRepositoryPort
-from runtime import CallableRef, ModuleManifest, StreamTriggerSpec
+from runtime import ActivityRegistrationSpec, CallableRef, ModuleManifest, StreamTriggerSpec
 from runtime.api import ApiModuleSpec, mount_module_routers, resolve_api_modules
 from runtime.worker import (
     RuntimeContext,
@@ -22,21 +21,11 @@ from runtime.worker import (
 from temporal import StreamDispatchMode, WorkflowCatalog, WorkflowTaskQueue, workflow_tier
 
 _NOT_CALLABLE_TARGET = "not-a-function"
+_SAMPLE_ROUTER = APIRouter(prefix="/api/v1/alpha")
 
 
-def _sample_api_factory() -> ApiModuleSpec:
-    return ApiModuleSpec(name="alpha")
-
-
-def _bad_return_factory() -> str:
-    return "wrong"
-
-
-def _sample_worker_factory() -> WorkerModuleSpec:
-    return WorkerModuleSpec(
-        name="alpha",
-        build_bundle=lambda _ctx: WorkerModuleBundle(module_name="alpha"),
-    )
+def _sample_activity_factory(_ctx: RuntimeContext) -> tuple[object, ...]:
+    return ()
 
 
 @workflow_tier(WorkflowTaskQueue.CRITICAL)
@@ -160,20 +149,41 @@ def test_validate_stream_triggers_rejects_mismatched_task_queue() -> None:
 
 
 @pytest.mark.unit
-def test_resolve_api_modules_validates_factory_contract() -> None:
+def test_resolve_api_modules_validates_declarative_contract() -> None:
     this_mod = __name__
     ok_manifest = ModuleManifest(
         name="alpha",
-        api_module_factory=CallableRef(this_mod, "_sample_api_factory"),
+        api_routers=(CallableRef(this_mod, "_SAMPLE_ROUTER"),),
     )
     no_api = ModuleManifest(name="worker_only")
     resolved = resolve_api_modules((no_api, ok_manifest))
     assert len(resolved) == 1
     assert resolved[0].name == "alpha"
+    assert resolved[0].routers == (_SAMPLE_ROUTER,)
 
-    with pytest.raises(RuntimeError, match="Failed to load API module factory"):
+    with pytest.raises(RuntimeError, match="Failed to load API router"):
         resolve_api_modules(
-            (ModuleManifest(name="alpha", api_module_factory=CallableRef("no.such.mod", "fn")),)
+            (ModuleManifest(name="alpha", api_routers=(CallableRef("no.such.mod", "router"),)),)
+        )
+
+    with pytest.raises(TypeError, match="must be an APIRouter"):
+        resolve_api_modules(
+            (
+                ModuleManifest(
+                    name="alpha",
+                    api_routers=(CallableRef(this_mod, "_sample_activity_factory"),),
+                ),
+            )
+        )
+
+    with pytest.raises(RuntimeError, match="Failed to load api_providers_factory"):
+        resolve_api_modules(
+            (
+                ModuleManifest(
+                    name="alpha",
+                    api_providers_factory=CallableRef("no.such.mod", "ext"),
+                ),
+            )
         )
 
     with pytest.raises(RuntimeError, match="not callable"):
@@ -181,27 +191,7 @@ def test_resolve_api_modules_validates_factory_contract() -> None:
             (
                 ModuleManifest(
                     name="alpha",
-                    api_module_factory=CallableRef(this_mod, "_NOT_CALLABLE_TARGET"),
-                ),
-            )
-        )
-
-    with pytest.raises(TypeError, match="expected ApiModuleSpec"):
-        resolve_api_modules(
-            (
-                ModuleManifest(
-                    name="alpha",
-                    api_module_factory=CallableRef(this_mod, "_bad_return_factory"),
-                ),
-            )
-        )
-
-    with pytest.raises(ValueError, match="mismatched name"):
-        resolve_api_modules(
-            (
-                ModuleManifest(
-                    name="beta",
-                    api_module_factory=CallableRef(this_mod, "_sample_api_factory"),
+                    api_providers_factory=CallableRef(this_mod, "_NOT_CALLABLE_TARGET"),
                 ),
             )
         )
@@ -211,19 +201,53 @@ def test_resolve_api_modules_validates_factory_contract() -> None:
 
 
 @pytest.mark.unit
-def test_resolve_worker_modules_validates_factory_contract() -> None:
+def test_resolve_worker_modules_validates_declarative_contract() -> None:
     this_mod = __name__
     ok_manifest = ModuleManifest(
         name="alpha",
-        worker_module_factory=CallableRef(this_mod, "_sample_worker_factory"),
+        workflow_classes=(CallableRef(this_mod, "_DemoBurstWorkflow"),),
+        activity_registrations=(
+            ActivityRegistrationSpec(
+                factory=CallableRef(this_mod, "_sample_activity_factory"),
+                name="alpha_activities",
+            ),
+        ),
     )
     resolved = resolve_worker_modules((ModuleManifest(name="api_only"), ok_manifest))
     assert len(resolved) == 1
     assert resolved[0].name == "alpha"
+    assert resolved[0].workflow_classes == (_DemoBurstWorkflow,)
 
-    with pytest.raises(RuntimeError, match="Failed to load worker module factory"):
+    with pytest.raises(RuntimeError, match="Failed to load workflow class"):
         resolve_worker_modules(
-            (ModuleManifest(name="alpha", worker_module_factory=CallableRef("no.such.mod", "fn")),)
+            (
+                ModuleManifest(
+                    name="alpha",
+                    workflow_classes=(CallableRef("no.such.mod", "MissingWf"),),
+                ),
+            )
+        )
+
+    with pytest.raises(TypeError, match="must be a class"):
+        resolve_worker_modules(
+            (
+                ModuleManifest(
+                    name="alpha",
+                    workflow_classes=(CallableRef(this_mod, "_sample_activity_factory"),),
+                ),
+            )
+        )
+
+    with pytest.raises(RuntimeError, match="Failed to load activity factory"):
+        resolve_worker_modules(
+            (
+                ModuleManifest(
+                    name="alpha",
+                    activity_registrations=(
+                        ActivityRegistrationSpec(factory=CallableRef("no.such.mod", "fn")),
+                    ),
+                ),
+            )
         )
 
     with pytest.raises(RuntimeError, match="not callable"):
@@ -231,27 +255,11 @@ def test_resolve_worker_modules_validates_factory_contract() -> None:
             (
                 ModuleManifest(
                     name="alpha",
-                    worker_module_factory=CallableRef(this_mod, "_NOT_CALLABLE_TARGET"),
-                ),
-            )
-        )
-
-    with pytest.raises(TypeError, match="expected WorkerModuleSpec"):
-        resolve_worker_modules(
-            (
-                ModuleManifest(
-                    name="alpha",
-                    worker_module_factory=CallableRef(this_mod, "_bad_return_factory"),
-                ),
-            )
-        )
-
-    with pytest.raises(ValueError, match="mismatched name"):
-        resolve_worker_modules(
-            (
-                ModuleManifest(
-                    name="beta",
-                    worker_module_factory=CallableRef(this_mod, "_sample_worker_factory"),
+                    activity_registrations=(
+                        ActivityRegistrationSpec(
+                            factory=CallableRef(this_mod, "_NOT_CALLABLE_TARGET")
+                        ),
+                    ),
                 ),
             )
         )
@@ -265,7 +273,7 @@ def test_resolve_worker_modules_validates_factory_contract() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_worker_module_bundle_lifo_close_egress_discovery() -> None:
+async def test_worker_module_bundle_lifo_close() -> None:
     closed: list[str] = []
 
     async def _c1() -> None:
@@ -274,22 +282,11 @@ async def test_worker_module_bundle_lifo_close_egress_discovery() -> None:
     async def _c2() -> None:
         closed.append("second")
 
-    async def _discover(_repo: ConnectionRepositoryPort) -> tuple[str, ...]:
-        return ("itron",)
-
-    empty_bundle = WorkerModuleBundle(module_name="empty")
-    assert (
-        await empty_bundle.discover_egress_slugs(cast("ConnectionRepositoryPort", object())) == ()
-    )
-
     bundle = WorkerModuleBundle(
         module_name="alpha",
-        discover_egress_slugs_fn=_discover,
         closers=(("first", _c1), ("second", _c2)),
-    )
-    assert await bundle.discover_egress_slugs(cast("ConnectionRepositoryPort", object())) == (
-        "itron",
     )
     await bundle.aclose()
     assert closed == ["second", "first"]
     _ = RuntimeContext
+    _ = cast

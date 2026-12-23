@@ -37,7 +37,7 @@ def test_create_app_with_empty_module_catalog_ignores_env_enabled_modules() -> N
     )
     assert resp.status_code == 200
     vendors = {item["vendor"] for item in resp.json()["items"]}
-    # Common 16-connector catalog lives in core/connectors independent of enabled modules
+    # Common 16-connector catalog lives in top-level connectors/ independent of enabled modules
     assert "generic_rest" in vendors
     assert "sap_isu" in vendors
     assert len(vendors) == 16

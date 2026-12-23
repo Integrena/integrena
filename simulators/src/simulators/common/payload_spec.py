@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from energy.entities.models import (
+from energy.domain.models import (
     HesVendor,
     MeterAsset,
     MeterLifecycleStatus,

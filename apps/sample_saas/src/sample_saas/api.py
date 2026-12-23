@@ -16,8 +16,7 @@ from http_api import (
     get_api_host,
     raise_http_for_domain_error,
 )
-from http_api.module_extensions import ApiHostContext, ApiModuleExtensions
-from runtime.api import ApiModuleSpec
+from runtime.read_model_contracts import ModuleProviderContext, ModuleReadModelProviders
 from sample_saas.domain import WorkspaceItem
 from sample_saas.repository import (
     SampleWorkspaceRepositoryPort,
@@ -113,10 +112,11 @@ async def list_workspace_items(
     return [_to_response(i) for i in await rt.repo.list_items()]
 
 
-def _build_extensions(ctx: ApiHostContext) -> ApiModuleExtensions:
+def build_providers(ctx: ModuleProviderContext) -> ModuleReadModelProviders:
+    """Build ``sample_saas`` API runtime state from ``ModuleProviderContext``."""
     if ctx.db_provider is None:
-        raise RuntimeError("sample_saas requires ApiHostContext.db_provider.")
-    return ApiModuleExtensions(
+        raise RuntimeError("sample_saas requires ModuleProviderContext.db_provider.")
+    return ModuleReadModelProviders(
         module_state={
             "sample_saas": SampleSaasRuntime(
                 repo=SqlAlchemySampleWorkspaceRepository(db_provider=ctx.db_provider)
@@ -125,19 +125,10 @@ def _build_extensions(ctx: ApiHostContext) -> ApiModuleExtensions:
     )
 
 
-def build_api_module() -> ApiModuleSpec:
-    """Lazy API module factory registered on ``ModuleManifest.api_module_factory``."""
-    return ApiModuleSpec(
-        name="sample_saas",
-        routers=(router,),
-        build_extensions=_build_extensions,
-    )
-
-
 __all__ = [
     "CAP_ITEMS_READ",
     "CAP_ITEMS_WRITE",
     "SampleSaasRuntime",
-    "build_api_module",
+    "build_providers",
     "router",
 ]

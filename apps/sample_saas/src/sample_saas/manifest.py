@@ -39,7 +39,8 @@ def build_module() -> ModuleManifest:
                 description="Create new workspace items in the active tenant workspace.",
             ),
         ),
-        api_module_factory=CallableRef("sample_saas.api", "build_api_module"),
+        api_routers=(CallableRef("sample_saas.api", "router"),),
+        api_providers_factory=CallableRef("sample_saas.api", "build_providers"),
         tables_loader=CallableRef("sample_saas.models", "register_tables"),
         migrations_dir=(Path(__file__).resolve().parent / "migrations" / "versions"),
         tenant_overlay_specs=(

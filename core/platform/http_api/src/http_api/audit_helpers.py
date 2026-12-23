@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Callable, Mapping
-from datetime import UTC, datetime
+from collections.abc import Mapping
+from datetime import datetime
 
 import structlog
 
@@ -16,7 +16,8 @@ from seedwork import (
     Result,
     TransientError,
     ValidationError,
-    normalize_optional_utc,
+    require_aware_now,
+    utc_now,
 )
 
 logger = structlog.get_logger(__name__)
@@ -25,16 +26,6 @@ MIN_OPERATOR_REASON_LENGTH = 5
 MAX_OPERATOR_REASON_LENGTH = 500
 MAX_AUDIT_RESOURCE_ID_LENGTH = 128
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,128}$")
-
-
-def utc_now() -> datetime:
-    """Return current timezone-aware UTC timestamp."""
-    return datetime.now(UTC)
-
-
-def require_aware_now(clock: Callable[[], datetime]) -> Result[datetime, DomainError]:
-    """Validate that a clock callback returned a timezone-aware UTC timestamp."""
-    return normalize_optional_utc(clock(), field_name="clock")
 
 
 def validate_operator_reason(raw_reason: str) -> Result[str, DomainError]:
@@ -142,3 +133,16 @@ async def append_operator_audit(
         )
         return Result.fail(audit_err)
     return Result.ok(None)
+
+
+__all__ = [
+    "MAX_AUDIT_RESOURCE_ID_LENGTH",
+    "MAX_OPERATOR_REASON_LENGTH",
+    "MIN_OPERATOR_REASON_LENGTH",
+    "append_operator_audit",
+    "require_aware_now",
+    "utc_now",
+    "validate_audit_resource_id",
+    "validate_operator_reason",
+    "validate_optional_run_id",
+]

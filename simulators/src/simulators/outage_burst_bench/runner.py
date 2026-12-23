@@ -23,28 +23,28 @@ from delivery_ledger import (
     DeliveryTransportOutcome,
 )
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.entities.models import (
+from energy.domain.models import (
     BatchStatus,
     DeliverySourceRefType,
     HesVendor,
     MeterAsset,
     MeterAssetVeeSnapshot,
+    UtilityTopic,
 )
-from energy.logic.vee.engine_rules.engine import PolarsPreVeeEngine
-from energy.logic.vee.pipeline import (
+from energy.domain.vee.engine_rules.engine import PolarsPreVeeEngine
+from energy.domain.vee.pipeline import (
     InMemoryMeterAssetSnapshot,
     ProcessBronzeBatchCommand,
     ProcessBronzeBatchCoordinator,
 )
-from energy.logic.vee.ports import (
+from energy.domain.vee.ports import (
     BatchIngestContext,
     SilverCommitReceipt,
 )
-from energy.logic.vee.sinks.parquet_sink import ParquetSilverSink
-from energy.normalizers.parsers.factory import default_vendor_parser_registry
-from energy.workflows.activities import OutageBatchActivities
-from energy.workflows.contracts import UtilityTopic
-from energy.workflows.gateways.enterprise.oms_generic import OmsHttpPublisher
+from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
+from energy.mappers.parsers.factory import default_vendor_parser_registry
+from energy.use_cases.outage_detection.batch_activities import OutageBatchActivities
+from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
 from pubsub import (
     BatchDisposition,
     ConsumerVerdict,

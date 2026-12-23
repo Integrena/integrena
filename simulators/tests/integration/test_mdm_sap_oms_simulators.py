@@ -8,8 +8,11 @@ from pathlib import Path
 
 import pytest
 
+from connectors.apps.oracle_mdm.entities.batches import OracleMdmEgressAdapter
+from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.entities.models import (
+from energy.data.erp import SapIsuErpConnector
+from energy.domain.models import (
     HesVendor,
     InboundMeterEvent,
     MeterAsset,
@@ -22,12 +25,7 @@ from energy.entities.models import (
     WorkOrder,
     WorkOrderStatus,
 )
-from energy.workflows.gateways.enterprise import (
-    OmsHttpPublisher,
-    OracleMdmEgressAdapter,
-    SapIsuErpConnector,
-)
-from energy.workflows.gateways.ports.outbound import BatchDeliveryMetadata
+from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
 from seedwork import JsonDict
 from simulators.cis.sap_isu import create_sap_isu_simulator_app
 from simulators.common import AsgiHttpClientAdapter, ChaosPolicy, FaultMode

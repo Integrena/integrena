@@ -18,9 +18,9 @@ from connections import (
     ConnectionStatus,
     DatabaseProviderConnectionRepository,
 )
-from energy.entities.models import ConnectionCategory
-from energy.workflows.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
-from energy.workflows.gateways.enterprise import (
+from energy.domain.models import ConnectionCategory
+from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
+from energy.use_cases.outage_detection.oms_publisher import (
     ConnectionBackedOmsPublisher,
     resolve_oms_outages_endpoint,
 )
@@ -197,22 +197,23 @@ async def test_build_worker_dependencies_closes_prior_bundles_on_partial_init_er
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_build_worker_dependencies_rejects_invalid_plugin_egress_rate_limit() -> None:
-    closed: list[str] = []
+async def test_build_worker_dependencies_rejects_invalid_manifest_egress_rate_limit(
+    tmp_path: Path,
+) -> None:
+    bad_manifest = tmp_path / "bad_rate.json"
+    bad_manifest.write_text(
+        json.dumps({"hes": {"itron": {"endpoint_url": "https://itron.local/soap", "max_rps": -5}}}),
+        encoding="utf-8",
+    )
     settings = RuntimeSettings.from_env(
         {
             "INTEGRENA_ENV": "local",
             "INTEGRENA_OBJECT_STORE_ENDPOINT": "memory://invalid-rps-test",
+            "INTEGRENA_CONNECTORS_MANIFEST_PATH": str(bad_manifest),
         }
     )
-    bad = _make_stub_worker_module(
-        "bad_rate",
-        egress_rate_limits={"itron": -5.0},
-        close_log=closed,
-    )
-    with pytest.raises(ValueError, match="invalid egress rate limit"):
-        await build_worker_dependencies(settings, worker_modules=(bad,))
-    assert closed == ["bad_rate"]
+    with pytest.raises(ValueError, match="max_rps"):
+        await build_worker_dependencies(settings)
 
 
 @pytest.mark.unit
@@ -235,28 +236,6 @@ async def test_worker_dependencies_aclose_completes_platform_cleanup_on_cancelle
     with pytest.raises(asyncio.CancelledError):
         await deps.aclose()
     assert closed == ["cancelling", "first"]
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_discover_egress_slugs_skips_invalid_dynamic_slug_from_plugin() -> None:
-    async def _discover(_repo: object) -> tuple[str, ...]:
-        return ("landis_gyr", "invalid slug!!")
-
-    settings = RuntimeSettings.from_env(
-        {
-            "INTEGRENA_ENV": "local",
-            "INTEGRENA_OBJECT_STORE_ENDPOINT": "memory://dynamic-slug-skip",
-        }
-    )
-    deps = await build_worker_dependencies(
-        settings,
-        worker_modules=(_make_stub_worker_module("bad_dyn", discover_egress_slugs_fn=_discover),),
-    )
-    try:
-        assert await deps.discover_egress_slugs() == ("landis_gyr",)
-    finally:
-        await deps.aclose()
 
 
 @pytest.mark.unit

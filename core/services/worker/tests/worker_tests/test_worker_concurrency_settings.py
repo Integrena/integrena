@@ -10,7 +10,8 @@ from temporalio.client import Client
 from temporalio.worker import Worker
 
 from config import RuntimeSettings
-from energy.workflows.activities import MdmExtractActivities, ReplayActivities
+from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
+from energy.use_cases.replay.activities import ReplayActivities
 from temporal import build_batch_worker, build_critical_worker, build_default_worker
 from worker.dependencies import build_worker_dependencies
 from worker.runner import (

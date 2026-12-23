@@ -1,4 +1,4 @@
-"""Pure, immutable API catalog composer merging common core/connectors + enabled ModuleManifests."""
+"""Pure, immutable API catalog composer merging common connectors + enabled ModuleManifests."""
 
 from __future__ import annotations
 

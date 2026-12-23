@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from energy.entities.models import ProfileType
+from energy.domain.models import ProfileType
 from seedwork import JsonDict, JsonValue
 
 

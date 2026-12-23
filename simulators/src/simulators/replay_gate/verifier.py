@@ -8,10 +8,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-import energy.workflows.definitions as energy_workflows
-from energy.manifest import ENERGY_PASSTHROUGH_MODULES
+from energy.manifest import ENERGY_PASSTHROUGH_MODULES, build_module
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
+from runtime.worker import resolve_worker_modules
 from seedwork import (
     ConflictError,
     DomainError,
@@ -23,6 +23,7 @@ from seedwork import (
     ValidationError,
 )
 from temporal import (
+    WorkflowCatalog,
     discover_workflow_catalog,
     replay_workflow_history_json,
 )
@@ -30,7 +31,14 @@ from temporal import (
     resolve_workflow_type_name as _resolve_wf_name,
 )
 
-_ENERGY_WORKFLOW_CATALOG = discover_workflow_catalog(energy_workflows, notification_workflows)
+_NOTIFICATION_CATALOG = discover_workflow_catalog(notification_workflows)
+_ENERGY_MODULE_SPECS = resolve_worker_modules((build_module(),))
+_ENERGY_WORKFLOW_CATALOG = WorkflowCatalog.from_workflows(
+    (
+        *_NOTIFICATION_CATALOG.all_workflows(),
+        *(cls for spec in _ENERGY_MODULE_SPECS for cls in spec.workflow_classes),
+    )
+)
 ALL_ENERGY_WORKFLOWS: tuple[type[object], ...] = _ENERGY_WORKFLOW_CATALOG.all_workflows()
 ALL_REPLAY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     *ENERGY_PASSTHROUGH_MODULES,

@@ -10,7 +10,7 @@
 
 | Repo Name | Count | Owner | Purpose & Publishing Artifacts |
 | :--- | :--- | :--- | :--- |
-| **`integrena`** | **1** | Core App Engineering | Reusable Platform & Energy Application IP: 29 Python workspace members (`platform/*`, `solutions/energy/*`, `apps/{api,worker}`, `simulators`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
+| **`integrena`** | **1** | Core App Engineering | Reusable Platform, Connectors & Solution IP: 3-root Python workspace (`core/platform/*`, `core/services/{api,worker}`, top-level `connectors/`, `solutions/energy/`, `apps/sample_saas/`, `simulators/`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
 | **`infra`** | **1** | Cloud & Platform Security | Universal Cloud-Agnostic **Kubernetes Helm Chart (`charts/integrena-cell`)**, thin provider bootstraps (`providers/{aws,azure,gcp,onprem}`), Air-Gap Offline Bundle toolkit, and internal `shared-services` registry. |
 | **`utility-<customer>`** *(e.g. `utility-acme-power`)* | **N** *(1 per utility)* | Utility Delivery Team (+ optional utility engineers) | Single-tenant utility flows (plain Python Temporal workflows), custom SAP/MDM mappings, Helm values (`dev`/`qa`/`uat`/`prod`), and thin provider infra pinning `infra==1.x.y`. |
 | **`utility-reference-sandbox`** | **1** | Core Platform Engineering (CI) | Golden cookiecutter template & E2E/10M-meter release-certification repo matching `utility-<customer>` 1:1. |
@@ -41,66 +41,71 @@ integrena/
 │   ├── solutions/energy/                            # Industry-isolated specs (use-cases/, hes-on-demand-profile-read/, vendors/)
 │   └── adr/                                         # Architecture Decision Records (0000-template.md + chronological ADRs)
 │
-├── platform/                                        # LAYER 1: 100% INDUSTRY-AGNOSTIC SINGLE-CAPABILITY LIBRARIES
-│   ├── seedwork/                                    # seedwork: Pure stdlib DDD kernel (Result, DomainError, AggregateRoot, prefix IDs, validators)
-│   ├── config/                                      # config: Typed Utility Cell env & YAML config (zero runtime cloud discovery)
-│   ├── observability/                               # observability: OTel traces/metrics + structlog + PII/secret scrubber
-│   ├── secret_store/                                # secret-store: SecretProviderPort + K8s ESO ..data symlink-safe tmpfs loader
-│   ├── security/                                    # security: AES-GCM cipher, SSRF URL/IP policy, HMAC-SHA256 webhooks, O(N) scrubber
-│   ├── authz/                                       # authz: 4-Layer Local PDP, fail-closed OIDC JWKS, L1 cache
-│   ├── database/                                    # database: SQLAlchemy 2.0 async engine, Base, UoW, session runners & COPY bulk ingestor
-│   ├── pubsub/                                      # pubsub: Broker-agnostic ports, stream trigger registry, kafka:// (librdkafka) & memory://
-│   ├── temporal/                                    # temporal: Domain-agnostic Temporal runtime, worker pool, schedules, 2 MB guard & Replayer
-│   ├── strace/                                      # strace: Unified trace events ORM, lineage aggregation & chunked retention
-│   ├── replay/                                      # replay: 4-stage audited replay coordinator, ReplayLedgerRecord ORM & PostgreSQL repo
-│   ├── notification/                                # notification: 3-stage notification engine (preferences, templates, routes, deliveries, Temporal)
-│   ├── audit/                                       # audit: OperatorAuditEntry (audit_log) & RawEventAudit (raw_event_audit) domain/ORM/repos
-│   ├── connections/                                 # connections: ConnectionSpec, ConnectionEntityConfig, SyncRun, OAuth2 token store, PipelineGraphSpec
-│   ├── delivery_ledger/                             # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry & TwoPhaseDeliveryExecutor
-│   ├── entity_map/                                  # entity-map: GlobalEntityMapEntry canonical<->external identity crosswalk
-│   ├── webhooks/                                    # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
-│   ├── storage/                                     # storage: Pure ObjectStoragePort, PyArrow StorageCodec, ClaimCheckRouter & storage.adapters (obstore/POSIX)
-│   ├── sftp/                                        # sftp: Hardened SftpTransferPort & atomic temp+rename SftpOutboundClient
-│   ├── http_client/                                 # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker) & XXE-safe SoapMtlsClient
-│   ├── olap/                                        # olap: OlapClientPort & ClickHouse HTTP ArrowStream adapter
-│   └── ui/                                          # @integrena/ui — Shared React 19 + Radix UI + shadcn + Tailwind v4 primitives
+├── core/
+│   ├── platform/                                    # LAYER 1: 100% INDUSTRY- & APP-AGNOSTIC CAPABILITY LIBRARIES
+│   │   ├── seedwork/                                # seedwork: Pure stdlib DDD kernel (Result, DomainError, AggregateRoot, prefix IDs, validators)
+│   │   ├── config/                                  # config: Typed Utility Cell env & YAML config (zero runtime cloud discovery)
+│   │   ├── observability/                           # observability: OTel traces/metrics + structlog + PII/secret scrubber
+│   │   ├── secret_store/                            # secret-store: SecretProviderPort + K8s ESO ..data symlink-safe tmpfs loader
+│   │   ├── security/                                # security: AES-GCM cipher, SSRF URL/IP policy, HMAC-SHA256 webhooks, O(N) scrubber
+│   │   ├── authz/                                   # authz: 4-Layer Local PDP, fail-closed OIDC JWKS, L1 cache
+│   │   ├── identity/                                # identity: Control-plane AuthN directory (domain, ports, application, adapters)
+│   │   ├── database/                                # database: SQLAlchemy 2.0 async engine, Base, UoW, session runners & COPY bulk ingestor
+│   │   ├── sharding/                                # sharding: Optional multi-tenant cell routing & RLS overlay engine
+│   │   ├── pubsub/                                  # pubsub: Broker-agnostic ports, stream trigger registry, kafka:// (librdkafka) & memory://
+│   │   ├── temporal/                                # temporal: Domain-agnostic Temporal runtime, worker pool, schedules, 2 MB guard & Replayer
+│   │   ├── strace/                                  # strace: Unified trace events ORM, lineage aggregation & chunked retention
+│   │   ├── replay/                                  # replay: 4-stage audited replay coordinator, ReplayLedgerRecord ORM & PostgreSQL repo
+│   │   ├── notification/                            # notification: 3-stage notification engine + simple business notify() facade
+│   │   ├── audit/                                   # audit: OperatorAuditEntry (audit_log) & RawEventAudit (raw_event_audit) domain/ORM/repos
+│   │   ├── connections/                             # connections: ConnectionSpec, ConnectionEntityConfig, SyncRun, OAuth2 token store, PipelineGraphSpec
+│   │   ├── correlation/                             # correlation: Generic async callback correlation store (platform_workflow_correlations) & signal resolver
+│   │   ├── delivery_ledger/                         # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry & TwoPhaseDeliveryExecutor
+│   │   ├── entity_map/                              # entity-map: GlobalEntityMapEntry canonical<->external identity crosswalk
+│   │   ├── webhooks/                                # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
+│   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
+│   │   ├── runtime/                                 # runtime: Declarative ModuleManifest loader, auto-wiring api/worker resolvers & migrator CLI
+│   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver
+│   │   ├── storage/                                 # storage: Pure ObjectStoragePort, PyArrow codecs, bomb-safe parquet_reader, ClaimCheckRouter & adapters
+│   │   ├── sftp/                                    # sftp: Hardened SftpTransferPort & atomic temp+rename SftpOutboundClient
+│   │   ├── http_client/                             # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker) & XXE-safe SoapMtlsClient
+│   │   └── olap/                                    # olap: OlapClientPort & ClickHouse HTTP ArrowStream adapter
+│   ├── control-plane/                               # Optional multi-tenant SaaS Control Plane (never shipped in Utility Cell images)
+│   ├── ui/                                          # @integrena/ui — Shared React 19 + Radix UI + shadcn + Tailwind v4 primitives
+│   └── services/
+│       ├── api/                                     # Pure HTTP Operations Cockpit API Host (auto-wires enabled solutions via ModuleManifest)
+│       ├── worker/                                  # Dedicated Temporal workload-tier workers & Pub/Sub stream bridge (zero solution imports)
+│       └── web/                                     # Operations Cockpit UI (React 19 + TS + TanStack + Tailwind v4)
 │
-├── solutions/                                       # LAYER 2: VERTICAL SOLUTIONS (Strict 1-Way Dependency on platform/*)
-│   └── energy/                                      # Energy Utility Vertical Solution
-│       ├── canonical/                               # energy-canonical (import: energy_canonical): 100% pure IEC 62056 OBIS + IEC 61968-9 models & rules
-│       ├── store/                                   # energy-store (import: energy_store): Energy SQLAlchemy 2.0 ORM models, Data Mappers & PG16 repos
-│       ├── ami/                                     # energy-ami (import: energy_ami): 100% source-/sink-agnostic Polars/PyArrow Pre-VEE engine
-│       ├── connectors/                              # energy-connectors (import: energy_connectors): HES parsers, discovery, Silver sinks, enterprise adapters
-│       └── workflows/                               # energy-workflows (import: energy_workflows): Worker-only Temporal workflows, contracts, activities & ingestors
+├── connectors/                                      # LAYER 2A: EXTERNAL APP & PROTOCOL DRIVERS (ZERO solutions/* imports)
+│   ├── pyproject.toml                               # Minimal base deps (API-safe); optional [clients] & [parsers] extras for workers
+│   └── src/connectors/
+│       ├── contracts/                               # Container-safe manifest, pagination, webhook & client protocol contracts
+│       ├── registry.py                              # Built-in 16-connector manifest catalog (API-safe, zero heavy SDK imports)
+│       ├── runtime/                                 # Worker-only transport helpers, outbound wire registries, XML/SOAP & manifest loader
+│       ├── protocols/{generic_rest,kafka,sftp,webhook}/
+│       └── apps/{esri,ibm_maximo,itron,itron_ee,landis_gyr,oms,oracle_ccb,oracle_mdm,sap_isu,sensus,siemens,zonos}/
+│           ├── manifest.py                          #   API-safe connector metadata & entity catalog
+│           ├── client.py / parsers.py               #   Wire client & raw protocol parser (optional per app)
+│           └── entities/                            #   Reusable fetch/upsert entity operations (zero domain/business rules)
+│
+├── solutions/                                       # LAYER 2B: VERTICAL BUSINESS SOLUTIONS (4-Folder Option A + manifest.py)
+│   └── energy/
+│       ├── pyproject.toml                           # PEP 621 entry point: integrena.modules energy = energy.manifest:build_module
+│       └── src/energy/
+│           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy CallableRefs ONLY)
+│           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, topics, policies, rules, VEE engine, catalog & entity_specs
+│           ├── mappers/                             # Source-to-canonical entity registry, parsers, ingestors & SAP IS-U payload mappers
+│           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
+│           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero _shared/cockpit/data_explorer/extensions/sqlalchemy)
+│               ├── outage_detection/                #   workflow.py, escalation_workflow.py, batch_activities/, oms_publisher.py, routes.py, wiring.py
+│               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
+│               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
+│               ├── master_data_sync/                #   workflows/, connection_sync_activities/, gem_activities.py, contracts/, wiring.py
+│               └── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
 │
 ├── apps/
-│   ├── api/                                         # Pure HTTP Operations Cockpit API (Composition Root — zero loops/workflows/pubsub/sftp)
-│   │   ├── pyproject.toml
-│   │   ├── src/api/
-│   │   │   ├── main.py                              # FastAPI app factory + OTel middleware
-│   │   │   ├── dependencies.py                      # DI Composition Root assembling platform/* & solutions/energy/{canonical,store,ami,connectors}
-│   │   │   ├── auth/                                # OIDC JWKS verifier + fail-closed 503 hierarchical Local PDP
-│   │   │   ├── application/                         # Co-located CQRS use cases (connections, webhooks, data_explorer, lineage, replay, workflows, notifications)
-│   │   │   └── routers/                             # health, lineage, pipelines, extractions, batches, deliveries, meter_events, connections, webhooks, workflows, notifications
-│   │   └── tests/
-│   │
-│   ├── worker/                                      # Dedicated Temporal workload-tier workers & generic Pub/Sub stream bridge runner
-│   │   ├── pyproject.toml
-│   │   ├── src/worker/
-│   │   └── tests/
-│   │
-│   └── web/                                         # Operations Cockpit UI (React 19 + TS + TanStack + Tailwind v4)
-│       ├── package.json
-│       ├── tsconfig.json
-│       ├── vite.config.ts
-│       └── src/
-│           ├── domain/                              # Pure TS models & enums
-│           ├── ports/                               # Repository & navigation interfaces
-│           ├── adapters/http/                       # Typed HTTP client + Zod schemas + mappers
-│           ├── application/                         # TanStack Query keys & hooks
-│           ├── presentation/                        # layout, health, pipelines, extractions, lineage, quarantine, replay, explorer, connections
-│           ├── routes/                              # TanStack Router file-based routes
-│           └── testing/                             # In-memory fakes & Vitest fixtures
+│   └── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
 │
 ├── migrations/                                      # Repo-root Utility Cell Alembic Composition Root
 ├── scripts/
@@ -199,8 +204,8 @@ utility-acme-power/
 
 ## 5. Strict Placement & Anti-Entropy Rules (Enforced in CI)
 
-1. **Zero Circular Imports (`tach.toml`):** `platform/*` (100% industry-agnostic capabilities) → `solutions/energy/{canonical,store,ami,connectors,workflows}` → `{apps/api, apps/worker}`. Never import upward; `platform/*` MUST NEVER import `solutions/*`, `apps/api` MUST NEVER import `solutions/energy/workflows`, and `solutions/energy/ami` MUST NEVER depend on `solutions/energy/connectors` or `storage.adapters`.
-2. **Co-Located CQRS DTOs:** Command and Query frozen dataclasses live directly inside the Use Case file that handles them (`solutions/energy/ami/src/energy_ami/pipeline/*.py`, `apps/api/src/api/application/*.py`) — never create a monolithic `dto.py` god file.
+1. **Zero Circular Imports (`tach.toml`):** `core/platform/*` (100% industry- & app-agnostic capabilities) → `connectors/*` (external app & protocol drivers, zero `solutions/*` imports) → `solutions/energy/{domain,mappers,data,use_cases}` → `{core/services/api, core/services/worker}`. Never import upward; `core/platform/*` and `core/services/{api,worker}` MUST NEVER import `solutions/*`, API routes MUST NEVER import worker/mappers/workflow modules, and `energy.domain.vee` MUST NEVER depend on `connectors.runtime` or `storage.adapters`.
+2. **Co-Located Vertical Slices & CQRS DTOs:** Every vertical business use case lives under `solutions/energy/src/energy/use_cases/<slice>/` with a 0-byte `__init__.py` (preserving API/Worker container isolation) and co-located `contracts.py`, `workflow.py`, `activities/`, `routes.py`, and `wiring.py` — zero sibling use-case cross-imports and zero platform plumbing files (`worker.py`, `correlation.py`, `manifest_loader.py`, `gateways/`).
 3. **Zero Utility-Specific Hardcoding in `integrena`:** Custom SAP Z-tables, customer-specific tariff schedules, and customer sample meter data belong **strictly** inside `utility-<customer>`, never in `integrena`.
-4. **One Single Development Migration File:** Keep a single clean `0001_initial_utility_cell_schema.py` inside repo-root `migrations/versions/` (`migrations/alembic.ini`) during active V1 development, amended in place until first production utility cutover.
+4. **Clean Branch-Head Alembic Migrations:** Platform tables live in repo-root `migrations/versions/` (`platform_0001`, `platform_0002`, ...) and solution tables live in `solutions/<vertical>/src/<vertical>/data/migrations/` (`energy_0001`, ...), composed automatically via `runtime.migrate` from `ModuleManifest.migrations_dir`.
 5. **Single Image per Utility, Multiple Entrypoints:** `utility-<customer>/Dockerfile` builds **one** immutable Cosign-signed OCI image per release, deployed as physically isolated Kubernetes Deployments via distinct command entrypoints (`outage_burst_worker`, `ami_bulk_worker`, `command_erp_worker`).

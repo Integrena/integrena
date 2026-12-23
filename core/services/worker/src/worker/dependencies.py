@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from types import MappingProxyType
 
 import httpx
 
@@ -16,6 +15,7 @@ from connections import (
 )
 from connectors import build_builtin_manifest_registry
 from connectors.runtime import ConnectorClientRegistry
+from correlation import DatabaseProviderCorrelationRepository
 from database import DatabaseProvider, SessionProviderPort
 from delivery_ledger import (
     DatabaseProviderDeliveryLedgerRepository,
@@ -27,15 +27,6 @@ from http_client import (
     ResilientHttpClient,
     SoapMtlsClient,
     resolve_mtls_config_from_dir,
-)
-from notification import (
-    CompileNotificationUseCase,
-    DeliverNotificationChannelUseCase,
-    Jinja2TemplateRenderer,
-    NotificationActivities,
-    NotificationRetentionService,
-    SqlAlchemyNotificationUnitOfWork,
-    build_default_channel_strategies,
 )
 from policies import DatabaseProviderPolicyRepository
 from pubsub import ConnectionBrokerPool, KafkaBrokerPlugin
@@ -51,7 +42,6 @@ from runtime.worker import (
 )
 from secret_store import MountedSecretsProvider, SecretProviderPort
 from security import SsrfPolicy, resolve_token_cipher
-from security.http_ssrf import build_ssrf_pinned_http_client
 from storage.adapters import ObstoreObjectStorage
 from storage.claim_check import ClaimCheckRouter
 from storage.ports import ObjectStoragePort
@@ -63,6 +53,7 @@ from worker.catalog import (
 )
 from worker.config_validation import (
     build_temporal_connection_config,
+    resolve_connectors_manifest_path,
     resolve_mtls_dir,
     validate_worker_startup_config,
 )
@@ -71,6 +62,10 @@ from worker.container import (
     _close_resources_safely,
     assemble_module_bundles,
     merge_notification_link_templates,
+)
+from worker.declarative_wiring import (
+    build_notification_worker_runtime,
+    load_generic_manifest_egress,
 )
 from worker.pubsub_auth import _DistributedOAuth2KafkaTokenProvider, build_kafka_security_config
 from worker.pubsub_publisher import ConnectionBackedCommandMessagePublisher
@@ -162,7 +157,6 @@ async def build_worker_dependencies(
     command_message_publisher: ConnectionBackedCommandMessagePublisher | None = None
     notification_http_client: httpx.AsyncClient | None = None
     module_bundles: list[WorkerModuleBundle] = []
-    current_bundle: WorkerModuleBundle | None = None
     try:
         ssrf_policy = SsrfPolicy.from_cell_config(
             allow_http=is_local,
@@ -178,6 +172,7 @@ async def build_worker_dependencies(
         gem_repo = DatabaseProviderGlobalEntityMapRepository(db_provider)
         delivery_ledger_repo = DatabaseProviderDeliveryLedgerRepository(db_provider)
         connection_repo = DatabaseProviderConnectionRepository(db_provider)
+        correlation_repo = DatabaseProviderCorrelationRepository(db_provider)
         policy_repo = DatabaseProviderPolicyRepository(db_provider)
         sync_run_repo = DatabaseProviderSyncRunRepository(db_provider)
         raw_event_repo = DatabaseProviderRawEventRepository(db_provider)
@@ -223,6 +218,10 @@ async def build_worker_dependencies(
             oauth2_token_manager=oauth2_token_manager,
             mtls_configured=mtls_config is not None,
         )
+        manifest_path = resolve_connectors_manifest_path(settings, environ)
+        static_egress_slugs, egress_rate_limits = load_generic_manifest_egress(
+            manifest_path, resolved_manifests
+        )
         runtime_context = RuntimeContext(
             settings=settings,
             db_provider=db_provider,
@@ -238,52 +237,33 @@ async def build_worker_dependencies(
             gem_repo=gem_repo,
             message_publisher=command_message_publisher,
             connectors=connector_registry,
+            connector_manifest_path=manifest_path,
+            correlation_repo=correlation_repo,
             policy_repo=policy_repo,
             secret_provider=secret_provider,
             oauth2_token_manager=oauth2_token_manager,
             environ=environ,
             mtls_configured=mtls_config is not None,
         )
-
-        merged_static_egress, merged_rate_limits = assemble_module_bundles(
+        assemble_module_bundles(
             resolved_modules=resolved_modules,
             runtime_context=runtime_context,
             module_bundles=module_bundles,
         )
 
-        notification_http_client = build_ssrf_pinned_http_client(
+        (
+            notification_http_client,
+            notification_activities,
+            notification_retention_service,
+        ) = build_notification_worker_runtime(
+            db_provider=db_provider,
+            secret_provider=secret_provider,
             ssrf_policy=ssrf_policy,
-            timeout_seconds=10.0,
-        )
-        notification_renderer = Jinja2TemplateRenderer()
-
-        def _make_notification_uow() -> SqlAlchemyNotificationUnitOfWork:
-            return SqlAlchemyNotificationUnitOfWork(db_provider)
-
-        notification_activities = NotificationActivities(
-            compile_use_case=CompileNotificationUseCase(
-                uow_factory=_make_notification_uow,
-                renderer=notification_renderer,
-            ),
-            deliver_use_case=DeliverNotificationChannelUseCase(
-                uow_factory=_make_notification_uow,
-                strategies=build_default_channel_strategies(
-                    secret_provider=secret_provider,
-                    ssrf_policy=ssrf_policy,
-                    http_client=notification_http_client,
-                ),
-                text_scrubber=notification_renderer.scrub_text,
-            ),
-        )
-        notification_retention_service = NotificationRetentionService(
-            uow_factory=_make_notification_uow,
         )
     except BaseException:
         teardown: list[tuple[str, Callable[[], Awaitable[None]]]] = []
         if notification_http_client is not None:
             teardown.append(("notification_http_client", notification_http_client.aclose))
-        if current_bundle is not None:
-            teardown.append((f"module:{current_bundle.module_name}", current_bundle.aclose))
         for built_bundle in reversed(module_bundles):
             teardown.append((f"module:{built_bundle.module_name}", built_bundle.aclose))
         if command_message_publisher is not None:
@@ -323,9 +303,10 @@ async def build_worker_dependencies(
         workflow_catalog=workflow_catalog,
         stream_triggers=stream_triggers,
         passthrough_modules=passthrough_modules,
-        egress_rate_limits=MappingProxyType(merged_rate_limits),
+        egress_rate_limits=egress_rate_limits,
         notification_link_templates=merged_link_templates,
-        static_egress_slugs=tuple(sorted(merged_static_egress)),
+        static_egress_slugs=static_egress_slugs,
+        correlation_repo=correlation_repo,
         mtls_configured=mtls_config is not None,
         mtls_dir=mtls_dir,
         tenancy_bundle=tenancy_bundle,

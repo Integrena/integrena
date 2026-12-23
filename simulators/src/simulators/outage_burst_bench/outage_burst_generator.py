@@ -6,7 +6,7 @@ import json
 from collections.abc import Iterator
 from datetime import UTC, datetime
 
-from energy.entities.models import (
+from energy.domain.models import (
     HesVendor,
     MeterAsset,
     MeterEventSeverity,

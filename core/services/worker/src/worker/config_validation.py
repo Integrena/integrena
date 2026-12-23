@@ -11,6 +11,7 @@ from http_client import resolve_mtls_config_from_dir
 from runtime import load_module_manifests
 from runtime.worker import WorkerModuleSpec, resolve_worker_modules
 from temporal import TemporalConnectionConfig, TemporalTlsConfig
+from worker.declarative_wiring import validate_generic_manifest_egress_json
 from worker.pubsub_auth import build_kafka_security_config
 
 
@@ -55,6 +56,17 @@ def build_temporal_connection_config(
     )
 
 
+def resolve_connectors_manifest_path(
+    settings: RuntimeSettings,
+    environ: Mapping[str, str] | None,
+) -> Path | None:
+    """Resolve optional connectors manifest path override from ``environ`` or ``settings``."""
+    if environ is not None:
+        raw = environ.get("INTEGRENA_CONNECTORS_MANIFEST_PATH", "").strip()
+        return Path(raw) if raw else None
+    return settings.connectors_manifest_path
+
+
 def validate_worker_startup_config(
     settings: RuntimeSettings,
     *,
@@ -63,6 +75,9 @@ def validate_worker_startup_config(
 ) -> None:
     """Validate mTLS bundle, Temporal TLS, Kafka security, RuntimeSettings, and enabled modules."""
     resolve_mtls_config_from_dir(resolve_mtls_dir(settings, environ))
+    manifest_path = resolve_connectors_manifest_path(settings, environ)
+    if manifest_path is not None:
+        validate_generic_manifest_egress_json(manifest_path)
     build_temporal_connection_config(settings, environ=environ)
     build_kafka_security_config(settings, environ=environ)
     if not settings.object_store_bucket.strip():

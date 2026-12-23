@@ -1,0 +1,40 @@
+"""Typed EnergyApiState container stored under app.state.api_host.module_extensions (FastAPI-free)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from connections import ConnectionRepositoryPort
+from energy.data.read_models.ports import EnergyOpsStorePort, QuarantineQueryPort
+from energy.data.read_models.temporal_ops import EnergyTemporalOpsPort
+from energy.domain.models import (
+    ENERGY_MODULE_NAME,
+    DeviceCommandRepositoryPort,
+    DisconnectPolicyRepositoryPort,
+)
+from energy.domain.vee.ports import SilverReadingsQueryPort
+from runtime.read_model_contracts import IngressTemporalDispatcherPort
+from storage.ports import ObjectStoragePort
+
+ENERGY_STATE_KEY = ENERGY_MODULE_NAME
+
+
+@dataclass(frozen=True)
+class EnergyApiState:
+    """Energy vertical runtime dependencies bound during API lifespan (zero FastAPI imports)."""
+
+    ops_store: EnergyOpsStorePort | None = None
+    object_storage: ObjectStoragePort | None = None
+    quarantine_query: QuarantineQueryPort | None = None
+    silver_query: SilverReadingsQueryPort | None = None
+    temporal_ops: EnergyTemporalOpsPort | None = None
+    ingress_dispatcher: IngressTemporalDispatcherPort | None = None
+    connection_repo: ConnectionRepositoryPort | None = None
+    disconnect_policy_repo: DisconnectPolicyRepositoryPort | None = None
+    device_command_repo: DeviceCommandRepositoryPort | None = None
+
+
+__all__ = [
+    "ENERGY_STATE_KEY",
+    "EnergyApiState",
+]

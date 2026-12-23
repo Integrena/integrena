@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping
 from datetime import UTC, datetime
-from types import MappingProxyType
 from typing import cast
 
 import pytest
@@ -18,7 +17,7 @@ from delivery_ledger import (
     DeliveryTransportFailure,
     DeliveryTransportOutcome,
 )
-from energy.entities.models import (
+from energy.domain.models import (
     MeterEvent,
     MeterEventCategory,
     MeterEventSeverity,
@@ -184,15 +183,10 @@ class _FakeBatchConsumer:
 def _make_stub_worker_module(
     module_name: str,
     *,
-    static_egress_slugs: tuple[str, ...] = (),
-    egress_rate_limits: Mapping[str, float] | None = None,
     close_log: list[str] | None = None,
     close_exc: BaseException | None = None,
     fail_build: bool = False,
-    discover_egress_slugs_fn: Callable[[object], Awaitable[tuple[str, ...]]] | None = None,
 ) -> WorkerModuleSpec:
-    rate_limits = dict(egress_rate_limits or {})
-
     def _build_bundle(context: RuntimeContext) -> WorkerModuleBundle:
         _ = context
         if fail_build:
@@ -206,9 +200,6 @@ def _make_stub_worker_module(
 
         return WorkerModuleBundle(
             module_name=module_name,
-            static_egress_slugs=static_egress_slugs,
-            egress_rate_limits=MappingProxyType(rate_limits),
-            discover_egress_slugs_fn=discover_egress_slugs_fn,
             closers=((module_name, _close),),
         )
 
