@@ -76,9 +76,11 @@ jobs:
 
           OWNER="${REPO_OWNER,,}"
           SHORT_SHA="${COMMIT_SHA:0:12}"
-          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
-          echo "owner=${OWNER}" >> "${GITHUB_OUTPUT}"
-          echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "version=${VERSION}"
+            echo "owner=${OWNER}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "${GITHUB_OUTPUT}"
           echo "Validated universal image release version: ${VERSION} (sha-${SHORT_SHA}, quality-gates passed)"
 
   # Stage 1: Build and Trivy-scan ALL 3 images with zero registry write permissions.

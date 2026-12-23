@@ -14,16 +14,21 @@ from scripts.ci.check_docs import (
 
 
 @pytest.mark.unit
-def test_extract_relative_link_targets_ignores_code_and_external_urls() -> None:
+def test_extract_relative_link_targets_ignores_code_blocks() -> None:
     markdown = (
         "[Local](./guide.md#top)\n"
-        "[External](https://example.com)\n"
-        "[Anchor](#section)\n"
         "Inline `[ignored](./fake.md)`\n"
         "```markdown\n[Fenced](./ignored.md)\n```\n"
     )
 
     assert extract_relative_link_targets(markdown) == [(1, "./guide.md#top")]
+
+
+@pytest.mark.unit
+def test_extract_relative_link_targets_ignores_external_urls() -> None:
+    markdown = "[Local](./guide.md)\n[External](https://example.com)\n[Anchor](#section)\n"
+
+    assert extract_relative_link_targets(markdown) == [(1, "./guide.md")]
 
 
 @pytest.mark.unit
