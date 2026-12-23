@@ -1,6 +1,6 @@
 # 01 — Repository Topology, Package Boundaries & Release Governance
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Architectural Pattern:** `2 + N` Repository Model (`integrena` App Monorepo + `infra` Cloud-Agnostic K8s/Helm & IaC Repo + 1 Thin Delivery Repo per Utility + 1 Reference Sandbox)
 
 ---
@@ -17,7 +17,7 @@
 
 ## 2. Repo 1: `integrena` (Core Product Monorepo — Zero Cloud/IaC Lock-In)
 
-Owned by Core Application Engineering. Publishes versioned SemVer Python wheels (Private PyPI / OCI registry) and signed container images (`integrena-runtime` base worker image, `api`, `integrena-web`). **Contains zero cloud-vendor SDKs, zero cloud IaC, and zero live customer infra.** *(For `infra`, see [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md).)*
+Owned by Core Application Engineering. Publishes versioned SemVer Python wheels (Private PyPI / OCI registry) and signed container images (`integrena-runtime` base worker image, `api`, `integrena-web`). **Contains zero cloud-vendor SDKs, zero cloud IaC, and zero live customer infra.** *(For `infra`, see [cloud-agnostic-and-onprem-deployment.md](https://github.com/Integrena/infra/blob/development/docs/architecture/cloud-agnostic-and-onprem-deployment.md).)*
 
 Directory names, distribution names in `pyproject.toml`, and Python import namespaces follow a **strict 2-layer capability architecture** (`platform/` + `solutions/`) with zero `packages/` middle layer and no redundant `integrena-` / `integrena_` prefix:
 * **Layer 1 (`platform/*`)**: 100% industry-agnostic single-capability packages (`seedwork`, `config`, `observability`, `secret_store`, `security`, `authz`, `database`, `pubsub`, `temporal`, `strace`, `replay`, `notification`, `audit`, `connections`, `delivery_ledger`, `entity_map`, `webhooks`, `storage`, `sftp`, `http_client`, `olap`), with `@integrena/ui` under `core/ui` so Python platform packages stay 100% Python.

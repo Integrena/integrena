@@ -1,0 +1,93 @@
+
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "HES Billing Profile Response",
+  "description": "Schema for HES billing profile meter readings",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "success": {
+        "type": "boolean"
+      },
+      "value": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/billingRecord"
+        }
+      }
+    },
+    "required": ["success", "value"],
+    "additionalProperties": false
+  },
+  "$defs": {
+    "billingRecord": {
+      "type": "object",
+      "properties": {
+        "capturedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "readingReason": {
+          "type": "integer"
+        },
+        "statusWord": {
+          "type": "integer"
+        },
+        "dataSource": {
+          "type": "integer"
+        },
+        "revision": {
+          "type": "integer"
+        },
+        "meteredValues": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/meteredValue"
+          }
+        },
+        "tags": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "required": [
+        "capturedAt",
+        "readingReason",
+        "statusWord",
+        "dataSource",
+        "revision",
+        "meteredValues",
+        "tags"
+      ],
+      "additionalProperties": false
+    },
+    "meteredValue": {
+      "type": "object",
+      "properties": {
+        "registerId": {
+          "type": "string",
+          "description": "DLMS OBIS register identifier",
+          "pattern": "^[0-9]+-[0-9]+:[0-9]+\\.[0-9]+\\.[0-9]+\\*[0-9]+$"
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "measuredAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "registerId",
+        "value",
+        "unit",
+        "measuredAt"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

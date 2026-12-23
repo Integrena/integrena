@@ -1,6 +1,6 @@
 # 06 — Energy Operations Cockpit UI (`web`) & FastAPI Control API (`api`)
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Apps:** `core/services/api` (FastAPI, Python 3.13) + `core/services/web` (React 19, TypeScript, TanStack Router/Query/Table, Tailwind CSS v4, Radix UI + shadcn)
 
 ---
@@ -9,7 +9,7 @@
 
 In Integrena, integrations are **engineered in Git**, while the Web UI is a **purpose-built Energy Operations & Regulatory Audit Cockpit** deployed into every Single-Tenant Utility Cell:
 
-* **What `web` DOES:** Global <2s Support Search & Plain-English Diagnosis, Live Visual Pipeline Graph (with per-stage counts & payload inspection via S3 Byte-Range GET / ClickHouse), Live HES Slice Progress, Meter-to-MDM Lineage Waterfall, Quarantine/Pre-VEE Workbench, **Surgical 4-Stage Replay + Dry-Run Preview Diff** (see [09_transactional_sync_support_and_reuse_map.md](./09_transactional_sync_support_and_reuse_map.md)), Outage Burst Monitoring, and Connection/mTLS Certificate Health. *(Reuses ~80% of existing `@soopa/ip-ui` pipeline, trace, payload inspector, and replay UI components.)*
+* **What `web` DOES:** Global <2s Support Search & Plain-English Diagnosis, Live Visual Pipeline Graph (with per-stage counts & payload inspection via S3 Byte-Range GET / ClickHouse), Live HES Slice Progress, Meter-to-MDM Lineage Waterfall, Quarantine/Pre-VEE Workbench, **Surgical 4-Stage Replay + Dry-Run Preview Diff** (see [transactional-sync-and-reuse.md](./transactional-sync-and-reuse.md)), Outage Burst Monitoring, and Connection/mTLS Certificate Health. *(Reuses ~80% of existing `@soopa/ip-ui` pipeline, trace, payload inspector, and replay UI components.)*
 * **What `web` NEVER DOES:** No drag-and-drop workflow builder, no browser Python IDE, no dynamic Blueprint card explosion, and no mutable production business rules outside Git/CAB governance.
 
 ---

@@ -1,6 +1,6 @@
 # 04 — Temporal Durable Workflows, Kafka Outage-Burst Bulkheads & Reference Python Flows
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Packages:** `platform/temporal` & `platform/pubsub` (100% domain-agnostic platform engines) + `solutions/energy/workflows` (`energy_workflows`) + `apps/worker` (`worker` unified CLI & stream bridge) + `utility-<customer>/src/*/flows/` (Customer Solution Engineer customizations)
 
 ---

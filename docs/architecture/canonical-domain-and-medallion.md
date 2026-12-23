@@ -1,6 +1,6 @@
 # 02 — Canonical Domain Model, Medallion Storage & PostgreSQL Schema
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Standard Alignment:** IEC 62056-61 (DLMS/COSEM OBIS), IEC 61968-9 (CIM — Meter Reading & Control) & MultiSpeak  
 **Package:** `solutions/energy/canonical` (`energy_canonical`, 100% pure Python + `seedwork`) + `solutions/energy/store` (`energy_store`, Energy PostgreSQL 16 ORM models & repositories) + `platform/{database,audit,connections,delivery_ledger,entity_map,webhooks}` (industry-agnostic async engine & capability persistence) + repo-root `migrations/` (Utility Cell Alembic schema)
 

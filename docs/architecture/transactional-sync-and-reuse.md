@@ -1,6 +1,6 @@
 # 09 — Transactional App-to-App Sync, <2s Support Lineage, 4-Stage Replay & `soopa_mono` Reuse Map
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Scope:** Transactional Utility Syncs (Lane 3), Instant Customer Support Experience (<2s), Full Pipeline + Payload Visibility, Surgical 4-Stage Replay, and Concrete Code Reuse from `soopa_mono`
 
 ---

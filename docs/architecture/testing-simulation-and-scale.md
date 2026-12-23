@@ -1,6 +1,6 @@
 # 08 — Testing Strategy, Utility Simulators & 10M-Meter Scale Verification
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Methodology:** Strict Red-Green-Refactor (TDD), Zero Mocks for Pure Domain Logic, Real Local Infrastructure for Integration & Chaos Proof
 
 ---
