@@ -7,6 +7,7 @@ import pytest
 from connections import (
     ConnectionAuthType,
     ConnectionProtocol,
+    ConnectionResolutionErrorCode,
     ConnectionSpec,
     ConnectionStatus,
 )
@@ -121,7 +122,7 @@ async def test_mdm_callback_kafka_fails_closed_when_slug_connection_inactive() -
         correlation_id="cor-inactive",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "BROKER_CONNECTION_INACTIVE"
+    assert res.unwrap_err().code == ConnectionResolutionErrorCode.CONNECTION_INACTIVE.value
     assert pub.published == []
 
 
@@ -162,7 +163,7 @@ async def test_mdm_callback_kafka_fails_closed_when_multiple_active_ambiguous() 
         correlation_id="cor-ambiguous",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "AMBIGUOUS_MDM_KAFKA_CONNECTION"
+    assert res.unwrap_err().code == ConnectionResolutionErrorCode.AMBIGUOUS_CONNECTION.value
     assert pub.published == []
 
 
@@ -262,7 +263,7 @@ async def test_mdm_callback_kafka_fails_closed_on_single_active_vendor_mismatch(
         correlation_id="cor-mismatch",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "MDM_KAFKA_CONNECTION_MISMATCH"
+    assert res.unwrap_err().code == ConnectionResolutionErrorCode.CONNECTION_MISMATCH.value
     assert pub.published == []
 
 
@@ -296,5 +297,5 @@ async def test_mdm_callback_kafka_fails_closed_when_all_non_matching_connections
         correlation_id="cor-all-inactive",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "BROKER_CONNECTION_INACTIVE"
+    assert res.unwrap_err().code == ConnectionResolutionErrorCode.CONNECTION_INACTIVE.value
     assert pub.published == []

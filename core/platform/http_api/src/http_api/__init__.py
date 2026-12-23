@@ -95,6 +95,11 @@ from http_api.ports import (
     WorkflowPipelineBatchRecord,
     WorkflowPipelineContext,
 )
+from http_api.request_parsing import (
+    DEFAULT_MAX_JSON_BODY_BYTES,
+    JsonBodyParseErrorCode,
+    read_json_object_body,
+)
 from http_api.rule_resolvers import (
     DeliveryWorkflowIdRule,
     RuleBasedDeliveryWorkflowIdResolver,
@@ -126,6 +131,7 @@ from http_api.workflow_correlation import (
 )
 
 __all__ = [
+    "DEFAULT_MAX_JSON_BODY_BYTES",
     "MAX_AUDIT_RESOURCE_ID_LENGTH",
     "MAX_OPERATOR_REASON_LENGTH",
     "MAX_WORKFLOW_BATCH_RECORDS",
@@ -162,6 +168,7 @@ __all__ = [
     "GenericEntityStorePort",
     "HealthOverviewProviderPort",
     "IngressTemporalDispatcherPort",
+    "JsonBodyParseErrorCode",
     "LineageSearchProviderPort",
     "LocalPdpAuthzRuntime",
     "OpsPage",
@@ -207,6 +214,7 @@ __all__ = [
     "mask_name",
     "mask_phone",
     "raise_http_for_domain_error",
+    "read_json_object_body",
     "require_aware_now",
     "require_host_platform_ops_store",
     "require_module_state",

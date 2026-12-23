@@ -6,22 +6,27 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 
 from connections import ConnectionSpec, JsonMessagePublisherPort
-from delivery_ledger import DeliveryExecutorPort, DeliveryReceipt
+from delivery_ledger import (
+    DeliveryExecutorPort,
+    DeliveryReceipt,
+    execute_kafka_ledger_delivery,
+)
 from energy.domain.models import (
     CommandTransport,
+    DeliverySourceRefType,
     DeviceCommand,
     DeviceCommandType,
     HesDispatchMode,
 )
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
     encode_json_bytes,
-    execute_kafka_ledger_delivery,
     utc_now,
 )
 from energy.use_cases.remote_disconnection.ports import (
     HesCommandCancelResult,
     HesCommandDispatchResult,
 )
+from http_client.response_parsing import is_retryable_transport_error
 from seedwork import DomainError, JsonDict, Result
 
 _DEFAULT_HES_COMMANDS_TOPIC_PREFIX = "energy.hes.commands"
@@ -74,12 +79,14 @@ class KafkaHesDeviceCommandAdapter:
             headers={"event_type": event_type, "command_id": command.id},
             idempotency_key=idempotency_key,
             target_system=target_system,
-            batch_id=batch_id,
+            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH.value,
+            source_ref_id=batch_id,
             record_count=1,
-            payload_dict=payload_dict,
+            audit_payload_json=payload_dict,
             payload_bytes=encode_json_bytes(payload_dict),
             correlation_id=correlation_id,
             fallback_ack_id=fallback_ack_id,
+            is_retryable_fn=is_retryable_transport_error,
         )
 
     async def dispatch_to_connection(

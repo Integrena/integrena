@@ -5,69 +5,22 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
-from datetime import UTC, datetime
-from pathlib import Path
 from types import MappingProxyType
 
 from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.worker import Interceptor as WorkerInterceptor
 
-from audit import RawEventAuditRepositoryPort
 from config import RuntimeSettings
-from connections import (
-    ConnectionRepositoryPort,
-    JsonMessagePublisherPort,
-    SyncRunRepositoryPort,
-)
-from connectors.contracts import ConnectorClientRegistryPort
-from correlation import CorrelationRepositoryPort
 from database import SessionProviderPort
-from delivery_ledger import DeliveryExecutorPort, DeliveryLedgerRepositoryPort
-from entity_map import GlobalEntityMapRepositoryPort
-from http_client import HttpClientPort, OAuth2TokenManagerPort, SoapClientPort
-from policies import PolicyRepositoryPort
+from runtime._worker_context import RuntimeContext
 from runtime.loader import resolve_callable_ref
 from runtime.manifest import ModuleManifest, StreamTriggerSpec, TenancyManifest
 from secret_store import SecretProviderPort
-from sftp.ports import SftpTransferPort
-from storage.ports import ClaimCheckPort, ObjectStoragePort
+from storage.ports import ObjectStoragePort
 from temporal import (
     WorkflowCatalog,
     WorkflowTenantScopePort,
 )
-
-
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
-
-
-@dataclass(frozen=True)
-class RuntimeContext:
-    """Protocol-typed Layer-1 platform services & connector registry injected into workers."""
-
-    settings: RuntimeSettings
-    db_provider: SessionProviderPort
-    object_storage: ObjectStoragePort
-    claim_check_router: ClaimCheckPort
-    http_client: HttpClientPort
-    soap_client: SoapClientPort
-    connection_repo: ConnectionRepositoryPort
-    sync_run_repo: SyncRunRepositoryPort
-    raw_event_repo: RawEventAuditRepositoryPort
-    delivery_ledger_repo: DeliveryLedgerRepositoryPort
-    delivery_executor: DeliveryExecutorPort
-    gem_repo: GlobalEntityMapRepositoryPort
-    message_publisher: JsonMessagePublisherPort
-    connectors: ConnectorClientRegistryPort | None = None
-    connector_manifest_path: Path | None = None
-    correlation_repo: CorrelationRepositoryPort | None = None
-    policy_repo: PolicyRepositoryPort | None = None
-    sftp_transfer: SftpTransferPort | None = None
-    secret_provider: SecretProviderPort | None = None
-    oauth2_token_manager: OAuth2TokenManagerPort | None = None
-    environ: Mapping[str, str] | None = None
-    mtls_configured: bool = False
-    clock: Callable[[], datetime] = _utc_now
 
 
 @dataclass(frozen=True)

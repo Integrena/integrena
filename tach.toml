@@ -835,11 +835,16 @@ depends_on = [
 ]
 
 [[modules]]
+path = "connections.resolver"
+depends_on = ["seedwork", "connections.domain"]
+
+[[modules]]
 path = "connections"
 depends_on = [
     "connections.domain",
     "connections.manifests",
     "connections.ports",
+    "connections.resolver",
     "connections.auth",
     "connections.discovery",
     "connections.models",
@@ -910,8 +915,12 @@ path = "storage.parquet_reader"
 depends_on = []
 
 [[modules]]
+path = "storage.bronze"
+depends_on = ["seedwork", "storage.ports"]
+
+[[modules]]
 path = "storage"
-depends_on = ["storage.ports"]
+depends_on = ["storage.ports", "storage.bronze"]
 
 # Workflow Correlation (Industry-agnostic async callback correlation store & signal resolver)
 [[modules]]
@@ -1007,6 +1016,14 @@ depends_on = [
 ]
 
 [[modules]]
+path = "delivery_ledger.kafka_delivery"
+depends_on = [
+    "seedwork",
+    "delivery_ledger.domain",
+    "delivery_ledger.ports",
+]
+
+[[modules]]
 path = "delivery_ledger"
 depends_on = [
     "delivery_ledger.domain",
@@ -1014,6 +1031,7 @@ depends_on = [
     "delivery_ledger.models",
     "delivery_ledger.adapters",
     "delivery_ledger.executor",
+    "delivery_ledger.kafka_delivery",
 ]
 
 [[modules]]
@@ -1042,10 +1060,21 @@ depends_on = [
 ]
 
 [[modules]]
+path = "runtime._use_case_slice"
+depends_on = [
+    "seedwork",
+    "policies",
+    "temporal.contracts",
+    "runtime._manifest_specs",
+    "runtime.entity_specs",
+]
+
+[[modules]]
 path = "runtime.manifest"
 depends_on = [
     "runtime._manifest_specs",
     "runtime._overlay_manifests",
+    "runtime._use_case_slice",
     "runtime.entity_specs",
     "seedwork",
     "authz",
@@ -1116,7 +1145,7 @@ depends_on = [
 ]
 
 [[modules]]
-path = "runtime.worker"
+path = "runtime._worker_context"
 depends_on = [
     "audit",
     "config",
@@ -1129,10 +1158,22 @@ depends_on = [
     "http_client",
     "policies",
     "secret_store",
+    "seedwork",
     "sftp.ports",
+    "storage.bronze",
+    "storage.ports",
+]
+
+[[modules]]
+path = "runtime.worker"
+depends_on = [
+    "config",
+    "database",
+    "secret_store",
     "storage.ports",
     "temporal",
     "temporal.contracts",
+    "runtime._worker_context",
     "runtime.loader",
     "runtime.manifest",
 ]

@@ -7,7 +7,7 @@ from collections.abc import Callable
 from datetime import datetime
 from typing import Protocol
 
-from connections import ConnectionSpec, JsonMessagePublisherPort
+from connections import ConnectionSpec
 from connectors.runtime.outbound import to_delivery_failure
 from delivery_ledger import (
     DeliveryExecutionRequest,
@@ -143,74 +143,10 @@ async def execute_http_ledger_delivery(
     )
 
 
-async def execute_kafka_ledger_delivery(
-    *,
-    kafka_publisher: JsonMessagePublisherPort,
-    delivery_executor: DeliveryExecutorPort,
-    connection: ConnectionSpec | None,
-    topic: str,
-    key: str,
-    event_type: str,
-    headers: dict[str, str],
-    idempotency_key: str,
-    target_system: str,
-    batch_id: str,
-    record_count: int,
-    payload_dict: JsonDict,
-    payload_bytes: bytes,
-    correlation_id: str,
-    fallback_ack_id: str,
-) -> Result[DeliveryReceipt, DomainError]:
-    """Execute one idempotent Kafka publish backed by DeliveryExecutorPort."""
-
-    async def _send() -> Result[DeliveryTransportOutcome, DeliveryTransportFailure]:
-        pub_res = await kafka_publisher.publish_json(
-            topic=topic,
-            key=key,
-            payload_bytes=payload_bytes,
-            correlation_id=correlation_id,
-            headers=headers,
-            event_type=event_type,
-            connection=connection,
-        )
-        if pub_res.is_err:
-            err = pub_res.unwrap_err()
-            return Result.fail(
-                DeliveryTransportFailure(
-                    error=err,
-                    is_retryable=is_retryable_transport_error(err),
-                )
-            )
-        msg_ack = pub_res.unwrap()
-        return Result.ok(
-            DeliveryTransportOutcome(
-                external_ack_id=msg_ack or fallback_ack_id,
-                response_payload_json={"topic": topic, "message_id": msg_ack},
-            )
-        )
-
-    return await delivery_executor.execute(
-        DeliveryExecutionRequest(
-            idempotency_key=idempotency_key,
-            target_system=target_system,
-            transport=DeliveryTransport.KAFKA,
-            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH,
-            source_ref_id=batch_id,
-            record_count=record_count,
-            payload_bytes=payload_bytes,
-            correlation_id=correlation_id,
-            request_payload_json=payload_dict,
-            payload_extension="json",
-        ),
-        _send,
-    )
-
-
 __all__ = [
     "HesConnectionTransportPort",
     "encode_json_bytes",
     "execute_http_ledger_delivery",
-    "execute_kafka_ledger_delivery",
     "sanitize_header_value",
     "utc_now",
 ]
