@@ -17,7 +17,7 @@ from delivery_ledger import (
     execute_kafka_ledger_delivery,
     normalize_kafka_audit_payload,
 )
-from seedwork import DomainError, Result, TransientError
+from seedwork import DomainError, JsonDict, Result, TransientError
 
 
 class _StubKafkaPublisher:
@@ -100,7 +100,7 @@ def test_normalize_kafka_audit_payload_wraps_json_array_as_dict() -> None:
 
 
 def test_normalize_kafka_audit_payload_preserves_json_object() -> None:
-    obj = {"batch_id": "ig_b_1", "count": 5}
+    obj: JsonDict = {"batch_id": "ig_b_1", "count": 5}
     raw = json.dumps(obj).encode("utf-8")
     audit = normalize_kafka_audit_payload(
         topic="STATUS",
