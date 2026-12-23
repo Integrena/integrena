@@ -51,10 +51,12 @@ Single source of truth for **Integrena Platform**, **Domain Architecture**, **Pr
 3. [Enterprise AI Platform & Copilot Strategy](./strategy/enterprise-ai-and-copilot-strategy.md)
 
 ### DevOps / SRE / Cloud Infrastructure
-See **[`Integrena/infra/docs/`](https://github.com/Integrena/infra/tree/development/docs)** for:
-- Utility Cell Security & Isolation
-- Cloud-Agnostic & On-Prem Deployment Architecture
-- Utility Tiers, Sizing & OCI Cost Model
+1. [Integrena CI/CD Architecture](./architecture/cicd-architecture.md)
+2. See **[`Integrena/infra/docs/`](https://github.com/Integrena/infra/tree/development/docs)** for:
+   - Organization CI/CD Standard (`docs/architecture/cicd-standard.md`)
+   - Utility Cell Security & Isolation
+   - Cloud-Agnostic & On-Prem Deployment Architecture
+   - Utility Tiers, Sizing & OCI Cost Model
 
 ---
 

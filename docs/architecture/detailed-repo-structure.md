@@ -25,10 +25,12 @@ integrena/
 │   ├── AGENTS.md                                    # Architectural laws (Hexagonal, Option B purity, typing, TDD, OTel)
 │   └── skills/                                      # Role playbooks (architect, backend-engineer, frontend-engineer, reviewer, testing)
 ├── .github/
+│   ├── dependabot.yml                               # Weekly grouped SHA-pinned Actions, uv, npm & Docker updates
+│   ├── actions/                                     # Repo-local composite actions (actionlint, docs-check)
 │   └── workflows/
-│       ├── ci-python.yml                            # uv + ruff + mypy --strict + tach check + semgrep + pytest + coverage
-│       ├── ci-web.yml                               # pnpm + tsc + oxlint + vitest + build
-│       └── release.yml                              # SemVer tag -> Private PyPI wheels + Cosign-signed OCI images
+│       ├── ci.yml                                   # Unified change-gated CI (Python, Web, Docker+Trivy, Docs, actionlint, secret-scan -> quality-gates)
+│       ├── release-images.yml                       # 3-stage zero-trust SemVer tag -> Cosign-signed OCI images + SBOM/provenance
+│       └── security-audit.yml                       # Weekly CVE & secret drift audit (Trivy fs/images + pnpm audit)
 ├── .semgrep/
 │   └── integrena-rules.yml                          # Cloud-agnostic & enterprise static analysis rules
 ├── docs/                                            # Application, domain, strategy & solution specs (DevOps docs -> Integrena/infra/docs/)

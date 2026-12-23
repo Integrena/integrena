@@ -1,0 +1,6 @@
+# Single source of truth for Trivy secret-scan fixture exclusions.
+# Only synthetic unit-test fixtures that intentionally test PEM/key redaction are excluded.
+scan:
+  skip-files:
+    - core/platform/http_client/tests/unit/test_http_egress_resilience.py
+    - core/platform/security/tests/unit/test_security_primitives.py
