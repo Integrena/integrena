@@ -8,9 +8,9 @@ from types import MappingProxyType
 from typing import NoReturn
 
 import structlog
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 
-from http_api.host import ApiHostServices
+from http_api.host import ApiHostServices, get_api_host
 from http_api.ports import PlatformOpsStorePort
 from security import scrub_string_value
 from seedwork import DomainError, ErrorCategory, TransientError
@@ -82,3 +82,28 @@ def require_platform_ops_store(host: ApiHostServices) -> PlatformOpsStorePort:
             )
         )
     return host.platform_ops_store
+
+
+def require_host_platform_ops_store(request: Request) -> PlatformOpsStorePort:
+    """Resolve PlatformOpsStorePort from app.state.api_host or fail closed with HTTP 503."""
+    return require_platform_ops_store(get_api_host(request))
+
+
+def require_state_dependency[TDep](
+    dependency: TDep | None,
+    *,
+    code: str = "OPS_STORE_UNAVAILABLE",
+    message: str = "Operational database store is not configured.",
+    remediation_hint: str = "Verify INTEGRENA_DATABASE_URL and API startup wiring.",
+) -> TDep:
+    """Ensure a typed dependency on module state is configured or fail closed with HTTP 503."""
+    if dependency is None:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "code": code,
+                "message": message,
+                "remediation_hint": remediation_hint,
+            },
+        )
+    return dependency

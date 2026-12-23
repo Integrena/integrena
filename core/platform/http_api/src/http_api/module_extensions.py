@@ -9,6 +9,7 @@ from types import MappingProxyType
 from audit import RawEventAuditRepositoryPort
 from config import RuntimeSettings
 from connections import ConnectionRepositoryPort
+from correlation import CorrelationRepositoryPort
 from database import SessionProviderPort
 from http_api.composites import (
     CompositeCommandCorrelationResolver,
@@ -16,6 +17,11 @@ from http_api.composites import (
     CompositePipelineMetricsProvider,
     CompositeWorkflowPipelineEnricher,
     CompositeWorkflowRunPresentationResolver,
+)
+from http_api.entity_ports import (
+    EntityCatalogProviderPort,
+    HealthOverviewProviderPort,
+    LineageSearchProviderPort,
 )
 from http_api.extension_ports import (
     CommandCorrelationResolverPort,
@@ -51,6 +57,7 @@ class ApiHostContext:
     replay_dispatcher: ReplayWorkflowDispatcherPort | None = None
     ingress_dispatcher: IngressTemporalDispatcherPort | None = None
     connection_repo: ConnectionRepositoryPort | None = None
+    correlation_repo: CorrelationRepositoryPort | None = None
     raw_event_repo: RawEventAuditRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
 
@@ -64,6 +71,9 @@ class ApiModuleExtensions:
     delivery_workflow_id_resolver: DeliveryWorkflowIdResolverPort | None = None
     workflow_pipeline_enricher: WorkflowPipelineEnricherPort | None = None
     workflow_presentation_resolver: WorkflowRunPresentationResolverPort | None = None
+    entity_catalog_provider: EntityCatalogProviderPort | None = None
+    health_overview_provider: HealthOverviewProviderPort | None = None
+    lineage_search_provider: LineageSearchProviderPort | None = None
     replay_processors: tuple[StageReplayProcessorPort, ...] = ()
     module_state: Mapping[str, object] = _EMPTY_MODULE_STATE
     closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()
@@ -78,6 +88,12 @@ def compose_api_module_extensions(
     delivery_resolvers: list[DeliveryWorkflowIdResolverPort] = []
     wf_enrichers: list[WorkflowPipelineEnricherPort] = []
     wf_presenters: list[WorkflowRunPresentationResolverPort] = []
+    entity_catalog_provider: EntityCatalogProviderPort | None = None
+    entity_catalog_owner: str | None = None
+    health_overview_provider: HealthOverviewProviderPort | None = None
+    health_overview_owner: str | None = None
+    lineage_search_provider: LineageSearchProviderPort | None = None
+    lineage_search_owner: str | None = None
     replay_processors: list[StageReplayProcessorPort] = []
     seen_stages: dict[ReplayStage, str] = {}
     module_state: dict[str, object] = {}
@@ -102,6 +118,30 @@ def compose_api_module_extensions(
             wf_enrichers.append(ext.workflow_pipeline_enricher)
         if ext.workflow_presentation_resolver is not None:
             wf_presenters.append(ext.workflow_presentation_resolver)
+        if ext.entity_catalog_provider is not None:
+            if entity_catalog_owner is not None:
+                raise ValueError(
+                    f"Duplicate entity_catalog_provider claimed by both "
+                    f"'{entity_catalog_owner}' and '{clean_module}'."
+                )
+            entity_catalog_provider = ext.entity_catalog_provider
+            entity_catalog_owner = clean_module
+        if ext.health_overview_provider is not None:
+            if health_overview_owner is not None:
+                raise ValueError(
+                    f"Duplicate health_overview_provider claimed by both "
+                    f"'{health_overview_owner}' and '{clean_module}'."
+                )
+            health_overview_provider = ext.health_overview_provider
+            health_overview_owner = clean_module
+        if ext.lineage_search_provider is not None:
+            if lineage_search_owner is not None:
+                raise ValueError(
+                    f"Duplicate lineage_search_provider claimed by both "
+                    f"'{lineage_search_owner}' and '{clean_module}'."
+                )
+            lineage_search_provider = ext.lineage_search_provider
+            lineage_search_owner = clean_module
         for processor in ext.replay_processors:
             if processor.stage in seen_stages:
                 raise ValueError(
@@ -160,6 +200,9 @@ def compose_api_module_extensions(
             if wf_presenters
             else None
         ),
+        entity_catalog_provider=entity_catalog_provider,
+        health_overview_provider=health_overview_provider,
+        lineage_search_provider=lineage_search_provider,
         replay_processors=tuple(replay_processors),
         module_state=MappingProxyType(module_state),
         closers=tuple(closers),

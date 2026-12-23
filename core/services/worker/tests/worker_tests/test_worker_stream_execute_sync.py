@@ -10,7 +10,7 @@ from temporalio.client import WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 
 from config import RuntimeSettings
-from energy.workflows.contracts import (
+from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )

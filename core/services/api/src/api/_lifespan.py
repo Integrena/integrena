@@ -28,8 +28,9 @@ from connections import (
     DatabaseProviderSyncRunRepository,
     GenericRestDiscoveryConnector,
 )
+from correlation import DatabaseProviderCorrelationRepository
 from database import DatabaseProvider, SessionProviderPort
-from http_api import ApiTenancyBundle
+from http_api import ApiTenancyBundle, PlatformCommandCorrelationResolver
 from http_client import (
     DistributedOAuth2TokenManager,
     ResilientHttpClient,
@@ -145,6 +146,7 @@ def build_production_lifespan(
 
             platform_ops_store = SqlAlchemyPlatformOpsStore(db_provider=db_provider)
             connection_repo = DatabaseProviderConnectionRepository(db_provider=db_provider)
+            correlation_repo = DatabaseProviderCorrelationRepository(db_provider=db_provider)
             sync_run_repo = DatabaseProviderSyncRunRepository(db_provider=db_provider)
             raw_event_repo = DatabaseProviderRawEventRepository(db_provider=db_provider)
             webhook_endpoint_repo = DatabaseProviderWebhookEndpointRepository(
@@ -227,6 +229,7 @@ def build_production_lifespan(
                 replay_dispatcher=temporal_ops,
                 ingress_dispatcher=temporal_ops,
                 connection_repo=connection_repo,
+                correlation_repo=correlation_repo,
                 raw_event_repo=raw_event_repo,
                 policy_repo=policy_repo,
             )
@@ -237,6 +240,16 @@ def build_production_lifespan(
                 ext = module_spec.build_extensions(module_ctx)
                 registered_plugin_closers.extend(ext.closers)
                 built_extensions.append((module_spec.name, ext))
+            built_extensions.append(
+                (
+                    "_platform_correlation",
+                    ApiModuleExtensions(
+                        command_correlation_resolver=PlatformCommandCorrelationResolver(
+                            repository=correlation_repo
+                        )
+                    ),
+                )
+            )
             module_extensions = compose_api_module_extensions(built_extensions)
 
             replay_coordinator = UniversalReplayCoordinator(

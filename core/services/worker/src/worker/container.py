@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import math
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,6 +20,7 @@ from connections import (
     DatabaseProviderOAuth2TokenRepository,
     DatabaseProviderSyncRunRepository,
 )
+from correlation import CorrelationRepositoryPort
 from database import SessionProviderPort
 from delivery_ledger import (
     DatabaseProviderDeliveryLedgerRepository,
@@ -41,7 +41,14 @@ from secret_store import SecretProviderPort
 from security import scrub_string_value
 from storage.claim_check import ClaimCheckRouter
 from storage.ports import ObjectStoragePort
-from temporal import StreamCorrelationResolverPort, WorkflowCatalog, egress_task_queue
+from temporal import (
+    StreamCorrelationResolverPort,
+    WorkflowCatalog,
+)
+from worker.declarative_wiring import (
+    auto_bind_stream_correlation_resolvers,
+    discover_manifest_egress_slugs,
+)
 from worker.pubsub_publisher import ConnectionBackedCommandMessagePublisher
 
 logger = structlog.get_logger(__name__)
@@ -111,6 +118,7 @@ class WorkerDependencies:
         default_factory=lambda: MappingProxyType({})
     )
     static_egress_slugs: tuple[str, ...] = field(default=())
+    correlation_repo: CorrelationRepositoryPort | None = None
     mtls_configured: bool = False
     mtls_dir: Path | None = None
     tenancy_bundle: WorkerTenancyBundle | None = None
@@ -119,22 +127,7 @@ class WorkerDependencies:
     temporal_worker_interceptors: tuple[WorkerInterceptor, ...] = ()
 
     async def _collect_egress_slugs_in_active_scope(self, slugs: set[str]) -> None:
-        for bundle in self.module_bundles:
-            for slug in await bundle.discover_egress_slugs(self.connection_repo):
-                clean = slug.strip().lower()
-                if not clean:
-                    continue
-                try:
-                    egress_task_queue(clean)
-                except ValueError as exc:
-                    logger.exception(
-                        "worker_discovered_egress_slug_invalid_skipped",
-                        module=bundle.module_name,
-                        slug=slug,
-                        error=scrub_string_value(str(exc)),
-                    )
-                    continue
-                slugs.add(clean)
+        slugs.update(await discover_manifest_egress_slugs(self.manifests, self.connection_repo))
 
     async def discover_egress_slugs(self) -> tuple[str, ...]:
         """Collect validated outbound egress queue slugs across all enabled modules."""
@@ -149,21 +142,8 @@ class WorkerDependencies:
         return tuple(sorted(slugs))
 
     def build_stream_correlation_resolvers(self) -> Mapping[str, StreamCorrelationResolverPort]:
-        """Merge IoC correlation resolvers across all enabled modules (fail-closed)."""
-        merged: dict[str, StreamCorrelationResolverPort] = {}
-        for bundle in self.module_bundles:
-            for trigger_name, resolver in bundle.stream_correlation_resolvers.items():
-                clean_trigger = trigger_name.strip().lower()
-                if not clean_trigger:
-                    raise ValueError(
-                        f"Module '{bundle.module_name}' registered an empty stream correlation trigger."
-                    )
-                if clean_trigger in merged:
-                    raise ValueError(
-                        f"Duplicate stream correlation resolver for trigger '{clean_trigger}'."
-                    )
-                merged[clean_trigger] = resolver
-        return MappingProxyType(merged)
+        """Auto-bind Layer-1 PlatformStreamCorrelationResolver for declarative signal triggers."""
+        return auto_bind_stream_correlation_resolvers(self.manifests, self.correlation_repo)
 
     def all_activity_handlers(self) -> tuple[object, ...]:
         """Return all platform + module activity handlers for declarative tier collection."""
@@ -196,61 +176,16 @@ def assemble_module_bundles(
     resolved_modules: Sequence[WorkerModuleSpec],
     runtime_context: RuntimeContext,
     module_bundles: list[WorkerModuleBundle],
-) -> tuple[set[str], dict[str, float]]:
-    """Build and validate egress slugs, rate limits, and resolvers across all worker modules."""
-    merged_static_egress: set[str] = set()
-    merged_rate_limits: dict[str, float] = {}
+) -> None:
+    """Build and validate lifecycle bundles across all enabled worker modules."""
     seen_module_names: set[str] = set()
-    seen_resolvers: set[str] = set()
     for mod_spec in resolved_modules:
         clean_mod_name = mod_spec.name
         if clean_mod_name in seen_module_names:
             raise ValueError(f"Duplicate WorkerModuleSpec '{clean_mod_name}'.")
         seen_module_names.add(clean_mod_name)
         bundle = mod_spec.build_bundle(runtime_context)
-        try:
-            for raw_slug in bundle.static_egress_slugs:
-                clean_slug = raw_slug.strip().lower()
-                egress_task_queue(clean_slug)
-                merged_static_egress.add(clean_slug)
-            for slug, rps in bundle.egress_rate_limits.items():
-                clean_slug = slug.strip().lower()
-                egress_task_queue(clean_slug)
-                if (
-                    isinstance(rps, bool)
-                    or not isinstance(rps, int | float)
-                    or not math.isfinite(float(rps))
-                    or float(rps) <= 0.0
-                ):
-                    raise ValueError(
-                        f"Module '{bundle.module_name}' declared invalid egress rate "
-                        f"limit for slug '{clean_slug}': {rps!r}."
-                    )
-                numeric_rps = float(rps)
-                if (
-                    clean_slug in merged_rate_limits
-                    and merged_rate_limits[clean_slug] != numeric_rps
-                ):
-                    raise ValueError(
-                        f"Conflicting egress rate limit for slug '{clean_slug}' across modules."
-                    )
-                merged_rate_limits[clean_slug] = numeric_rps
-            for trigger_name in bundle.stream_correlation_resolvers:
-                clean_trigger = trigger_name.strip().lower()
-                if not clean_trigger:
-                    raise ValueError(
-                        f"Module '{bundle.module_name}' registered an empty stream correlation trigger."
-                    )
-                if clean_trigger in seen_resolvers:
-                    raise ValueError(
-                        f"Duplicate stream correlation resolver for trigger '{clean_trigger}'."
-                    )
-                seen_resolvers.add(clean_trigger)
-        except BaseException:
-            module_bundles.append(bundle)
-            raise
         module_bundles.append(bundle)
-    return merged_static_egress, merged_rate_limits
 
 
 def merge_notification_link_templates(

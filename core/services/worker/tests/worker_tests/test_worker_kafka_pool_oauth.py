@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import pytest
 
 from connections import ConnectionAuthType, ConnectionProtocol, ConnectionSpec, ConnectionStatus
-from energy.entities.models import ConnectionCategory
+from energy.domain.models import ConnectionCategory
 from pubsub import (
     BatchConsumerPort,
     BatchMessageHandler,

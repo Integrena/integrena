@@ -42,6 +42,10 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("notification", "core/platform/notification/src/", 80.0),
     PackageCoverageTarget("audit", "core/platform/audit/src/", 80.0),
     PackageCoverageTarget("connections", "core/platform/connections/src/", 80.0),
+    PackageCoverageTarget(
+        "correlation-domain", "core/platform/correlation/src/correlation/domain.py", 90.0
+    ),
+    PackageCoverageTarget("correlation", "core/platform/correlation/src/", 80.0),
     PackageCoverageTarget("delivery-ledger", "core/platform/delivery_ledger/src/", 80.0),
     PackageCoverageTarget("entity-map", "core/platform/entity_map/src/", 80.0),
     PackageCoverageTarget("webhooks", "core/platform/webhooks/src/", 80.0),
@@ -52,9 +56,9 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("sftp", "core/platform/sftp/src/", 80.0),
     PackageCoverageTarget("http-client", "core/platform/http_client/src/", 80.0),
     PackageCoverageTarget("olap", "core/platform/olap/src/", 80.0),
-    PackageCoverageTarget("connectors", "core/connectors/src/", 80.0),
+    PackageCoverageTarget("connectors", "connectors/src/", 80.0),
     PackageCoverageTarget(
-        "energy-entities-models", "solutions/energy/src/energy/entities/models/", 90.0
+        "energy-domain-models", "solutions/energy/src/energy/domain/models/", 90.0
     ),
     PackageCoverageTarget("energy", "solutions/energy/src/energy/", 80.0),
     PackageCoverageTarget("api", "core/services/api/src/", 80.0),

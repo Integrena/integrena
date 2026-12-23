@@ -2,15 +2,13 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
-
 from sqlalchemy.orm import DeclarativeBase
+
+from seedwork import utc_now
 
 
 class Base(DeclarativeBase):
     """Single SQLAlchemy metadata root shared across all deployment cell ORM tables."""
 
 
-def utc_now() -> datetime:
-    """Return the current timezone-aware UTC timestamp for ORM column defaults."""
-    return datetime.now(UTC)
+__all__ = ["Base", "utc_now"]

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
@@ -11,6 +11,7 @@ from types import MappingProxyType
 from authz import CapabilityDescriptor, RoleDefinitionDTO
 from connections import PipelineGraphSpec
 from policies import PolicyTypeDescriptor
+from runtime._manifest_specs import ActivityRegistrationSpec, StreamTriggerSpec
 from runtime._overlay_manifests import (
     CompositeFkOverlaySpec,
     ControlMigrationsManifest,
@@ -18,26 +19,19 @@ from runtime._overlay_manifests import (
     ScopedUniqueOverlaySpec,
     TenantTableOverlaySpec,
 )
+from runtime.entity_specs import (
+    DeliveryWorkflowIdRule,
+    EntityTableSpec,
+    OrphanCheckRule,
+    WorkflowPrefixPresentationRule,
+)
 from seedwork import CallableRef
-from temporal.contracts import StreamDispatchMode, WorkflowCatalogEntryDto, WorkflowTaskQueue
+from temporal.contracts import WorkflowCatalogEntryDto
 
 _MODULE_NAME_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,63}\Z")
-_TRIGGER_NAME_RE = re.compile(r"\A[a-z][a-z0-9_]{1,63}\Z")
 _ENTITY_KEY_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,63}\Z")
-_MAX_TOPIC_OR_GROUP_LEN = 249
 _EMPTY_MAPPINGS: Mapping[tuple[str, str], str] = MappingProxyType({})
 _EMPTY_LINK_TEMPLATES: Mapping[str, str] = MappingProxyType({})
-
-
-def _validate_non_empty_bounded(value: str, *, field_name: str) -> str:
-    if not isinstance(value, str):
-        raise TypeError(f"{field_name} must be a string, got {type(value).__name__}")
-    cleaned = value.strip()
-    if not cleaned or len(cleaned) > _MAX_TOPIC_OR_GROUP_LEN:
-        raise ValueError(
-            f"{field_name} must be between 1 and {_MAX_TOPIC_OR_GROUP_LEN} non-whitespace chars."
-        )
-    return cleaned
 
 
 @dataclass(frozen=True)
@@ -75,101 +69,6 @@ class EntityDefinition:
 
 
 @dataclass(frozen=True)
-class StreamTriggerSpec:
-    """Declarative Pub/Sub stream-to-workflow binding declared on a ``ModuleManifest``."""
-
-    trigger_name: str
-    topic: str
-    consumer_group: str
-    workflow_type_name: str
-    task_queue: WorkflowTaskQueue
-    dispatch_mode: StreamDispatchMode = StreamDispatchMode.EXECUTE_SYNC
-    max_batch_size: int = 1000
-    max_batch_wait_ms: int = 200
-    signal_name: str | None = None
-    correlation_key_path: str | None = None
-    fallback_correlation_key_paths: tuple[str, ...] = ()
-
-    def __post_init__(self) -> None:
-        normalized_name = self.trigger_name.strip().lower()
-        if _TRIGGER_NAME_RE.fullmatch(normalized_name) is None:
-            raise ValueError(
-                f"Invalid stream trigger_name '{self.trigger_name}': "
-                "must match [a-z][a-z0-9_]{1,63}."
-            )
-        clean_topic = _validate_non_empty_bounded(self.topic, field_name="topic")
-        clean_group = _validate_non_empty_bounded(self.consumer_group, field_name="consumer_group")
-        clean_wf = _validate_non_empty_bounded(
-            self.workflow_type_name, field_name="workflow_type_name"
-        )
-        if not isinstance(self.task_queue, WorkflowTaskQueue):
-            raise TypeError(
-                f"task_queue must be a WorkflowTaskQueue, got {type(self.task_queue).__name__}"
-            )
-        if not isinstance(self.dispatch_mode, StreamDispatchMode):
-            raise TypeError(
-                f"dispatch_mode must be a StreamDispatchMode, got {type(self.dispatch_mode).__name__}"
-            )
-        if isinstance(self.max_batch_size, bool) or self.max_batch_size < 1:
-            raise ValueError("max_batch_size must be an integer >= 1.")
-        if isinstance(self.max_batch_wait_ms, bool) or self.max_batch_wait_ms < 1:
-            raise ValueError("max_batch_wait_ms must be an integer >= 1.")
-
-        clean_signal: str | None = None
-        clean_corr_path: str | None = None
-        clean_fallbacks: tuple[str, ...] = ()
-        if self.dispatch_mode is StreamDispatchMode.SIGNAL_WORKFLOW:
-            if (
-                self.signal_name is None
-                or not isinstance(self.signal_name, str)
-                or not self.signal_name.strip()
-            ):
-                raise ValueError(
-                    "signal_name must be a non-empty string when dispatch_mode is SIGNAL_WORKFLOW."
-                )
-            if (
-                self.correlation_key_path is None
-                or not isinstance(self.correlation_key_path, str)
-                or not self.correlation_key_path.strip()
-            ):
-                raise ValueError(
-                    "correlation_key_path must be a non-empty string when dispatch_mode is SIGNAL_WORKFLOW."
-                )
-            clean_signal = _validate_non_empty_bounded(self.signal_name, field_name="signal_name")
-            clean_corr_path = _validate_non_empty_bounded(
-                self.correlation_key_path, field_name="correlation_key_path"
-            )
-            if isinstance(
-                self.fallback_correlation_key_paths, (str, bytes, bytearray)
-            ) or not isinstance(self.fallback_correlation_key_paths, Sequence):
-                raise TypeError(
-                    "fallback_correlation_key_paths must be a Sequence of field path strings, "
-                    f"got {type(self.fallback_correlation_key_paths).__name__}"
-                )
-            clean_fallbacks = tuple(
-                _validate_non_empty_bounded(p, field_name="fallback_correlation_key_paths")
-                for p in self.fallback_correlation_key_paths
-            )
-        elif (
-            self.signal_name is not None
-            or self.correlation_key_path is not None
-            or self.fallback_correlation_key_paths
-        ):
-            raise ValueError(
-                "signal_name, correlation_key_path, and fallback_correlation_key_paths are "
-                "only valid when dispatch_mode is SIGNAL_WORKFLOW."
-            )
-
-        object.__setattr__(self, "trigger_name", normalized_name)
-        object.__setattr__(self, "topic", clean_topic)
-        object.__setattr__(self, "consumer_group", clean_group)
-        object.__setattr__(self, "workflow_type_name", clean_wf)
-        object.__setattr__(self, "signal_name", clean_signal)
-        object.__setattr__(self, "correlation_key_path", clean_corr_path)
-        object.__setattr__(self, "fallback_correlation_key_paths", clean_fallbacks)
-
-
-@dataclass(frozen=True)
 class ModuleManifest:
     """Container-safe declarative manifest for one pluggable solution or SaaS app."""
 
@@ -195,8 +94,17 @@ class ModuleManifest:
     )
     default_replay_workflow_name: str | None = None
     default_connection_sync_workflow_name: str | None = None
-    api_module_factory: CallableRef | None = None
-    worker_module_factory: CallableRef | None = None
+    api_routers: tuple[CallableRef, ...] = ()
+    api_providers_factory: CallableRef | None = None
+    replay_processors_factory: CallableRef | None = None
+    entity_table_specs: tuple[EntityTableSpec, ...] = ()
+    orphan_check_rules: tuple[OrphanCheckRule, ...] = ()
+    delivery_workflow_id_rules: tuple[DeliveryWorkflowIdRule, ...] = ()
+    workflow_presentation_rules: tuple[WorkflowPrefixPresentationRule, ...] = ()
+    group_signal_names: frozenset[str] = frozenset()
+    workflow_classes: tuple[CallableRef, ...] = ()
+    activity_registrations: tuple[ActivityRegistrationSpec, ...] = ()
+    startup_validators: tuple[CallableRef, ...] = ()
     tables_loader: CallableRef | None = None
     migrations_dir: Path | None = None
     tenant_overlay_specs: tuple[TenantTableOverlaySpec, ...] = ()
@@ -214,8 +122,30 @@ class ModuleManifest:
             if not clean_title:
                 raise ValueError(f"Module '{clean_name}' declared an empty display_title.")
 
+        if self.entities and self.entity_table_specs:
+            raise ValueError(
+                f"Module '{clean_name}' must declare either 'entity_table_specs' or "
+                "'entities', not both (entities are auto-derived from entity_table_specs)."
+            )
+        effective_entities = (
+            tuple(
+                EntityDefinition(
+                    entity_key=spec.entity_key,
+                    canonical_type=spec.canonical_entity_type,
+                    label=spec.label,
+                    table_name=spec.table_name,
+                    pii_columns=frozenset(col.key for col in spec.columns if col.pii),
+                )
+                for spec in self.entity_table_specs
+                if spec.connection_scoped
+            )
+            if self.entity_table_specs
+            else self.entities
+        )
+        object.__setattr__(self, "entities", effective_entities)
+
         seen_entity_keys: set[str] = set()
-        for entity in self.entities:
+        for entity in effective_entities:
             if entity.entity_key in seen_entity_keys:
                 raise ValueError(
                     f"Module '{clean_name}' declared duplicate entity_key '{entity.entity_key}'."
@@ -262,6 +192,11 @@ class ModuleManifest:
             "egress_connection_categories",
             frozenset(c.strip().upper() for c in self.egress_connection_categories if c.strip()),
         )
+        object.__setattr__(
+            self,
+            "group_signal_names",
+            frozenset(s.strip() for s in self.group_signal_names if s.strip()),
+        )
         clean_links: dict[str, str] = {}
         for event_type, tmpl in self.notification_link_templates.items():
             clean_evt = event_type.strip()
@@ -306,6 +241,7 @@ class TenancyManifest:
 
 
 __all__ = [
+    "ActivityRegistrationSpec",
     "CompositeFkOverlaySpec",
     "ControlMigrationsManifest",
     "EntityDefinition",

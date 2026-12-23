@@ -29,6 +29,7 @@ from database.runners import run_db_read, run_db_write_result
 from database.uow import BaseSqlAlchemyUnitOfWork
 from database.utils import (
     build_maintenance_dsn,
+    escape_ilike,
     extract_database_name,
     is_postgres_dsn,
     normalize_to_asyncpg,
@@ -54,6 +55,7 @@ __all__ = [
     "SessionProviderPort",
     "SqlAlchemyBulkRecordIngestor",
     "build_maintenance_dsn",
+    "escape_ilike",
     "extract_database_name",
     "extract_postgres_error_metadata",
     "get_async_engine",

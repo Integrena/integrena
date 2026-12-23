@@ -14,8 +14,10 @@ from fastapi import FastAPI
 from authz import ActorType, AuthzDecision, AuthzEffect, AuthzReasonCode, PlatformCapability
 from http_api import ApiHostServices, AuthenticatedOperator, AuthzRuntimePort
 from http_api.module_extensions import ApiModuleExtensions
-from sample_saas.api import SampleSaasRuntime, build_api_module
+from runtime.api import resolve_api_modules
+from sample_saas.api import SampleSaasRuntime
 from sample_saas.domain import WorkspaceItem
+from sample_saas.manifest import build_module
 from sample_saas.repository import SampleWorkspaceRepositoryPort
 from seedwork import ConflictError, DomainError, Result
 
@@ -87,7 +89,7 @@ class _FakeWorkspaceRepository(SampleWorkspaceRepositoryPort):
 
 @pytest.mark.unit
 async def test_sample_saas_api_routes_fail_closed_when_unwired() -> None:
-    api_spec = build_api_module()
+    api_spec = resolve_api_modules((build_module(),))[0]
     app = FastAPI()
     app.state.api_host = ApiHostServices(
         authz_runtime=_StubAuthz(),
@@ -103,7 +105,7 @@ async def test_sample_saas_api_routes_fail_closed_when_unwired() -> None:
 
 @pytest.mark.unit
 async def test_sample_saas_api_enforces_tenant_binder_crud() -> None:
-    api_spec = build_api_module()
+    api_spec = resolve_api_modules((build_module(),))[0]
     app = FastAPI()
     fake_repo = _FakeWorkspaceRepository()
     app.state.api_host = ApiHostServices(

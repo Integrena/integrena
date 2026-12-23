@@ -6,58 +6,39 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from typing import Protocol
 
-from audit import OperatorAuditEntry, RawEventAudit
+from audit import OperatorAuditEntry
 from authz import ActorType, AuthzDecision, PlatformCapability
 from connections import PipelineGraphSpec
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus
-from seedwork import DomainError, JsonDict, JsonValue, Result
+from runtime.entity_specs import PiiVisibilityMode as PiiVisibilityMode
+from runtime.read_model_contracts import (
+    IngressTemporalDispatcherPort as IngressTemporalDispatcherPort,
+)
+from runtime.read_model_contracts import (
+    PipelineStageStatusDto as PipelineStageStatusDto,
+)
+from runtime.read_model_contracts import (
+    ReplayWorkflowDispatcherPort as ReplayWorkflowDispatcherPort,
+)
+from runtime.read_model_contracts import (
+    TemporalWorkflowQueryPort as TemporalWorkflowQueryPort,
+)
+from runtime.read_model_contracts import (
+    WorkflowPipelineBatchRecord as WorkflowPipelineBatchRecord,
+)
+from runtime.read_model_contracts import (
+    WorkflowPipelineContext as WorkflowPipelineContext,
+)
+from seedwork import DomainError, Result
+from seedwork import OpsPage as OpsPage
 from temporal import (
     WorkflowExecutionDetail,
     WorkflowExecutionPage,
     WorkflowExecutionStatus,
     WorkflowSchedulePage,
 )
-
-
-class PiiVisibilityMode(StrEnum):
-    """Explicit PII rendering strategy resolved from operator capability."""
-
-    MASKED = "MASKED"
-    UNMASKED = "UNMASKED"
-
-
-@dataclass(frozen=True)
-class OpsPage[TItem]:
-    """Paginated read-only result returned by operational store list queries."""
-
-    items: tuple[TItem, ...]
-    total_count: int
-
-
-@dataclass(frozen=True)
-class WorkflowPipelineBatchRecord:
-    """Normalized record summary processed inside one batch or workflow execution."""
-
-    entity_key: str
-    record_id: str
-    display_key: str
-    secondary_key: str | None = None
-    summary: str | None = None
-    status: str | None = None
-    delivery_status: str | None = None
-
-
-@dataclass(frozen=True)
-class WorkflowPipelineContext:
-    """Single-session inbound, outbound delivery, and record context for a workflow run."""
-
-    correlation_id: str | None = None
-    raw_event: RawEventAudit | None = None
-    deliveries: tuple[DeliveryLedgerEntry, ...] = ()
-    batch_records: tuple[WorkflowPipelineBatchRecord, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -160,55 +141,6 @@ class PlatformOpsStorePort(Protocol):
     ) -> WorkflowPipelineContext: ...
 
 
-class TemporalWorkflowQueryPort(Protocol):
-    """Generic Layer-1 Temporal workflow query port returning JSON-serializable snapshots."""
-
-    async def query_workflow(
-        self,
-        *,
-        workflow_id: str,
-        query_name: str,
-    ) -> Result[JsonValue | None, DomainError]: ...
-
-
-class ReplayWorkflowDispatcherPort(Protocol):
-    """Outbound port launching durable Temporal workflows for 4-stage pipeline replays."""
-
-    async def trigger_stage_replay(
-        self,
-        *,
-        replay_kind: str,
-        target_id: str,
-        correlation_id: str,
-        actor_subject: str,
-        reason: str,
-        artifact_uri: str | None = None,
-        trace_id: str | None = None,
-        payload_override: JsonDict | None = None,
-    ) -> Result[str, DomainError]: ...
-
-
-class IngressTemporalDispatcherPort(Protocol):
-    """Domain-agnostic Temporal dispatcher for unified COMMAND ingress routes."""
-
-    async def start_command_workflow(
-        self,
-        *,
-        workflow_type: str,
-        workflow_id: str,
-        payload: JsonDict,
-        task_queue: str | None = None,
-    ) -> Result[str, DomainError]: ...
-
-    async def signal_command_workflow(
-        self,
-        *,
-        workflow_id: str,
-        signal_name: str,
-        payload: JsonDict,
-    ) -> Result[bool, DomainError]: ...
-
-
 class WorkflowOperationsPort(Protocol):
     """Outbound port powering the native /workflows & Schedules Operations Cockpit UI."""
 
@@ -290,16 +222,6 @@ class ConnectionSyncOrchestratorPort(Protocol):
     ) -> Result[str, DomainError]: ...
 
     async def cancel_entity_sync(self, *, workflow_id: str) -> Result[None, DomainError]: ...
-
-
-@dataclass(frozen=True)
-class PipelineStageStatusDto:
-    """Live per-stage operational metrics merged onto PipelineGraphSpec nodes."""
-
-    stage_id: str
-    processed_24h: int = 0
-    failed_24h: int = 0
-    lag_count: int = 0
 
 
 @dataclass(frozen=True)

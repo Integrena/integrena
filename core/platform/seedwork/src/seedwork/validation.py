@@ -2,10 +2,21 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from seedwork.errors import DomainError, ValidationError
 from seedwork.result import Result
+
+
+def utc_now() -> datetime:
+    """Return current timezone-aware UTC timestamp."""
+    return datetime.now(UTC)
+
+
+def require_aware_now(clock: Callable[[], datetime]) -> Result[datetime, DomainError]:
+    """Validate that a clock callback returned a timezone-aware UTC timestamp."""
+    return normalize_optional_utc(clock(), field_name="clock")
 
 
 def is_valid_sha256(value: str) -> bool:

@@ -21,6 +21,7 @@ source_roots = [
     "core/platform/notification/src",
     "core/platform/audit/src",
     "core/platform/connections/src",
+    "core/platform/correlation/src",
     "core/platform/delivery_ledger/src",
     "core/platform/entity_map/src",
     "core/platform/webhooks/src",
@@ -31,7 +32,7 @@ source_roots = [
     "core/platform/sftp/src",
     "core/platform/http_client/src",
     "core/platform/olap/src",
-    "core/connectors/src",
+    "connectors/src",
     "solutions/energy/src",
     "core/services/api/src",
     "core/services/worker/src",
@@ -292,7 +293,7 @@ depends_on = ["database", "seedwork", "sample_saas.domain", "sample_saas.models"
 path = "sample_saas.api"
 depends_on = [
     "http_api",
-    "runtime.api",
+    "runtime.read_model_contracts",
     "seedwork",
     "sample_saas.domain",
     "sample_saas.repository",
@@ -436,6 +437,10 @@ depends_on = ["seedwork"]
 [[modules]]
 path = "temporal.errors"
 depends_on = ["seedwork", "security"]
+
+[[modules]]
+path = "temporal.parent_wait"
+depends_on = ["temporal.contracts", "temporal.errors"]
 
 [[modules]]
 path = "temporal.registry"
@@ -901,8 +906,59 @@ path = "storage.adapters"
 depends_on = ["seedwork", "security", "storage.ports", "storage.codecs"]
 
 [[modules]]
+path = "storage.parquet_reader"
+depends_on = []
+
+[[modules]]
 path = "storage"
 depends_on = ["storage.ports"]
+
+# Workflow Correlation (Industry-agnostic async callback correlation store & signal resolver)
+[[modules]]
+path = "correlation.domain"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "correlation.ports"
+depends_on = ["seedwork", "correlation.domain"]
+
+[[modules]]
+path = "correlation.models"
+depends_on = ["seedwork", "database"]
+
+[[modules]]
+path = "correlation._mapping"
+depends_on = ["seedwork", "database", "security", "correlation.domain", "correlation.models"]
+
+[[modules]]
+path = "correlation.adapters"
+depends_on = [
+    "seedwork",
+    "database",
+    "correlation._mapping",
+    "correlation.domain",
+    "correlation.ports",
+    "correlation.models",
+]
+
+[[modules]]
+path = "correlation.db_provider_repo"
+depends_on = ["seedwork", "database", "correlation.domain", "correlation.ports", "correlation.adapters"]
+
+[[modules]]
+path = "correlation.service"
+depends_on = ["seedwork", "database", "security", "temporal", "correlation.ports"]
+
+[[modules]]
+path = "correlation"
+depends_on = [
+    "correlation.domain",
+    "correlation.ports",
+    "correlation.models",
+    "correlation.adapters",
+    "correlation.db_provider_repo",
+    "correlation.service",
+]
 
 # SFTP (Hardened outbound SFTP transfer port & atomic temp+rename client)
 [[modules]]
@@ -961,13 +1017,36 @@ depends_on = [
 ]
 
 [[modules]]
+path = "runtime._manifest_specs"
+depends_on = ["seedwork", "temporal.contracts"]
+
+[[modules]]
 path = "runtime._overlay_manifests"
 depends_on = []
 
 [[modules]]
+path = "runtime.entity_specs"
+depends_on = ["seedwork", "temporal.contracts"]
+
+[[modules]]
+path = "runtime.read_model_contracts"
+depends_on = [
+    "seedwork",
+    "audit",
+    "connections",
+    "database",
+    "delivery_ledger",
+    "storage.ports",
+    "temporal.tenancy_contracts",
+    "runtime.entity_specs",
+]
+
+[[modules]]
 path = "runtime.manifest"
 depends_on = [
+    "runtime._manifest_specs",
     "runtime._overlay_manifests",
+    "runtime.entity_specs",
     "seedwork",
     "authz",
     "connections",
@@ -1000,9 +1079,12 @@ depends_on = [
     "database",
     "audit",
     "connections",
+    "correlation",
     "delivery_ledger",
     "policies",
     "runtime.catalog",
+    "runtime.entity_specs",
+    "runtime.read_model_contracts",
     "replay",
     "secret_store",
     "storage",
@@ -1011,11 +1093,23 @@ depends_on = [
 ]
 
 [[modules]]
+path = "runtime._api_extensions_builder"
+depends_on = [
+    "seedwork",
+    "http_api",
+    "replay",
+    "runtime.loader",
+    "runtime.manifest",
+    "runtime.read_model_contracts",
+]
+
+[[modules]]
 path = "runtime.api"
 depends_on = [
     "connections",
     "connectors",
     "http_api",
+    "runtime._api_extensions_builder",
     "runtime.catalog",
     "runtime.loader",
     "runtime.manifest",
@@ -1028,6 +1122,7 @@ depends_on = [
     "config",
     "connections",
     "connectors.contracts",
+    "correlation",
     "database",
     "delivery_ledger",
     "entity_map",
@@ -1066,67 +1161,67 @@ path = "connectors.contracts"
 depends_on = ["seedwork", "connections.domain", "connections.manifests"]
 
 [[modules]]
-path = "connectors.generic_rest.manifest"
+path = "connectors.protocols.generic_rest.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.kafka.manifest"
+path = "connectors.protocols.kafka.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.sftp.manifest"
+path = "connectors.protocols.sftp.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.webhook.manifest"
+path = "connectors.protocols.webhook.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.sap_isu.manifest"
+path = "connectors.apps.sap_isu.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.oracle_ccb.manifest"
+path = "connectors.apps.oracle_ccb.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.ibm_maximo.manifest"
+path = "connectors.apps.ibm_maximo.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.esri.manifest"
+path = "connectors.apps.esri.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.oracle_mdm.manifest"
+path = "connectors.apps.oracle_mdm.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.itron_ee.manifest"
+path = "connectors.apps.itron_ee.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.itron.manifest"
+path = "connectors.apps.itron.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.landis_gyr.manifest"
+path = "connectors.apps.landis_gyr.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.siemens.manifest"
+path = "connectors.apps.siemens.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.sensus.manifest"
+path = "connectors.apps.sensus.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.zonos.manifest"
+path = "connectors.apps.zonos.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.oms.manifest"
+path = "connectors.apps.oms.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
@@ -1136,22 +1231,22 @@ depends_on = [
     "connections.domain",
     "connections.manifests",
     "connectors.contracts",
-    "connectors.generic_rest.manifest",
-    "connectors.kafka.manifest",
-    "connectors.sftp.manifest",
-    "connectors.webhook.manifest",
-    "connectors.sap_isu.manifest",
-    "connectors.oracle_ccb.manifest",
-    "connectors.ibm_maximo.manifest",
-    "connectors.esri.manifest",
-    "connectors.oracle_mdm.manifest",
-    "connectors.itron_ee.manifest",
-    "connectors.itron.manifest",
-    "connectors.landis_gyr.manifest",
-    "connectors.siemens.manifest",
-    "connectors.sensus.manifest",
-    "connectors.zonos.manifest",
-    "connectors.oms.manifest",
+    "connectors.protocols.generic_rest.manifest",
+    "connectors.protocols.kafka.manifest",
+    "connectors.protocols.sftp.manifest",
+    "connectors.protocols.webhook.manifest",
+    "connectors.apps.sap_isu.manifest",
+    "connectors.apps.oracle_ccb.manifest",
+    "connectors.apps.ibm_maximo.manifest",
+    "connectors.apps.esri.manifest",
+    "connectors.apps.oracle_mdm.manifest",
+    "connectors.apps.itron_ee.manifest",
+    "connectors.apps.itron.manifest",
+    "connectors.apps.landis_gyr.manifest",
+    "connectors.apps.siemens.manifest",
+    "connectors.apps.sensus.manifest",
+    "connectors.apps.zonos.manifest",
+    "connectors.apps.oms.manifest",
 ]
 
 [[modules]]
@@ -1167,6 +1262,7 @@ depends_on = [
     "storage.ports",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
@@ -1175,6 +1271,46 @@ depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+]
+
+[[modules]]
+path = "connectors.runtime.context"
+depends_on = [
+    "seedwork",
+    "connections.domain",
+    "connections.auth",
+    "connections.ports",
+    "connectors.contracts",
+    "delivery_ledger.domain",
+    "delivery_ledger.ports",
+    "entity_map.ports",
+    "http_client.ports",
+    "http_client.response_parsing",
+    "sftp.ports",
+    "storage.ports",
+]
+
+[[modules]]
+path = "connectors.runtime._registries"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "connectors.runtime.outbound"
+depends_on = [
+    "seedwork",
+    "delivery_ledger.domain",
+    "connectors.runtime._registries",
+    "connectors.runtime.context",
+]
+
+[[modules]]
+path = "connectors.runtime.hes_rest"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.runtime.outbound",
 ]
 
 [[modules]]
@@ -1194,20 +1330,23 @@ depends_on = [
     "sftp.ports",
     "connectors.contracts",
     "connectors.registry",
+    "connectors.runtime.context",
+    "connectors.runtime.outbound",
 ]
 
 [[modules]]
-path = "connectors.kafka.client"
+path = "connectors.protocols.kafka.client"
 depends_on = [
     "seedwork",
     "delivery_ledger.domain",
     "delivery_ledger.ports",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.sftp.client"
+path = "connectors.protocols.sftp.client"
 depends_on = [
     "seedwork",
     "delivery_ledger.domain",
@@ -1215,10 +1354,15 @@ depends_on = [
     "sftp.ports",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.sap_isu.client"
+path = "connectors.apps.sap_isu._odata"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "connectors.apps.sap_isu.client"
 depends_on = [
     "seedwork",
     "http_client.response_parsing",
@@ -1226,91 +1370,209 @@ depends_on = [
     "entity_map.domain",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
+    "connectors.apps.sap_isu._odata",
 ]
 
 [[modules]]
-path = "connectors.oracle_mdm.client"
+path = "connectors.apps.sap_isu.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "entity_map",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.apps.sap_isu._odata",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.oracle_mdm.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.itron_ee.client"
+path = "connectors.apps.itron_ee.client"
 depends_on = [
     "seedwork",
     "http_client.response_parsing",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
     "connectors.runtime.soap_dispatch",
 ]
 
 [[modules]]
-path = "connectors.itron.client"
+path = "connectors.apps.itron.client"
 depends_on = [
     "seedwork",
     "http_client.ports",
     "http_client.response_parsing",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
     "connectors.runtime.soap_dispatch",
 ]
 
 [[modules]]
-path = "connectors.itron.parsers"
+path = "connectors.apps.itron.parsers"
 depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser"]
 
 [[modules]]
-path = "connectors.landis_gyr.client"
+path = "connectors.apps.landis_gyr.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.landis_gyr.parsers"
+path = "connectors.apps.landis_gyr.parsers"
 depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser"]
 
 [[modules]]
-path = "connectors.siemens.client"
+path = "connectors.apps.siemens.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.siemens.parsers"
+path = "connectors.apps.siemens.parsers"
 depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser"]
 
 [[modules]]
-path = "connectors.sensus.client"
+path = "connectors.apps.sensus.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.zonos.client"
+path = "connectors.apps.zonos.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
-path = "connectors.zonos.parsers"
+path = "connectors.apps.zonos.parsers"
 depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser"]
 
 [[modules]]
-path = "connectors.oms.client"
+path = "connectors.apps.zonos.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.runtime.hes_rest",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.landis_gyr.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.runtime.hes_rest",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.siemens.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.runtime.hes_rest",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.sensus.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "connectors.runtime.hes_rest",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.itron.entities"
+depends_on = [
+    "seedwork",
+    "security",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "http_client.soap",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.oracle_mdm.entities"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "storage",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.apps.itron_ee.entities"
+depends_on = [
+    "seedwork",
+    "security",
+    "delivery_ledger",
+    "http_client",
+    "http_client.response_parsing",
+    "http_client.soap",
+    "storage",
+    "connectors.runtime.outbound",
+]
+
+[[modules]]
+path = "connectors.runtime.manifest_loader"
+depends_on = [
+    "delivery_ledger",
+    "http_client",
+    "storage",
+    "connectors.runtime.outbound",
+    "connectors.apps.zonos.entities",
+    "connectors.apps.landis_gyr.entities",
+    "connectors.apps.siemens.entities",
+    "connectors.apps.sensus.entities",
+    "connectors.apps.itron.entities",
+    "connectors.apps.oracle_mdm.entities",
+    "connectors.apps.itron_ee.entities",
+]
+
+[[modules]]
+path = "connectors.apps.oms.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
+    "connectors.runtime.context",
 ]
 
 [[modules]]
@@ -1318,19 +1580,111 @@ path = "connectors"
 depends_on = ["connectors.contracts", "connectors.registry"]
 
 # =============================================================================
-# LAYER 2: Energy Vertical Solution (solutions/energy — single consolidated package)
+# LAYER 2B: Energy Vertical Solution (Option A 4-Folder Layout: domain, mappers, data, use_cases)
 # =============================================================================
 
+# --- 1. domain/ (Pure models, policies, rules, VEE engine — ZERO data/mappers/use_cases) ---
 [[modules]]
-path = "energy.entities.models"
+path = "energy.domain.models"
 depends_on = ["seedwork"]
 
 [[modules]]
-path = "energy.entities.policy_schemas"
-depends_on = ["seedwork", "policies", "policies.domain", "energy.entities.models"]
+path = "energy.domain.policies"
+depends_on = ["seedwork", "policies", "policies.domain", "energy.domain.models"]
 
 [[modules]]
-path = "energy.entities.tables"
+path = "energy.domain.rules"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.domain.vee.ports"
+depends_on = [
+    "seedwork",
+    "storage.ports",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.domain.vee.schemas"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.domain.vee"
+depends_on = [
+    "seedwork",
+    "storage",
+    "storage.ports",
+    "storage.codecs",
+    "energy.domain.models",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+]
+
+[[modules]]
+path = "energy.domain.catalog"
+depends_on = [
+    "connections",
+    "runtime.entity_specs",
+    "temporal.contracts",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.domain.entity_specs_ops"
+depends_on = ["runtime.entity_specs", "energy.domain.models"]
+
+[[modules]]
+path = "energy.domain.entity_specs"
+depends_on = [
+    "runtime.entity_specs",
+    "energy.domain.entity_specs_ops",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.domain.orphan_rules"
+depends_on = [
+    "runtime.entity_specs",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.domain"
+depends_on = []
+
+# --- 2. mappers/ (Vendor payload normalizers, parsers, ingestors — ZERO data/use_cases) ---
+[[modules]]
+path = "energy.mappers.registry"
+depends_on = ["energy.domain.models"]
+
+[[modules]]
+path = "energy.mappers.sap_isu"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.mappers.ingestors"
+depends_on = ["seedwork", "connections", "entity_map", "energy.domain.models"]
+
+[[modules]]
+path = "energy.mappers.parsers"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+]
+
+[[modules]]
+path = "energy.mappers"
+depends_on = []
+
+# --- 3. data/ (SQLAlchemy tables, repositories, read_models, lakehouse, erp, migrations — ZERO use_cases/http_api) ---
+[[modules]]
+path = "energy.data.tables"
 depends_on = [
     "seedwork",
     "database",
@@ -1340,277 +1694,502 @@ depends_on = [
 ]
 
 [[modules]]
-path = "energy.entities.repositories"
+path = "energy.data.repositories"
 depends_on = [
     "seedwork",
     "database",
     "policies",
-    "energy.entities.models",
-    "energy.entities.tables",
-    "energy.entities.policy_schemas",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.data.tables",
 ]
 
 [[modules]]
-path = "energy.entities.migrations"
-depends_on = []
+path = "energy.data.read_models.providers"
+depends_on = [
+    "runtime.read_model_contracts",
+    "energy.domain.models",
+    "energy.data.lakehouse",
+    "energy.data.read_models",
+    "energy.data.repositories",
+]
 
 [[modules]]
-path = "energy.entities"
-depends_on = []
-
-[[modules]]
-path = "energy.logic.rules"
-depends_on = ["seedwork", "energy.entities.models"]
-
-[[modules]]
-path = "energy.logic.vee.ports"
+path = "energy.data.read_models"
 depends_on = [
     "seedwork",
+    "database",
+    "audit",
+    "connections",
+    "delivery_ledger",
+    "entity_map",
+    "replay",
+    "runtime.entity_specs",
+    "runtime.read_model_contracts",
     "storage.ports",
-    "energy.entities.models",
+    "strace",
+    "energy.domain.models",
+    "energy.domain.vee.ports",
+    "energy.data.repositories",
+    "energy.data.tables",
 ]
 
 [[modules]]
-path = "energy.logic.vee.schemas"
+path = "energy.data.lakehouse"
 depends_on = [
     "seedwork",
-    "energy.entities.models",
-]
-
-[[modules]]
-path = "energy.logic.vee"
-depends_on = [
-    "seedwork",
+    "connections",
+    "runtime.entity_specs",
+    "runtime.read_model_contracts",
     "storage",
-    "storage.ports",
-    "storage.codecs",
-    "energy.entities.models",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
+    "storage.parquet_reader",
+    "energy.domain.entity_specs_ops",
+    "energy.domain.models",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.data.read_models",
 ]
 
 [[modules]]
-path = "energy.logic"
-depends_on = []
-
-[[modules]]
-path = "energy.normalizers.ingestors"
-depends_on = ["seedwork", "connections", "entity_map", "energy.entities.models"]
-
-[[modules]]
-path = "energy.normalizers.parsers"
+path = "energy.data.erp"
 depends_on = [
     "seedwork",
-    "energy.entities.models",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
+    "runtime.worker",
+    "delivery_ledger",
+    "entity_map",
+    "http_client",
+    "connectors.apps.sap_isu.entities",
+    "connectors.runtime.manifest_loader",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.mappers.sap_isu",
 ]
 
 [[modules]]
-path = "energy.normalizers"
+path = "energy.data.migrations"
 depends_on = []
 
 [[modules]]
-path = "energy.workflows.contracts"
-depends_on = ["seedwork", "connections.domain", "energy.entities.models"]
+path = "energy.data"
+depends_on = []
+
+# --- 4. use_cases/ (100% pure Energy business use-case slices — ZERO _shared/cockpit/extensions/sqlalchemy) ---
+# Slice: outage_detection
+[[modules]]
+path = "energy.use_cases.outage_detection.contracts"
+depends_on = ["seedwork", "energy.domain.models"]
 
 [[modules]]
-path = "energy.workflows.definitions"
+path = "energy.use_cases.outage_detection.ports"
+depends_on = ["seedwork", "connectors.runtime.outbound", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.outage_detection.workflow"
 depends_on = [
-    "energy.entities.models",
-    "energy.logic.rules",
     "temporal.contracts",
     "temporal.tenancy_contracts",
     "temporal.errors",
     "temporal.registry",
-    "energy.workflows.contracts",
+    "energy.domain.models",
+    "energy.use_cases.outage_detection.contracts",
 ]
 
 [[modules]]
-path = "energy.workflows.gateways.ports"
+path = "energy.use_cases.outage_detection.escalation_workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.outage_detection.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.outage_detection.queries"
 depends_on = [
     "seedwork",
-    "delivery_ledger.domain",
-    "http_client.ports",
-    "energy.entities.models",
-    "energy.logic.rules",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.data.repositories",
 ]
 
 [[modules]]
-path = "energy.workflows.gateways.hes"
+path = "energy.use_cases.outage_detection.routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.outage_detection.queries",
+]
+
+[[modules]]
+path = "energy.use_cases.outage_detection"
 depends_on = [
     "seedwork",
     "security",
-    "delivery_ledger",
-    "http_client",
-    "http_client.response_parsing",
-    "http_client.soap",
-    "energy.entities.models",
-    "energy.workflows.gateways.ports",
-]
-
-[[modules]]
-path = "energy.workflows.gateways.enterprise"
-depends_on = [
-    "seedwork",
-    "security",
-    "connections",
-    "delivery_ledger",
-    "entity_map",
-    "storage",
-    "storage.ports",
-    "http_client",
-    "http_client.response_parsing",
-    "http_client.soap",
-    "energy.entities.models",
-    "energy.logic.rules",
-    "energy.workflows.gateways.ports",
-]
-
-[[modules]]
-path = "energy.workflows.gateways"
-depends_on = []
-
-[[modules]]
-path = "energy.workflows.activities"
-depends_on = [
-    "seedwork",
     "secret_store",
-    "security",
+    "runtime.worker",
     "temporal",
     "temporal.errors",
     "notification",
     "audit",
     "connections",
     "delivery_ledger",
+    "delivery_ledger.domain",
     "entity_map",
+    "http_client",
+    "http_client.response_parsing",
+    "storage",
+    "storage.ports",
+    "connectors.apps.oms.client",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.data.repositories",
+    "energy.mappers.parsers",
+    "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.outage_detection.ports",
+]
+
+# Slice: remote_disconnection
+[[modules]]
+path = "energy.use_cases.remote_disconnection.contracts"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.ports"
+depends_on = [
+    "seedwork",
+    "delivery_ledger.domain",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.rules",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection._helpers"
+depends_on = [
+    "temporal.contracts",
+    "temporal.errors",
+    "energy.domain.models",
+    "energy.domain.rules",
+    "energy.use_cases.remote_disconnection.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection._dispatch"
+depends_on = [
+    "temporal.contracts",
+    "temporal.errors",
+    "energy.domain.models",
+    "energy.domain.rules",
+    "energy.use_cases.remote_disconnection.contracts",
+    "energy.use_cases.remote_disconnection._helpers",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.domain.rules",
+    "energy.use_cases.remote_disconnection.contracts",
+    "energy.use_cases.remote_disconnection._helpers",
+    "energy.use_cases.remote_disconnection._dispatch",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.commands"
+depends_on = [
+    "seedwork",
+    "audit",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.data.repositories",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.remote_disconnection.commands",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection"
+depends_on = [
+    "seedwork",
+    "security",
+    "secret_store",
+    "runtime.worker",
+    "temporal",
+    "temporal.errors",
+    "audit",
+    "connections",
+    "correlation",
+    "delivery_ledger",
+    "delivery_ledger.domain",
+    "entity_map",
+    "http_client",
+    "http_client.ports",
+    "http_client.response_parsing",
+    "policies",
+    "storage",
+    "storage.ports",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.domain.rules",
+    "energy.data.repositories",
+    "energy.use_cases.remote_disconnection.contracts",
+    "energy.use_cases.remote_disconnection.ports",
+]
+
+# Slice: bulk_ami_extract
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.contracts"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.child_workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.bulk_ami_extract.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.bulk_ami_extract.contracts",
+    "energy.use_cases.bulk_ami_extract.child_workflow",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.queries"
+depends_on = [
+    "seedwork",
+    "audit",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.data.repositories",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.batch_queries"
+depends_on = [
+    "seedwork",
+    "http_api",
+    "storage",
+    "storage.codecs",
+    "energy.domain.models",
+    "energy.data.read_models",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.quarantine_queries"
+depends_on = [
+    "seedwork",
+    "audit",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.bulk_ami_extract.queries",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract.batch_routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.bulk_ami_extract.batch_queries",
+    "energy.use_cases.bulk_ami_extract.quarantine_queries",
+]
+
+[[modules]]
+path = "energy.use_cases.bulk_ami_extract"
+depends_on = [
+    "seedwork",
+    "security",
+    "runtime.worker",
+    "temporal",
+    "temporal.errors",
+    "connections",
+    "delivery_ledger",
+    "delivery_ledger.domain",
+    "entity_map",
+    "http_client",
     "storage",
     "storage.ports",
     "storage.codecs",
+    "connectors.runtime.manifest_loader",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.data.repositories",
+    "energy.mappers.parsers",
+    "energy.use_cases.bulk_ami_extract.contracts",
+]
+
+# Slice: master_data_sync
+[[modules]]
+path = "energy.use_cases.master_data_sync.contracts"
+depends_on = [
+    "seedwork",
+    "connections.domain",
+    "temporal.parent_wait",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.master_data_sync.workflows"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.parent_wait",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.master_data_sync.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.master_data_sync"
+depends_on = [
+    "seedwork",
+    "security",
+    "secret_store",
+    "runtime.worker",
+    "temporal",
+    "temporal.errors",
+    "temporal.parent_wait",
+    "audit",
+    "connections",
+    "delivery_ledger",
+    "entity_map",
+    "http_client",
+    "storage",
+    "storage.ports",
+    "connectors.contracts",
+    "connectors.runtime",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.data.erp",
+    "energy.data.repositories",
+    "energy.mappers.ingestors",
+    "energy.use_cases.master_data_sync.contracts",
+]
+
+# Slice: replay
+[[modules]]
+path = "energy.use_cases.replay.contracts"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.replay.workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.tenancy_contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.replay.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.replay.processors"
+depends_on = [
+    "seedwork",
+    "delivery_ledger",
+    "http_api",
+    "replay",
+    "storage",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.replay.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.replay"
+depends_on = [
+    "seedwork",
+    "security",
+    "runtime.worker",
+    "temporal",
+    "temporal.errors",
+    "audit",
+    "connections",
+    "delivery_ledger",
+    "entity_map",
     "http_client",
     "replay",
-    "energy.entities.models",
-    "energy.logic.rules",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
-    "energy.normalizers.ingestors",
-    "energy.normalizers.parsers",
-    "energy.workflows.gateways.ports",
-    "energy.workflows.gateways.hes",
-    "energy.workflows.gateways.enterprise",
-    "energy.workflows.contracts",
-]
-
-[[modules]]
-path = "energy.workflows.correlation"
-depends_on = [
-    "seedwork",
-    "security",
-    "database",
-    "temporal",
-    "energy.entities.models",
-]
-
-[[modules]]
-path = "energy.workflows.manifest_loader"
-depends_on = [
-    "seedwork",
-    "connections",
-    "delivery_ledger",
-    "entity_map",
-    "http_client",
     "storage",
-    "energy.entities.models",
-    "energy.workflows.gateways.ports",
-    "energy.workflows.gateways.hes",
-    "energy.workflows.gateways.enterprise",
+    "storage.ports",
+    "storage.codecs",
+    "connectors.runtime.manifest_loader",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.data.erp",
+    "energy.data.repositories",
+    "energy.mappers.parsers",
+    "energy.use_cases.replay.contracts",
 ]
 
 [[modules]]
-path = "energy.workflows.worker"
-depends_on = [
-    "runtime",
-    "runtime.worker",
-    "config",
-    "connections",
-    "database",
-    "delivery_ledger",
-    "entity_map",
-    "http_client",
-    "security",
-    "seedwork",
-    "storage",
-    "temporal",
-    "energy.manifest",
-    "energy.entities.models",
-    "energy.entities.policy_schemas",
-    "energy.entities.repositories",
-    "energy.entities.tables",
-    "energy.normalizers.ingestors",
-    "energy.workflows.gateways.enterprise",
-    "energy.workflows.gateways.hes",
-    "energy.workflows.gateways.ports",
-    "energy.workflows.contracts",
-    "energy.workflows.correlation",
-    "energy.workflows.definitions",
-    "energy.workflows.activities",
-    "energy.workflows.manifest_loader",
-]
-
-[[modules]]
-path = "energy.workflows"
+path = "energy.use_cases"
 depends_on = []
-
-[[modules]]
-path = "energy.catalog"
-depends_on = [
-    "connections",
-    "temporal.contracts",
-]
 
 [[modules]]
 path = "energy.manifest"
 depends_on = [
     "runtime",
     "temporal.contracts",
-    "energy.catalog",
-    "energy.entities.models",
-    "energy.entities.policy_schemas",
-    "energy.workflows.contracts",
-]
-
-[[modules]]
-path = "energy.api"
-depends_on = [
-    "seedwork",
-    "config",
-    "security",
-    "runtime",
-    "runtime.api",
-    "http_api",
-    "authz",
-    "audit",
-    "connections",
-    "database",
-    "delivery_ledger",
-    "entity_map",
-    "policies",
-    "replay",
-    "storage",
-    "storage.codecs",
-    "strace",
-    "temporal",
-    "temporal.contracts",
-    "energy.catalog",
-    "energy.manifest",
-    "energy.entities.models",
-    "energy.entities.policy_schemas",
-    "energy.entities.repositories",
-    "energy.entities.tables",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
+    "energy.domain.catalog",
+    "energy.domain.entity_specs",
+    "energy.domain.models",
+    "energy.domain.orphan_rules",
+    "energy.domain.policies",
+    "energy.mappers.registry",
+    "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.remote_disconnection.contracts",
 ]
 
 [[modules]]
@@ -1640,6 +2219,7 @@ depends_on = [
     "audit",
     "connections",
     "connectors",
+    "correlation",
     "delivery_ledger",
     "webhooks",
     "policies",
@@ -1670,11 +2250,13 @@ depends_on = [
     "connections",
     "connectors",
     "connectors.runtime",
+    "correlation",
     "delivery_ledger",
     "entity_map",
     "policies",
     "runtime",
     "runtime.worker",
+    "storage",
     "storage.ports",
     "storage.claim_check",
     "storage.adapters",
@@ -1692,8 +2274,8 @@ depends_on = [
     "security",
     "http_client",
     "http_client.retry",
-    "energy.entities.models",
-    "energy.workflows.gateways.ports",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
 ]
 
 [[modules]]
@@ -1704,17 +2286,19 @@ depends_on = [
     "storage.ports",
     "http_client",
     "http_client.soap",
-    "energy.entities.models",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
-    "energy.workflows.contracts",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.use_cases.bulk_ami_extract.contracts",
+    "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.remote_disconnection.contracts",
     "simulators.common",
 ]
 
 [[modules]]
 path = "simulators.cis"
-depends_on = ["seedwork", "energy.entities.models", "simulators.common"]
+depends_on = ["seedwork", "energy.domain.models", "simulators.common"]
 
 [[modules]]
 path = "simulators.gis"
@@ -1731,17 +2315,17 @@ depends_on = [
     "storage",
     "storage.ports",
     "storage.codecs",
-    "energy.entities.models",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
-    "energy.workflows.gateways.ports",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
     "simulators.common",
 ]
 
 [[modules]]
 path = "simulators.oms"
-depends_on = ["seedwork", "energy.entities.models", "simulators.common"]
+depends_on = ["seedwork", "energy.domain.models", "simulators.common"]
 
 [[modules]]
 path = "simulators.control"
@@ -1750,9 +2334,9 @@ depends_on = [
     "storage",
     "storage.ports",
     "pubsub",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
     "simulators.common",
     "simulators.hes",
     "simulators.cis",
@@ -1766,9 +2350,16 @@ depends_on = [
 path = "simulators.replay_gate"
 depends_on = [
     "seedwork",
+    "runtime.worker",
     "temporal",
     "energy.manifest",
-    "energy.workflows.definitions",
+    "energy.use_cases.outage_detection.workflow",
+    "energy.use_cases.outage_detection.escalation_workflow",
+    "energy.use_cases.remote_disconnection.workflow",
+    "energy.use_cases.bulk_ami_extract.workflow",
+    "energy.use_cases.bulk_ami_extract.child_workflow",
+    "energy.use_cases.master_data_sync.workflows",
+    "energy.use_cases.replay.workflow",
     "notification",
     "notification.temporal.workflows",
 ]
@@ -1785,16 +2376,15 @@ depends_on = [
     "storage.adapters",
     "pubsub",
     "temporal",
-    "energy.entities.models",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
-    "energy.normalizers.parsers",
-    "energy.workflows.gateways.enterprise",
-    "energy.workflows.gateways.hes",
-    "energy.workflows.gateways.ports",
-    "energy.workflows.contracts",
-    "energy.workflows.activities",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.mappers.parsers",
+    "energy.use_cases.outage_detection",
+    "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.outage_detection.ports",
     "simulators.common",
     "simulators.hes",
     "simulators.oms",
@@ -1807,10 +2397,10 @@ depends_on = [
     "storage",
     "storage.ports",
     "storage.adapters",
-    "energy.logic.vee",
-    "energy.logic.vee.ports",
-    "energy.logic.vee.schemas",
-    "energy.normalizers.parsers",
+    "energy.domain.vee",
+    "energy.domain.vee.ports",
+    "energy.domain.vee.schemas",
+    "energy.mappers.parsers",
     "simulators.common",
     "simulators.hes",
     "simulators.cis",

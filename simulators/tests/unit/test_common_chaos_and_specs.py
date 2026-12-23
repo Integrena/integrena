@@ -11,7 +11,7 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.entities.models import HesVendor
+from energy.domain.models import HesVendor
 from simulators.common import (
     AsgiHttpClientAdapter,
     ChaosEngine,

@@ -20,6 +20,7 @@ from runtime.loader import (
     resolve_callable_ref,
 )
 from runtime.manifest import (
+    ActivityRegistrationSpec,
     CompositeFkOverlaySpec,
     ControlMigrationsManifest,
     EntityDefinition,
@@ -35,6 +36,7 @@ __all__ = [
     "CONTROL_MIGRATIONS_ENTRY_POINT_GROUP",
     "MODULE_ENTRY_POINT_GROUP",
     "TENANCY_ENTRY_POINT_GROUP",
+    "ActivityRegistrationSpec",
     "CallableRef",
     "CompositeFkOverlaySpec",
     "ControlMigrationsManifest",

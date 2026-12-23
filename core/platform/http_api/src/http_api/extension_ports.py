@@ -2,18 +2,18 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from audit import RawEventAudit
-from connections import PipelineGraphSpec
-from delivery_ledger import DeliveryLedgerEntry
-from http_api.ports import (
-    PipelineStageStatusDto,
-    WorkflowPipelineBatchRecord,
-    WorkflowPipelineContext,
+from runtime.read_model_contracts import (
+    DeliveryWorkflowIdResolverPort as DeliveryWorkflowIdResolverPort,
+)
+from runtime.read_model_contracts import (
+    PipelineMetricsProviderPort as PipelineMetricsProviderPort,
+)
+from runtime.read_model_contracts import (
+    WorkflowPipelineEnricherPort as WorkflowPipelineEnricherPort,
 )
 from seedwork import DomainError, JsonDict, Result
 from temporal import WorkflowCategory, WorkflowExecutionSummary
@@ -50,43 +50,6 @@ class CommandCorrelationResolverPort(Protocol):
         bronze_uri: str | None,
         parsed_payload: JsonDict | None,
     ) -> Result[bool, DomainError]: ...
-
-
-class PipelineMetricsProviderPort(Protocol):
-    """Vertical IoC seam computing 24h stage metrics for declarative pipeline graphs."""
-
-    async def compute_stage_metrics(
-        self,
-        specs: Sequence[PipelineGraphSpec],
-        *,
-        since_utc: datetime,
-    ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]: ...
-
-
-class DeliveryWorkflowIdResolverPort(Protocol):
-    """Vertical IoC seam deriving originating workflow IDs for vertical delivery ledger entries."""
-
-    def derive_workflow_id(self, entry: DeliveryLedgerEntry) -> str | None: ...
-
-
-class WorkflowPipelineEnricherPort(Protocol):
-    """Vertical IoC seam enriching workflow pipeline context with solution-specific records."""
-
-    async def resolve_workflow_context(
-        self,
-        *,
-        workflow_id: str,
-        workflow_type: str,
-        correlation_id: str | None,
-    ) -> WorkflowPipelineContext | None: ...
-
-    def extract_batch_records(
-        self,
-        *,
-        deliveries: Sequence[DeliveryLedgerEntry],
-        raw_event: RawEventAudit | None,
-        workflow_type: str,
-    ) -> tuple[WorkflowPipelineBatchRecord, ...]: ...
 
 
 @dataclass(frozen=True)

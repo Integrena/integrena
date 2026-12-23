@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import re
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -62,8 +62,17 @@ class ObstoreObjectStorage:
     protocols with native HTTP Byte-Range GET, streaming reads, and strict bucket/scheme isolation.
     """
 
-    def __init__(self, store: ObjectStore, *, base_uri: str) -> None:
+    def __init__(
+        self,
+        store: ObjectStore,
+        *,
+        base_uri: str,
+        stream_getter: Callable[[ObjectStore, str], Awaitable[AsyncIterable[bytes]]] | None = None,
+    ) -> None:
         self._store = store
+        self._stream_getter: Callable[[ObjectStore, str], Awaitable[AsyncIterable[bytes]]] = (
+            stream_getter if stream_getter is not None else obstore.get_async
+        )
         self._base_uri = base_uri.rstrip("/")
         parsed = urlparse(self._base_uri)
         self._scheme = parsed.scheme.lower()
@@ -506,7 +515,7 @@ class ObstoreObjectStorage:
             return Result.fail(key_res.unwrap_err())
         key = key_res.unwrap()
         try:
-            response = await obstore.get_async(self._store, key)
+            response = await self._stream_getter(self._store, key)
         except (obstore_exc.NotFoundError, FileNotFoundError):
             return Result.fail(
                 ObjectNotFoundError(

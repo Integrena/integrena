@@ -6,7 +6,8 @@ import pytest
 
 from config import RuntimeSettings
 from http_api.module_extensions import ApiHostContext
-from sample_saas.api import CAP_ITEMS_READ, CAP_ITEMS_WRITE, build_api_module
+from runtime.api import resolve_api_modules
+from sample_saas.api import CAP_ITEMS_READ, CAP_ITEMS_WRITE
 from sample_saas.manifest import build_module
 
 
@@ -21,7 +22,7 @@ def test_sample_saas_manifest_declares_overlay_spec() -> None:
         "uq_sample_workspace_items_slug"
     )
 
-    api_spec = build_api_module()
+    api_spec = resolve_api_modules((manifest,))[0]
     assert api_spec.name == "sample_saas"
     assert len(api_spec.routers) == 1
     with pytest.raises(RuntimeError, match="db_provider"):

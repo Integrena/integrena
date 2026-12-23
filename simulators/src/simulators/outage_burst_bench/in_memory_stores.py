@@ -13,7 +13,7 @@ from delivery_ledger import (
     DeliveryStatus,
     IdempotencyPayloadMismatchError,
 )
-from energy.entities.models import (
+from energy.domain.models import (
     BatchManifest,
     BatchStatus,
     MeterAsset,

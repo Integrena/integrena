@@ -16,7 +16,8 @@ from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.entities.models import (
+from energy.data.erp import SapIsuErpConnector
+from energy.domain.models import (
     HesVendor,
     InboundMeterEvent,
     MeterAsset,
@@ -30,29 +31,24 @@ from energy.entities.models import (
     ServiceOrder,
     ServiceOrderType,
 )
-from energy.logic.vee.engine_rules.engine import PolarsPreVeeEngine
-from energy.logic.vee.engine_rules.policy import (
+from energy.domain.vee.engine_rules.engine import PolarsPreVeeEngine
+from energy.domain.vee.engine_rules.policy import (
     DstAmbiguousPolicy,
     VeePolicy,
 )
-from energy.logic.vee.pipeline import (
+from energy.domain.vee.pipeline import (
     InMemoryMeterAssetSnapshot,
     ProcessBronzeBatchCommand,
     ProcessBronzeBatchCoordinator,
 )
-from energy.logic.vee.ports import BatchIngestContext
-from energy.logic.vee.sinks.parquet_sink import ParquetSilverSink
-from energy.normalizers.parsers import default_vendor_parser_registry
-from energy.workflows.activities import OutageEscalationActivities
-from energy.workflows.contracts import OutageEscalationSweepInput
-from energy.workflows.definitions import (
-    ENERGY_PASSTHROUGH_MODULES,
-    OutageEscalationSweepWorkflow,
-)
-from energy.workflows.gateways.enterprise import (
-    OmsHttpPublisher,
-    SapIsuErpConnector,
-)
+from energy.domain.vee.ports import BatchIngestContext
+from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
+from energy.manifest import ENERGY_PASSTHROUGH_MODULES
+from energy.mappers.parsers import default_vendor_parser_registry
+from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
+from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
+from energy.use_cases.outage_detection.escalation_workflow import OutageEscalationSweepWorkflow
+from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
 from simulators.cis.sap_isu import create_sap_isu_simulator_app
 from simulators.common import (
     AsgiHttpClientAdapter,

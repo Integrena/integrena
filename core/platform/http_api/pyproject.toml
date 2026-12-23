@@ -11,6 +11,7 @@ dependencies = [
     "database",
     "audit",
     "connections",
+    "correlation",
     "delivery-ledger",
     "policies",
     "runtime",
@@ -32,6 +33,7 @@ authz = { workspace = true }
 database = { workspace = true }
 audit = { workspace = true }
 connections = { workspace = true }
+correlation = { workspace = true }
 delivery-ledger = { workspace = true }
 policies = { workspace = true }
 runtime = { workspace = true }

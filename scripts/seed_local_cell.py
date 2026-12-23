@@ -49,7 +49,21 @@ from delivery_ledger import (
     DeliveryTransport,
 )
 from delivery_ledger.models import DeliveryLedgerRecord
-from energy.entities.models import (
+from energy.data.tables import (
+    BatchManifestRecord,
+    ConsumerRecord,
+    ExtractionJobRecord,
+    ExtractionSliceRecord,
+    GridTopologyRecord,
+    MeterAssetRecord,
+    MeterEventRecord,
+    MeterHesBindingRecord,
+    PremiseRecord,
+    ServiceOrderRecord,
+    ServicePointRecord,
+    WorkOrderRecord,
+)
+from energy.domain.models import (
     BatchStatus,
     CanonicalSyncEntityType,
     CommodityType,
@@ -78,22 +92,8 @@ from energy.entities.models import (
     WorkOrderPriority,
     WorkOrderStatus,
 )
-from energy.entities.policy_schemas import ENERGY_REMOTE_DISCONNECT_POLICY_TYPE
-from energy.entities.tables import (
-    BatchManifestRecord,
-    ConsumerRecord,
-    ExtractionJobRecord,
-    ExtractionSliceRecord,
-    GridTopologyRecord,
-    MeterAssetRecord,
-    MeterEventRecord,
-    MeterHesBindingRecord,
-    PremiseRecord,
-    ServiceOrderRecord,
-    ServicePointRecord,
-    WorkOrderRecord,
-)
-from energy.logic.vee.schemas.arrow_schemas import (
+from energy.domain.policies.remote_disconnect import ENERGY_REMOTE_DISCONNECT_POLICY_TYPE
+from energy.domain.vee.schemas.arrow_schemas import (
     QUARANTINE_READINGS_SCHEMA,
     SILVER_READINGS_SCHEMA,
 )

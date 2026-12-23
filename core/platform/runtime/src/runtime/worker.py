@@ -4,9 +4,10 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from types import MappingProxyType, ModuleType
+from pathlib import Path
+from types import MappingProxyType
 
 from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.worker import Interceptor as WorkerInterceptor
@@ -19,6 +20,7 @@ from connections import (
     SyncRunRepositoryPort,
 )
 from connectors.contracts import ConnectorClientRegistryPort
+from correlation import CorrelationRepositoryPort
 from database import SessionProviderPort
 from delivery_ledger import DeliveryExecutorPort, DeliveryLedgerRepositoryPort
 from entity_map import GlobalEntityMapRepositoryPort
@@ -30,13 +32,9 @@ from secret_store import SecretProviderPort
 from sftp.ports import SftpTransferPort
 from storage.ports import ClaimCheckPort, ObjectStoragePort
 from temporal import (
-    StreamCorrelationResolverPort,
     WorkflowCatalog,
     WorkflowTenantScopePort,
 )
-
-_EMPTY_RATE_LIMITS: Mapping[str, float] = MappingProxyType({})
-_EMPTY_RESOLVERS: Mapping[str, StreamCorrelationResolverPort] = MappingProxyType({})
 
 
 def _utc_now() -> datetime:
@@ -61,6 +59,8 @@ class RuntimeContext:
     gem_repo: GlobalEntityMapRepositoryPort
     message_publisher: JsonMessagePublisherPort
     connectors: ConnectorClientRegistryPort | None = None
+    connector_manifest_path: Path | None = None
+    correlation_repo: CorrelationRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
     sftp_transfer: SftpTransferPort | None = None
     secret_provider: SecretProviderPort | None = None
@@ -72,26 +72,11 @@ class RuntimeContext:
 
 @dataclass(frozen=True)
 class WorkerModuleBundle:
-    """Lifecycle-managed activity handlers, egress metadata, and resolvers for one module."""
+    """Lifecycle-managed activity handlers and closers for one module."""
 
     module_name: str
     activity_handlers: tuple[object, ...] = ()
-    static_egress_slugs: tuple[str, ...] = ()
-    egress_rate_limits: Mapping[str, float] = field(default_factory=lambda: _EMPTY_RATE_LIMITS)
-    discover_egress_slugs_fn: (
-        Callable[[ConnectionRepositoryPort], Awaitable[tuple[str, ...]]] | None
-    ) = None
-    stream_correlation_resolvers: Mapping[str, StreamCorrelationResolverPort] = field(
-        default_factory=lambda: _EMPTY_RESOLVERS
-    )
     closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()
-
-    async def discover_egress_slugs(
-        self, connection_repo: ConnectionRepositoryPort
-    ) -> tuple[str, ...]:
-        if self.discover_egress_slugs_fn is None:
-            return ()
-        return await self.discover_egress_slugs_fn(connection_repo)
 
     async def aclose(self) -> None:
         for _, close_fn in reversed(self.closers):
@@ -100,11 +85,10 @@ class WorkerModuleBundle:
 
 @dataclass(frozen=True)
 class WorkerModuleSpec:
-    """Lazy worker-only registration returned by ``ModuleManifest.worker_module_factory``."""
+    """Lazy worker-only registration synthesized from declarative ``ModuleManifest`` refs."""
 
     name: str
     build_bundle: Callable[[RuntimeContext], WorkerModuleBundle]
-    workflow_modules: tuple[ModuleType, ...] = ()
     workflow_classes: tuple[type[object], ...] = ()
     validate_startup_config: Callable[[RuntimeSettings, Mapping[str, str] | None], None] | None = (
         None
@@ -117,36 +101,91 @@ class WorkerModuleSpec:
         object.__setattr__(self, "name", clean)
 
 
+def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModuleSpec:
+    """Synthesize a ``WorkerModuleSpec`` purely from declarative ``ModuleManifest`` refs."""
+    wf_classes: list[type[object]] = []
+    for wf_ref in manifest.workflow_classes:
+        res = resolve_callable_ref(wf_ref)
+        if res.is_err:
+            raise RuntimeError(
+                f"Failed to load workflow class '{wf_ref}' for '{manifest.name}': "
+                f"{res.unwrap_err().message}"
+            )
+        cls_obj = res.unwrap()
+        if not isinstance(cls_obj, type):
+            raise TypeError(
+                f"Workflow reference '{wf_ref}' for '{manifest.name}' must be a class, "
+                f"got {type(cls_obj).__name__}."
+            )
+        wf_classes.append(cls_obj)
+
+    activity_factories: list[tuple[str, Callable[[RuntimeContext], object]]] = []
+    for reg in manifest.activity_registrations:
+        res = resolve_callable_ref(reg.factory)
+        if res.is_err:
+            raise RuntimeError(
+                f"Failed to load activity factory '{reg.factory}' for '{manifest.name}': "
+                f"{res.unwrap_err().message}"
+            )
+        factory_obj = res.unwrap()
+        if not callable(factory_obj):
+            raise TypeError(
+                f"Activity factory '{reg.factory}' for '{manifest.name}' is not callable "
+                f"(got {type(factory_obj).__name__})."
+            )
+        activity_factories.append((reg.name or str(reg.factory), factory_obj))
+
+    validators: list[Callable[[RuntimeSettings, Mapping[str, str] | None], None]] = []
+    for val_ref in manifest.startup_validators:
+        res = resolve_callable_ref(val_ref)
+        if res.is_err:
+            raise RuntimeError(
+                f"Failed to load startup validator '{val_ref}' for '{manifest.name}': "
+                f"{res.unwrap_err().message}"
+            )
+        val_obj = res.unwrap()
+        if not callable(val_obj):
+            raise TypeError(
+                f"Startup validator '{val_ref}' for '{manifest.name}' is not callable "
+                f"(got {type(val_obj).__name__})."
+            )
+        validators.append(val_obj)
+
+    def _validate_all(settings: RuntimeSettings, environ: Mapping[str, str] | None = None) -> None:
+        for validator in validators:
+            validator(settings, environ)
+
+    def _build_bundle(context: RuntimeContext) -> WorkerModuleBundle:
+        handlers: list[object] = []
+        for _, factory in activity_factories:
+            built = factory(context)
+            if isinstance(built, tuple | list):
+                handlers.extend(built)
+            elif built is not None:
+                handlers.append(built)
+        return WorkerModuleBundle(
+            module_name=manifest.name,
+            activity_handlers=tuple(handlers),
+        )
+
+    return WorkerModuleSpec(
+        name=manifest.name,
+        workflow_classes=tuple(wf_classes),
+        build_bundle=_build_bundle,
+        validate_startup_config=_validate_all if validators else None,
+    )
+
+
 def resolve_worker_modules(manifests: Sequence[ModuleManifest]) -> tuple[WorkerModuleSpec, ...]:
-    """Lazily resolve ``worker_module_factory`` for each enabled ``ModuleManifest``."""
+    """Lazily resolve declarative worker registrations for each enabled ``ModuleManifest``."""
     resolved: list[WorkerModuleSpec] = []
     for manifest in manifests:
-        if manifest.worker_module_factory is None:
-            continue
-        factory_res = resolve_callable_ref(manifest.worker_module_factory)
-        if factory_res.is_err:
-            err = factory_res.unwrap_err()
-            raise RuntimeError(
-                f"Failed to load worker module factory for '{manifest.name}': {err.message}"
-            )
-        factory = factory_res.unwrap()
-        if not callable(factory):
-            raise TypeError(
-                f"Worker module factory for '{manifest.name}' is not callable "
-                f"(got {type(factory).__name__})."
-            )
-        spec = factory()
-        if not isinstance(spec, WorkerModuleSpec):
-            raise TypeError(
-                f"Worker module factory for '{manifest.name}' returned {type(spec).__name__}, "
-                "expected WorkerModuleSpec."
-            )
-        if spec.name != manifest.name:
-            raise ValueError(
-                f"Worker module factory for '{manifest.name}' returned mismatched name "
-                f"'{spec.name}'."
-            )
-        resolved.append(spec)
+        if (
+            manifest.workflow_classes
+            or manifest.activity_registrations
+            or manifest.startup_validators
+        ):
+            resolved.append(_resolve_declarative_worker_module(manifest))
     return tuple(resolved)
 
 

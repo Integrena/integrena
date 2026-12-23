@@ -7,6 +7,10 @@ from pydantic import BaseModel
 from audit import RawEventAudit
 from delivery_ledger import DeliveryLedgerEntry
 from http_api.ports import PiiVisibilityMode
+from runtime.read_model_contracts import (
+    serialize_delivery_lineage_dict,
+    serialize_raw_event_lineage_dict,
+)
 from seedwork import JsonDict
 
 
@@ -94,25 +98,8 @@ def serialize_raw_event_lineage(
     visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
 ) -> RecordRawEventLineageResponse:
     """Serialize one RawEventAudit domain object to its wire DTO (fail-closed masked by default)."""
-    redact_payloads = visibility_mode is not PiiVisibilityMode.UNMASKED
-    return RecordRawEventLineageResponse(
-        id=raw_event.id,
-        source_system=raw_event.source_system,
-        event_type=raw_event.event_type,
-        status=raw_event.status.value,
-        correlation_id=raw_event.correlation_id,
-        http_status_code=raw_event.http_status_code,
-        payload_sha256=raw_event.payload_sha256,
-        payload_bytes=raw_event.payload_bytes,
-        bronze_uri=raw_event.bronze_uri,
-        request_payload_json=None if redact_payloads else raw_event.request_payload_json,
-        response_payload_json=None if redact_payloads else raw_event.response_payload_json,
-        received_at_utc=raw_event.received_at_utc.isoformat(),
-        processed_at_utc=(
-            raw_event.processed_at_utc.isoformat()
-            if raw_event.processed_at_utc is not None
-            else None
-        ),
+    return RecordRawEventLineageResponse.model_validate(
+        serialize_raw_event_lineage_dict(raw_event, visibility_mode=visibility_mode)
     )
 
 
@@ -122,28 +109,6 @@ def serialize_delivery_lineage(
     visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
 ) -> RecordLineageDeliveryResponse:
     """Serialize one DeliveryLedgerEntry to its wire DTO (fail-closed masked by default)."""
-    redact_payloads = visibility_mode is not PiiVisibilityMode.UNMASKED
-    return RecordLineageDeliveryResponse(
-        id=delivery.id,
-        idempotency_key=delivery.idempotency_key,
-        target_system=delivery.target_system,
-        transport=delivery.transport.value,
-        source_ref_type=delivery.source_ref_type,
-        source_ref_id=delivery.source_ref_id,
-        correlation_id=delivery.correlation_id,
-        status=delivery.status.value,
-        attempt_count=delivery.attempt_count,
-        record_count=delivery.record_count,
-        payload_sha256=delivery.payload_sha256,
-        external_ack_id=delivery.external_ack_id,
-        http_status_code=delivery.http_status_code,
-        error_code=delivery.error_code,
-        error_detail=delivery.error_detail,
-        outbound_payload_uri=delivery.outbound_payload_uri,
-        request_payload_json=None if redact_payloads else delivery.request_payload_json,
-        response_payload_json=None if redact_payloads else delivery.response_payload_json,
-        created_at_utc=delivery.created_at_utc.isoformat(),
-        delivered_at_utc=(
-            delivery.delivered_at_utc.isoformat() if delivery.delivered_at_utc is not None else None
-        ),
+    return RecordLineageDeliveryResponse.model_validate(
+        serialize_delivery_lineage_dict(delivery, visibility_mode=visibility_mode)
     )
