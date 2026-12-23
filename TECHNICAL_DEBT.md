@@ -107,8 +107,8 @@
 
 ## P5 — Production Rollout, Scale & Release Hardening (Open — Post-V0)
 
-1. **Explicit Zero-Downtime Rolling Strategy on Worker Deployments (`infra/charts/integrena-cell/templates/worker-*.yaml`) — OPEN**
-   - `api-deployment.yaml` and `web-deployment.yaml` explicitly enforce `strategy: RollingUpdate` (`maxUnavailable: 0`, `maxSurge: 1`). Mirror the same explicit `maxUnavailable: 0` / `maxSurge: 1` strategy across all 5 worker templates (`stream`, `critical`, `default`, `batch`, `egress`) rather than relying on Kubernetes' default `25%` `maxUnavailable`.
+1. **Explicit Zero-Downtime Rolling Strategy on Worker Deployments (`infra/charts/integrena-cell/templates/worker-*.yaml`) — DONE (`Integrena/infra` PR #12)**
+   - Extracted single-source-of-truth `integrena-cell.rollingUpdateSpec` helper (`RollingUpdate`, `maxUnavailable: 0`, `maxSurge: 1`) across all 9 cell Deployments (API, Web, 5 Worker pools, Polaris, SFTPGo) and `integrena-observability.deploymentStrategySpec` (`Recreate` for singletons, `RollingUpdate` for HA/OTLP-only) with strict `helm unittest` enforcement.
 2. **Temporal Worker Versioning / Rainbow Deployments (`core/platform/temporal` + `infra`) — OPEN**
    - Today, modifying existing long-running workflows relies on `workflow.patched("patch-id")` verified by our CI `Replayer` gate. Once multi-day production workflows evolve at high velocity, adopt Temporal **Worker Versioning (Deployment Build IDs / Rainbow Deployments)** so v2 worker pools run alongside draining v1 pools with zero `workflow.patched()` branching and automatic v1 scale-to-zero once empty.
 3. **Declarative Pipeline Graph Interpreter Workflow (Future Horizon — AI & Visual Canvas Roadmap) — OPEN**

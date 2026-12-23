@@ -14,6 +14,11 @@ on:
 permissions:
   contents: read
 
+env:
+  OCI_REGISTRY: ghcr.io
+  COSIGN_OIDC_ISSUER: https://token.actions.githubusercontent.com
+  REQUIRED_CI_CHECK: quality-gates
+
 concurrency:
   group: release-images-${{ github.ref }}
   cancel-in-progress: false
@@ -63,9 +68,9 @@ jobs:
 
           PASSED_GATES="$(gh api \
             "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}/check-runs?per_page=100" \
-            --jq '[.check_runs[] | select(.name == "quality-gates" and .conclusion == "success")] | length')"
+            --jq "[.check_runs[] | select(.name == \"${REQUIRED_CI_CHECK}\" and .conclusion == \"success\")] | length")"
           if [[ "${PASSED_GATES}" -lt 1 ]]; then
-            echo "ERROR: commit ${COMMIT_SHA} has no passing 'quality-gates' check-run; wait for Python CI before releasing." >&2
+            echo "ERROR: commit ${COMMIT_SHA} has no passing '${REQUIRED_CI_CHECK}' check-run; wait for CI before releasing." >&2
             exit 1
           fi
 
@@ -100,15 +105,15 @@ jobs:
             cache_scope: integrena-web
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Build ${{ matrix.image }} (linux/amd64) with commit-scoped cache
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -155,21 +160,21 @@ jobs:
             dockerfile: docker/Dockerfile.web
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
 
       - name: Install Cosign
-        uses: sigstore/cosign-installer@v3
+        uses: sigstore/cosign-installer@398d4b0eeef1380460a10c8013a76f728fb906ac # v3
 
       # Single GHCR login shared by imagetools, docker/build-push-action, and cosign (auto-logout in post-job).
       - name: Log in to GHCR OCI registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
-          registry: ghcr.io
+          registry: ${{ env.OCI_REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
@@ -181,7 +186,7 @@ jobs:
           IMAGE_VERSION: ${{ needs.validate-release.outputs.version }}
         run: |
           set -euo pipefail
-          TAG_REF="ghcr.io/${IMAGE_OWNER}/${IMAGE_NAME}:${IMAGE_VERSION}"
+          TAG_REF="${OCI_REGISTRY}/${IMAGE_OWNER}/${IMAGE_NAME}:${IMAGE_VERSION}"
           if docker buildx imagetools inspect "${TAG_REF}" >/dev/null 2>&1; then
             echo "ERROR: immutable SemVer tag '${TAG_REF}' already exists in GHCR; bump version instead of mutating a released tag." >&2
             exit 1
@@ -190,7 +195,7 @@ jobs:
 
       - name: Push ${{ matrix.image }} to GHCR from scanned commit cache
         id: push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -199,8 +204,8 @@ jobs:
           provenance: true
           sbom: true
           tags: |
-            ghcr.io/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:${{ needs.validate-release.outputs.version }}
-            ghcr.io/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:sha-${{ needs.validate-release.outputs.short_sha }}
+            ${{ env.OCI_REGISTRY }}/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:${{ needs.validate-release.outputs.version }}
+            ${{ env.OCI_REGISTRY }}/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:sha-${{ needs.validate-release.outputs.short_sha }}
           labels: |
             org.opencontainers.image.title=${{ matrix.image }}
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
@@ -221,10 +226,10 @@ jobs:
             echo "ERROR: unexpected image digest '${IMAGE_DIGEST}'." >&2
             exit 1
           }
-          IMAGE_REF="ghcr.io/${IMAGE_OWNER}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          IMAGE_REF="${OCI_REGISTRY}/${IMAGE_OWNER}/${IMAGE_NAME}@${IMAGE_DIGEST}"
           cosign sign --yes "${IMAGE_REF}"
           cosign verify \
-            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            --certificate-oidc-issuer "${COSIGN_OIDC_ISSUER}" \
             --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release-images\.yml@refs/(tags/v.+|heads/(main|development))$" \
             "${IMAGE_REF}"
           {

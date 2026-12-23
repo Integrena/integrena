@@ -1,0 +1,98 @@
+name: Weekly Security Audit
+
+on:
+  schedule:
+    - cron: "0 2 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_CONFIG_PATH: ".github/trivy-config.yaml"
+
+concurrency:
+  group: security-audit-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  dependency-and-secret-audit:
+    name: Filesystem, Secret & Dependency Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Trivy Filesystem Vulnerability & Secret Scan (CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret
+          trivy-config: ${{ env.TRIVY_CONFIG_PATH }}
+          cache: "false"
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+      - name: Setup pnpm (from package.json packageManager)
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+
+      - name: Setup Node.js (from .node-version)
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: ".node-version"
+          cache: pnpm
+
+      - name: Audit JavaScript dependencies (high/critical)
+        run: pnpm audit --audit-level=high
+
+  container-image-audit:
+    name: Container Image Audit (${{ matrix.image }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: integrena-runtime
+            dockerfile: docker/Dockerfile.runtime
+            cache_scope: integrena-runtime
+          - image: integrena-api
+            dockerfile: docker/Dockerfile.api
+            cache_scope: api
+          - image: integrena-web
+            dockerfile: docker/Dockerfile.web
+            cache_scope: integrena-web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+
+      - name: Build ${{ matrix.image }} for fresh CVE scan
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          push: false
+          load: true
+          tags: ${{ matrix.image }}:audit
+          cache-from: type=gha,scope=${{ matrix.cache_scope }}
+
+      - name: Trivy Security Scan — ${{ matrix.image }} (fresh DB, CRITICAL)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}:audit
+          cache: "false"
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
