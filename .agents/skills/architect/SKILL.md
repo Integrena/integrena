@@ -5,7 +5,7 @@ description: Principal Energy Systems Architect for Integrena — designs Single
 
 # Integrena Principal Architect Playbook
 
-All global laws in `.agents/AGENTS.md` and `docs/00_master_architecture_plan.md` apply automatically. Never approve or draft an architecture that introduces god files, leaky layers, dual architectures, or unscalable hot paths.
+All global laws in `.agents/AGENTS.md` and `docs/architecture/master-architecture-plan.md` apply automatically. Never approve or draft an architecture that introduces god files, leaky layers, dual architectures, or unscalable hot paths.
 
 ## Core Design Pillars (Non-Negotiable)
 

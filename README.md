@@ -5,7 +5,7 @@
 Integrena Core is the versioned application engine powering enterprise and utility integrations across **AWS, Microsoft Azure, GCP, Private Cloud, and Air-Gapped On-Premises Data Centers** with zero cloud-vendor SDK lock-in.
 
 ## Architecture Documentation
-See the complete architecture suite in [docs/00_master_architecture_plan.md](./docs/00_master_architecture_plan.md).
+See the documentation index in [docs/README.md](./docs/README.md) and the [Master Architecture Plan](./docs/architecture/master-architecture-plan.md).
 
 ## Workspace Layout (Strict 3-Root Capability Architecture)
 

@@ -1,7 +1,7 @@
 # 10 — Complete Repository & File-by-File Directory Structure Blueprint
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
-**Companion Doc:** [01_repo_topology_and_packaging.md](./01_repo_topology_and_packaging.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
+**Companion Doc:** [repo-topology-and-packaging.md](./repo-topology-and-packaging.md)  
 **Purpose:** Exact, build-ready directory and file layout for all repositories in the Integrena `2 + N` cloud-agnostic ecosystem so engineers and automation maintain zero structural drift.
 
 ---
@@ -31,19 +31,13 @@ integrena/
 │       └── release.yml                              # SemVer tag -> Private PyPI wheels + Cosign-signed OCI images
 ├── .semgrep/
 │   └── integrena-rules.yml                          # Cloud-agnostic & enterprise static analysis rules
-├── docs/                                            # Living Architecture Specifications (00..11)
-│   ├── 00_master_architecture_plan.md
-│   ├── 01_repo_topology_and_packaging.md
-│   ├── 02_canonical_domain_and_medallion_data_architecture.md
-│   ├── 03_ami_columnar_engine_and_vee_quarantine.md
-│   ├── 04_temporal_orchestration_and_kafka_bulkheads.md
-│   ├── 05_connectors_and_utility_protocols.md
-│   ├── 06_energy_operations_cockpit_and_api.md
-│   ├── 07_infrastructure_security_and_utility_cells.md
-│   ├── 08_testing_simulation_and_scale_verification.md
-│   ├── 09_transactional_sync_support_and_reuse_map.md
-│   ├── 10_detailed_repo_and_directory_structure.md
-│   └── 11_cloud_agnostic_and_onprem_deployment_architecture.md
+├── docs/                                            # Application, domain, strategy & solution specs (DevOps docs -> Integrena/infra/docs/)
+│   ├── README.md                                    # Canonical master index & role-based reading paths
+│   ├── architecture/                                # Platform architecture, Medallion, Temporal, protocols, API/UI & multi-tenancy
+│   ├── strategy/                                    # Product roadmap, declarative UI & AI governance/copilot strategy
+│   ├── guides/                                      # Developer, QA & local testing guides
+│   ├── solutions/energy/                            # Industry-isolated specs (use-cases/, hes-on-demand-profile-read/, vendors/)
+│   └── adr/                                         # Architecture Decision Records (0000-template.md + chronological ADRs)
 │
 ├── platform/                                        # LAYER 1: 100% INDUSTRY-AGNOSTIC SINGLE-CAPABILITY LIBRARIES
 │   ├── seedwork/                                    # seedwork: Pure stdlib DDD kernel (Result, DomainError, AggregateRoot, prefix IDs, validators)
@@ -130,7 +124,7 @@ integrena/
 
 ## 3. Repo 2: `infra` — Cloud-Agnostic Helm & Multi-Cloud/On-Prem Bootstrap
 
-*(Full specification in [11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md))*
+*(Full specification in [cloud-agnostic-and-onprem-deployment.md](https://github.com/Integrena/infra/blob/development/docs/architecture/cloud-agnostic-and-onprem-deployment.md))*
 
 ```text
 infra/

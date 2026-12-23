@@ -1,6 +1,6 @@
 # 05 — Connectors, Legacy Utility Protocols & Outbound Delivery Ledger
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Package:** `solutions/energy/connectors` (`energy_connectors` — Hexagonal Energy Ports & Stateless Protocol Adapters consuming `platform/{http_client,storage,delivery_ledger,connections}`, with `platform/olap` injected at Composition Root)
 
 ---

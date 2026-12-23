@@ -1,6 +1,6 @@
 # 03 — High-Volume AMI Columnar Engine, DST Normalization & Pre-VEE Quarantine
 
-**Parent Plan:** [00_master_architecture_plan.md](./00_master_architecture_plan.md)  
+**Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
 **Packages:** `solutions/energy/ami` (`energy_ami` — 100% source- & sink-agnostic Polars + PyArrow engine, coalescer, and hexagonal AMI ports) + `platform/storage` (`storage` — pure `ObjectStoragePort`, native PyArrow C++ `StorageCodec`, `ClaimCheckRouter`, and `storage.adapters` `obstore`/POSIX adapters) + `solutions/energy/connectors` (`energy_connectors` — concrete vendor parsers, Parquet/PyIceberg/ClickHouse sinks, and read-only DuckDB query adapter)  
 **Scale Target:** 10M Smart Meters × 96 15-min Intervals = **~960M–1B Rows/Day** with Bounded Worker Memory (<2 GB RAM per worker)
 

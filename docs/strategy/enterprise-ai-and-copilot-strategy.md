@@ -151,9 +151,9 @@ Rather than choosing between opaque code-only systems and database-only visual b
 
 ## 8. Related Documentation
 
-- [00_master_architecture_plan.md](../00_master_architecture_plan.md) — Single-Tenant Utility Cells, phased roadmap, and architectural laws
-- [02_canonical_domain_and_medallion_data_architecture.md](../02_canonical_domain_and_medallion_data_architecture.md) — SCD Type-2 canonical model and Bronze/Silver Medallion design
-- [06_energy_operations_cockpit_and_api.md](../06_energy_operations_cockpit_and_api.md) — Operations Cockpit API and UI surface
-- [07_infrastructure_security_and_utility_cells.md](../07_infrastructure_security_and_utility_cells.md) — Zero-trust isolation, Local PDP AuthZ, and secret management
-- [12_local_manual_testing_guide.md](../12_local_manual_testing_guide.md) — Local Utility Cell verification across Core and Analytics (`Polaris` + `ClickHouse`) profiles
-- [01_ai_coding_context_and_governance_architecture.md](./01_ai_coding_context_and_governance_architecture.md) — Engineering governance for AI-assisted development
+- [master-architecture-plan.md](../architecture/master-architecture-plan.md) — Single-Tenant Utility Cells, phased roadmap, and architectural laws
+- [canonical-domain-and-medallion.md](../architecture/canonical-domain-and-medallion.md) — SCD Type-2 canonical model and Bronze/Silver Medallion design
+- [operations-cockpit-and-api.md](../architecture/operations-cockpit-and-api.md) — Operations Cockpit API and UI surface
+- [utility-cell-security-and-isolation.md](https://github.com/Integrena/infra/blob/development/docs/architecture/utility-cell-security-and-isolation.md) — Zero-trust isolation, Local PDP AuthZ, and secret management
+- [local-manual-testing-guide.md](../guides/local-manual-testing-guide.md) — Local Utility Cell verification across Core and Analytics (`Polaris` + `ClickHouse`) profiles
+- [ai-coding-context-and-governance.md](./ai-coding-context-and-governance.md) — Engineering governance for AI-assisted development

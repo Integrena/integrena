@@ -22,22 +22,24 @@ Rather than forcing critical utility workloads into a generic, shared multi-tena
 
 ## 2. Document Suite Index
 
+> For the full canonical documentation map (including strategy, guides, energy use cases, vendor schemas, ADRs, and DevOps specs in `Integrena/infra/docs/`), see **[docs/README.md](../README.md)**.
+
 Every core subsystem is specified in its own self-contained architecture document:
 
-| Doc # | Document | Scope |
-| :--- | :--- | :--- |
-| **00** | **[00_master_architecture_plan.md](./00_master_architecture_plan.md)** *(this file)* | Vision, system topology, traffic bulkheads, no-compromise tech stack, ADRs, and master rollout plan |
-| **01** | **[01_repo_topology_and_packaging.md](./01_repo_topology_and_packaging.md)** | `2 + N` repository structure, Python/TS package DAG, `tach` boundaries, SemVer publishing & local dev |
-| **02** | **[02_canonical_domain_and_medallion_data_architecture.md](./02_canonical_domain_and_medallion_data_architecture.md)** | IEC 61968-9 canonical domain models, Bronze/Silver/Gold Medallion storage, Meter-to-HES Registry & PostgreSQL schema |
-| **03** | **[03_ami_columnar_engine_and_vee_quarantine.md](./03_ami_columnar_engine_and_vee_quarantine.md)** | Polars/DuckDB streaming AMI engine, CMEP/MultiSpeak XML parsing, UTC/DST 23h–25h handling & Quarantine-and-Continue |
-| **04** | **[04_temporal_orchestration_and_kafka_bulkheads.md](./04_temporal_orchestration_and_kafka_bulkheads.md)** | Temporal durable workflows, Kafka outage-burst bulkheads, per-HES rate limiting & plain Python reference flows |
-| **05** | **[05_connectors_and_utility_protocols.md](./05_connectors_and_utility_protocols.md)** | Hexagonal connector ports, AWS Transfer SFTP, SOAP/WS-Security/mTLS, Kafka/S3 claim-check & Outbound Delivery Ledger |
-| **06** | **[06_energy_operations_cockpit_and_api.md](./06_energy_operations_cockpit_and_api.md)** | FastAPI `api`, React 19 `web` screens, Slice Tracker, Meter Lineage, Quarantine Workbench & Entra ID RBAC |
-| **07** | **[07_infrastructure_security_and_utility_cells.md](./07_infrastructure_security_and_utility_cells.md)** | Single-Tenant Utility Cell K8s/Helm design, NERC CIP network/encryption/DR, OTel observability & T-shirt sizing |
-| **08** | **[08_testing_simulation_and_scale_verification.md](./08_testing_simulation_and_scale_verification.md)** | 5-layer test pyramid, Temporal time-skipping tests, HES/MDM simulators & 10M-meter outage-burst chaos benchmarks |
-| **09** | **[09_transactional_sync_support_and_reuse_map.md](./09_transactional_sync_support_and_reuse_map.md)** | Transactional app-to-app sync (CIS/ERP/Work Orders), <2s Support Search, S3 Byte-Range raw viewer, 4-stage Replay + Preview Diff & `soopa_mono` code reuse map |
-| **10** | **[10_detailed_repo_and_directory_structure.md](./10_detailed_repo_and_directory_structure.md)** | Complete file-by-file directory blueprint for `integrena`, `infra`, `utility-<customer>`, `utility-reference-sandbox`, and CI anti-entropy rules |
-| **11** | **[11_cloud_agnostic_and_onprem_deployment_architecture.md](./11_cloud_agnostic_and_onprem_deployment_architecture.md)** | Zero-cloud-lock-in Open Wire Protocol stack (Kubernetes/Helm, S3/MinIO, Polaris Iceberg REST, SFTPGo, ESO/Vault, Keycloak) & Air-Gapped On-Prem deployment |
+| Document | Scope |
+| :--- | :--- |
+| **[master-architecture-plan.md](./master-architecture-plan.md)** *(this file)* | Vision, system topology, traffic bulkheads, no-compromise tech stack, ADRs, and master rollout plan |
+| **[repo-topology-and-packaging.md](./repo-topology-and-packaging.md)** | `2 + N` repository structure, Python/TS package DAG, `tach` boundaries, SemVer publishing & local dev |
+| **[canonical-domain-and-medallion.md](./canonical-domain-and-medallion.md)** | IEC 61968-9 canonical domain models, Bronze/Silver/Gold Medallion storage, Meter-to-HES Registry & PostgreSQL schema |
+| **[ami-columnar-engine-and-vee.md](./ami-columnar-engine-and-vee.md)** | Polars/DuckDB streaming AMI engine, CMEP/MultiSpeak XML parsing, UTC/DST 23h–25h handling & Quarantine-and-Continue |
+| **[temporal-and-kafka-bulkheads.md](./temporal-and-kafka-bulkheads.md)** | Temporal durable workflows, Kafka outage-burst bulkheads, per-HES rate limiting & plain Python reference flows |
+| **[connectors-and-protocols.md](./connectors-and-protocols.md)** | Hexagonal connector ports, AWS Transfer SFTP, SOAP/WS-Security/mTLS, Kafka/S3 claim-check & Outbound Delivery Ledger |
+| **[operations-cockpit-and-api.md](./operations-cockpit-and-api.md)** | FastAPI `api`, React 19 `web` screens, Slice Tracker, Meter Lineage, Quarantine Workbench & Entra ID RBAC |
+| **[utility-cell-security-and-isolation.md](https://github.com/Integrena/infra/blob/development/docs/architecture/utility-cell-security-and-isolation.md)** | Single-Tenant Utility Cell K8s/Helm design, NERC CIP network/encryption/DR & OTel observability (`Integrena/infra`) |
+| **[testing-simulation-and-scale.md](./testing-simulation-and-scale.md)** | 5-layer test pyramid, Temporal time-skipping tests, HES/MDM simulators & 10M-meter outage-burst chaos benchmarks |
+| **[transactional-sync-and-reuse.md](./transactional-sync-and-reuse.md)** | Transactional app-to-app sync (CIS/ERP/Work Orders), <2s Support Search, S3 Byte-Range raw viewer, 4-stage Replay + Preview Diff & `soopa_mono` code reuse map |
+| **[detailed-repo-structure.md](./detailed-repo-structure.md)** | Complete file-by-file directory blueprint for `integrena`, `infra`, `utility-<customer>`, `utility-reference-sandbox`, and CI anti-entropy rules |
+| **[cloud-agnostic-and-onprem-deployment.md](https://github.com/Integrena/infra/blob/development/docs/architecture/cloud-agnostic-and-onprem-deployment.md)** | Zero-cloud-lock-in Open Wire Protocol stack (Kubernetes/Helm, S3/MinIO, Polaris Iceberg REST, SFTPGo, ESO/Vault, Keycloak) & Air-Gapped On-Prem deployment (`Integrena/infra`) |
 
 ---
 

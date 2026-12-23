@@ -1,4 +1,4 @@
-"""Mandatory Energy Edge-Case Test Matrix (docs/08 Section 2 items 1-11) E2E certification."""
+"""Mandatory Energy Edge-Case Test Matrix (docs/architecture/testing-simulation-and-scale.md Section 2 items 1-11) E2E certification."""
 
 from __future__ import annotations
 

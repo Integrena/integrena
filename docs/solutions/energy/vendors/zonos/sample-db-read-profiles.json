@@ -1,0 +1,173 @@
+[
+    {
+        "success": true,
+        "value": [
+            {
+                "capturedAt": "2026-10-31T18:30:00Z",
+                "readingReason": 1,
+                "statusWord": 0,
+                "dataSource": 7,
+                "revision": 0,
+                "meteredValues": [
+                    {
+                        "registerId": "1-0:13.0.0*255",
+                        "value": 0.9915,
+                        "unit": "1",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.0*255",
+                        "value": 140171.7,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.1*255",
+                        "value": 83220.3,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.2*255",
+                        "value": 35485.2,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.3*255",
+                        "value": 21466.2,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.4*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.5*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.6*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.7*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.8.8*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.0*255",
+                        "value": 143321.4,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.1*255",
+                        "value": 85007.7,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.2*255",
+                        "value": 36183.6,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.3*255",
+                        "value": 22130.1,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.4*255",
+                        "value": 0.0,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.5*255",
+                        "value": 0.0,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.6*255",
+                        "value": 0.0,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.7*255",
+                        "value": 0.0,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.8.8*255",
+                        "value": 0.0,
+                        "unit": "kVAh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:1.6.0*255",
+                        "value": 26.76,
+                        "unit": "kW",
+                        "measuredAt": "2026-10-07T03:00:00Z"
+                    },
+                    {
+                        "registerId": "1-0:9.6.0*255",
+                        "value": 26.82,
+                        "unit": "kVA",
+                        "measuredAt": "2026-10-07T03:00:00Z"
+                    },
+                    {
+                        "registerId": "0-0:94.91.13*255",
+                        "value": 44479.0,
+                        "unit": "min",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:2.8.0*255",
+                        "value": 0.0,
+                        "unit": "kWh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:6.8.0*255",
+                        "value": 0.0,
+                        "unit": "kvarh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "1-0:7.8.0*255",
+                        "value": 0.0,
+                        "unit": "kvarh",
+                        "measuredAt": "2026-10-31T18:30:00Z"
+                    },
+                    {
+                        "registerId": "255-255:255.255.255*255",
+                        "value": 0,
+                        "unit": "1",
+                        "measuredAt": "2026-10-31T19:51:55Z"
+                    }
+                ],
+                "tags": {}
+            }
+        ]
+    }
+]
