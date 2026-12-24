@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM python:3.13.3-slim AS builder
+FROM python:3.13.3-slim@sha256:56a11364ffe0fee3bd60af6d6d5209eba8a99c2c16dc4c7c5861dc06261503cc AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -49,7 +49,8 @@ COPY core/services/api/pyproject.toml ./core/services/api/pyproject.toml
 COPY core/services/worker/pyproject.toml ./core/services/worker/pyproject.toml
 COPY simulators/pyproject.toml ./simulators/pyproject.toml
 
-RUN uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-install-workspace --no-cache
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-install-workspace
 
 # Copy ONLY API-required Python source trees (zero pubsub, zero sftp, zero olap, zero core/ui, zero worker, zero simulators)
 COPY core/platform/seedwork/ ./core/platform/seedwork/
@@ -78,36 +79,41 @@ COPY connectors/ ./connectors/
 COPY solutions/energy/ ./solutions/energy/
 COPY core/services/api/ ./core/services/api/
 
-RUN uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-cache \
-    && rm -f /app/core/services/api/package.json \
-    && rm -rf /app/core/platform/pubsub /app/core/platform/sftp /app/core/platform/olap /app/core/platform/sharding /app/core/platform/identity /app/core/control-plane /app/apps /app/core/services/worker /app/simulators \
-    && chmod -R a-w /app/.venv /app/core /app/connectors /app/solutions
+# Install workspace packages non-editably into .venv so runtime needs ONLY /app/.venv (zero raw source trees).
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-editable \
+    && chmod -R a-w /app/.venv
 
 
-FROM python:3.13.3-slim AS runtime
+FROM python:3.13.3-slim@sha256:56a11364ffe0fee3bd60af6d6d5209eba8a99c2c16dc4c7c5861dc06261503cc AS runtime
+
+LABEL org.opencontainers.image.title="integrena-api" \
+      org.opencontainers.image.description="Integrena Cell HTTP API Service" \
+      org.opencontainers.image.source="https://github.com/Integrena/integrena" \
+      org.opencontainers.image.vendor="Integrena"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
 
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && rm -rf /var/lib/apt/lists/* \
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && apt-get -o APT::Keep-Downloaded-Packages=true upgrade -y --no-install-recommends \
     && groupadd --gid 10001 integrena \
     && useradd --create-home --uid 10001 --gid 10001 integrena
 
 WORKDIR /app
 
-# Copy read-only immutable application + virtualenv owned by root:10001 (avoids OverlayFS copy-up)
+# Copy immutable non-editable virtualenv owned by root:10001 (avoids OverlayFS copy-up, zero raw workspace source trees)
 COPY --from=builder --chown=root:10001 /app/.venv /app/.venv
-COPY --from=builder --chown=root:10001 /app/core /app/core
-COPY --from=builder --chown=root:10001 /app/connectors /app/connectors
-COPY --from=builder --chown=root:10001 /app/solutions /app/solutions
 
 USER 10001:10001
 # Enforce strict API/Worker, platform-only boot & test/prod isolation at image build time (packaging + entry points + runtime sys.modules).
-RUN python -c "import importlib.metadata, importlib.util, pathlib, sys; forbidden = ('simulators', 'plugins', 'worker', 'pubsub', 'sftp', 'olap', 'alembic', 'polars', 'duckdb', 'pyiceberg', 'confluent_kafka', 'sharding', 'identity', 'control_plane', 'sample_saas'); required = ('seedwork', 'config', 'observability', 'secret_store', 'security', 'authz', 'database', 'temporal', 'strace', 'replay', 'notification', 'audit', 'connections', 'correlation', 'delivery_ledger', 'entity_map', 'webhooks', 'policies', 'runtime', 'http_api', 'storage', 'http_client', 'connectors', 'energy', 'api'); bad = [m for m in forbidden if importlib.util.find_spec(m) is not None] + [m for m in required if importlib.util.find_spec(m) is None]; bad_dirs = [p for p in ('/app/core/ui', '/app/core/platform/plugins', '/app/core/platform/pubsub', '/app/core/platform/sftp', '/app/core/platform/olap', '/app/core/platform/sharding', '/app/core/platform/identity', '/app/core/control-plane', '/app/apps', '/app/core/services/worker', '/app/core/services/web') if pathlib.Path(p).exists()]; module_eps = {ep.name for ep in importlib.metadata.entry_points(group='integrena.modules')}; legacy_eps = list(importlib.metadata.entry_points(group='integrena.api_plugins')) + list(importlib.metadata.entry_points(group='integrena.worker_plugins')); bad_eps = ('energy' not in module_eps) or bool(legacy_eps); import connectors; import api.main; from config import RuntimeSettings; api.main.create_app(settings=RuntimeSettings.from_env({'INTEGRENA_ENV': 'local', 'INTEGRENA_ENABLED_MODULES': ''})); leaked = [m for m in ('runtime.worker', 'connectors.runtime', 'pubsub', 'confluent_kafka', 'polars', 'duckdb', 'pyiceberg', 'lxml', 'sharding', 'identity', 'control_plane', 'sample_saas') if m in sys.modules] + [m for m in sys.modules if m == 'energy' or m.startswith('energy.')]; sys.exit(1 if bad or bad_dirs or bad_eps or leaked else 0)"
+RUN python -c "import importlib.metadata, importlib.util, pathlib, sys; forbidden = ('simulators', 'plugins', 'worker', 'pubsub', 'sftp', 'olap', 'alembic', 'polars', 'duckdb', 'pyiceberg', 'confluent_kafka', 'sharding', 'identity', 'control_plane', 'sample_saas'); required = ('seedwork', 'config', 'observability', 'secret_store', 'security', 'authz', 'database', 'temporal', 'strace', 'replay', 'notification', 'audit', 'connections', 'correlation', 'delivery_ledger', 'entity_map', 'webhooks', 'policies', 'runtime', 'http_api', 'storage', 'http_client', 'connectors', 'energy', 'api'); bad = [m for m in forbidden if importlib.util.find_spec(m) is not None] + [m for m in required if importlib.util.find_spec(m) is None]; bad_dirs = [p for p in ('/app/core', '/app/connectors', '/app/solutions', '/app/core/ui', '/app/core/platform/plugins', '/app/core/platform/pubsub', '/app/core/platform/sftp', '/app/core/platform/olap', '/app/core/platform/sharding', '/app/core/platform/identity', '/app/core/control-plane', '/app/apps', '/app/core/services/worker', '/app/core/services/web') if pathlib.Path(p).exists()]; module_eps = {ep.name for ep in importlib.metadata.entry_points(group='integrena.modules')}; legacy_eps = list(importlib.metadata.entry_points(group='integrena.api_plugins')) + list(importlib.metadata.entry_points(group='integrena.worker_plugins')); bad_eps = ('energy' not in module_eps) or bool(legacy_eps); import connectors; import api.main; from config import RuntimeSettings; api.main.create_app(settings=RuntimeSettings.from_env({'INTEGRENA_ENV': 'local', 'INTEGRENA_ENABLED_MODULES': ''})); leaked = [m for m in ('runtime.worker', 'connectors.runtime', 'pubsub', 'confluent_kafka', 'polars', 'duckdb', 'pyiceberg', 'lxml', 'sharding', 'identity', 'control_plane', 'sample_saas') if m in sys.modules] + [m for m in sys.modules if m == 'energy' or m.startswith('energy.')]; sys.exit(1 if bad or bad_dirs or bad_eps or leaked else 0)"
+
 EXPOSE 8000
+STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
     CMD ["python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); status = resp.status; resp.close(); sys.exit(0 if status == 200 else 1)"]
