@@ -1,4 +1,4 @@
-"""Composition-root unit test verifying all 20 Layer-1 platform ORM tables share database.Base."""
+"""Composition-root unit tests verifying all 21 Layer-1 platform ORM tables and MT RLS parity."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from connections import (
     ConnectionRecord,
     SyncRunRecord,
 )
+from correlation.models import WorkflowCorrelationRecord
 from database import Base
 from delivery_ledger import DeliveryLedgerRecord
 from entity_map import GlobalEntityMapRecord
@@ -25,12 +26,39 @@ from notification.models import (
 )
 from policies import PolicyRecord
 from replay.models import ReplayLedgerRecord
+from sharding.migrations.tenant_overlay_specs import PLATFORM_OVERLAY_SPECS, PLATFORM_TENANT_TABLES
 from strace.models import TraceEventRecord
 from webhooks import WebhookEndpointRecord, WebhookEventRouteRecord
 
+EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
+    {
+        "delivery_ledger",
+        "audit_log",
+        "raw_event_audit",
+        "global_entity_map",
+        "connections",
+        "connection_entities",
+        "sync_runs",
+        "connection_oauth_tokens",
+        "trace_events",
+        "replay_ledger",
+        "webhook_endpoints",
+        "webhook_event_routes",
+        "policies",
+        "notification_routes",
+        "notification_templates",
+        "notification_cooldown_buckets",
+        "notification_records",
+        "notification_deliveries",
+        "notification_inbox_states",
+        "notification_user_preferences",
+        "platform_workflow_correlations",
+    }
+)
+
 
 @pytest.mark.unit
-def test_platform_base_metadata_composes_all_20_layer1_tables() -> None:
+def test_platform_base_metadata_composes_all_21_layer1_tables() -> None:
     registered_tablenames = {
         DeliveryLedgerRecord.__tablename__,
         AuditLogRecord.__tablename__,
@@ -52,28 +80,19 @@ def test_platform_base_metadata_composes_all_20_layer1_tables() -> None:
         NotificationDeliveryRecord.__tablename__,
         NotificationInboxStateRecord.__tablename__,
         NotificationUserPreferenceRecord.__tablename__,
+        WorkflowCorrelationRecord.__tablename__,
     }
-    expected = {
-        "delivery_ledger",
-        "audit_log",
-        "raw_event_audit",
-        "global_entity_map",
-        "connections",
-        "connection_entities",
-        "sync_runs",
-        "connection_oauth_tokens",
-        "trace_events",
-        "replay_ledger",
-        "webhook_endpoints",
-        "webhook_event_routes",
-        "policies",
-        "notification_routes",
-        "notification_templates",
-        "notification_cooldown_buckets",
-        "notification_records",
-        "notification_deliveries",
-        "notification_inbox_states",
-        "notification_user_preferences",
-    }
-    assert registered_tablenames == expected
-    assert expected.issubset(set(Base.metadata.tables.keys()))
+    assert registered_tablenames == EXPECTED_LAYER1_TABLES
+    assert EXPECTED_LAYER1_TABLES.issubset(set(Base.metadata.tables.keys()))
+
+
+@pytest.mark.unit
+def test_multi_tenant_rls_overlay_covers_every_layer1_platform_table() -> None:
+    """CI drift guard: every Layer-1 platform data-plane table MUST have MT RLS coverage."""
+    overlay_tables = frozenset(PLATFORM_TENANT_TABLES)
+    assert overlay_tables == EXPECTED_LAYER1_TABLES, (
+        f"MT RLS overlay drift detected. Missing: {EXPECTED_LAYER1_TABLES - overlay_tables}, "
+        f"Extra: {overlay_tables - EXPECTED_LAYER1_TABLES}"
+    )
+    spec_tables = frozenset(spec.table_name for spec in PLATFORM_OVERLAY_SPECS)
+    assert spec_tables == EXPECTED_LAYER1_TABLES

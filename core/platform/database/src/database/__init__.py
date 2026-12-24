@@ -1,4 +1,4 @@
-"""100% domain-agnostic async PostgreSQL engine, DeclarativeBase, UoW, Bulk Ingestor & interceptors."""
+"""100% domain-agnostic async PostgreSQL engine, DeclarativeBase, UoW, Bulk Ingestor, Partitioning & Retention."""
 
 from database.base import Base, utc_now
 from database.bulk_ingestor import (
@@ -8,6 +8,15 @@ from database.bulk_ingestor import (
     validate_sql_identifier,
 )
 from database.constants import (
+    DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
+    DEFAULT_DB_IDLE_IN_TX_TIMEOUT_MS,
+    DEFAULT_DB_MAX_OVERFLOW,
+    DEFAULT_DB_POOL_RECYCLE_SECONDS,
+    DEFAULT_DB_POOL_SIZE,
+    DEFAULT_DB_POOL_TIMEOUT_SECONDS,
+    DEFAULT_DB_STATEMENT_TIMEOUT_MS,
+    INLINE_JSONB_PAYLOAD_TOO_LARGE_CODE,
+    MAX_INLINE_JSONB_BYTES,
     MAX_PG_IDENTIFIER_LENGTH,
     PartitionCadence,
     PartitionDetachStatus,
@@ -23,8 +32,36 @@ from database.interceptors import (
     extract_postgres_error_metadata,
     intercept_db_errors,
 )
-from database.ports import SessionProviderPort
+from database.maintenance import DatabaseMaintenanceReport, run_database_maintenance
+from database.partitioning import (
+    DEFAULT_PARTITIONED_TABLES,
+    PartitionedTableSpec,
+    PartitionMaintenanceReport,
+    PartitionWindow,
+    build_attach_no_truncate_trigger_sql,
+    build_create_default_partition_sql,
+    build_create_partition_sql,
+    build_detach_partition_sql,
+    compute_partition_window,
+    detach_partition,
+    ensure_time_partitions,
+    format_partition_name,
+    generate_partition_windows,
+)
+from database.ports import (
+    AsyncSqlExecutorPort,
+    SessionProviderPort,
+    SqlRowsResultPort,
+    TransactionalSqlProviderPort,
+)
 from database.provider import DatabaseProvider, get_async_engine
+from database.retention import (
+    DEFAULT_PLATFORM_RETENTION_POLICIES,
+    RetentionPolicy,
+    RetentionRunSummary,
+    SqlAlchemyTableRetentionService,
+    build_chunked_retention_delete_sql,
+)
 from database.runners import run_db_read, run_db_write_result
 from database.uow import BaseSqlAlchemyUnitOfWork
 from database.utils import (
@@ -36,28 +73,61 @@ from database.utils import (
     normalize_to_standard_postgres,
     pgbouncer_transaction_connect_args,
     rewrite_dsn_to_test_db,
+    validate_inline_jsonb_payloads,
+    validate_inline_jsonb_size,
 )
 
 __all__ = [
+    "DEFAULT_DB_COMMAND_TIMEOUT_SECONDS",
+    "DEFAULT_DB_IDLE_IN_TX_TIMEOUT_MS",
+    "DEFAULT_DB_MAX_OVERFLOW",
+    "DEFAULT_DB_POOL_RECYCLE_SECONDS",
+    "DEFAULT_DB_POOL_SIZE",
+    "DEFAULT_DB_POOL_TIMEOUT_SECONDS",
+    "DEFAULT_DB_STATEMENT_TIMEOUT_MS",
+    "DEFAULT_PARTITIONED_TABLES",
+    "DEFAULT_PLATFORM_RETENTION_POLICIES",
+    "INLINE_JSONB_PAYLOAD_TOO_LARGE_CODE",
+    "MAX_INLINE_JSONB_BYTES",
     "MAX_PG_IDENTIFIER_LENGTH",
+    "AsyncSqlExecutorPort",
     "Base",
     "BaseSqlAlchemyUnitOfWork",
     "BulkRecordIngestorPort",
     "BulkScalarValue",
     "DatabaseConfigurationError",
     "DatabaseError",
+    "DatabaseMaintenanceReport",
     "DatabaseProvider",
     "DuplicateEntityError",
     "ForeignKeyViolationError",
     "PartitionCadence",
     "PartitionDetachStatus",
+    "PartitionMaintenanceReport",
+    "PartitionWindow",
+    "PartitionedTableSpec",
     "PostgresErrorCodes",
+    "RetentionPolicy",
+    "RetentionRunSummary",
     "SessionProviderPort",
     "SqlAlchemyBulkRecordIngestor",
+    "SqlAlchemyTableRetentionService",
+    "SqlRowsResultPort",
+    "TransactionalSqlProviderPort",
+    "build_attach_no_truncate_trigger_sql",
+    "build_chunked_retention_delete_sql",
+    "build_create_default_partition_sql",
+    "build_create_partition_sql",
+    "build_detach_partition_sql",
     "build_maintenance_dsn",
+    "compute_partition_window",
+    "detach_partition",
+    "ensure_time_partitions",
     "escape_ilike",
     "extract_database_name",
     "extract_postgres_error_metadata",
+    "format_partition_name",
+    "generate_partition_windows",
     "get_async_engine",
     "intercept_db_errors",
     "is_postgres_dsn",
@@ -65,8 +135,11 @@ __all__ = [
     "normalize_to_standard_postgres",
     "pgbouncer_transaction_connect_args",
     "rewrite_dsn_to_test_db",
+    "run_database_maintenance",
     "run_db_read",
     "run_db_write_result",
     "utc_now",
+    "validate_inline_jsonb_payloads",
+    "validate_inline_jsonb_size",
     "validate_sql_identifier",
 ]

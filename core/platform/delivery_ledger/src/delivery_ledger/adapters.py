@@ -12,7 +12,12 @@ from sqlalchemy.dialects.postgresql import Insert as PgInsert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import SessionProviderPort, run_db_read, run_db_write_result
+from database import (
+    SessionProviderPort,
+    run_db_read,
+    run_db_write_result,
+    validate_inline_jsonb_payloads,
+)
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import intercept_db_errors
 from delivery_ledger.domain import (
@@ -213,7 +218,11 @@ def validate_delivery_final_input(entry: DeliveryLedgerEntry) -> DomainError | N
             message="update_final() cannot transition a delivery ledger row back to IN_FLIGHT.",
             remediation_hint="Use claim_in_flight() to reclaim FAILED/RETRYING rows.",
         )
-    return None
+    return validate_inline_jsonb_payloads(
+        request_payload_json=entry.request_payload_json,
+        response_payload_json=entry.response_payload_json,
+        spill_hint="Spill large payloads to Object Storage via outbound_payload_uri.",
+    )
 
 
 def validate_delivery_claim_input(
@@ -227,6 +236,13 @@ def validate_delivery_claim_input(
                 remediation_hint="Construct entry via DeliveryLedgerEntry.in_flight(...).",
             )
         )
+    size_err = validate_inline_jsonb_payloads(
+        request_payload_json=entry.request_payload_json,
+        response_payload_json=entry.response_payload_json,
+        spill_hint="Spill large payloads to Object Storage via outbound_payload_uri.",
+    )
+    if size_err is not None:
+        return Result.fail(size_err)
     ts_candidate = now_utc if now_utc is not None else entry.created_at_utc
     if ts_candidate.tzinfo is None or ts_candidate.utcoffset() is None:
         return Result.fail(

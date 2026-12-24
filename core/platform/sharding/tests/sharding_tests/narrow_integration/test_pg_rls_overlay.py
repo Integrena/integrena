@@ -207,6 +207,14 @@ async def test_pg16_rls_isolation_composite_fk_lifecycle(
                         """
                     )
                 )
+                await s_a.execute(
+                    text(
+                        """
+                        INSERT INTO platform_workflow_correlations (id, module_name, correlation_key, workflow_id, workflow_type, signal_name)
+                        VALUES ('pwc_a1', 'sample_saas', 'corr-shared-1', 'wf-a-1', 'SampleWorkflow', 'sig_done')
+                        """
+                    )
+                )
 
         with bound_tenant_context(TenantContext(tenant_id="tenant-b", app_slug="platform")):
             async with tenant_db.transaction() as s_b:
@@ -226,6 +234,20 @@ async def test_pg16_rls_isolation_composite_fk_lifecycle(
                         """
                     )
                 )
+                await s_b.execute(
+                    text(
+                        """
+                        INSERT INTO platform_workflow_correlations (id, module_name, correlation_key, workflow_id, workflow_type, signal_name)
+                        VALUES ('pwc_b1', 'sample_saas', 'corr-shared-1', 'wf-b-1', 'SampleWorkflow', 'sig_done')
+                        """
+                    )
+                )
+                pwc_b = (
+                    await s_b.execute(
+                        text("SELECT id, correlation_key FROM platform_workflow_correlations")
+                    )
+                ).all()
+                assert pwc_b == [("pwc_b1", "corr-shared-1")]
                 slugs_b = (await s_b.execute(text("SELECT id, slug FROM connections"))).all()
                 assert slugs_b == [("conn_b1", "erp-prod")]
 

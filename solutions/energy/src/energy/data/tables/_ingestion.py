@@ -18,9 +18,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-import audit.models  # noqa: F401  # Registers raw_event_audit on Base.metadata for Energy FKs
 import connections.models  # noqa: F401  # Registers connections on Base.metadata for Energy FKs
-import delivery_ledger.models  # noqa: F401  # Registers delivery_ledger on Base.metadata for Energy FKs
 from database.base import Base, utc_now
 from seedwork import JsonDict
 

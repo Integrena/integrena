@@ -30,7 +30,7 @@ def test_sharding_manifest_factories_resolve_cleanly() -> None:
     cp_manifest = build_control_migrations_manifest()
     assert cp_manifest.name == "sharding"
     assert cp_manifest.migrations_dir.is_dir()
-    assert len(PLATFORM_TENANT_TABLES) == 20
+    assert len(PLATFORM_TENANT_TABLES) == 21
     assert callable(apply_module_tenant_overlays)
     with pytest.raises(ValueError, match="identifier"):
         enable_tenant_rls_on_table("bad;drop")

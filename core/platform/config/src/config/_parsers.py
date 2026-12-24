@@ -10,6 +10,11 @@ DEFAULT_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES: int = 16
 DEFAULT_TEMPORAL_DEFAULT_MAX_CONCURRENT_ACTIVITIES: int = 32
 DEFAULT_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES: int = 4
 DEFAULT_VEE_MAX_DECODED_TABLE_BYTES: int = 268_435_456  # 256 MiB
+DEFAULT_DB_POOL_SIZE: int = 10
+DEFAULT_DB_MAX_OVERFLOW: int = 20
+DEFAULT_DB_POOL_RECYCLE_SECONDS: int = 1800
+DEFAULT_DB_POOL_TIMEOUT_SECONDS: int = 30
+DEFAULT_DB_COMMAND_TIMEOUT_SECONDS: int = 30
 
 INSTANCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _MODULE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
@@ -76,6 +81,25 @@ def parse_positive_int(
         raise ValueError(f"Invalid {key} '{clean}'. Expected a positive integer.") from exc
     if parsed <= 0:
         raise ValueError(f"Invalid {key} '{clean}'. Expected a positive integer.")
+    return parsed
+
+
+def parse_non_negative_int(
+    environ: Mapping[str, str],
+    key: str,
+    *,
+    default: int,
+) -> int:
+    raw = environ.get(key)
+    if raw is None or not raw.strip():
+        return default
+    clean = raw.strip()
+    try:
+        parsed = int(clean)
+    except ValueError as exc:
+        raise ValueError(f"Invalid {key} '{clean}'. Expected a non-negative integer.") from exc
+    if parsed < 0:
+        raise ValueError(f"Invalid {key} '{clean}'. Expected a non-negative integer.")
     return parsed
 
 

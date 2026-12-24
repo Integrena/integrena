@@ -1764,9 +1764,7 @@ path = "energy.data.tables"
 depends_on = [
     "seedwork",
     "database",
-    "audit.models",
     "connections.models",
-    "delivery_ledger.models",
 ]
 
 [[modules]]

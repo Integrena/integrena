@@ -17,9 +17,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-import audit.models  # noqa: F401  # Registers raw_event_audit on Base.metadata for FK
 import connections.models  # noqa: F401  # Registers connections on Base.metadata for FK
-import delivery_ledger.models  # noqa: F401  # Registers delivery_ledger on Base.metadata for FK
 from database.base import Base, utc_now
 
 
@@ -84,9 +82,7 @@ class ProfileReadBatchRecord(Base):
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="RECEIVED")
     temporal_workflow_id: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
-    raw_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), nullable=True
-    )
+    raw_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     ack_timestamp_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
@@ -148,11 +144,9 @@ class ProfileReadCommandRecord(Base):
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), nullable=True
     )
     bronze_uri: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    delivery_ledger_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("delivery_ledger.id", ondelete="SET NULL"), nullable=True
-    )
+    delivery_ledger_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     status_delivery_ledger_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("delivery_ledger.id", ondelete="SET NULL"), nullable=True
+        String(64), nullable=True, index=True
     )
     records_published: Mapped[int] = mapped_column(
         Integer, nullable=False, default=0, server_default="0"

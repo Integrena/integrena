@@ -14,6 +14,15 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql
 
+from database.base import utc_now
+from database.constants import PartitionCadence
+from database.partitioning import (
+    build_attach_no_truncate_trigger_sql,
+    build_create_default_partition_sql,
+    build_create_partition_sql,
+    generate_partition_windows,
+)
+
 revision: str = "platform_0001"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
@@ -131,7 +140,7 @@ def upgrade() -> None:
 
     op.create_table(
         "audit_log",
-        sa.Column("id", sa.String(length=64), primary_key=True),
+        sa.Column("id", sa.String(length=64), nullable=False),
         sa.Column("actor_subject", sa.String(length=256), nullable=False),
         sa.Column("action", sa.String(length=64), nullable=False),
         sa.Column("resource_type", sa.String(length=64), nullable=False),
@@ -149,6 +158,7 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
+        sa.PrimaryKeyConstraint("id", "created_at_utc", name="pk_audit_log"),
         sa.CheckConstraint("btrim(actor_subject) <> ''", name="ck_audit_log_actor_non_blank"),
         sa.CheckConstraint("btrim(action) <> ''", name="ck_audit_log_action_non_blank"),
         sa.CheckConstraint(
@@ -156,7 +166,20 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("btrim(resource_id) <> ''", name="ck_audit_log_resource_id_non_blank"),
         sa.CheckConstraint("btrim(reason) <> ''", name="ck_audit_log_reason_non_blank"),
+        postgresql_partition_by="RANGE (created_at_utc)",
     )
+    anchor_utc = utc_now()
+    audit_log_windows = generate_partition_windows(
+        "audit_log",
+        PartitionCadence.MONTHLY,
+        anchor_utc,
+        periods_back=1,
+        periods_ahead=3,
+    )
+    for window in audit_log_windows:
+        op.execute(sa.text(build_create_partition_sql(window)))
+    op.execute(sa.text(build_create_default_partition_sql("audit_log")))
+    op.create_index("ix_audit_log_id", "audit_log", ["id"])
     op.create_index("ix_audit_log_actor_subject", "audit_log", ["actor_subject"])
     op.create_index("ix_audit_log_action", "audit_log", ["action"])
     op.create_index("ix_audit_log_resource_type", "audit_log", ["resource_type"])
@@ -185,18 +208,26 @@ def upgrade() -> None:
         EXECUTE FUNCTION prevent_audit_log_mutation();
         """
     )
+    # PostgreSQL 16 forbids BEFORE TRUNCATE triggers on partitioned parent tables;
+    # enforce immutability via REVOKE TRUNCATE + leaf-partition BEFORE TRUNCATE triggers.
+    op.execute("REVOKE TRUNCATE ON TABLE audit_log FROM PUBLIC")
+    for window in audit_log_windows:
+        op.execute(
+            sa.text(
+                build_attach_no_truncate_trigger_sql(
+                    window.partition_name, "prevent_audit_log_mutation"
+                )
+            )
+        )
     op.execute(
-        """
-        CREATE TRIGGER trg_audit_log_no_truncate
-        BEFORE TRUNCATE ON audit_log
-        FOR EACH STATEMENT
-        EXECUTE FUNCTION prevent_audit_log_mutation();
-        """
+        sa.text(
+            build_attach_no_truncate_trigger_sql("audit_log_default", "prevent_audit_log_mutation")
+        )
     )
 
     op.create_table(
         "trace_events",
-        sa.Column("id", sa.String(length=128), primary_key=True),
+        sa.Column("id", sa.String(length=128), nullable=False),
         sa.Column("trace_id", sa.String(length=128), nullable=False),
         sa.Column("parent_trace_id", sa.String(length=128), nullable=True),
         sa.Column("original_trace_id", sa.String(length=128), nullable=True),
@@ -210,7 +241,19 @@ def upgrade() -> None:
             nullable=False,
             server_default=sa.text("now()"),
         ),
+        sa.PrimaryKeyConstraint("id", "created_at_utc", name="pk_trace_events"),
+        postgresql_partition_by="RANGE (created_at_utc)",
     )
+    for window in generate_partition_windows(
+        "trace_events",
+        PartitionCadence.MONTHLY,
+        anchor_utc,
+        periods_back=1,
+        periods_ahead=3,
+    ):
+        op.execute(sa.text(build_create_partition_sql(window)))
+    op.execute(sa.text(build_create_default_partition_sql("trace_events")))
+    op.create_index("ix_trace_events_id", "trace_events", ["id"])
     op.create_index("ix_trace_events_trace_id", "trace_events", ["trace_id"])
     op.create_index("ix_trace_events_parent_trace_id", "trace_events", ["parent_trace_id"])
     op.create_index("ix_trace_events_original_trace_id", "trace_events", ["original_trace_id"])
@@ -1026,9 +1069,7 @@ def downgrade() -> None:
     op.drop_table("policies", if_exists=True)
     op.drop_table("webhook_event_routes", if_exists=True)
     op.drop_table("webhook_endpoints", if_exists=True)
-    op.execute("DROP TRIGGER IF EXISTS trg_audit_log_no_truncate ON audit_log")
     op.execute("DROP TRIGGER IF EXISTS trg_audit_log_immutable ON audit_log")
-    op.execute("DROP FUNCTION IF EXISTS prevent_audit_log_mutation()")
     op.drop_table("notification_user_preferences", if_exists=True)
     op.drop_table("notification_inbox_states", if_exists=True)
     op.drop_table("notification_deliveries", if_exists=True)
@@ -1045,4 +1086,5 @@ def downgrade() -> None:
     op.drop_table("replay_ledger", if_exists=True)
     op.drop_table("trace_events", if_exists=True)
     op.drop_table("audit_log", if_exists=True)
+    op.execute("DROP FUNCTION IF EXISTS prevent_audit_log_mutation()")
     op.drop_table("delivery_ledger", if_exists=True)

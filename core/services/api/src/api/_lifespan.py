@@ -137,7 +137,12 @@ def build_production_lifespan(
             else:
                 raw_db_provider = DatabaseProvider.from_url(
                     resolved.database_url,
+                    pool_size=resolved.db_pool_size,
+                    max_overflow=resolved.db_max_overflow,
+                    pool_recycle=resolved.db_pool_recycle_seconds,
+                    pool_timeout=float(resolved.db_pool_timeout_seconds),
                     statement_cache_size=resolved.db_statement_cache_size,
+                    command_timeout_seconds=float(resolved.db_command_timeout_seconds),
                 )
                 db_provider = raw_db_provider
                 object_storage = base_object_storage
