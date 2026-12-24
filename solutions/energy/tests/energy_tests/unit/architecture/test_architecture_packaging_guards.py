@@ -204,7 +204,11 @@ def test_dockerfiles_enforce_runtime_container_isolation() -> None:
     assert "--package api" not in runtime_df
     assert "--package http-api" not in runtime_df
 
-    # Enforce Docker supply-chain & build-performance best practices across all 3 Dockerfiles
+
+@pytest.mark.unit
+def test_dockerfiles_enforce_supply_chain_standards() -> None:
+    api_df = (_REPO_ROOT / "docker" / "Dockerfile.api").read_text(encoding="utf-8")
+    runtime_df = (_REPO_ROOT / "docker" / "Dockerfile.runtime").read_text(encoding="utf-8")
     web_df = (_REPO_ROOT / "docker" / "Dockerfile.web").read_text(encoding="utf-8")
     for name, df in (
         ("Dockerfile.api", api_df),
