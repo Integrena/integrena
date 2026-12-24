@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { KnownDataEntityKey, PlatformCapability } from '../domain';
+import { PlatformCapability } from '../domain';
 import { CockpitShell } from '../presentation/layout/CockpitShell';
 import { NotificationsPage } from '../presentation/pages';
 import { renderWithCockpit } from '../testing';
@@ -63,7 +63,7 @@ describe('NotificationsPage', () => {
     await user.click(inspectButtons[0]!);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
       q: 'FDR-NORTH-12',
     });
   });

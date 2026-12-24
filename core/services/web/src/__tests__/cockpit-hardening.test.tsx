@@ -6,7 +6,6 @@ import { CockpitAuthRoot } from '../app/OidcAuthBridge';
 import { OpsCockpitProvider, useOperatorSession } from '../application';
 import {
   expandClaimsToCapabilities,
-  KnownDataEntityKey,
   ReplayStage,
   ReplayTargetType,
 } from '../domain';
@@ -84,7 +83,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
 
   it('renders branching VisualPipelineCard DAG and drills into target screen on stage click', async () => {
     const onNavigate = vi.fn();
-    renderWithCockpit(
+    const { queryClient } = renderWithCockpit(
       <VisualPipelineCard
         pipeline={{
           pipelineId: 'ami_fanout',
@@ -104,6 +103,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
     );
 
     expect(screen.getByText('→ MDM Egress · Quarantine Sink')).toBeInTheDocument();
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: /^Quarantine Sink/ }));
     expect(onNavigate).toHaveBeenCalledWith({ to: '/quarantine' });
@@ -111,7 +111,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
 
   it('routes outage_feeder_escalation stages (last_gasp, feeder_group, oms_publish) to Meter Events and Deliveries', async () => {
     const onNavigate = vi.fn();
-    renderWithCockpit(
+    const { queryClient } = renderWithCockpit(
       <VisualPipelineCard
         pipeline={{
           pipelineId: 'outage_feeder_escalation',
@@ -151,17 +151,18 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
       />,
     );
 
+    await waitFor(() => expect(queryClient.isFetching()).toBe(0));
     const user = userEvent.setup({ delay: null });
     await user.click(screen.getByRole('button', { name: /^HES Last-Gasp Events/ }));
     expect(onNavigate).toHaveBeenLastCalledWith({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
     });
 
     await user.click(screen.getByRole('button', { name: /^Feeder \/ Transformer Lease/ }));
     expect(onNavigate).toHaveBeenLastCalledWith({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
     });
 
     await user.click(screen.getByRole('button', { name: /^OMS Outage Publication/ }));
@@ -208,7 +209,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
     const user = userEvent.setup({ delay: null });
     await user.click(menuButton);
     expect(
-      await screen.findByRole('navigation', { name: 'Mobile Energy Operations Navigation' }),
+      await screen.findByRole('navigation', { name: 'Mobile Operations Navigation' }),
     ).toBeInTheDocument();
   });
 });

@@ -15,6 +15,7 @@ import { ArrowUpRight, Lock, RefreshCw } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   useConnectionEntityRecordDetail,
+  useDataEntities,
   useDataEntityRecordDetail,
   useOperatorSession,
   useWorkflowDetail,
@@ -69,6 +70,7 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
     connectionScope ? '' : recordId,
   );
   const detailQuery = connectionScope ? connDetailQuery : explorerDetailQuery;
+  const entitiesQuery = useDataEntities();
   const [replaySeed, setReplaySeed] = useState<ReplaySeed | null>(null);
 
   const detail = detailQuery.data;
@@ -199,7 +201,11 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
           </TabsList>
 
           <TabsContent value="data" className="m-0 space-y-6 outline-none">
-            <RecordDataTab detail={detail} onNavigate={onNavigate} />
+            <RecordDataTab
+              detail={detail}
+              entities={entitiesQuery.data}
+              onNavigate={onNavigate}
+            />
           </TabsContent>
 
           <TabsContent value="pipeline" className="m-0 space-y-6 outline-none">

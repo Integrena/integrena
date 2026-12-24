@@ -3,7 +3,7 @@ import { LogOut } from 'lucide-react';
 import React from 'react';
 
 export interface CockpitSessionFooterProps {
-  readonly utilityId: string;
+  readonly cellId: string;
   readonly operatorDisplayName: string;
   readonly operatorInitial: string;
   readonly operatorRoleLabel: string;
@@ -12,7 +12,7 @@ export interface CockpitSessionFooterProps {
 }
 
 export function CockpitSessionFooter({
-  utilityId,
+  cellId,
   operatorDisplayName,
   operatorInitial,
   operatorRoleLabel,
@@ -23,10 +23,10 @@ export function CockpitSessionFooter({
     <div className="space-y-2.5 border-t border-sidebar-border p-3 text-xs">
       <div className="rounded-lg border border-sidebar-border bg-muted/40 px-2.5 py-2">
         <div className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-          Utility Cell
+          Integration Cell
         </div>
         <div className="mt-0.5 truncate font-mono text-xs font-semibold text-foreground">
-          {utilityId}
+          {cellId}
         </div>
       </div>
 

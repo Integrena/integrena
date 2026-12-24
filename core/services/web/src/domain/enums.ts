@@ -78,35 +78,6 @@ export const DeliveryStatus = {
 
 export type DeliveryStatusValue = (typeof DeliveryStatus)[keyof typeof DeliveryStatus];
 
-export const MeterEventCategory = {
-  OUTAGE: 'OUTAGE',
-  TAMPER: 'TAMPER',
-  POWER_QUALITY: 'POWER_QUALITY',
-  HARDWARE: 'HARDWARE',
-  COMMUNICATION: 'COMMUNICATION',
-} as const;
-
-export type MeterEventCategoryValue =
-  (typeof MeterEventCategory)[keyof typeof MeterEventCategory];
-
-export const MeterEventStatus = {
-  OPEN: 'OPEN',
-  ESCALATING: 'ESCALATING',
-  ESCALATED: 'ESCALATED',
-  RESOLVED: 'RESOLVED',
-} as const;
-
-export type MeterEventStatusValue = (typeof MeterEventStatus)[keyof typeof MeterEventStatus];
-
-export const MeterEventSeverity = {
-  SINGLE_METER: 'SINGLE_METER',
-  TRANSFORMER: 'TRANSFORMER',
-  FEEDER: 'FEEDER',
-} as const;
-
-export type MeterEventSeverityValue =
-  (typeof MeterEventSeverity)[keyof typeof MeterEventSeverity];
-
 export const CertExpiryStatus = {
   HEALTHY: 'HEALTHY',
   WARNING: 'WARNING',
@@ -204,36 +175,6 @@ export const OperatorAuditAction = {
 export type OperatorAuditActionValue =
   (typeof OperatorAuditAction)[keyof typeof OperatorAuditAction];
 
-export const QuarantineReasonCode = {
-  UNKNOWN_METER_ASSET: 'UNKNOWN_METER_ASSET',
-  INVALID_TIMESTAMP: 'INVALID_TIMESTAMP',
-  AMBIGUOUS_DST_MISSING_OFFSET: 'AMBIGUOUS_DST_MISSING_OFFSET',
-  NEGATIVE_CONSUMPTION_VALUE: 'NEGATIVE_CONSUMPTION_VALUE',
-  IMPLAUSIBLE_SPIKE_THRESHOLD: 'IMPLAUSIBLE_SPIKE_THRESHOLD',
-  UNSUPPORTED_UNIT_OR_OBIS: 'UNSUPPORTED_UNIT_OR_OBIS',
-  MALFORMED_RECORD_SCHEMA: 'MALFORMED_RECORD_SCHEMA',
-} as const;
-
-export type QuarantineReasonCodeValue =
-  (typeof QuarantineReasonCode)[keyof typeof QuarantineReasonCode];
-
-export const KnownDataEntityKey = {
-  CONSUMERS: 'consumers',
-  PREMISES: 'premises',
-  SERVICE_POINTS: 'service_points',
-  METER_ASSETS: 'meter_assets',
-  METER_HES_BINDINGS: 'meter_hes_bindings',
-  GRID_TOPOLOGY: 'grid_topology',
-  SERVICE_ORDERS: 'service_orders',
-  WORK_ORDERS: 'work_orders',
-  METER_EVENTS: 'meter_events',
-  DEVICE_COMMANDS: 'device_commands',
-  INTERVAL_READINGS: 'interval_readings',
-} as const;
-
-export type KnownDataEntityKeyValue =
-  (typeof KnownDataEntityKey)[keyof typeof KnownDataEntityKey];
-
 export const DataEntityStorageTier = {
   POSTGRES: 'POSTGRES',
   LAKEHOUSE_PARQUET: 'LAKEHOUSE_PARQUET',
@@ -255,19 +196,18 @@ export const EntityColumnDataType = {
 export type EntityColumnDataTypeValue =
   (typeof EntityColumnDataType)[keyof typeof EntityColumnDataType];
 
-export const ConnectionCategory = {
-  HES: 'HES',
-  MDM: 'MDM',
+export const PlatformConnectionCategory = {
   ERP: 'ERP',
-  OMS: 'OMS',
-  GIS: 'GIS',
-  EAM: 'EAM',
   MESSAGING: 'MESSAGING',
   GATEWAY: 'GATEWAY',
   GENERIC: 'GENERIC',
 } as const;
 
-export type ConnectionCategoryValue = (typeof ConnectionCategory)[keyof typeof ConnectionCategory];
+export type PlatformConnectionCategoryValue =
+  (typeof PlatformConnectionCategory)[keyof typeof PlatformConnectionCategory];
+
+/** Open-closed connection category value discovered dynamically from backend connector manifests. */
+export type ConnectionCategoryValue = string;
 
 export const ConnectionProtocol = {
   REST: 'REST',
@@ -318,13 +258,13 @@ const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolE
   [ConnectionProtocol.REST]: {
     inputType: 'url',
     label: 'Endpoint URL',
-    placeholder: 'https://sap-isu.utility.internal/api',
+    placeholder: 'https://api.example.internal/v1',
     supportsDiscovery: true,
   },
   [ConnectionProtocol.SOAP]: {
     inputType: 'url',
     label: 'SOAP Endpoint URL',
-    placeholder: 'https://hes.utility.internal/soap',
+    placeholder: 'https://soap.example.internal/service',
     supportsDiscovery: true,
   },
   [ConnectionProtocol.KAFKA]: {
@@ -336,13 +276,13 @@ const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolE
   [ConnectionProtocol.SFTP]: {
     inputType: 'text',
     label: 'SFTP Endpoint',
-    placeholder: 'sftp://files.utility.internal:22/drops',
+    placeholder: 'sftp://files.example.internal:22/drops',
     supportsDiscovery: false,
   },
   [ConnectionProtocol.WEBHOOK]: {
     inputType: 'url',
     label: 'Ingress / Base URL',
-    placeholder: 'https://api.utility.internal/api/v1/ingress/oracle-mdm',
+    placeholder: 'https://api.example.internal/api/v1/ingress/source',
     supportsDiscovery: false,
   },
 };
@@ -368,36 +308,8 @@ export const ConnectionTestStatus = {
 export type ConnectionTestStatusValue =
   (typeof ConnectionTestStatus)[keyof typeof ConnectionTestStatus];
 
-export const CanonicalSyncEntityType = {
-  CONSUMER: 'CONSUMER',
-  PREMISE: 'PREMISE',
-  SERVICE_POINT: 'SERVICE_POINT',
-  METER_ASSET: 'METER_ASSET',
-  METER_HES_BINDING: 'METER_HES_BINDING',
-  GRID_TOPOLOGY: 'GRID_TOPOLOGY',
-  SERVICE_ORDER: 'SERVICE_ORDER',
-  WORK_ORDER: 'WORK_ORDER',
-  INTERVAL_READINGS: 'INTERVAL_READINGS',
-} as const;
-
-export type CanonicalSyncEntityTypeValue =
-  (typeof CanonicalSyncEntityType)[keyof typeof CanonicalSyncEntityType];
-
-const CANONICAL_TYPE_TO_DATA_KEY: Readonly<Record<string, string>> = {
-  [CanonicalSyncEntityType.CONSUMER]: KnownDataEntityKey.CONSUMERS,
-  [CanonicalSyncEntityType.PREMISE]: KnownDataEntityKey.PREMISES,
-  [CanonicalSyncEntityType.SERVICE_POINT]: KnownDataEntityKey.SERVICE_POINTS,
-  [CanonicalSyncEntityType.METER_ASSET]: KnownDataEntityKey.METER_ASSETS,
-  [CanonicalSyncEntityType.METER_HES_BINDING]: KnownDataEntityKey.METER_HES_BINDINGS,
-  [CanonicalSyncEntityType.GRID_TOPOLOGY]: KnownDataEntityKey.GRID_TOPOLOGY,
-  [CanonicalSyncEntityType.SERVICE_ORDER]: KnownDataEntityKey.SERVICE_ORDERS,
-  [CanonicalSyncEntityType.WORK_ORDER]: KnownDataEntityKey.WORK_ORDERS,
-  [CanonicalSyncEntityType.INTERVAL_READINGS]: KnownDataEntityKey.INTERVAL_READINGS,
-};
-
-export function canonicalEntityTypeToDataKey(canonicalType: string): string | null {
-  return CANONICAL_TYPE_TO_DATA_KEY[canonicalType.trim().toUpperCase()] ?? null;
-}
+/** Open-closed canonical entity type declared dynamically by active backend solution modules. */
+export type CanonicalSyncEntityTypeValue = string;
 
 export const SyncMode = {
   MANUAL: 'MANUAL',

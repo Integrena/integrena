@@ -1,7 +1,4 @@
 import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
   Badge,
   Button,
   PageHeader,
@@ -9,7 +6,7 @@ import {
   type SearchableSelectOption,
 } from '@integrena/ui';
 import type { PaginationState } from '@tanstack/react-table';
-import { AlertTriangle, ChevronDown, ChevronUp, Lock, RefreshCw } from 'lucide-react';
+import { Lock, RefreshCw } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   useDataEntities,
@@ -18,17 +15,14 @@ import {
   useOperatorSession,
   useOrphanQualityReport,
 } from '../../application';
-import {
-  canViewUnmaskedPii,
-  DataEntityStorageTier,
-  KnownDataEntityKey,
-} from '../../domain';
+import { canViewUnmaskedPii, DataEntityStorageTier } from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
   EntityRecordsGrid,
   formatInteger,
 } from '../shared';
+import { OrphanQualityAlert } from './data-explorer/OrphanQualityAlert';
 
 export interface DataExplorerPageProps {
   readonly initialEntityKey?: string;
@@ -40,7 +34,7 @@ export interface DataExplorerPageProps {
 const DEFAULT_PAGE_SIZE = 50;
 
 export function DataExplorerPage({
-  initialEntityKey = KnownDataEntityKey.METER_ASSETS,
+  initialEntityKey = '',
   initialQuery = '',
   initialBatchId = '',
   onNavigate,
@@ -51,7 +45,6 @@ export function DataExplorerPage({
   const [entityKey, setEntityKey] = useState<string>(initialEntityKey);
   const [searchInput, setSearchInput] = useState<string>(initialQuery);
   const [batchIdFilter, setBatchIdFilter] = useState<string>(initialBatchId);
-  const [orphansExpanded, setOrphansExpanded] = useState(false);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: DEFAULT_PAGE_SIZE,
@@ -74,16 +67,15 @@ export function DataExplorerPage({
   }, [catalog, entityKey]);
 
   const effectiveEntityKey = activeSpec?.entityKey ?? entityKey;
+  const activeStorageTier = activeSpec?.storageTier ?? DataEntityStorageTier.POSTGRES;
+  const supportsBatchFilter = activeStorageTier === DataEntityStorageTier.LAKEHOUSE_PARQUET;
   const debouncedQuery = useDebouncedValue(searchInput.trim(), 250);
 
   const recordsQuery = useDataEntityRecords({
     entityKey: effectiveEntityKey,
     query: debouncedQuery || undefined,
     batchId:
-      effectiveEntityKey === KnownDataEntityKey.INTERVAL_READINGS &&
-      batchIdFilter.trim().length > 0
-        ? batchIdFilter.trim()
-        : undefined,
+      supportsBatchFilter && batchIdFilter.trim().length > 0 ? batchIdFilter.trim() : undefined,
     limit: pagination.pageSize,
     offset: pagination.pageIndex * pagination.pageSize,
   });
@@ -91,9 +83,8 @@ export function DataExplorerPage({
   const rows = recordsQuery.data?.rows ?? [];
   const columns = recordsQuery.data?.columns ?? activeSpec?.columns ?? [];
   const totalCount = recordsQuery.data?.totalCount ?? activeSpec?.totalCount ?? 0;
-  const activeEntityLabel = recordsQuery.data?.label ?? activeSpec?.label ?? 'Meter Assets';
+  const activeEntityLabel = recordsQuery.data?.label ?? activeSpec?.label ?? 'Records';
   const activePrimaryKey = activeSpec?.primaryKey ?? 'id';
-  const activeStorageTier = activeSpec?.storageTier ?? DataEntityStorageTier.POSTGRES;
   const isPiiMasked = Boolean(recordsQuery.data?.piiMasked);
 
   const selectOptions = useMemo<readonly SearchableSelectOption[]>(
@@ -124,12 +115,6 @@ export function DataExplorerPage({
         searchString: `${item.label} ${item.entityKey} ${item.canonicalEntityType}`,
       })),
     [catalog, effectiveEntityKey, hasPiiViewer, recordsQuery.data],
-  );
-
-  const orphanReport = orphanQuery.data;
-  const nonZeroOrphans = useMemo(
-    () => (orphanReport?.checks ?? []).filter((c) => c.orphanCount > 0),
-    [orphanReport?.checks],
   );
 
   return (
@@ -168,54 +153,13 @@ export function DataExplorerPage({
         }}
       />
 
-      {orphanReport && orphanReport.totalOrphanCount > 0 ? (
-        <Alert className="border-status-warning-border bg-status-warning-bg/40">
-          <AlertTriangle aria-hidden="true" className="h-4 w-4 text-status-warning-fg" />
-          <div className="flex w-full flex-col gap-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <AlertTitle className="text-sm font-medium text-foreground">
-                {formatInteger(orphanReport.totalOrphanCount)} cross-entity business-key references
-                pending upstream sync
-              </AlertTitle>
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-expanded={orphansExpanded}
-                onClick={() => setOrphansExpanded((prev) => !prev)}
-                className="gap-1 text-xs"
-              >
-                <span>{orphansExpanded ? 'Hide checks' : 'View checks'}</span>
-                {orphansExpanded ? (
-                  <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
-                ) : (
-                  <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
-                )}
-              </Button>
-            </div>
-            {orphansExpanded ? (
-              <AlertDescription className="grid grid-cols-1 gap-2 pt-1 sm:grid-cols-2 lg:grid-cols-3">
-                {nonZeroOrphans.map((check) => (
-                  <button
-                    key={check.checkKey}
-                    type="button"
-                    onClick={() => {
-                      setEntityKey(check.sourceEntityKey);
-                      setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-                    }}
-                    className="flex cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-card px-3 py-2 text-left text-xs transition-colors hover:border-primary/40 hover:bg-muted/40"
-                  >
-                    <span className="min-w-0 truncate text-foreground">{check.label}</span>
-                    <Badge variant="outline" className="shrink-0 font-mono tabular-nums">
-                      {formatInteger(check.orphanCount)}
-                    </Badge>
-                  </button>
-                ))}
-              </AlertDescription>
-            ) : null}
-          </div>
-        </Alert>
-      ) : null}
+      <OrphanQualityAlert
+        report={orphanQuery.data}
+        onSelectEntity={(nextKey) => {
+          setEntityKey(nextKey);
+          setPagination((prev) => ({ ...prev, pageIndex: 0 }));
+        }}
+      />
 
       <div className="flex flex-col justify-between gap-4 border-b border-border pb-4 sm:flex-row sm:items-center">
         <div className="w-full sm:max-w-sm">
@@ -225,7 +169,8 @@ export function DataExplorerPage({
             value={effectiveEntityKey}
             onChange={(next) => {
               setEntityKey(next);
-              if (next !== KnownDataEntityKey.INTERVAL_READINGS) {
+              const nextSpec = catalog.find((item) => item.entityKey === next);
+              if (nextSpec?.storageTier !== DataEntityStorageTier.LAKEHOUSE_PARQUET) {
                 setBatchIdFilter('');
               }
               setPagination((prev) => ({ ...prev, pageIndex: 0 }));
@@ -268,13 +213,9 @@ export function DataExplorerPage({
         onPaginationChange={setPagination}
         searchValue={searchInput}
         onSearchChange={setSearchInput}
-        batchIdFilter={
-          effectiveEntityKey === KnownDataEntityKey.INTERVAL_READINGS ? batchIdFilter : undefined
-        }
+        batchIdFilter={supportsBatchFilter ? batchIdFilter : undefined}
         onClearBatchFilter={
-          effectiveEntityKey === KnownDataEntityKey.INTERVAL_READINGS && batchIdFilter
-            ? () => setBatchIdFilter('')
-            : undefined
+          supportsBatchFilter && batchIdFilter ? () => setBatchIdFilter('') : undefined
         }
         filterResetKey={`${orgUnitId}|${effectiveEntityKey}|${debouncedQuery}|${batchIdFilter}`}
         ariaLabel="Data Explorer records table"

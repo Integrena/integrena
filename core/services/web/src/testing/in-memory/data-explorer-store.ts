@@ -3,7 +3,6 @@ import {
   type DataEntityCatalogItem,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
-  KnownDataEntityKey,
   type OrphanQualityReport,
 } from '../../domain';
 import type { ListEntityRecordsParams } from '../../ports';
@@ -80,7 +79,7 @@ export class InMemoryDataExplorerStore {
   public buildRecordDetailFixture(entityKey: string, recordId: string): DataEntityRecordDetail {
     const spec =
       SEED_DATA_CATALOG.find((item) => item.entityKey === entityKey) ?? SEED_DATA_CATALOG[0]!;
-    const isMeterEvent = spec.entityKey === KnownDataEntityKey.METER_EVENTS;
+    const isMeterEvent = spec.entityKey === 'meter_events';
     return {
       entityKey: spec.entityKey,
       recordId,
@@ -175,8 +174,8 @@ export class InMemoryDataExplorerStore {
         {
           checkKey: 'meter_assets_missing_hes_binding',
           label: 'Active Meter Assets without a Head-End System routing binding',
-          sourceEntityKey: KnownDataEntityKey.METER_ASSETS,
-          targetEntityKey: KnownDataEntityKey.METER_HES_BINDINGS,
+          sourceEntityKey: 'meter_assets',
+          targetEntityKey: 'meter_hes_bindings',
           orphanCount: 1,
           sampleKeys: ['M-200'],
         },

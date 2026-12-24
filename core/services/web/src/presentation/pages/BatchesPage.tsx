@@ -24,19 +24,19 @@ import {
   TableProperties,
 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import { useBatches, useDebouncedValue, useOperatorSession } from '../../application';
+import { useBatches, useDataEntities, useDebouncedValue, useOperatorSession } from '../../application';
 import {
   type BatchManifest,
   BatchStatus,
   type BatchStatusValue,
   canOperateCockpit,
-  KnownDataEntityKey,
   ReplayStage,
   ReplayTargetType,
 } from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
+  findLakehouseEntityKey,
   formatInteger,
   mapOpsStatusTone,
   RawSnippetSheet,
@@ -86,6 +86,8 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
   });
 
   const batches = batchesQuery.data?.items ?? [];
+  const entitiesQuery = useDataEntities();
+  const lakehouseEntityKey = findLakehouseEntityKey(entitiesQuery.data);
 
   const columns = useMemo<ColumnDef<BatchManifest>[]>(
     () => [
@@ -200,7 +202,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
                   onClick={() =>
                     onNavigate({
                       to: '/explorer',
-                      entityKey: KnownDataEntityKey.INTERVAL_READINGS,
+                      ...(lakehouseEntityKey ? { entityKey: lakehouseEntityKey } : {}),
                       batchId: b.id,
                     })
                   }
@@ -240,7 +242,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
         },
       },
     ],
-    [canReplay, onNavigate],
+    [canReplay, lakehouseEntityKey, onNavigate],
   );
 
   return (

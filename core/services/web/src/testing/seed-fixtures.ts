@@ -19,13 +19,12 @@ import {
   type LiveExtractionProgress,
   OperatorAuditAction,
   type PipelineSummary,
-  QuarantineReasonCode,
   type QuarantineRow,
   type RawSnippet,
 } from '../domain';
 
 export const SEED_HEALTH_OVERVIEW: HealthOverview = {
-  utilityId: 'reference-sandbox',
+  cellId: 'reference-sandbox',
   env: 'local',
   intervalCompletenessPct: 99.42,
   rawRows24h: 120_000,
@@ -121,7 +120,7 @@ export const SEED_QUARANTINE_ROWS: Readonly<Record<string, readonly QuarantineRo
   ig_bat_01J9AMI0001: [
     {
       meterSerial: 'M-100',
-      reasonCode: QuarantineReasonCode.UNKNOWN_METER_ASSET,
+      reasonCode: 'UNKNOWN_METER_ASSET',
       remediationHint:
         'Enroll meter M-100 in the utility MeterAsset registry, then click Reprocess Quarantine.',
       intervalStartUtc: '2026-12-08T11:00:00Z',
@@ -133,7 +132,7 @@ export const SEED_QUARANTINE_ROWS: Readonly<Record<string, readonly QuarantineRo
     },
     {
       meterSerial: 'M-204',
-      reasonCode: QuarantineReasonCode.NEGATIVE_CONSUMPTION_VALUE,
+      reasonCode: 'NEGATIVE_CONSUMPTION_VALUE',
       remediationHint:
         'Verify net-metering register configuration for meter M-204 before reprocessing.',
       intervalStartUtc: '2026-12-08T11:15:00Z',

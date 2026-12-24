@@ -1,12 +1,6 @@
 import { StatusTone } from '@integrena/ui';
 import { describe, expect, it } from 'vitest';
-import {
-  ConnectionStatus,
-  ConnectionTestStatus,
-  MeterEventCategory,
-  MeterEventSeverity,
-  MeterEventStatus,
-} from '../domain';
+import { ConnectionStatus, ConnectionTestStatus } from '../domain';
 import {
   formatLayerLabel,
   mapOpsStatusTone,
@@ -42,26 +36,26 @@ describe('resolveConnectionStatusBadge', () => {
   });
 });
 
-describe('MeterEvent status, severity, category & layer mappings', () => {
-  it('maps all MeterEventStatus values to expected tones', () => {
-    expect(mapOpsStatusTone(MeterEventStatus.OPEN)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventStatus.ESCALATING)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventStatus.ESCALATED)).toBe(StatusTone.CRITICAL);
-    expect(mapOpsStatusTone(MeterEventStatus.RESOLVED)).toBe(StatusTone.HEALTHY);
+describe('Operational status, severity, category & layer mappings', () => {
+  it('maps operational incident status values to expected tones', () => {
+    expect(mapOpsStatusTone('OPEN')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('ESCALATING')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('ESCALATED')).toBe(StatusTone.CRITICAL);
+    expect(mapOpsStatusTone('RESOLVED')).toBe(StatusTone.HEALTHY);
   });
 
-  it('maps all MeterEventSeverity values to expected tones', () => {
-    expect(mapOpsStatusTone(MeterEventSeverity.SINGLE_METER)).toBe(StatusTone.NEUTRAL);
-    expect(mapOpsStatusTone(MeterEventSeverity.TRANSFORMER)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventSeverity.FEEDER)).toBe(StatusTone.CRITICAL);
+  it('maps severity values to expected tones', () => {
+    expect(mapOpsStatusTone('SINGLE_METER')).toBe(StatusTone.NEUTRAL);
+    expect(mapOpsStatusTone('TRANSFORMER')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('FEEDER')).toBe(StatusTone.CRITICAL);
   });
 
-  it('maps all MeterEventCategory values to expected tones', () => {
-    expect(mapOpsStatusTone(MeterEventCategory.OUTAGE)).toBe(StatusTone.CRITICAL);
-    expect(mapOpsStatusTone(MeterEventCategory.TAMPER)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventCategory.POWER_QUALITY)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventCategory.HARDWARE)).toBe(StatusTone.WARNING);
-    expect(mapOpsStatusTone(MeterEventCategory.COMMUNICATION)).toBe(StatusTone.NEUTRAL);
+  it('maps event category values to expected tones', () => {
+    expect(mapOpsStatusTone('OUTAGE')).toBe(StatusTone.CRITICAL);
+    expect(mapOpsStatusTone('TAMPER')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('POWER_QUALITY')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('HARDWARE')).toBe(StatusTone.WARNING);
+    expect(mapOpsStatusTone('COMMUNICATION')).toBe(StatusTone.NEUTRAL);
   });
 
   it('formats METER_EVENT trace layer label cleanly', () => {

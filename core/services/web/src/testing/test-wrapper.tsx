@@ -37,8 +37,8 @@ export function renderWithCockpit(
 
   const mergedSession: Partial<OperatorSessionState> = {
     isAuthenticated: true,
-    subject: 'test-operator@utility.internal',
-    utilityId: 'reference-sandbox',
+    subject: 'test-operator@example.internal',
+    cellId: 'reference-sandbox',
     orgUnitId: 'opco_root',
     availableOrgUnits: ['opco_root', 'div_north'],
     capabilities: DEV_SANDBOX_CAPABILITIES,

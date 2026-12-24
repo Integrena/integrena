@@ -65,7 +65,7 @@ export class OperationsHttpClient {
       raw,
       HealthOverviewWireSchema,
       (w) => ({
-        utilityId: w.utility_id,
+        cellId: w.utility_id,
         env: w.env,
         intervalCompletenessPct: w.interval_completeness_pct,
         rawRows24h: w.raw_rows_24h,

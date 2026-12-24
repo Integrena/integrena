@@ -1,6 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router';
 import React from 'react';
-import { KnownDataEntityKey } from '../../domain';
 import { DataExplorerPage } from '../../presentation/pages';
 import { useCockpitNavigate } from '../-use-cockpit-navigate';
 
@@ -27,7 +26,7 @@ function ExplorerRouteComponent(): React.JSX.Element {
   const onNavigate = useCockpitNavigate();
   return (
     <DataExplorerPage
-      initialEntityKey={entityKey ?? KnownDataEntityKey.METER_ASSETS}
+      initialEntityKey={entityKey}
       initialQuery={q ?? ''}
       initialBatchId={batchId ?? ''}
       onNavigate={onNavigate}

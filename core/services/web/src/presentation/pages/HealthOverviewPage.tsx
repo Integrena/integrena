@@ -1,9 +1,14 @@
 import { Button, PageHeader, Skeleton, StatCard } from '@integrena/ui';
 import { Activity, AlertTriangle, ArrowRight, Layers, RefreshCw, Send, Zap } from 'lucide-react';
 import React from 'react';
-import { useHealthOverview, useWorkflows } from '../../application';
-import { KnownDataEntityKey } from '../../domain';
-import { ApiProblemBanner, type CockpitNavigateFn, formatInteger, formatPercentage } from '../shared';
+import { useDataEntities, useHealthOverview, useWorkflows } from '../../application';
+import {
+  ApiProblemBanner,
+  type CockpitNavigateFn,
+  findEntityKeyByPrimaryKey,
+  formatInteger,
+  formatPercentage,
+} from '../shared';
 import { HealthQuickSearchCard } from './health/HealthQuickSearchCard';
 import { RecentActivitySection } from './health/RecentActivitySection';
 import { RowReconciliationCard } from './health/RowReconciliationCard';
@@ -15,6 +20,8 @@ export interface HealthOverviewPageProps {
 export function HealthOverviewPage({ onNavigate }: HealthOverviewPageProps): React.JSX.Element {
   const healthQuery = useHealthOverview();
   const workflowsQuery = useWorkflows({ pageSize: 8 });
+  const entitiesQuery = useDataEntities();
+  const eventEntityKey = findEntityKeyByPrimaryKey(entitiesQuery.data, 'external_event_id');
   const overview = healthQuery.data;
   const isRefreshing = healthQuery.isFetching || workflowsQuery.isFetching;
 
@@ -120,7 +127,11 @@ export function HealthOverviewPage({ onNavigate }: HealthOverviewPageProps): Rea
                 }
                 icon={<Zap aria-hidden="true" />}
                 onClick={() =>
-                  onNavigate({ to: '/explorer', entityKey: KnownDataEntityKey.METER_EVENTS })
+                  onNavigate(
+                    eventEntityKey
+                      ? { to: '/explorer', entityKey: eventEntityKey }
+                      : { to: '/explorer' },
+                  )
                 }
               />
             </div>

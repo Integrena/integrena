@@ -40,7 +40,7 @@ export interface OpsPage<TItem> {
 }
 
 export interface HealthOverview {
-  readonly utilityId: string;
+  readonly cellId: string;
   readonly env: string;
   readonly intervalCompletenessPct: number | null;
   readonly rawRows24h: number;

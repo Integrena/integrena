@@ -4,9 +4,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   authTypeRequiresSecretRef,
   ConnectionAuthType,
-  ConnectionCategory,
   ConnectionProtocol,
   getProtocolEndpointMeta,
+  PlatformConnectionCategory,
 } from '../domain';
 import { ConnectionDetailPage, CreateConnectionPage } from '../presentation/pages';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
@@ -99,7 +99,7 @@ describe('Connection Protocol & Auth Regressions', () => {
     const created = await repo.createConnection({
       slug: 'kafka-hes-bus',
       name: 'HES Kafka Bus',
-      category: ConnectionCategory.MESSAGING,
+      category: PlatformConnectionCategory.MESSAGING,
       vendor: 'kafka',
       protocol: ConnectionProtocol.KAFKA,
       endpointUrl: 'redpanda:9092',

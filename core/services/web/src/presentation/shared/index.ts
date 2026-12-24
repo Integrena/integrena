@@ -5,6 +5,7 @@ export * from './CockpitErrorViews';
 export * from './CodeBlockViewer';
 export * from './ConnectorIcon';
 export * from './CursorPaginationBar';
+export * from './entity-catalog-lookup';
 export * from './EntityRecordsGrid';
 export * from './IntegrenaBrandLockup';
 export * from './navigation';

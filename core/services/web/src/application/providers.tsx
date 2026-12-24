@@ -87,7 +87,7 @@ export function OpsCockpitProvider({
   const authMode = initialSession?.authMode ?? 'local_session';
   const subject = initialSession?.subject ?? 'anonymous';
   const email = initialSession?.email ?? null;
-  const utilityId = initialSession?.utilityId ?? 'utility-cell';
+  const cellId = initialSession?.cellId ?? 'integrena-cell';
   const initialOrgUnit = initialSession?.orgUnitId ?? 'opco_root';
   const accessToken = initialSession?.accessToken ?? null;
   const capabilities = initialSession?.capabilities ?? FAIL_CLOSED_CAPABILITIES;
@@ -183,7 +183,7 @@ export function OpsCockpitProvider({
       authMode,
       subject,
       email,
-      utilityId,
+      cellId,
       orgUnitId,
       availableOrgUnits,
       capabilities,
@@ -197,6 +197,7 @@ export function OpsCockpitProvider({
       authMode,
       availableOrgUnits,
       capabilities,
+      cellId,
       email,
       isAuthenticated,
       isLoading,
@@ -205,7 +206,6 @@ export function OpsCockpitProvider({
       signIn,
       signOut,
       subject,
-      utilityId,
     ],
   );
 

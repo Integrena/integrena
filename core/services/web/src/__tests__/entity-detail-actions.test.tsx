@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { CanonicalSyncEntityType, SyncFromWindow, SyncMode, SyncStrategy } from '../domain';
+import { SyncFromWindow, SyncMode, SyncStrategy } from '../domain';
 import { EntityDetailPage } from '../presentation/pages';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
@@ -11,7 +11,7 @@ describe('EntityDetailPage paused toggle and CUSTOM sync window', () => {
     const saved = await repo.saveConnectionEntities('ig_con_local_sap_isu', [
       {
         sourceEntityName: 'ConsumersCustom',
-        canonicalEntityType: CanonicalSyncEntityType.CONSUMER,
+        canonicalEntityType: 'CONSUMER',
         isEnabled: false,
         syncMode: SyncMode.MANUAL,
         syncStrategy: SyncStrategy.INCREMENTAL,

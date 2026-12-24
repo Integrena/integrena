@@ -79,7 +79,7 @@ export function CatalogConnectionsPanel({
                 onClick={() => onCategoryFilterChange(category)}
                 className="h-8 rounded-md text-xs"
               >
-                {categoryLabels[category]}
+                {categoryLabels[category] ?? category}
               </Button>
             );
           })}
@@ -129,7 +129,7 @@ export function CatalogConnectionsPanel({
                       </h3>
                       <div className="mt-1 flex flex-wrap items-center gap-2">
                         <span className="font-mono text-xs text-muted-foreground">
-                          {categoryLabels[item.category]} · {item.vendor}
+                          {categoryLabels[item.category] ?? item.category} · {item.vendor}
                         </span>
                         {isConnected ? (
                           <StatusBadge

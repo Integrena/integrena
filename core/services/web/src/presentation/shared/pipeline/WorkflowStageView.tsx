@@ -23,13 +23,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import React, { useMemo } from 'react';
+import { useDataEntities } from '../../../application';
 import {
-  KnownDataEntityKey,
   type LineageBatchSummary,
   type LineageTraceItem,
   type WorkflowExecutionDetail,
   WorkflowExecutionStatus,
 } from '../../../domain';
+import { findLakehouseEntityKey } from '../entity-catalog-lookup';
 import type { CockpitNavigateFn } from '../navigation';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatInteger, formatLayerLabel, mapOpsStatusTone } from '../status-mapping';
@@ -82,6 +83,8 @@ export function WorkflowStageView({
   onNavigate,
 }: WorkflowStageViewProps): React.JSX.Element {
   const effectiveWorkflowId = workflowDetail?.summary.workflowId ?? workflowId ?? null;
+  const entitiesQuery = useDataEntities();
+  const lakehouseEntityKey = findLakehouseEntityKey(entitiesQuery.data);
 
   const batchColumns = useMemo<ColumnDef<LineageBatchSummary>[]>(
     () => [
@@ -124,7 +127,7 @@ export function WorkflowStageView({
             onClick={() =>
               onNavigate({
                 to: '/explorer',
-                entityKey: KnownDataEntityKey.INTERVAL_READINGS,
+                ...(lakehouseEntityKey ? { entityKey: lakehouseEntityKey } : {}),
                 batchId: row.original.id,
               })
             }
@@ -135,7 +138,7 @@ export function WorkflowStageView({
         ),
       },
     ],
-    [onNavigate],
+    [lakehouseEntityKey, onNavigate],
   );
 
   const traceColumns = useMemo<ColumnDef<LineageTraceItem>[]>(
@@ -185,7 +188,7 @@ export function WorkflowStageView({
         ),
       },
     ],
-    [onNavigate],
+    [lakehouseEntityKey, onNavigate],
   );
 
   const summary = workflowDetail?.summary ?? null;

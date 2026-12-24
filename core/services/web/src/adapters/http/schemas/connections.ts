@@ -3,7 +3,6 @@ import {
   CertExpiryStatus,
   CircuitBreakerState,
   ConnectionAuthType,
-  ConnectionCategory,
   ConnectionProtocol,
   ConnectionStatus,
   ConnectionTestStatus,
@@ -41,17 +40,7 @@ export const ConnectionHealthItemWireSchema = z.object({
   detail: z.string().nullable(),
 });
 
-const ConnectionCategorySchema = z.enum([
-  ConnectionCategory.HES,
-  ConnectionCategory.MDM,
-  ConnectionCategory.ERP,
-  ConnectionCategory.OMS,
-  ConnectionCategory.GIS,
-  ConnectionCategory.EAM,
-  ConnectionCategory.MESSAGING,
-  ConnectionCategory.GATEWAY,
-  ConnectionCategory.GENERIC,
-]);
+const ConnectionCategorySchema = z.string().min(1);
 
 const ConnectionProtocolSchema = z.enum([
   ConnectionProtocol.REST,

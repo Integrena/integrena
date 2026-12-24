@@ -1,8 +1,8 @@
 import { Button, CopyableIdPill, FormSection, StatusBadge } from '@integrena/ui';
 import { ArrowUpRight, RotateCcw } from 'lucide-react';
 import React from 'react';
+import { useDataEntities } from '../../../application';
 import {
-  KnownDataEntityKey,
   type LineageSearchResult,
   PlatformCapability,
   ReplayStage,
@@ -10,6 +10,7 @@ import {
 } from '../../../domain';
 import {
   type CockpitNavigateFn,
+  findEntityKeyByPrimaryKey,
   formatRecordValueNode,
   mapOpsStatusTone,
   ReadOnlyFieldGrid,
@@ -35,6 +36,8 @@ export function LineageMeterAndOrdersSection({
   onReplaySeed,
   onNavigate,
 }: LineageMeterAndOrdersSectionProps): React.JSX.Element {
+  const entitiesQuery = useDataEntities();
+  const eventEntityKey = findEntityKeyByPrimaryKey(entitiesQuery.data, 'external_event_id');
   const extractionJobId = result.extractionJobId ?? null;
   const hasOrders = Boolean(
     extractionJobId ||
@@ -164,11 +167,15 @@ export function LineageMeterAndOrdersSection({
                     size="icon-xs"
                     aria-label={`Open meter event ${eventId}`}
                     onClick={() =>
-                      onNavigate({
-                        to: '/explorer/$entityKey/$recordId',
-                        entityKey: KnownDataEntityKey.METER_EVENTS,
-                        recordId: eventId,
-                      })
+                      onNavigate(
+                        eventEntityKey
+                          ? {
+                              to: '/explorer/$entityKey/$recordId',
+                              entityKey: eventEntityKey,
+                              recordId: eventId,
+                            }
+                          : { to: '/explorer', q: eventId },
+                      )
                     }
                   >
                     <ArrowUpRight aria-hidden="true" className="h-3 w-3" />

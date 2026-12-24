@@ -9,7 +9,6 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  CanonicalSyncEntityType,
   DeliveryStatus,
   DeliveryTransport,
   PlatformCapability,
@@ -164,7 +163,7 @@ describe('Pipeline Stage & Formatting Regressions', () => {
       id: 'ig_ent_sched_1',
       connectionId: 'ig_con_1',
       sourceEntityName: 'MeterAssets',
-      canonicalEntityType: CanonicalSyncEntityType.METER_ASSET,
+      canonicalEntityType: 'METER_ASSET',
       isEnabled: true,
       syncMode: SyncMode.SCHEDULED,
       syncStrategy: SyncStrategy.INCREMENTAL,

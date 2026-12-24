@@ -2,7 +2,7 @@ import { err } from '@integrena/ui/network';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { KnownDataEntityKey, PlatformCapability } from '../domain';
+import { PlatformCapability } from '../domain';
 import { WorkflowDetailPage, WorkflowsPage } from '../presentation/pages';
 import { parseCockpitDeepLink } from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
@@ -22,7 +22,7 @@ describe('parseCockpitDeepLink', () => {
   it('parses internal deep links with query parameters', () => {
     expect(parseCockpitDeepLink('/explorer?entityKey=meter_events&q=FDR-NORTH-12')).toEqual({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
       q: 'FDR-NORTH-12',
     });
     expect(parseCockpitDeepLink('/quarantine?batchId=ig_bat_001')).toEqual({
@@ -31,12 +31,12 @@ describe('parseCockpitDeepLink', () => {
     });
     expect(parseCockpitDeepLink('/explorer?entityKey=meter_assets&q=MTR-1')).toEqual({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_ASSETS,
+      entityKey: 'meter_assets',
       q: 'MTR-1',
     });
     expect(parseCockpitDeepLink('/explorer/meter_assets/MTR-99')).toEqual({
       to: '/explorer/$entityKey/$recordId',
-      entityKey: KnownDataEntityKey.METER_ASSETS,
+      entityKey: 'meter_assets',
       recordId: 'MTR-99',
     });
     expect(parseCockpitDeepLink('/workflows/sync%2Fsap%2F001')).toEqual({

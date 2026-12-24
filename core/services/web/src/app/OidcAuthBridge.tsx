@@ -24,8 +24,8 @@ export function FailClosedOidcMisconfiguredScreen({
         </CardHeader>
         <CardContent className="space-y-3 text-sm text-muted-foreground">
           <p>
-            This production Energy Operations Cockpit build requires utility OIDC configuration
-            before granting access.
+            This production Operations Cockpit build requires OIDC configuration before granting
+            access.
           </p>
           {configError ? (
             <p role="alert" className="rounded-md border border-status-critical-border bg-destructive/10 p-3 font-mono text-xs text-status-critical-fg">
@@ -72,10 +72,10 @@ export function CockpitAuthRoot({
       isLoading: false,
       authMode: 'local_session',
       subject: 'local-dev-operator',
-      utilityId:
-        effectiveConfig.utilityId === 'utility-cell'
+      cellId:
+        effectiveConfig.cellId === 'integrena-cell'
           ? 'reference-sandbox'
-          : effectiveConfig.utilityId,
+          : effectiveConfig.cellId,
       orgUnitId: effectiveConfig.defaultOrgUnitId,
       availableOrgUnits:
         effectiveConfig.orgUnits.length > 1
@@ -83,7 +83,7 @@ export function CockpitAuthRoot({
           : [effectiveConfig.defaultOrgUnitId, 'div_north', 'div_south'],
       capabilities: DEV_SANDBOX_CAPABILITIES,
     }),
-    [effectiveConfig.defaultOrgUnitId, effectiveConfig.orgUnits, effectiveConfig.utilityId],
+    [effectiveConfig.cellId, effectiveConfig.defaultOrgUnitId, effectiveConfig.orgUnits],
   );
 
   if (!oidcConfig) {
@@ -103,7 +103,7 @@ export function CockpitAuthRoot({
         <div className="flex min-h-screen items-center justify-center bg-background">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
-            <span>Initializing utility SSO runtime…</span>
+            <span>Initializing SSO runtime…</span>
           </div>
         </div>
       }
@@ -111,7 +111,7 @@ export function CockpitAuthRoot({
       <LazyOidcProviderRuntime
         oidcConfig={oidcConfig}
         apiBaseUrl={apiBaseUrl}
-        utilityId={effectiveConfig.utilityId}
+        cellId={effectiveConfig.cellId}
         defaultOrgUnitId={effectiveConfig.defaultOrgUnitId}
       >
         {children}

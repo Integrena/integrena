@@ -8,11 +8,9 @@ import {
 } from '@integrena/ui';
 import { ArrowDown, ArrowRight, GitBranch } from 'lucide-react';
 import React, { useMemo } from 'react';
-import {
-  KnownDataEntityKey,
-  type PipelineStageNode,
-  type PipelineSummary,
-} from '../../domain';
+import { useDataEntities } from '../../application';
+import { type PipelineStageNode, type PipelineSummary } from '../../domain';
+import { findEntityKeyByPrimaryKey } from './entity-catalog-lookup';
 import type { CockpitNavigateFn, CockpitNavTarget } from './navigation';
 import { formatInteger } from './status-mapping';
 
@@ -79,7 +77,10 @@ function computeTopologicalColumns(
   return columns;
 }
 
-function resolveStageTarget(stage: PipelineStageNode): CockpitNavTarget | null {
+function resolveStageTarget(
+  stage: PipelineStageNode,
+  eventEntityKey: string | undefined,
+): CockpitNavTarget | null {
   const kind = stage.kind.toUpperCase();
   const id = stage.stageId.toLowerCase();
   if (id.includes('quarantine') || kind.includes('NORMALIZ') || kind.includes('VEE')) {
@@ -93,7 +94,7 @@ function resolveStageTarget(stage: PipelineStageNode): CockpitNavTarget | null {
     kind.includes('OUTAGE') ||
     kind.includes('METER_EVENT')
   ) {
-    return { to: '/explorer', entityKey: KnownDataEntityKey.METER_EVENTS };
+    return eventEntityKey ? { to: '/explorer', entityKey: eventEntityKey } : { to: '/explorer' };
   }
   if (
     id.includes('egress') ||
@@ -114,6 +115,8 @@ export function VisualPipelineCard({
   pipeline,
   onNavigate,
 }: VisualPipelineCardProps): React.JSX.Element {
+  const entitiesQuery = useDataEntities();
+  const eventEntityKey = findEntityKeyByPrimaryKey(entitiesQuery.data, 'external_event_id');
   const columns = useMemo(() => computeTopologicalColumns(pipeline), [pipeline]);
   const downstreamMap = useMemo(() => {
     const labelById = new Map(pipeline.stages.map((s) => [s.stageId, s.label]));
@@ -182,7 +185,7 @@ export function VisualPipelineCard({
                         : stage.lagCount > 0
                           ? 'border-l-warning'
                           : 'border-l-success';
-                    const target = resolveStageTarget(stage);
+                    const target = resolveStageTarget(stage, eventEntityKey);
                     const targets = downstreamMap.get(stage.stageId) ?? [];
                     const showTargets =
                       targets.length > 1 || (column.length > 1 && targets.length > 0);

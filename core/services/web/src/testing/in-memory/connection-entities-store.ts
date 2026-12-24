@@ -1,7 +1,5 @@
 import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
 import {
-  canonicalEntityTypeToDataKey,
-  CanonicalSyncEntityType,
   type ConnectionEntityConfig,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
@@ -19,6 +17,7 @@ import {
 import type { ListConnectionEntityRecordsParams } from '../../ports';
 import type { ConnectionsMemoryState } from './connections-store';
 import type { InMemoryRepoContext } from './context';
+import { SEED_DATA_CATALOG } from './data-explorer-fixtures';
 import type { InMemoryDataExplorerStore } from './data-explorer-store';
 
 export class InMemoryConnectionEntitiesStore {
@@ -49,7 +48,7 @@ export class InMemoryConnectionEntitiesStore {
     return ok([
       {
         name: 'MeterAssets',
-        canonicalEntityType: CanonicalSyncEntityType.METER_ASSET,
+        canonicalEntityType: 'METER_ASSET',
         primaryKey: 'meter_serial',
         description: 'Smart meter fleet registry.',
         fields: [{ name: 'meter_serial', fieldType: 'string', nullable: false }],
@@ -57,7 +56,7 @@ export class InMemoryConnectionEntitiesStore {
       },
       {
         name: 'ServiceOrders',
-        canonicalEntityType: CanonicalSyncEntityType.SERVICE_ORDER,
+        canonicalEntityType: 'SERVICE_ORDER',
         primaryKey: 'external_order_id',
         description: 'CIS connect/disconnect service orders.',
         fields: [{ name: 'external_order_id', fieldType: 'string', nullable: false }],
@@ -65,7 +64,7 @@ export class InMemoryConnectionEntitiesStore {
       },
       {
         name: 'WorkOrders',
-        canonicalEntityType: CanonicalSyncEntityType.WORK_ORDER,
+        canonicalEntityType: 'WORK_ORDER',
         primaryKey: 'external_work_order_id',
         description: 'Field crew work orders.',
         fields: [{ name: 'external_work_order_id', fieldType: 'string', nullable: false }],
@@ -259,7 +258,10 @@ export class InMemoryConnectionEntitiesStore {
         message: `Entity '${entityId}' not found on connection '${connectionId}'`,
       });
     }
-    const entityKey = canonicalEntityTypeToDataKey(entity.canonicalEntityType);
+    const normalizedType = entity.canonicalEntityType.trim().toUpperCase();
+    const entityKey = SEED_DATA_CATALOG.find(
+      (item) => item.canonicalEntityType.trim().toUpperCase() === normalizedType,
+    )?.entityKey;
     if (!entityKey) {
       return err({
         code: 'VALIDATION_ERROR',

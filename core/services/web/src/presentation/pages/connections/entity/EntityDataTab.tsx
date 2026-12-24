@@ -1,12 +1,11 @@
 import type { PaginationState } from '@tanstack/react-table';
 import React, { useEffect, useState } from 'react';
-import { useConnectionEntityRecords, useDebouncedValue } from '../../../../application';
 import {
-  canonicalEntityTypeToDataKey,
-  CanonicalSyncEntityType,
-  type ConnectionEntityConfig,
-  DataEntityStorageTier,
-} from '../../../../domain';
+  useConnectionEntityRecords,
+  useDataEntities,
+  useDebouncedValue,
+} from '../../../../application';
+import { type ConnectionEntityConfig, DataEntityStorageTier } from '../../../../domain';
 import { ApiProblemBanner, type CockpitNavigateFn, EntityRecordsGrid } from '../../../shared';
 import { DEFAULT_PAGE_SIZE } from './entity-helpers';
 
@@ -52,11 +51,14 @@ export function EntityDataTab({
     }
   }, [debouncedDataSearch, onUnfilteredTotalChange, recordsData]);
 
-  const dataEntityKey = canonicalEntityTypeToDataKey(entity.canonicalEntityType) ?? '';
-  const storageTier =
-    entity.canonicalEntityType === CanonicalSyncEntityType.INTERVAL_READINGS
-      ? DataEntityStorageTier.LAKEHOUSE_PARQUET
-      : DataEntityStorageTier.POSTGRES;
+  const entitiesQuery = useDataEntities();
+  const matchedSpec = (entitiesQuery.data ?? []).find(
+    (spec) =>
+      spec.canonicalEntityType.trim().toUpperCase() ===
+      entity.canonicalEntityType.trim().toUpperCase(),
+  );
+  const dataEntityKey = matchedSpec?.entityKey ?? '';
+  const storageTier = matchedSpec?.storageTier ?? DataEntityStorageTier.POSTGRES;
   const recordColumns = recordsData?.columns ?? [];
 
   return (

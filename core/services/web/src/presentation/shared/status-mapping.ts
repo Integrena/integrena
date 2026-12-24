@@ -11,13 +11,10 @@ import {
   DiagnosisSeverity,
   ExtractionJobStatus,
   ExtractionSliceStatus,
-  MeterEventCategory,
-  MeterEventSeverity,
-  MeterEventStatus,
+  PlatformCapability,
   ReplayStage,
   type ReplayStageValue,
   ReplayStatus,
-  PlatformCapability,
 } from '../../domain';
 
 const STATUS_TONE_MAP: Readonly<Record<string, StatusToneValue>> = {
@@ -40,21 +37,21 @@ const STATUS_TONE_MAP: Readonly<Record<string, StatusToneValue>> = {
   [DeliveryStatus.RETRYING]: StatusTone.WARNING,
   [ReplayStatus.INITIATED]: StatusTone.REPLAY,
 
-  // Meter event statuses, severities & categories
-  [MeterEventStatus.RESOLVED]: StatusTone.HEALTHY,
-  [MeterEventStatus.OPEN]: StatusTone.WARNING,
-  [MeterEventStatus.ESCALATING]: StatusTone.WARNING,
-  [MeterEventStatus.ESCALATED]: StatusTone.CRITICAL,
+  // Generic incident & event lifecycle statuses, severities & categories
+  RESOLVED: StatusTone.HEALTHY,
+  OPEN: StatusTone.WARNING,
+  ESCALATING: StatusTone.WARNING,
+  ESCALATED: StatusTone.CRITICAL,
 
-  [MeterEventSeverity.SINGLE_METER]: StatusTone.NEUTRAL,
-  [MeterEventSeverity.TRANSFORMER]: StatusTone.WARNING,
-  [MeterEventSeverity.FEEDER]: StatusTone.CRITICAL,
+  SINGLE_METER: StatusTone.NEUTRAL,
+  TRANSFORMER: StatusTone.WARNING,
+  FEEDER: StatusTone.CRITICAL,
 
-  [MeterEventCategory.OUTAGE]: StatusTone.CRITICAL,
-  [MeterEventCategory.TAMPER]: StatusTone.WARNING,
-  [MeterEventCategory.POWER_QUALITY]: StatusTone.WARNING,
-  [MeterEventCategory.HARDWARE]: StatusTone.WARNING,
-  [MeterEventCategory.COMMUNICATION]: StatusTone.NEUTRAL,
+  OUTAGE: StatusTone.CRITICAL,
+  TAMPER: StatusTone.WARNING,
+  POWER_QUALITY: StatusTone.WARNING,
+  HARDWARE: StatusTone.WARNING,
+  COMMUNICATION: StatusTone.NEUTRAL,
 
   // Canonical lifecycle states
   ENERGIZED: StatusTone.HEALTHY,
@@ -211,7 +208,7 @@ export function deriveOperatorRoleLabel(capabilities: ReadonlySet<string>): stri
     return 'Security Auditor';
   }
   if (capabilities.has(PlatformCapability.OPS_OPERATOR)) {
-    return 'Grid Operator';
+    return 'Operations Operator';
   }
   return 'Read-Only Viewer';
 }

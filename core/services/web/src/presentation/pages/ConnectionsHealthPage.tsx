@@ -17,9 +17,9 @@ import {
 import {
   canExecuteReplay,
   canOperateCockpit,
-  ConnectionCategory,
   type ConnectionCategoryValue,
   type ConnectionSpec,
+  PlatformConnectionCategory,
 } from '../../domain';
 import type { CockpitNavigateFn } from '../shared';
 import { ActiveConnectionsPanel } from './connections/ActiveConnectionsPanel';
@@ -30,28 +30,11 @@ export interface ConnectionsHealthPageProps {
   readonly onNavigate?: CockpitNavigateFn;
 }
 
-const CATEGORY_ORDER: readonly ConnectionCategoryValue[] = [
-  ConnectionCategory.HES,
-  ConnectionCategory.MDM,
-  ConnectionCategory.ERP,
-  ConnectionCategory.OMS,
-  ConnectionCategory.GIS,
-  ConnectionCategory.EAM,
-  ConnectionCategory.MESSAGING,
-  ConnectionCategory.GATEWAY,
-  ConnectionCategory.GENERIC,
-];
-
-const CATEGORY_LABELS: Record<ConnectionCategoryValue, string> = {
-  HES: 'HES',
-  MDM: 'MDM',
-  ERP: 'ERP',
-  OMS: 'OMS',
-  GIS: 'GIS',
-  EAM: 'EAM',
-  MESSAGING: 'Messaging',
-  GATEWAY: 'Gateways',
-  GENERIC: 'API & REST',
+const PLATFORM_CATEGORY_LABELS: Readonly<Record<string, string>> = {
+  [PlatformConnectionCategory.ERP]: 'ERP',
+  [PlatformConnectionCategory.MESSAGING]: 'Messaging',
+  [PlatformConnectionCategory.GATEWAY]: 'Gateways',
+  [PlatformConnectionCategory.GENERIC]: 'API & REST',
 };
 
 export function ConnectionsHealthPage({
@@ -83,6 +66,24 @@ export function ConnectionsHealthPage({
 
   const activeConnections = connectionsQuery.data ?? [];
   const catalogItems = catalogQuery.data ?? [];
+
+  const categoryOrder = useMemo<readonly ConnectionCategoryValue[]>(() => {
+    const seen = new Set<string>();
+    const ordered: string[] = [];
+    for (const item of catalogItems) {
+      if (!seen.has(item.category)) {
+        seen.add(item.category);
+        ordered.push(item.category);
+      }
+    }
+    for (const card of activeConnections) {
+      if (!seen.has(card.connection.category)) {
+        seen.add(card.connection.category);
+        ordered.push(card.connection.category);
+      }
+    }
+    return ordered;
+  }, [activeConnections, catalogItems]);
 
   const connectedCountsByVendor = useMemo(() => {
     const counts = new Map<string, number>();
@@ -158,8 +159,8 @@ export function ConnectionsHealthPage({
           <CatalogConnectionsPanel
             catalogItems={filteredCatalog}
             connectedCountsByVendor={connectedCountsByVendor}
-            categoryOrder={CATEGORY_ORDER}
-            categoryLabels={CATEGORY_LABELS}
+            categoryOrder={categoryOrder}
+            categoryLabels={PLATFORM_CATEGORY_LABELS}
             catalogSearch={catalogSearch}
             onCatalogSearchChange={setCatalogSearch}
             categoryFilter={categoryFilter}
@@ -178,7 +179,7 @@ export function ConnectionsHealthPage({
         <TabsContent value="active" className="m-0 space-y-5 outline-none">
           <ActiveConnectionsPanel
             connections={filteredActiveConnections}
-            categoryLabels={CATEGORY_LABELS}
+            categoryLabels={PLATFORM_CATEGORY_LABELS}
             activeSearch={activeSearch}
             onActiveSearchChange={setActiveSearch}
             isLoading={connectionsQuery.isLoading}

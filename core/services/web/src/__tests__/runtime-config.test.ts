@@ -6,7 +6,7 @@ describe('resolveRuntimeConfig', () => {
     const resolved = resolveRuntimeConfig(
       {
         apiBaseUrl: '/api',
-        utilityId: 'acme-power',
+        cellId: 'acme-cell',
         defaultOrgUnitId: 'opco_acme',
         orgUnits: ['opco_acme', 'region_east'],
         oidc: {
@@ -18,7 +18,7 @@ describe('resolveRuntimeConfig', () => {
         },
       },
       {
-        VITE_UTILITY_ID: 'baked-default',
+        VITE_CELL_ID: 'baked-default',
         VITE_OIDC_AUTHORITY: 'https://baked.example',
         VITE_OIDC_CLIENT_ID: 'baked-client',
       },
@@ -26,7 +26,7 @@ describe('resolveRuntimeConfig', () => {
     );
 
     expect(resolved.apiBaseUrl).toBe('/api');
-    expect(resolved.utilityId).toBe('acme-power');
+    expect(resolved.cellId).toBe('acme-cell');
     expect(resolved.defaultOrgUnitId).toBe('opco_acme');
     expect(resolved.orgUnits).toEqual(['opco_acme', 'region_east']);
     expect(resolved.oidc).toEqual({
@@ -40,12 +40,12 @@ describe('resolveRuntimeConfig', () => {
 
   it('returns null oidc (fail-closed) when authority or clientId is absent', () => {
     const resolved = resolveRuntimeConfig(
-      { utilityId: 'acme-power', oidc: { authority: 'https://sso.acme.internal' } },
+      { cellId: 'acme-cell', oidc: { authority: 'https://sso.acme.internal' } },
       {},
       'https://ops.acme.internal',
     );
     expect(resolved.oidc).toBeNull();
-    expect(resolved.utilityId).toBe('acme-power');
+    expect(resolved.cellId).toBe('acme-cell');
   });
 });
 
@@ -54,9 +54,9 @@ describe('loadRuntimeConfig', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(
         JSON.stringify({
-          utilityId: 'state-discom',
+          cellId: 'prod-cell-01',
           oidc: {
-            authority: 'https://keycloak.utility.local/realms/integrena',
+            authority: 'https://sso.example.local/realms/integrena',
             clientId: 'cockpit-web',
           },
         }),
@@ -64,33 +64,33 @@ describe('loadRuntimeConfig', () => {
       ),
     );
 
-    const cfg = await loadRuntimeConfig(fetchMock, {}, 'https://ops.utility.local');
+    const cfg = await loadRuntimeConfig(fetchMock, {}, 'https://ops.example.local');
     expect(fetchMock).toHaveBeenCalledWith('/config.json', {
       cache: 'no-store',
       headers: { Accept: 'application/json' },
     });
-    expect(cfg.utilityId).toBe('state-discom');
-    expect(cfg.oidc?.authority).toBe('https://keycloak.utility.local/realms/integrena');
-    expect(cfg.oidc?.redirectUri).toBe('https://ops.utility.local/');
+    expect(cfg.cellId).toBe('prod-cell-01');
+    expect(cfg.oidc?.authority).toBe('https://sso.example.local/realms/integrena');
+    expect(cfg.oidc?.redirectUri).toBe('https://ops.example.local/');
   });
 
   it('falls back cleanly to VITE_* env on 404 or network failure', async () => {
     const fetch404 = vi.fn<typeof fetch>().mockResolvedValue(new Response('', { status: 404 }));
     const cfg404 = await loadRuntimeConfig(
       fetch404,
-      { VITE_UTILITY_ID: 'fallback-utility' },
+      { VITE_CELL_ID: 'fallback-cell' },
       'http://localhost:5173',
     );
-    expect(cfg404.utilityId).toBe('fallback-utility');
+    expect(cfg404.cellId).toBe('fallback-cell');
     expect(cfg404.oidc).toBeNull();
 
     const fetchErr = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('offline'));
     const cfgErr = await loadRuntimeConfig(
       fetchErr,
-      { VITE_UTILITY_ID: 'offline-fallback' },
+      { VITE_CELL_ID: 'offline-fallback' },
       'http://localhost:5173',
     );
-    expect(cfgErr.utilityId).toBe('offline-fallback');
+    expect(cfgErr.cellId).toBe('offline-fallback');
   });
 
   it('fails closed with diagnostic configError on malformed JSON or HTTP 500', async () => {

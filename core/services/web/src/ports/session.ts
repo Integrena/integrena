@@ -6,7 +6,7 @@ export interface OperatorSessionState {
   readonly authMode: AuthMode;
   readonly subject: string;
   readonly email: string | null;
-  readonly utilityId: string;
+  readonly cellId: string;
   readonly orgUnitId: string;
   readonly availableOrgUnits: readonly string[];
   readonly capabilities: ReadonlySet<string>;

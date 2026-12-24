@@ -2,7 +2,7 @@ import type { OidcRuntimeConfig } from './OidcProviderRuntime';
 
 export interface CellRuntimeConfig {
   readonly apiBaseUrl: string;
-  readonly utilityId: string;
+  readonly cellId: string;
   readonly defaultOrgUnitId: string;
   readonly orgUnits: readonly string[];
   readonly oidc: OidcRuntimeConfig | null;
@@ -49,7 +49,7 @@ function readStringList(record: Record<string, unknown> | null, key: string): re
 
 /**
  * Pure runtime configuration merger: Kubernetes-mounted `/config.json` overrides build-time
- * `VITE_*` env vars so a single immutable `integrena-web` OCI image serves every utility cell.
+ * `VITE_*` env vars so a single immutable `integrena-web` OCI image serves every deployment cell.
  */
 export function resolveRuntimeConfig(
   rawJson: unknown,
@@ -61,8 +61,8 @@ export function resolveRuntimeConfig(
 
   const apiBaseUrl =
     readTrimmedString(root, 'apiBaseUrl') ?? env.VITE_API_BASE_URL?.trim() ?? '';
-  const utilityId =
-    readTrimmedString(root, 'utilityId') ?? env.VITE_UTILITY_ID?.trim() ?? 'utility-cell';
+  const cellId =
+    readTrimmedString(root, 'cellId') ?? env.VITE_CELL_ID?.trim() ?? 'integrena-cell';
   const defaultOrgUnitId =
     readTrimmedString(root, 'defaultOrgUnitId') ??
     env.VITE_DEFAULT_ORG_UNIT_ID?.trim() ??
@@ -108,7 +108,7 @@ export function resolveRuntimeConfig(
 
   return {
     apiBaseUrl,
-    utilityId,
+    cellId,
     defaultOrgUnitId,
     orgUnits,
     oidc,
@@ -118,7 +118,7 @@ export function resolveRuntimeConfig(
 function buildFailClosedConfigError(message: string): CellRuntimeConfig {
   return {
     apiBaseUrl: '',
-    utilityId: 'utility-cell',
+    cellId: 'integrena-cell',
     defaultOrgUnitId: 'opco_root',
     orgUnits: ['opco_root'],
     oidc: null,
