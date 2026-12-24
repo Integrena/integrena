@@ -208,7 +208,7 @@ async def test_profile_read_commands_explorer_lists_rows_pg(db_session: AsyncSes
         query="REQ-PG-EXP-UI",
         connection_id=None,
         status=None,
-        extra_filters={"profile_name": "INSTANTANEOUS_PROFILE"},
+        extra_filters={"profile_name": ProfileReadName.DAILY_LOAD_PROFILE.value},
         limit=10,
         offset=0,
     )
