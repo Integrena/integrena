@@ -146,7 +146,8 @@ class SftpConnectorClient:
                 )
             )
         target_name = (
-            request.endpoint_path or f"{request.operation_name}-{request.source_ref_id}.json"
+            request.endpoint_path
+            or f"{request.operation_name}-{request.entity_id or request.idempotency_key}.json"
         )
         path_res = _safe_remote_filename(target_name)
         if path_res.is_err:
@@ -175,8 +176,9 @@ class SftpConnectorClient:
                 idempotency_key=request.idempotency_key,
                 target_system=self.vendor,
                 transport=DeliveryTransport.SFTP,
-                source_ref_type=request.source_ref_type,
-                source_ref_id=request.source_ref_id,
+                entity_type=request.entity_type,
+                entity_id=request.entity_id,
+                contains_pii=request.contains_pii,
                 correlation_id=request.correlation_id,
                 record_count=request.record_count,
                 payload_bytes=payload_bytes,
@@ -247,8 +249,9 @@ class SftpConnectorClient:
                 idempotency_key=request.idempotency_key,
                 target_system=self.vendor,
                 transport=DeliveryTransport.SFTP,
-                source_ref_type=request.source_ref_type,
-                source_ref_id=request.source_ref_id,
+                entity_type=request.entity_type,
+                entity_id=request.entity_id,
+                contains_pii=request.contains_pii,
                 correlation_id=request.correlation_id,
                 record_count=request.record_count,
                 payload_bytes=request.payload_bytes,

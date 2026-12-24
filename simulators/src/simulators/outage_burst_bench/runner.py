@@ -25,7 +25,7 @@ from delivery_ledger import (
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     BatchStatus,
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     HesVendor,
     MeterAsset,
     MeterAssetVeeSnapshot,
@@ -702,8 +702,9 @@ class OutageBurstBenchmarkRunner:
             idempotency_key="crash:phase12:001",
             target_system="oracle_mdm",
             transport=DeliveryTransport.REST,
-            source_ref_type=DeliverySourceRefType.BATCH,
-            source_ref_id="bat_crash_p12",
+            entity_type=EnergyCanonicalEntityCode.BATCH,
+            entity_id="bat_crash_p12",
+            contains_pii=False,
             record_count=10,
             payload_bytes=b'{"test":true}',
         )

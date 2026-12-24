@@ -170,10 +170,10 @@ class SapIsuConnectorClient:
 
         gem_entity_type = str(request.payload.get("_gem_entity_type", "")).strip()
         existing_external_id: str | None = None
-        if gem_entity_type and self._ctx.gem_repo is not None:
+        if gem_entity_type and request.entity_id and self._ctx.gem_repo is not None:
             gem_entry = await self._ctx.gem_repo.resolve_external_id(
                 entity_type=gem_entity_type,
-                canonical_id=request.source_ref_id,
+                canonical_id=request.entity_id,
                 external_system=self.vendor,
             )
             if gem_entry is not None:
@@ -233,7 +233,7 @@ class SapIsuConnectorClient:
             ext_id = (
                 existing_external_id
                 or extract_sap_odata_entity_id(resp_json, snap.headers)
-                or f"{self.vendor}:{request.source_ref_id}"
+                or f"{self.vendor}:{request.entity_id or request.idempotency_key}"
             )
             return Result.ok(
                 DeliveryTransportOutcome(
@@ -248,8 +248,9 @@ class SapIsuConnectorClient:
                 idempotency_key=request.idempotency_key,
                 target_system=self.vendor,
                 transport=DeliveryTransport.REST,
-                source_ref_type=request.source_ref_type,
-                source_ref_id=request.source_ref_id,
+                entity_type=request.entity_type,
+                entity_id=request.entity_id,
+                contains_pii=request.contains_pii,
                 correlation_id=request.correlation_id,
                 record_count=request.record_count,
                 payload_bytes=payload_bytes,
@@ -261,16 +262,20 @@ class SapIsuConnectorClient:
             return Result.fail(receipt_res.unwrap_err())
 
         receipt = receipt_res.unwrap()
-        resolved_ext_id = receipt.external_ack_id or f"{self.vendor}:{request.source_ref_id}"
+        resolved_ext_id = (
+            receipt.external_ack_id
+            or f"{self.vendor}:{request.entity_id or request.idempotency_key}"
+        )
         if (
             gem_entity_type
+            and request.entity_id
             and self._ctx.gem_repo is not None
             and existing_external_id is None
             and resolved_ext_id
         ):
             entry_res = GlobalEntityMapEntry.create(
                 entity_type=gem_entity_type,
-                canonical_id=request.source_ref_id,
+                canonical_id=request.entity_id,
                 external_system=self.vendor,
                 external_id=resolved_ext_id,
                 now_utc=ensure_aware_utc(self._ctx.clock),

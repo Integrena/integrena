@@ -31,8 +31,8 @@ async def test_delivery_ledger_query_filters_pg(
         idempotency_key="idem-dlv-query-pg-1",
         target_system="enterprise_erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="BATCH",
-        source_ref_id="src-batch-pg-1",
+        entity_type="BATCH",
+        entity_id="src-batch-pg-1",
         correlation_id="corr-dlv-query-pg-1",
         payload_sha256=hashlib.sha256(b"dlv-query-pg-1").hexdigest(),
         request_payload_json={"batch": "src-batch-pg-1"},
@@ -86,8 +86,8 @@ async def test_delivery_ledger_list_tie_breaks_by_id_desc_pg(
             idempotency_key="idem-dlv-tie-1",
             target_system="tie_erp",
             transport=DeliveryTransport.REST,
-            source_ref_type="BATCH",
-            source_ref_id="src-tie-1",
+            entity_type="BATCH",
+            entity_id="src-tie-1",
             correlation_id="corr-dlv-tie-1",
             payload_sha256="c" * 64,
             request_payload_json={"seq": 1},
@@ -101,8 +101,8 @@ async def test_delivery_ledger_list_tie_breaks_by_id_desc_pg(
             idempotency_key="idem-dlv-tie-2",
             target_system="tie_erp",
             transport=DeliveryTransport.REST,
-            source_ref_type="BATCH",
-            source_ref_id="src-tie-2",
+            entity_type="BATCH",
+            entity_id="src-tie-2",
             correlation_id="corr-dlv-tie-1",
             payload_sha256="d" * 64,
             request_payload_json={"seq": 2},
@@ -128,8 +128,8 @@ async def test_delivery_ledger_payload_contains_uses_partial_gin_index_pg(
         idempotency_key="idem-dlv-gin-match-1",
         target_system="downstream_sys",
         transport=DeliveryTransport.REST,
-        source_ref_type="CLUSTER_BATCH",
-        source_ref_id="cluster-1",
+        entity_type="CLUSTER_BATCH",
+        entity_id="cluster-1",
         correlation_id="corr-dlv-gin-1",
         payload_sha256="a" * 64,
         request_payload_json={
@@ -145,8 +145,8 @@ async def test_delivery_ledger_payload_contains_uses_partial_gin_index_pg(
         idempotency_key="idem-dlv-gin-other-1",
         target_system="downstream_sys",
         transport=DeliveryTransport.REST,
-        source_ref_type="CLUSTER_BATCH",
-        source_ref_id="cluster-2",
+        entity_type="CLUSTER_BATCH",
+        entity_id="cluster-2",
         correlation_id="corr-dlv-gin-2",
         payload_sha256="b" * 64,
         request_payload_json={"other": True},
@@ -156,20 +156,20 @@ async def test_delivery_ledger_payload_contains_uses_partial_gin_index_pg(
     claimed_match = (await repo.claim_in_flight(match_entry, now_utc=now)).unwrap().entry
     assert (await repo.claim_in_flight(other_entry, now_utc=now)).is_ok
 
-    by_id = await repo.find_by_source_ref_type_and_payload_contains(
-        source_ref_type="CLUSTER_BATCH",
+    by_id = await repo.find_by_entity_type_and_payload_contains(
+        entity_type="CLUSTER_BATCH",
         payload_patterns=({"items": [{"itemId": "rec_target_1"}]},),
     )
     assert [d.id for d in by_id] == [claimed_match.id]
 
-    by_ext = await repo.find_by_source_ref_type_and_payload_contains(
-        source_ref_type="CLUSTER_BATCH",
+    by_ext = await repo.find_by_entity_type_and_payload_contains(
+        entity_type="CLUSTER_BATCH",
         payload_patterns=({"items": [{"externalId": "ext_target_1"}]},),
     )
     assert [d.id for d in by_ext] == [claimed_match.id]
 
-    no_match = await repo.find_by_source_ref_type_and_payload_contains(
-        source_ref_type="CLUSTER_BATCH",
+    no_match = await repo.find_by_entity_type_and_payload_contains(
+        entity_type="CLUSTER_BATCH",
         payload_patterns=({"items": [{"itemId": "rec_nonexistent"}]},),
     )
     assert no_match == ()
@@ -203,38 +203,38 @@ async def test_delivery_ledger_query_guards_reject_unbounded_inputs_pg(
         await repo.find_matching_queries([f"q-{i}" for i in range(201)])
 
     with pytest.raises(ValueError, match="empty mapping"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({},),
         )
 
     with pytest.raises(ValueError, match="empty list"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"items": []},),
         )
 
     with pytest.raises(ValueError, match="empty mapping"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"items": [{}]},),
         )
 
     with pytest.raises(ValueError, match="concrete JSON scalars"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"items": None},),
         )
 
     with pytest.raises(ValueError, match="non-finite floats"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"metric": float("nan")},),
         )
 
     with pytest.raises(ValueError, match="NUL bytes"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"text": "bad\x00value"},),
         )
 
@@ -242,20 +242,20 @@ async def test_delivery_ledger_query_guards_reject_unbounded_inputs_pg(
     for _ in range(10):
         deep = {"nested": deep}
     with pytest.raises(ValueError, match="nesting depth"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=(deep,),
         )
 
     with pytest.raises(ValueError, match="at most 16"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=tuple({"k": i} for i in range(17)),
         )
 
     with pytest.raises(ValueError, match="4096 bytes"):
-        await repo.find_by_source_ref_type_and_payload_contains(
-            source_ref_type="CLUSTER_BATCH",
+        await repo.find_by_entity_type_and_payload_contains(
+            entity_type="CLUSTER_BATCH",
             payload_patterns=({"blob": "x" * 5000},),
         )
 
@@ -270,8 +270,8 @@ async def test_database_provider_delivery_ledger_query_wrappers_pg(
         idempotency_key="idem-dp-dlv-query-1",
         target_system="dp_target",
         transport=DeliveryTransport.REST,
-        source_ref_type="DP_CLUSTER",
-        source_ref_id="dp-src-1",
+        entity_type="DP_CLUSTER",
+        entity_id="dp-src-1",
         correlation_id="corr-dp-dlv-1",
         payload_sha256="e" * 64,
         request_payload_json={"key": "dp-val-1"},
@@ -283,8 +283,8 @@ async def test_database_provider_delivery_ledger_query_wrappers_pg(
     assert len(await repo.list_deliveries(correlation_id="corr-dp-dlv-1")) == 1
     assert await repo.count_deliveries(correlation_id="corr-dp-dlv-1") == 1
     assert [d.id for d in await repo.find_matching_queries(("corr-dp-dlv-1",))] == [claimed.id]
-    gin_found = await repo.find_by_source_ref_type_and_payload_contains(
-        source_ref_type="DP_CLUSTER",
+    gin_found = await repo.find_by_entity_type_and_payload_contains(
+        entity_type="DP_CLUSTER",
         payload_patterns=({"key": "dp-val-1"},),
     )
     assert [d.id for d in gin_found] == [claimed.id]

@@ -197,20 +197,6 @@ class ExtractionSliceStatus(StrEnum):
     FAILED = "FAILED"
 
 
-class DeliverySourceRefType(StrEnum):
-    """Energy vertical source artifact kinds recorded in platform delivery_ledger."""
-
-    BATCH = "BATCH"
-    METER_EVENT = "METER_EVENT"
-    METER_EVENT_CLUSTER = "METER_EVENT_CLUSTER"
-    METER_ASSET = "METER_ASSET"
-    SERVICE_ORDER = "SERVICE_ORDER"
-    WORK_ORDER = "WORK_ORDER"
-    EXTRACTION_SLICE = "EXTRACTION_SLICE"
-    DEVICE_COMMAND = "DEVICE_COMMAND"
-    DEVICE_COMMAND_BATCH = "DEVICE_COMMAND_BATCH"
-
-
 class GemEntityType(StrEnum):
     """Energy canonical entity types tracked in platform global_entity_map."""
 
@@ -474,8 +460,12 @@ class DataExplorerEntityKey(StrEnum):
 class EnergyCanonicalEntityCode(StrEnum):
     """Canonical entity codes for operational/event Energy entities outside sync targets."""
 
+    BATCH = "BATCH"
+    EXTRACTION_SLICE = "EXTRACTION_SLICE"
     METER_EVENT = "METER_EVENT"
+    METER_EVENT_CLUSTER = "METER_EVENT_CLUSTER"
     DEVICE_COMMAND = "DEVICE_COMMAND"
+    DEVICE_COMMAND_BATCH = "DEVICE_COMMAND_BATCH"
     OBIS_CODE = "OBIS_CODE"
 
 

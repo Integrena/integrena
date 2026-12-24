@@ -92,7 +92,6 @@ def build_stub_module_manifest(
     name: str = "sample_test_module",
     allowed_categories: frozenset[str] = frozenset(),
     canonical_entities: frozenset[str] = frozenset(),
-    non_pii_delivery_ref_types: frozenset[str] = frozenset(),
     webhook_workflows: frozenset[str] = frozenset(),
 ) -> ModuleManifest:
     """Build a minimal Layer-1 ModuleManifest for testing module-contributed catalogs/allowlists."""
@@ -108,7 +107,6 @@ def build_stub_module_manifest(
             for ent in sorted(canonical_entities)
         ),
         allowed_connection_categories=allowed_categories,
-        non_pii_delivery_source_ref_types=non_pii_delivery_ref_types,
         webhook_command_workflows=webhook_workflows,
     )
 

@@ -14,7 +14,6 @@ from connectors.apps.sap_isu.entities.operations import (
 from connectors.runtime.outbound import ErpSyncResult
 from delivery_ledger import DeliveryExecutorPort
 from energy.domain.models import (
-    DeliverySourceRefType,
     GemEntityType,
     MeterAsset,
     MeterHesBinding,
@@ -76,7 +75,6 @@ class SapIsuErpConnector:
         return await self._client.upsert_entity(
             entity_type=GemEntityType.SERVICE_ORDER.value,
             canonical_id=order.id,
-            source_ref_type=DeliverySourceRefType.SERVICE_ORDER.value,
             endpoint_path=SAP_SERVICE_ORDERS_PATH,
             payload=build_service_order_payload(order, installation_id=installation_id),
             idempotency_key=idempotency_key,
@@ -98,7 +96,6 @@ class SapIsuErpConnector:
         return await self._client.upsert_entity(
             entity_type=GemEntityType.WORK_ORDER.value,
             canonical_id=order.id,
-            source_ref_type=DeliverySourceRefType.WORK_ORDER.value,
             endpoint_path=SAP_WORK_ORDERS_PATH,
             payload=build_work_order_payload(order, installation_id=installation_id),
             idempotency_key=idempotency_key,
@@ -133,7 +130,6 @@ class SapIsuErpConnector:
         return await self._client.upsert_entity(
             entity_type=GemEntityType.METER_ASSET.value,
             canonical_id=asset.meter_serial,
-            source_ref_type=DeliverySourceRefType.METER_ASSET.value,
             endpoint_path=SAP_DEVICES_PATH,
             payload=build_meter_asset_payload(
                 asset,

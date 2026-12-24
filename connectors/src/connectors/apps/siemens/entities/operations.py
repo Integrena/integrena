@@ -7,7 +7,6 @@ from connectors.runtime.outbound import (
     DeviceControlCommand,
     HesDispatchAck,
     HesSliceDispatchSpec,
-    OutboundSourceRefType,
 )
 from delivery_ledger import DeliveryExecutorPort
 from http_client import HttpClientPort
@@ -55,8 +54,10 @@ class SiemensEnergyIpHesConnector:
                 (slice_spec.idempotency_key or "").strip()
                 or f"hes:{self.vendor_key}:{slice_spec.slice_id}"
             ),
-            source_ref_type=OutboundSourceRefType.EXTRACTION_SLICE.value,
-            source_ref_id=slice_spec.slice_id,
+            entity_type=slice_spec.entity_type,
+            entity_id=slice_spec.slice_id if slice_spec.entity_type else None,
+            contains_pii=slice_spec.contains_pii,
+            fallback_ack_id=f"{self.vendor_key}:{slice_spec.slice_id}",
             correlation_id=slice_spec.correlation_id,
             record_count=len(slice_spec.meter_serials),
             payload=payload,
@@ -84,8 +85,10 @@ class SiemensEnergyIpHesConnector:
                 (command.idempotency_key or "").strip()
                 or f"cmd:{self.vendor_key}:{command.command_id}"
             ),
-            source_ref_type=OutboundSourceRefType.DEVICE_COMMAND.value,
-            source_ref_id=command.command_id,
+            entity_type=command.entity_type,
+            entity_id=command.command_id if command.entity_type else None,
+            contains_pii=command.contains_pii,
+            fallback_ack_id=f"{self.vendor_key}:{command.command_id}",
             correlation_id=command.correlation_id,
             record_count=1,
             payload=payload,

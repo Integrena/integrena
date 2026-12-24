@@ -26,11 +26,12 @@ class WireOperationRequest:
 
     operation_name: str
     idempotency_key: str
-    source_ref_type: str
-    source_ref_id: str
     correlation_id: str
     record_count: int
     payload: JsonDict
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     endpoint_path: str | None = None
     extra_headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
 
@@ -39,10 +40,14 @@ class WireOperationRequest:
             raise ValueError("WireOperationRequest.operation_name must be non-empty.")
         if not self.idempotency_key.strip():
             raise ValueError("WireOperationRequest.idempotency_key must be non-empty.")
-        if not self.source_ref_type.strip():
-            raise ValueError("WireOperationRequest.source_ref_type must be non-empty.")
-        if not self.source_ref_id.strip():
-            raise ValueError("WireOperationRequest.source_ref_id must be non-empty.")
+        if (self.entity_type is None) != (self.entity_id is None):
+            raise ValueError(
+                "WireOperationRequest.entity_type and entity_id must both be set or both be None."
+            )
+        if self.entity_type is not None and not self.entity_type.strip():
+            raise ValueError("WireOperationRequest.entity_type must be non-empty when provided.")
+        if self.entity_id is not None and not self.entity_id.strip():
+            raise ValueError("WireOperationRequest.entity_id must be non-empty when provided.")
         if isinstance(self.record_count, bool) or self.record_count < 0:
             raise ValueError("WireOperationRequest.record_count must be non-negative.")
         if not isinstance(self.extra_headers, MappingProxyType):
@@ -55,12 +60,13 @@ class WireBatchDispatchRequest:
 
     batch_id: str
     idempotency_key: str
-    source_ref_type: str
-    source_ref_id: str
     correlation_id: str
     record_count: int
     payload_bytes: bytes
     payload_sha256: str
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     format_name: str = "json"
     extra_headers: Mapping[str, str] = field(default_factory=lambda: MappingProxyType({}))
     metadata: JsonDict = field(default_factory=dict)
@@ -70,10 +76,16 @@ class WireBatchDispatchRequest:
             raise ValueError("WireBatchDispatchRequest.batch_id must be non-empty.")
         if not self.idempotency_key.strip():
             raise ValueError("WireBatchDispatchRequest.idempotency_key must be non-empty.")
-        if not self.source_ref_type.strip():
-            raise ValueError("WireBatchDispatchRequest.source_ref_type must be non-empty.")
-        if not self.source_ref_id.strip():
-            raise ValueError("WireBatchDispatchRequest.source_ref_id must be non-empty.")
+        if (self.entity_type is None) != (self.entity_id is None):
+            raise ValueError(
+                "WireBatchDispatchRequest.entity_type and entity_id must both be set or both be None."
+            )
+        if self.entity_type is not None and not self.entity_type.strip():
+            raise ValueError(
+                "WireBatchDispatchRequest.entity_type must be non-empty when provided."
+            )
+        if self.entity_id is not None and not self.entity_id.strip():
+            raise ValueError("WireBatchDispatchRequest.entity_id must be non-empty when provided.")
         if isinstance(self.record_count, bool) or self.record_count < 0:
             raise ValueError("WireBatchDispatchRequest.record_count must be non-negative.")
         if not isinstance(self.extra_headers, MappingProxyType):

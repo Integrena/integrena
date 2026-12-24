@@ -40,7 +40,7 @@ from energy.data.repositories.db_provider import (
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     ExtractionJob,
     ExtractionSlice,
     ExtractionSliceStatus,
@@ -466,8 +466,8 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
             recorded.record("ledger_get_by_idempotency_key", idempotency_key)
             return ledger
 
-        async def list_by_source_ref(self, **kwargs: object) -> Sequence[DeliveryLedgerEntry]:
-            recorded.record("ledger_list_by_source_ref", **kwargs)
+        async def list_by_entity(self, **kwargs: object) -> Sequence[DeliveryLedgerEntry]:
+            recorded.record("ledger_list_by_entity", **kwargs)
             return (ledger,)
 
         async def claim_in_flight(
@@ -524,9 +524,9 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
     ledger_repo = DatabaseProviderDeliveryLedgerRepository(provider)
     assert await ledger_repo.get_by_id("ig_dlv_1") is ledger
     assert await ledger_repo.get_by_idempotency_key("idem-1") is ledger
-    assert await ledger_repo.list_by_source_ref(
-        source_ref_type=DeliverySourceRefType.METER_EVENT,
-        source_ref_id="ig_mev_1",
+    assert await ledger_repo.list_by_entity(
+        entity_type=EnergyCanonicalEntityCode.METER_EVENT,
+        entity_id="ig_mev_1",
     ) == (ledger,)
     assert (await ledger_repo.claim_in_flight(ledger, now_utc=now)).unwrap() is claim
     assert (await ledger_repo.update_final(ledger)).unwrap() is ledger

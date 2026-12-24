@@ -10,8 +10,8 @@ from delivery_ledger import DeliveryLedgerEntry, SqlAlchemyDeliveryLedgerReposit
 from energy.data.read_models.ports import DataExplorerEntityKey
 from energy.data.repositories import SqlAlchemyOpsReadRepository
 from energy.domain.models import (
-    DeliverySourceRefType,
     DeviceCommandBatch,
+    EnergyCanonicalEntityCode,
     MeterEventStatus,
 )
 from runtime.read_model_contracts import (
@@ -123,8 +123,8 @@ async def _build_device_command_batch_context(
     deliveries = tuple(
         d
         for d in candidate_deliveries
-        if d.source_ref_type == DeliverySourceRefType.DEVICE_COMMAND_BATCH
-        and d.source_ref_id == cmd_batch.id
+        if d.entity_type == EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH
+        and d.entity_id == cmd_batch.id
     )
     commands = await ops_repo.list_device_commands_by_batch(
         cmd_batch.id,

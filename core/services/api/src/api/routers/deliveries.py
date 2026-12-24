@@ -16,7 +16,7 @@ from api.application import (
     ReplayDeliveryCommand,
     ReplayDeliveryUseCase,
 )
-from api.ports import AuthenticatedOperator, PiiVisibilityMode, resolve_module_catalog
+from api.ports import AuthenticatedOperator, PiiVisibilityMode
 from api.runtime import get_api_runtime, require_ops_store
 from audit import (
     OperatorAuditEntry,
@@ -39,8 +39,9 @@ class DeliveryLedgerResponse(BaseModel):
     idempotency_key: str
     target_system: str
     transport: str
-    source_ref_type: str
-    source_ref_id: str
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     correlation_id: str | None = None
     status: str
     attempt_count: int
@@ -120,8 +121,9 @@ async def list_deliveries(
                 idempotency_key=e.idempotency_key,
                 target_system=e.target_system,
                 transport=e.transport.value,
-                source_ref_type=e.source_ref_type,
-                source_ref_id=e.source_ref_id,
+                entity_type=e.entity_type,
+                entity_id=e.entity_id,
+                contains_pii=e.contains_pii,
                 correlation_id=e.correlation_id,
                 status=e.status.value,
                 attempt_count=e.attempt_count,
@@ -166,15 +168,17 @@ async def get_delivery_detail(
         raise_http_for_domain_error(res.unwrap_err())
     detail = res.unwrap()
     e = detail.entry
-    bundle = resolve_module_catalog(runtime)
     redact_payloads = True
-    if e.source_ref_type.strip().upper() in bundle.non_pii_delivery_source_ref_types:
+    if not e.contains_pii:
         redact_payloads = False
     else:
+        pii_resource_type = (
+            f"delivery_ledger:{e.entity_type.lower()}" if e.entity_type else "delivery_ledger"
+        )
         pii_mode = await resolve_resource_pii_visibility_mode(
             request,
             operator=operator,
-            resource_type=f"delivery_ledger:{e.source_ref_type.lower()}",
+            resource_type=pii_resource_type,
             resource_id=e.id,
         )
         if pii_mode is PiiVisibilityMode.UNMASKED:
@@ -196,8 +200,9 @@ async def get_delivery_detail(
         idempotency_key=e.idempotency_key,
         target_system=e.target_system,
         transport=e.transport.value,
-        source_ref_type=e.source_ref_type,
-        source_ref_id=e.source_ref_id,
+        entity_type=e.entity_type,
+        entity_id=e.entity_id,
+        contains_pii=e.contains_pii,
         correlation_id=e.correlation_id,
         status=e.status.value,
         attempt_count=e.attempt_count,

@@ -8,7 +8,6 @@ from connectors.runtime.outbound import (
     DeviceControlCommand,
     HesDispatchAck,
     HesSliceDispatchSpec,
-    OutboundSourceRefType,
     to_delivery_failure,
 )
 from delivery_ledger import (
@@ -66,11 +65,16 @@ class ItronOpenWayHesConnector:
         body_elements: tuple[SoapElement, ...],
         req_json: JsonDict,
         idempotency_key: str,
-        source_ref_type: str,
-        source_ref_id: str,
         correlation_id: str,
         record_count: int,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        contains_pii: bool = True,
+        fallback_ack_id: str | None = None,
     ) -> Result[HesDispatchAck, DomainError]:
+        resolved_fallback_ack = (
+            fallback_ack_id or f"{self.vendor_key}:{entity_id or idempotency_key}"
+        )
         canonical_xml_res = build_soap_envelope_bytes(
             service_namespace=_MULTISPEAK_MR_NS,
             operation_name=operation_name,
@@ -106,7 +110,7 @@ class ItronOpenWayHesConnector:
                 error_tag_names=_MULTISPEAK_ERROR_TAGS,
                 ack_id_tag_names=_MULTISPEAK_ACK_TAGS,
                 vendor_error_code="HES_ITRON_MULTISPEAK_ERROR",
-                fallback_ack_id=f"{self.vendor_key}:{source_ref_id}",
+                fallback_ack_id=resolved_fallback_ack,
             )
             if ack_res.is_err:
                 return Result.fail(
@@ -130,8 +134,9 @@ class ItronOpenWayHesConnector:
                 idempotency_key=idempotency_key,
                 target_system=self.vendor_key,
                 transport=DeliveryTransport.SOAP,
-                source_ref_type=source_ref_type,
-                source_ref_id=source_ref_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                contains_pii=contains_pii,
                 correlation_id=correlation_id,
                 record_count=record_count,
                 payload_bytes=canonical_xml_bytes,
@@ -146,7 +151,7 @@ class ItronOpenWayHesConnector:
         return Result.ok(
             HesDispatchAck(
                 vendor_key=self.vendor_key,
-                external_request_id=receipt.external_ack_id or f"{self.vendor_key}:{source_ref_id}",
+                external_request_id=receipt.external_ack_id or resolved_fallback_ack,
                 accepted_at_utc=receipt.delivered_at_utc or datetime.now(UTC),
                 http_status_code=receipt.http_status_code or 200,
                 delivery_ledger_id=receipt.delivery_ledger_id,
@@ -193,8 +198,10 @@ class ItronOpenWayHesConnector:
             body_elements=body_elements,
             req_json=req_json,
             idempotency_key=idem,
-            source_ref_type=OutboundSourceRefType.EXTRACTION_SLICE.value,
-            source_ref_id=slice_spec.slice_id,
+            entity_type=slice_spec.entity_type,
+            entity_id=slice_spec.slice_id if slice_spec.entity_type else None,
+            contains_pii=slice_spec.contains_pii,
+            fallback_ack_id=f"{self.vendor_key}:{slice_spec.slice_id}",
             correlation_id=slice_spec.correlation_id,
             record_count=len(slice_spec.meter_serials),
         )
@@ -231,8 +238,10 @@ class ItronOpenWayHesConnector:
             body_elements=body_elements,
             req_json=req_json,
             idempotency_key=idem,
-            source_ref_type=OutboundSourceRefType.DEVICE_COMMAND.value,
-            source_ref_id=command.command_id,
+            entity_type=command.entity_type,
+            entity_id=command.command_id if command.entity_type else None,
+            contains_pii=command.contains_pii,
+            fallback_ack_id=f"{self.vendor_key}:{command.command_id}",
             correlation_id=command.correlation_id,
             record_count=1,
         )

@@ -88,7 +88,9 @@ async def execute_idempotent_rest_post(
                     )
                 )
             )
-        ack_id = extract_ack_id(resp_json, fallback=f"{vendor}:{request.source_ref_id}")
+        ack_id = extract_ack_id(
+            resp_json, fallback=f"{vendor}:{request.entity_id or request.idempotency_key}"
+        )
         return Result.ok(
             DeliveryTransportOutcome(
                 http_status_code=snap.status_code,
@@ -102,8 +104,9 @@ async def execute_idempotent_rest_post(
             idempotency_key=request.idempotency_key,
             target_system=vendor,
             transport=DeliveryTransport.REST,
-            source_ref_type=request.source_ref_type,
-            source_ref_id=request.source_ref_id,
+            entity_type=request.entity_type,
+            entity_id=request.entity_id,
+            contains_pii=request.contains_pii,
             correlation_id=request.correlation_id,
             record_count=request.record_count,
             payload_bytes=payload_bytes,
@@ -118,7 +121,8 @@ async def execute_idempotent_rest_post(
     return Result.ok(
         WireOperationReceipt(
             vendor=vendor,
-            external_id=receipt.external_ack_id or f"{vendor}:{request.source_ref_id}",
+            external_id=receipt.external_ack_id
+            or f"{vendor}:{request.entity_id or request.idempotency_key}",
             accepted_at_utc=receipt.delivered_at_utc or ensure_aware_utc(clock),
             http_status_code=receipt.http_status_code or 202,
             delivery_ledger_id=receipt.delivery_ledger_id,
@@ -240,8 +244,9 @@ async def execute_claim_check_rest_batch(
             idempotency_key=request.idempotency_key,
             target_system=vendor,
             transport=transport,
-            source_ref_type=request.source_ref_type,
-            source_ref_id=request.source_ref_id,
+            entity_type=request.entity_type,
+            entity_id=request.entity_id,
+            contains_pii=request.contains_pii,
             correlation_id=request.correlation_id,
             record_count=request.record_count,
             payload_bytes=request.payload_bytes,

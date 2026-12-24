@@ -39,7 +39,6 @@ class UseCaseSlice:
     entity_table_specs: tuple[EntityTableSpec, ...] = ()
     delivery_workflow_id_rules: tuple[DeliveryWorkflowIdRule, ...] = ()
     workflow_presentation_rules: tuple[WorkflowPrefixPresentationRule, ...] = ()
-    non_pii_delivery_source_ref_types: frozenset[str] = frozenset()
     webhook_command_workflows: frozenset[str] = frozenset()
     group_signal_names: frozenset[str] = frozenset()
 
@@ -55,13 +54,6 @@ class UseCaseSlice:
             self,
             "passthrough_modules",
             tuple(m.strip() for m in self.passthrough_modules if m.strip()),
-        )
-        object.__setattr__(
-            self,
-            "non_pii_delivery_source_ref_types",
-            frozenset(
-                r.strip().upper() for r in self.non_pii_delivery_source_ref_types if r.strip()
-            ),
         )
         object.__setattr__(
             self,

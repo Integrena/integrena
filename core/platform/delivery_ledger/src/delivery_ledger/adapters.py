@@ -37,7 +37,7 @@ from seedwork import (
     require_aware_utc,
 )
 
-_MAX_SOURCE_REF_LIMIT = 5000
+_MAX_ENTITY_REF_LIMIT = 5000
 _ID_CHUNK_SIZE = 5000
 _MAX_MATCH_QUERIES = 200
 _MAX_PAYLOAD_PATTERNS = 16
@@ -140,8 +140,9 @@ def delivery_ledger_to_domain(record: DeliveryLedgerRecord) -> DeliveryLedgerEnt
         idempotency_key=record.idempotency_key,
         target_system=record.target_system,
         transport=DeliveryTransport(record.transport),
-        source_ref_type=record.source_ref_type,
-        source_ref_id=record.source_ref_id,
+        entity_type=record.entity_type,
+        entity_id=record.entity_id,
+        contains_pii=record.contains_pii,
         status=DeliveryStatus(record.status),
         attempt_count=record.attempt_count,
         payload_sha256=record.payload_sha256,
@@ -171,8 +172,9 @@ def delivery_ledger_to_record(entry: DeliveryLedgerEntry) -> DeliveryLedgerRecor
         idempotency_key=entry.idempotency_key,
         target_system=entry.target_system,
         transport=entry.transport.value,
-        source_ref_type=str(entry.source_ref_type),
-        source_ref_id=entry.source_ref_id,
+        entity_type=entry.entity_type,
+        entity_id=entry.entity_id,
+        contains_pii=entry.contains_pii,
         correlation_id=entry.correlation_id,
         status=entry.status.value,
         attempt_count=entry.attempt_count,
@@ -243,15 +245,15 @@ def build_delivery_by_key_stmt(idempotency_key: str) -> Select[DeliveryLedgerRec
     )
 
 
-def build_delivery_by_source_ref_stmt(
-    *, source_ref_type: str, source_ref_id: str, limit: int = 500
+def build_delivery_by_entity_stmt(
+    *, entity_type: str, entity_id: str, limit: int = 500
 ) -> Select[DeliveryLedgerRecord]:
-    bounded = max(1, min(limit, _MAX_SOURCE_REF_LIMIT))
+    bounded = max(1, min(limit, _MAX_ENTITY_REF_LIMIT))
     return (
         select(DeliveryLedgerRecord)
         .where(
-            DeliveryLedgerRecord.source_ref_type == str(source_ref_type).strip().upper(),
-            DeliveryLedgerRecord.source_ref_id == source_ref_id.strip(),
+            DeliveryLedgerRecord.entity_type == str(entity_type).strip().upper(),
+            DeliveryLedgerRecord.entity_id == entity_id.strip(),
         )
         .order_by(DeliveryLedgerRecord.created_at_utc.asc())
         .limit(bounded)
@@ -266,8 +268,9 @@ def build_delivery_insert_stmt(entry: DeliveryLedgerEntry) -> PgInsert:
             idempotency_key=entry.idempotency_key,
             target_system=entry.target_system,
             transport=entry.transport.value,
-            source_ref_type=str(entry.source_ref_type),
-            source_ref_id=entry.source_ref_id,
+            entity_type=entry.entity_type,
+            entity_id=entry.entity_id,
+            contains_pii=entry.contains_pii,
             correlation_id=entry.correlation_id,
             status=entry.status.value,
             attempt_count=entry.attempt_count,
@@ -533,7 +536,7 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
                 or_(
                     DeliveryLedgerRecord.id.in_(cleaned),
                     DeliveryLedgerRecord.correlation_id.in_(cleaned),
-                    DeliveryLedgerRecord.source_ref_id.in_(cleaned),
+                    DeliveryLedgerRecord.entity_id.in_(cleaned),
                     DeliveryLedgerRecord.external_ack_id.in_(cleaned),
                 )
             )
@@ -543,16 +546,16 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
         rows = (await self._session.execute(stmt)).scalars().all()
         return tuple(delivery_ledger_to_domain(r) for r in rows)
 
-    async def find_by_source_ref_type_and_payload_contains(
+    async def find_by_entity_type_and_payload_contains(
         self,
         *,
-        source_ref_type: str,
+        entity_type: str,
         payload_patterns: Sequence[JsonDict],
         limit: int = 25,
     ) -> tuple[DeliveryLedgerEntry, ...]:
         safe_limit, _ = _validate_pagination(limit, 0)
-        clean_ref_type = source_ref_type.strip().upper()
-        if not clean_ref_type or not payload_patterns:
+        clean_entity_type = entity_type.strip().upper()
+        if not clean_entity_type or not payload_patterns:
             return ()
         if len(payload_patterns) > _MAX_PAYLOAD_PATTERNS:
             raise ValueError(
@@ -574,7 +577,7 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
         stmt = (
             select(DeliveryLedgerRecord)
             .where(
-                DeliveryLedgerRecord.source_ref_type == clean_ref_type,
+                DeliveryLedgerRecord.entity_type == clean_entity_type,
                 DeliveryLedgerRecord.request_payload_json.is_not(None),
                 or_(*containment_checks),
             )
@@ -590,16 +593,16 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
         ).scalar_one_or_none()
         return None if record is None else delivery_ledger_to_domain(record)
 
-    async def list_by_source_ref(
+    async def list_by_entity(
         self,
         *,
-        source_ref_type: str,
-        source_ref_id: str,
+        entity_type: str,
+        entity_id: str,
         limit: int = 500,
     ) -> Sequence[DeliveryLedgerEntry]:
-        stmt = build_delivery_by_source_ref_stmt(
-            source_ref_type=source_ref_type,
-            source_ref_id=source_ref_id,
+        stmt = build_delivery_by_entity_stmt(
+            entity_type=entity_type,
+            entity_id=entity_id,
             limit=limit,
         )
         rows = (await self._session.execute(stmt)).scalars().all()
@@ -786,10 +789,10 @@ class DatabaseProviderDeliveryLedgerRepository(
             ),
         )
 
-    async def find_by_source_ref_type_and_payload_contains(
+    async def find_by_entity_type_and_payload_contains(
         self,
         *,
-        source_ref_type: str,
+        entity_type: str,
         payload_patterns: Sequence[JsonDict],
         limit: int = 25,
     ) -> tuple[DeliveryLedgerEntry, ...]:
@@ -797,8 +800,8 @@ class DatabaseProviderDeliveryLedgerRepository(
             self._db,
             lambda s: SqlAlchemyDeliveryLedgerRepository(
                 s
-            ).find_by_source_ref_type_and_payload_contains(
-                source_ref_type=source_ref_type,
+            ).find_by_entity_type_and_payload_contains(
+                entity_type=entity_type,
                 payload_patterns=payload_patterns,
                 limit=limit,
             ),
@@ -810,18 +813,18 @@ class DatabaseProviderDeliveryLedgerRepository(
             lambda s: SqlAlchemyDeliveryLedgerRepository(s).get_by_idempotency_key(idempotency_key),
         )
 
-    async def list_by_source_ref(
+    async def list_by_entity(
         self,
         *,
-        source_ref_type: str,
-        source_ref_id: str,
+        entity_type: str,
+        entity_id: str,
         limit: int = 500,
     ) -> Sequence[DeliveryLedgerEntry]:
         return await run_db_read(
             self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).list_by_source_ref(
-                source_ref_type=source_ref_type,
-                source_ref_id=source_ref_id,
+            lambda s: SqlAlchemyDeliveryLedgerRepository(s).list_by_entity(
+                entity_type=entity_type,
+                entity_id=entity_id,
                 limit=limit,
             ),
         )

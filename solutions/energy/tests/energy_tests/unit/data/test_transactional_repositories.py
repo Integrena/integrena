@@ -38,8 +38,8 @@ from delivery_ledger import (
 from delivery_ledger.adapters import (
     apply_delivery_final_update,
     apply_delivery_reclaim_update,
+    build_delivery_by_entity_stmt,
     build_delivery_by_key_stmt,
-    build_delivery_by_source_ref_stmt,
     build_delivery_insert_stmt,
     build_lock_delivery_by_id_stmt,
     build_lock_delivery_by_key_stmt,
@@ -78,7 +78,6 @@ from energy.data.repositories.transactional_repositories import (
     validate_work_order_upsert,
 )
 from energy.domain.models import (
-    DeliverySourceRefType,
     GemEntityType,
     MeterAsset,
     ServiceOrder,
@@ -159,8 +158,8 @@ def test_transactional_mappers_roundtrip_all_entities() -> None:
         idempotency_key="sap:wo:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.WORK_ORDER,
-        source_ref_id=wo.id,
+        entity_type=GemEntityType.WORK_ORDER,
+        entity_id=wo.id,
         payload_sha256="c" * 64,
         record_count=1,
         created_at_utc=_utc(1),
@@ -176,6 +175,7 @@ def test_orm_schema_defines_phase3a_check_constraints_indexes() -> None:
         "delivery_ledger": {
             "ck_delivery_ledger_status",
             "ck_delivery_ledger_transport",
+            "ck_delivery_ledger_entity_pair",
             "ck_delivery_ledger_record_count",
             "ck_delivery_ledger_attempt_count",
             "ck_delivery_ledger_http_status",
@@ -216,7 +216,7 @@ def test_orm_schema_defines_phase3a_check_constraints_indexes() -> None:
 
     dlv_indexes = {idx.name for idx in Base.metadata.tables["delivery_ledger"].indexes}
     assert "ix_delivery_ledger_inflight_lease" in dlv_indexes
-    assert "ix_delivery_ledger_source_ref" in dlv_indexes
+    assert "ix_delivery_ledger_entity" in dlv_indexes
 
     for table_name in (
         "global_entity_map",
@@ -379,8 +379,8 @@ def test_delivery_ledger_claim_final_guards_enforce_fencing_leases() -> None:
         idempotency_key="sap:so:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id="ig_sro_1",
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id="ig_sro_1",
         payload_sha256="e" * 64,
         record_count=1,
         created_at_utc=_utc(1),
@@ -508,8 +508,8 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         idempotency_key="sap:so:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id="ig_sro_1",
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id="ig_sro_1",
         payload_sha256="e" * 64,
         record_count=1,
         created_at_utc=_utc(1),
@@ -556,9 +556,9 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     assert "external_work_order_id" in str(build_work_order_by_external_stmt("WO-1").compile())
     assert "idempotency_key" in str(build_delivery_by_key_stmt("sap:so:1").compile())
     assert "LIMIT" in str(
-        build_delivery_by_source_ref_stmt(
-            source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-            source_ref_id="ig_sro_1",
+        build_delivery_by_entity_stmt(
+            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_id="ig_sro_1",
             limit=100,
         ).compile()
     )

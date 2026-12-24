@@ -98,8 +98,9 @@ export function mapLineageDelivery(d: {
   readonly http_status_code: number | null;
   readonly error_code: string | null;
   readonly idempotency_key?: string | null;
-  readonly source_ref_type?: string | null;
-  readonly source_ref_id?: string | null;
+  readonly entity_type?: string | null;
+  readonly entity_id?: string | null;
+  readonly contains_pii?: boolean | null;
   readonly correlation_id?: string | null;
   readonly attempt_count?: number | null;
   readonly record_count?: number | null;
@@ -120,8 +121,9 @@ export function mapLineageDelivery(d: {
     httpStatusCode: d.http_status_code,
     errorCode: d.error_code,
     idempotencyKey: d.idempotency_key ?? null,
-    sourceRefType: d.source_ref_type ?? null,
-    sourceRefId: d.source_ref_id ?? null,
+    entityType: d.entity_type ?? null,
+    entityId: d.entity_id ?? null,
+    containsPii: d.contains_pii ?? null,
     correlationId: d.correlation_id ?? null,
     attemptCount: d.attempt_count ?? null,
     recordCount: d.record_count ?? null,

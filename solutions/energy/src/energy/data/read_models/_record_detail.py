@@ -25,7 +25,7 @@ from energy.data.repositories import SqlAlchemyOpsReadRepository
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     GemEntityType,
     GridTopology,
     Premise,
@@ -136,9 +136,9 @@ async def _load_meter_asset_detail(
     batches_map: dict[str, BatchManifest] = {}
     batch_ids = sorted(
         {
-            d.source_ref_id
+            d.entity_id
             for d in deliveries_map.values()
-            if d.source_ref_type == DeliverySourceRefType.BATCH
+            if d.entity_type == EnergyCanonicalEntityCode.BATCH and d.entity_id is not None
         }
     )
     if batch_ids:

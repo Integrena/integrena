@@ -80,7 +80,6 @@ class ModuleManifest:
         default_factory=lambda: _EMPTY_MAPPINGS
     )
     allowed_connection_categories: frozenset[str] = frozenset()
-    non_pii_delivery_source_ref_types: frozenset[str] = frozenset()
     workflows: tuple[WorkflowCatalogEntryDto, ...] = ()
     webhook_command_workflows: frozenset[str] = frozenset()
     passthrough_modules: tuple[str, ...] = ()
@@ -126,7 +125,6 @@ class ModuleManifest:
         entity_specs = list(self.entity_table_specs)
         delivery_rules = list(self.delivery_workflow_id_rules)
         presentation_rules = list(self.workflow_presentation_rules)
-        non_pii_refs = set(self.non_pii_delivery_source_ref_types)
         webhook_wfs = set(self.webhook_command_workflows)
         group_signals = set(self.group_signal_names)
         for slc in self.use_case_slices:
@@ -148,7 +146,6 @@ class ModuleManifest:
             entity_specs.extend(slc.entity_table_specs)
             delivery_rules.extend(slc.delivery_workflow_id_rules)
             presentation_rules.extend(slc.workflow_presentation_rules)
-            non_pii_refs.update(slc.non_pii_delivery_source_ref_types)
             webhook_wfs.update(slc.webhook_command_workflows)
             group_signals.update(slc.group_signal_names)
         object.__setattr__(self, "workflows", tuple(workflows))
@@ -161,7 +158,6 @@ class ModuleManifest:
         object.__setattr__(self, "entity_table_specs", tuple(entity_specs))
         object.__setattr__(self, "delivery_workflow_id_rules", tuple(delivery_rules))
         object.__setattr__(self, "workflow_presentation_rules", tuple(presentation_rules))
-        object.__setattr__(self, "non_pii_delivery_source_ref_types", frozenset(non_pii_refs))
         object.__setattr__(self, "webhook_command_workflows", frozenset(webhook_wfs))
         object.__setattr__(self, "group_signal_names", frozenset(group_signals))
 
@@ -252,13 +248,6 @@ class ModuleManifest:
             self,
             "allowed_connection_categories",
             frozenset(c.strip().upper() for c in self.allowed_connection_categories if c.strip()),
-        )
-        object.__setattr__(
-            self,
-            "non_pii_delivery_source_ref_types",
-            frozenset(
-                r.strip().upper() for r in self.non_pii_delivery_source_ref_types if r.strip()
-            ),
         )
         object.__setattr__(
             self,

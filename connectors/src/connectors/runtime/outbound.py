@@ -14,14 +14,6 @@ from delivery_ledger.domain import DeliveryReceipt
 from seedwork import DomainError, Result, is_valid_sha256
 
 
-class OutboundSourceRefType(StrEnum):
-    """Canonical outbound delivery ledger source_ref_type tokens for connector operations."""
-
-    EXTRACTION_SLICE = "EXTRACTION_SLICE"
-    DEVICE_COMMAND = "DEVICE_COMMAND"
-    BATCH = "BATCH"
-
-
 def _require_aware(dt: datetime, name: str) -> None:
     if dt.tzinfo is None or dt.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware UTC")
@@ -41,6 +33,8 @@ class HesSliceDispatchSpec:
     range_end_utc: datetime
     callback_url: str | None = None
     idempotency_key: str | None = None
+    entity_type: str | None = None
+    contains_pii: bool = True
 
     def __post_init__(self) -> None:
         if (
@@ -86,6 +80,8 @@ class DeviceControlCommand:
     requested_at_utc: datetime
     reason: str = ""
     idempotency_key: str | None = None
+    entity_type: str | None = None
+    contains_pii: bool = True
 
     def __post_init__(self) -> None:
         if (
@@ -131,6 +127,8 @@ class BatchDeliveryMetadata:
     correlation_id: str | None = None
     silver_uri: str | None = None
     extra_headers: tuple[tuple[str, str], ...] = ()
+    entity_type: str | None = None
+    contains_pii: bool = True
 
     def __post_init__(self) -> None:
         if not self.batch_id.strip() or not self.hes_vendor.strip():
@@ -250,6 +248,5 @@ __all__ = [
     "MdmEgressPort",
     "MdmEgressRegistry",
     "OutageAlertReceipt",
-    "OutboundSourceRefType",
     "to_delivery_failure",
 ]

@@ -244,8 +244,9 @@ erDiagram
         varchar idempotency_key UK
         varchar target_system "oracle_mdm | sap_isu | oms"
         varchar transport "KAFKA | S3_CLAIM_CHECK | SOAP | REST | SFTP"
-        varchar source_ref_type "BATCH | METER_EVENT | METER_EVENT_CLUSTER | DEVICE_COMMAND"
-        varchar source_ref_id "batch_id / event_id / cluster_ref_id"
+        varchar entity_type "nullable — optional Hub entity code (BATCH | METER_EVENT | METER_EVENT_CLUSTER | DEVICE_COMMAND)"
+        varchar entity_id "nullable — optional Hub entity ID (paired with entity_type)"
+        boolean contains_pii "NOT NULL DEFAULT true — fail-closed PII classification"
         varchar correlation_id "Indexed"
         varchar status "IN_FLIGHT | DELIVERED | RETRYING | FAILED"
         int http_status_code "nullable"

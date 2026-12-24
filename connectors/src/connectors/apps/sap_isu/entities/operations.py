@@ -210,11 +210,11 @@ class SapIsuODataEntityClient:
         *,
         entity_type: str,
         canonical_id: str,
-        source_ref_type: str,
         endpoint_path: str,
         payload: JsonDict,
         idempotency_key: str,
         correlation_id: str | None,
+        contains_pii: bool = True,
     ) -> Result[ErpSyncResult, DomainError]:
         """POST or PATCH an OData entity with SHA-256 unchanged-skip, ledger, and GEM upsert."""
         payload_bytes = json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -291,8 +291,9 @@ class SapIsuODataEntityClient:
                 idempotency_key=idempotency_key,
                 target_system=self._target_system,
                 transport=DeliveryTransport.REST,
-                source_ref_type=source_ref_type,
-                source_ref_id=canonical_id,
+                entity_type=entity_type,
+                entity_id=canonical_id,
+                contains_pii=contains_pii,
                 correlation_id=correlation_id,
                 record_count=1,
                 payload_bytes=payload_bytes,

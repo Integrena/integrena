@@ -25,9 +25,10 @@ from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     ExtractionSlice,
     ExtractionSliceStatus,
+    GemEntityType,
     HesVendor,
     MeterHesBinding,
     QuarantineReasonCode,
@@ -88,19 +89,19 @@ class _StubDeliveryRepo(DeliveryLedgerRepositoryPort):
     async def get_by_idempotency_key(self, idempotency_key: str) -> DeliveryLedgerEntry | None:
         return self.by_key.get(idempotency_key)
 
-    async def list_by_source_ref(
+    async def list_by_entity(
         self,
         *,
-        source_ref_type: str,
-        source_ref_id: str,
+        entity_type: str,
+        entity_id: str,
         limit: int = 500,
     ) -> Sequence[DeliveryLedgerEntry]:
         _ = limit
-        clean_type = str(source_ref_type).strip().upper()
+        clean_type = str(entity_type).strip().upper()
         return tuple(
             e
             for e in self.by_id.values()
-            if e.source_ref_type == clean_type and e.source_ref_id == source_ref_id
+            if e.entity_type == clean_type and e.entity_id == entity_id
         )
 
     async def claim_in_flight(
@@ -379,8 +380,8 @@ async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
         idempotency_key="sap:so:CIS-SO-900",
         target_system=TargetSystem.SAP_ISU.value,
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id=order.id,
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id=order.id,
         status=DeliveryStatus.FAILED,
         attempt_count=1,
         payload_sha256="a" * 64,
@@ -398,8 +399,9 @@ async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
         idempotency_key="mdm:batch:b1",
         target_system=TargetSystem.ORACLE_MDM.value,
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.BATCH,
-        source_ref_id="ig_bat_1",
+        entity_type=EnergyCanonicalEntityCode.BATCH,
+        entity_id="ig_bat_1",
+        contains_pii=False,
         status=DeliveryStatus.FAILED,
         attempt_count=1,
         payload_sha256=hashlib.sha256(mdm_payload).hexdigest(),

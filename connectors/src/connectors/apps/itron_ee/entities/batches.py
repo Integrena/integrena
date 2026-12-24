@@ -6,7 +6,6 @@ import hashlib
 
 from connectors.runtime.outbound import (
     BatchDeliveryMetadata,
-    OutboundSourceRefType,
     to_delivery_failure,
 )
 from delivery_ledger import (
@@ -189,8 +188,9 @@ class ItronEeMdmEgressAdapter:
                 idempotency_key=idempotency_key,
                 target_system=self.target_system,
                 transport=transport,
-                source_ref_type=OutboundSourceRefType.BATCH.value,
-                source_ref_id=metadata.batch_id,
+                entity_type=metadata.entity_type,
+                entity_id=metadata.batch_id if metadata.entity_type else None,
+                contains_pii=metadata.contains_pii,
                 correlation_id=metadata.correlation_id,
                 record_count=metadata.record_count,
                 payload_bytes=payload_bytes,

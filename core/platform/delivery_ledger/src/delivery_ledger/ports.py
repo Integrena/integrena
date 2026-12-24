@@ -25,11 +25,11 @@ class DeliveryLedgerRepositoryPort(Protocol):
 
     async def get_by_idempotency_key(self, idempotency_key: str) -> DeliveryLedgerEntry | None: ...
 
-    async def list_by_source_ref(
+    async def list_by_entity(
         self,
         *,
-        source_ref_type: str,
-        source_ref_id: str,
+        entity_type: str,
+        entity_id: str,
         limit: int = 500,
     ) -> Sequence[DeliveryLedgerEntry]: ...
 
@@ -80,10 +80,10 @@ class DeliveryLedgerQueryPort(Protocol):
         self, queries: Sequence[str], *, limit: int = 100
     ) -> tuple[DeliveryLedgerEntry, ...]: ...
 
-    async def find_by_source_ref_type_and_payload_contains(
+    async def find_by_entity_type_and_payload_contains(
         self,
         *,
-        source_ref_type: str,
+        entity_type: str,
         payload_patterns: Sequence[JsonDict],
         limit: int = 25,
     ) -> tuple[DeliveryLedgerEntry, ...]: ...

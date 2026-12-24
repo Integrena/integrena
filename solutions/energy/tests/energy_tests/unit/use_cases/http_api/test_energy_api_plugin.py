@@ -59,4 +59,3 @@ def test_energy_module_manifest_composes_full_api_catalog() -> None:
     assert catalog.api_title == "Integrena Energy Operations Cockpit API"
     assert {"HES", "MDM", "OMS", "GENERIC"} <= catalog.allowed_connection_categories
     assert "METER_ASSET" in catalog.supported_canonical_entity_types
-    assert "METER_EVENT" in catalog.non_pii_delivery_source_ref_types

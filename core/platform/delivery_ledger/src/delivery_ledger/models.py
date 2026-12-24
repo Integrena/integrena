@@ -6,6 +6,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     Index,
@@ -36,8 +37,9 @@ class DeliveryLedgerRecord(Base):
             name="ck_delivery_ledger_transport",
         ),
         CheckConstraint(
-            "btrim(source_ref_type) <> ''",
-            name="ck_delivery_ledger_source_ref_type",
+            "(entity_type IS NULL AND entity_id IS NULL) "
+            "OR (btrim(entity_type) <> '' AND btrim(entity_id) <> '')",
+            name="ck_delivery_ledger_entity_pair",
         ),
         CheckConstraint("record_count >= 0", name="ck_delivery_ledger_record_count"),
         CheckConstraint("attempt_count >= 1", name="ck_delivery_ledger_attempt_count"),
@@ -60,12 +62,12 @@ class DeliveryLedgerRecord(Base):
             name="ck_delivery_ledger_completion",
         ),
         Index(
-            "ix_delivery_ledger_source_ref",
-            "source_ref_type",
-            "source_ref_id",
+            "ix_delivery_ledger_entity",
+            "entity_type",
+            "entity_id",
             "created_at_utc",
         ),
-        Index("ix_delivery_ledger_source_ref_id", "source_ref_id"),
+        Index("ix_delivery_ledger_entity_id", "entity_id"),
         Index(
             "ix_delivery_ledger_inflight_lease",
             "lease_expires_at_utc",
@@ -90,8 +92,11 @@ class DeliveryLedgerRecord(Base):
     idempotency_key: Mapped[str] = mapped_column(String(256), nullable=False)
     target_system: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     transport: Mapped[str] = mapped_column(String(32), nullable=False)
-    source_ref_type: Mapped[str] = mapped_column(String(32), nullable=False)
-    source_ref_id: Mapped[str] = mapped_column(String(128), nullable=False)
+    entity_type: Mapped[str | None] = mapped_column(String(32))
+    entity_id: Mapped[str | None] = mapped_column(String(128))
+    contains_pii: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     attempt_count: Mapped[int] = mapped_column(

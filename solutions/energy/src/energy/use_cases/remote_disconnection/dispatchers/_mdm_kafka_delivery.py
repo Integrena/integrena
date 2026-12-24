@@ -15,8 +15,8 @@ from delivery_ledger import (
 )
 from energy.domain.models import (
     ConnectionCategory,
-    DeliverySourceRefType,
     DeviceCommandBatch,
+    EnergyCanonicalEntityCode,
 )
 from http_client.response_parsing import is_retryable_transport_error
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
@@ -102,8 +102,9 @@ async def deliver_mdm_kafka_callback(
             headers={"event_kind": event_kind, "batch_id": batch.id},
             idempotency_key=part_idem,
             target_system=batch.source_system,
-            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH.value,
-            source_ref_id=batch.id,
+            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH.value,
+            entity_id=batch.id,
+            contains_pii=True,
             record_count=part_count,
             audit_payload_json=part_dict,
             payload_bytes=part_bytes,

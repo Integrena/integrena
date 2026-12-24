@@ -22,13 +22,13 @@ _SHA_B = "b" * 64
 
 
 @pytest.mark.unit
-def test_delivery_ledger_entry_rejects_overlong_source_ref_type() -> None:
+def test_delivery_ledger_entry_rejects_overlong_entity_type() -> None:
     too_long = DeliveryLedgerEntry.in_flight(
         idempotency_key="idem-1",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="X" * 33,
-        source_ref_id="ord-1",
+        entity_type="X" * 33,
+        entity_id="ord-1",
         payload_sha256=_SHA_A,
         record_count=1,
         request_payload_json={"ok": True},
@@ -39,13 +39,46 @@ def test_delivery_ledger_entry_rejects_overlong_source_ref_type() -> None:
 
 
 @pytest.mark.unit
+def test_delivery_ledger_entry_rejects_partial_entity_reference() -> None:
+    only_type = DeliveryLedgerEntry.in_flight(
+        idempotency_key="idem-partial-1",
+        target_system="erp",
+        transport=DeliveryTransport.REST,
+        entity_type="ORDER",
+        payload_sha256=_SHA_A,
+        record_count=1,
+        request_payload_json={"ok": True},
+        created_at_utc=_NOW,
+    )
+    assert only_type.is_err
+    assert only_type.unwrap_err().code == "INVALID_DELIVERY_LEDGER_ENTRY"
+
+
+@pytest.mark.unit
+def test_delivery_ledger_entry_allows_unlinked_hub_delivery_with_fail_closed_pii() -> None:
+    unlinked = DeliveryLedgerEntry.in_flight(
+        idempotency_key="idem-unlinked-1",
+        target_system="erp",
+        transport=DeliveryTransport.REST,
+        payload_sha256=_SHA_A,
+        record_count=1,
+        request_payload_json={"ok": True},
+        created_at_utc=_NOW,
+    ).unwrap()
+    assert unlinked.entity_type is None
+    assert unlinked.entity_id is None
+    assert unlinked.contains_pii is True
+
+
+@pytest.mark.unit
 def test_delivery_ledger_entry_allocates_prefixed_id_when_blank_id_supplied() -> None:
     valid = DeliveryLedgerEntry.in_flight(
         idempotency_key="idem-2",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="order",
-        source_ref_id="ord-2",
+        entity_type="order",
+        entity_id="ord-2",
+        contains_pii=False,
         payload_sha256=_SHA_A,
         record_count=1,
         request_payload_json={"ok": True},
@@ -53,7 +86,8 @@ def test_delivery_ledger_entry_allocates_prefixed_id_when_blank_id_supplied() ->
         entry_id="   ",
     ).unwrap()
     assert valid.id.startswith("ig_dlv_")
-    assert valid.source_ref_type == "ORDER"
+    assert valid.entity_type == "ORDER"
+    assert valid.contains_pii is False
 
 
 @pytest.mark.unit
@@ -62,8 +96,8 @@ def test_evaluate_existing_delivery_claim_populates_idempotency_key_on_mismatch(
         idempotency_key="idem-collision-1",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="ORDER",
-        source_ref_id="ord-1",
+        entity_type="ORDER",
+        entity_id="ord-1",
         payload_sha256=_SHA_A,
         record_count=1,
         request_payload_json={"v": 1},
@@ -73,8 +107,8 @@ def test_evaluate_existing_delivery_claim_populates_idempotency_key_on_mismatch(
         idempotency_key="idem-collision-1",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="ORDER",
-        source_ref_id="ord-1",
+        entity_type="ORDER",
+        entity_id="ord-1",
         payload_sha256=_SHA_B,
         record_count=1,
         request_payload_json={"v": 2},
@@ -99,8 +133,8 @@ def test_delivery_ledger_entry_transitions_from_in_flight_to_delivered() -> None
         idempotency_key="idem-deliver-1",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="ORDER",
-        source_ref_id="ord-1",
+        entity_type="ORDER",
+        entity_id="ord-1",
         payload_sha256=_SHA_A,
         record_count=3,
         request_payload_json={"items": [1, 2, 3]},
@@ -122,8 +156,8 @@ def test_delivery_ledger_entry_clears_audit_spill_pending_on_finalize() -> None:
         idempotency_key="idem-spill-1",
         target_system="erp",
         transport=DeliveryTransport.REST,
-        source_ref_type="ORDER",
-        source_ref_id="ord-1",
+        entity_type="ORDER",
+        entity_id="ord-1",
         payload_sha256=_SHA_A,
         record_count=1,
         request_payload_json={"_audit_spill_pending": True, "payload_bytes": 200_000},

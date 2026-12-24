@@ -7,7 +7,7 @@ from connections import (
     PipelineGraphSpec,
     PipelineStageNode,
 )
-from energy.domain.models import DeliverySourceRefType
+from energy.domain.models import EnergyCanonicalEntityCode
 from runtime.entity_specs import DeliveryWorkflowIdRule, WorkflowPrefixPresentationRule
 from temporal.contracts import (
     WorkflowCatalogEntryDto,
@@ -150,10 +150,10 @@ ENERGY_GROUP_SIGNAL_NAMES: frozenset[str] = frozenset(
 
 ENERGY_DELIVERY_WORKFLOW_ID_RULES: tuple[DeliveryWorkflowIdRule, ...] = (
     DeliveryWorkflowIdRule(
-        source_ref_types=frozenset(
+        entity_types=frozenset(
             {
-                DeliverySourceRefType.METER_EVENT.value,
-                DeliverySourceRefType.METER_EVENT_CLUSTER.value,
+                EnergyCanonicalEntityCode.METER_EVENT.value,
+                EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value,
             }
         ),
         direct_correlation_prefixes=(

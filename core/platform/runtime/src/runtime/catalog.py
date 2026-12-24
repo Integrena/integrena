@@ -50,7 +50,6 @@ class ApiModuleCatalog:
         default_factory=lambda: _PLATFORM_CONNECTION_CATEGORIES
     )
     supported_canonical_entity_types: frozenset[str] = frozenset()
-    non_pii_delivery_source_ref_types: frozenset[str] = frozenset()
     default_replay_workflow_name: str | None = None
     default_connection_sync_workflow_name: str | None = None
 
@@ -74,7 +73,6 @@ def compose_api_module_catalog(
     all_entities: list[EntityDefinition] = []
     seen_entity_keys: set[str] = set()
     source_mappings: dict[tuple[str, str], str] = {}
-    non_pii_delivery_types: set[str] = set()
 
     workflow_by_type: dict[str, WorkflowCatalogEntryDto] = {}
     workflow_items: list[WorkflowCatalogEntryDto] = []
@@ -101,7 +99,6 @@ def compose_api_module_catalog(
             module_titles.append(manifest.display_title)
 
         allowed_categories.update(manifest.allowed_connection_categories)
-        non_pii_delivery_types.update(manifest.non_pii_delivery_source_ref_types)
 
         for entity in manifest.entities:
             if entity.entity_key in seen_entity_keys:
@@ -217,7 +214,6 @@ def compose_api_module_catalog(
         api_title=resolved_title,
         allowed_connection_categories=frozenset(allowed_categories),
         supported_canonical_entity_types=frozenset(supported_entities),
-        non_pii_delivery_source_ref_types=frozenset(non_pii_delivery_types),
         default_replay_workflow_name=default_replay_wf,
         default_connection_sync_workflow_name=default_sync_wf,
     )

@@ -20,7 +20,6 @@ from energy.domain.models import (
     ENERGY_MODULE_NAME,
     ConnectionCategory,
     DataExplorerEntityKey,
-    DeliverySourceRefType,
     UtilityTopic,
 )
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
@@ -62,15 +61,6 @@ ENERGY_PASSTHROUGH_MODULES: tuple[str, ...] = (
 
 ENERGY_ALLOWED_CONNECTION_CATEGORIES: frozenset[str] = frozenset(
     category.value for category in ConnectionCategory
-)
-
-ENERGY_NON_PII_DELIVERY_SOURCE_REF_TYPES: frozenset[str] = frozenset(
-    {
-        DeliverySourceRefType.BATCH.value,
-        DeliverySourceRefType.EXTRACTION_SLICE.value,
-        DeliverySourceRefType.METER_EVENT.value,
-        DeliverySourceRefType.METER_EVENT_CLUSTER.value,
-    }
 )
 
 ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
@@ -168,7 +158,6 @@ def build_module() -> ModuleManifest:
         display_title=ENERGY_API_TITLE,
         source_entity_mappings=ENERGY_SOURCE_ENTITY_MAPPINGS,
         allowed_connection_categories=ENERGY_ALLOWED_CONNECTION_CATEGORIES,
-        non_pii_delivery_source_ref_types=ENERGY_NON_PII_DELIVERY_SOURCE_REF_TYPES,
         workflows=ENERGY_WORKFLOW_CATALOG,
         webhook_command_workflows=ENERGY_WEBHOOK_COMMAND_WORKFLOWS,
         passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
@@ -218,7 +207,6 @@ __all__ = [
     "ENERGY_API_ROUTERS",
     "ENERGY_API_TITLE",
     "ENERGY_MODULE_NAME",
-    "ENERGY_NON_PII_DELIVERY_SOURCE_REF_TYPES",
     "ENERGY_PASSTHROUGH_MODULES",
     "ENERGY_SOURCE_ENTITY_MAPPINGS",
     "ENERGY_STREAM_TRIGGERS",

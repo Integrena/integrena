@@ -161,8 +161,8 @@ def test_wire_requests_reject_negative_record_count() -> None:
         WireOperationRequest(
             operation_name="op",
             idempotency_key="k1",
-            source_ref_type="REF",
-            source_ref_id="id1",
+            entity_type="REF",
+            entity_id="id1",
             correlation_id="c1",
             record_count=-1,
             payload={},
@@ -171,8 +171,8 @@ def test_wire_requests_reject_negative_record_count() -> None:
         WireBatchDispatchRequest(
             batch_id="b1",
             idempotency_key="k1",
-            source_ref_type="REF",
-            source_ref_id="id1",
+            entity_type="REF",
+            entity_id="id1",
             correlation_id="c1",
             record_count=-1,
             payload_bytes=b"x",

@@ -128,7 +128,7 @@ class InMemoryPlatformOpsStore(PlatformOpsStorePort):
         deliveries = tuple(
             d
             for d in self.deliveries.values()
-            if d.correlation_id in (corr_id, clean_wf) or d.source_ref_id in (corr_id, clean_wf)
+            if d.correlation_id in (corr_id, clean_wf) or d.entity_id in (corr_id, clean_wf)
         )
         return WorkflowPipelineContext(
             correlation_id=corr_id,

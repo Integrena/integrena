@@ -11,7 +11,11 @@ from temporalio import activity
 from temporalio.exceptions import ApplicationError
 
 from connectors.runtime.outbound import BatchDeliveryMetadata, MdmEgressRegistry
-from energy.domain.models import ExtractionJobRepositoryPort, ExtractionSliceStatus
+from energy.domain.models import (
+    EnergyCanonicalEntityCode,
+    ExtractionJobRepositoryPort,
+    ExtractionSliceStatus,
+)
 from energy.use_cases.bulk_ami_extract.contracts import (
     ConsolidatedDeliverRequestDto,
     SliceDeliverRequestDto,
@@ -79,6 +83,8 @@ async def deliver_silver_slice(
         payload_sha256=req.payload_sha256,
         correlation_id=req.correlation_id,
         silver_uri=req.silver_uri,
+        entity_type=EnergyCanonicalEntityCode.BATCH.value,
+        contains_pii=False,
     )
     deliver_res = await mdm_res.unwrap().deliver_silver_batch(
         payload_bytes=payload_bytes,

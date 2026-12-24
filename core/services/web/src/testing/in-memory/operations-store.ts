@@ -218,7 +218,7 @@ export class InMemoryOperationsStore {
       ...found,
       updatedAtUtc: found.deliveredAtUtc ?? found.createdAtUtc,
       requestPayloadJson: {
-        clusterRefId: found.sourceRefId,
+        clusterRefId: found.entityId,
         correlationId: found.correlationId,
         count: found.recordCount,
       },

@@ -37,11 +37,13 @@ async def execute_rest_hes_dispatch(
     http_client: HttpClientPort,
     delivery_executor: DeliveryExecutorPort,
     idempotency_key: str,
-    source_ref_type: str,
-    source_ref_id: str,
     correlation_id: str,
     record_count: int,
     payload: JsonDict,
+    entity_type: str | None = None,
+    entity_id: str | None = None,
+    contains_pii: bool = True,
+    fallback_ack_id: str | None = None,
     extra_headers: dict[str, str] | None = None,
     clock: Callable[[], datetime] = _utc_now,
 ) -> Result[HesDispatchAck, DomainError]:
@@ -51,6 +53,7 @@ async def execute_rest_hes_dispatch(
         if hdr_err is not None:
             return Result.fail(hdr_err)
 
+    resolved_fallback_ack = fallback_ack_id or f"{vendor_key}:{entity_id or idempotency_key}"
     payload_bytes = json.dumps(payload, sort_keys=True).encode("utf-8")
     headers: dict[str, str] = {
         "Content-Type": "application/json",
@@ -89,7 +92,7 @@ async def execute_rest_hes_dispatch(
                     )
                 )
             )
-        ack_id = extract_ack_id(resp_json, fallback=f"{vendor_key}:{source_ref_id}")
+        ack_id = extract_ack_id(resp_json, fallback=resolved_fallback_ack)
         return Result.ok(
             DeliveryTransportOutcome(
                 http_status_code=snap.status_code,
@@ -103,8 +106,9 @@ async def execute_rest_hes_dispatch(
             idempotency_key=idempotency_key,
             target_system=vendor_key,
             transport=DeliveryTransport.REST,
-            source_ref_type=source_ref_type,
-            source_ref_id=source_ref_id,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            contains_pii=contains_pii,
             correlation_id=correlation_id,
             record_count=record_count,
             payload_bytes=payload_bytes,
@@ -119,7 +123,7 @@ async def execute_rest_hes_dispatch(
     return Result.ok(
         HesDispatchAck(
             vendor_key=vendor_key,
-            external_request_id=receipt.external_ack_id or f"{vendor_key}:{source_ref_id}",
+            external_request_id=receipt.external_ack_id or resolved_fallback_ack,
             accepted_at_utc=receipt.delivered_at_utc or clock().astimezone(UTC),
             http_status_code=receipt.http_status_code or 202,
             delivery_ledger_id=receipt.delivery_ledger_id,

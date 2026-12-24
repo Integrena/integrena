@@ -107,10 +107,12 @@ class KafkaConnectorClient:
 
         payload_bytes = json.dumps(request.payload, sort_keys=True).encode("utf-8")
 
+        message_key = request.entity_id or request.idempotency_key
+
         async def _send() -> Result[DeliveryTransportOutcome, DeliveryTransportFailure]:
             pub_res = await publisher.publish_json(
                 topic=topic,
-                key=request.source_ref_id,
+                key=message_key,
                 payload_bytes=payload_bytes,
                 correlation_id=request.correlation_id,
                 headers=headers,
@@ -132,8 +134,9 @@ class KafkaConnectorClient:
                 idempotency_key=request.idempotency_key,
                 target_system=self.vendor,
                 transport=DeliveryTransport.KAFKA,
-                source_ref_type=request.source_ref_type,
-                source_ref_id=request.source_ref_id,
+                entity_type=request.entity_type,
+                entity_id=request.entity_id,
+                contains_pii=request.contains_pii,
                 correlation_id=request.correlation_id,
                 record_count=request.record_count,
                 payload_bytes=payload_bytes,
@@ -147,7 +150,7 @@ class KafkaConnectorClient:
         return Result.ok(
             WireOperationReceipt(
                 vendor=self.vendor,
-                external_id=receipt.external_ack_id or f"{self.vendor}:{request.source_ref_id}",
+                external_id=receipt.external_ack_id or f"{self.vendor}:{message_key}",
                 accepted_at_utc=receipt.delivered_at_utc or ensure_aware_utc(self._ctx.clock),
                 http_status_code=receipt.http_status_code or 202,
                 delivery_ledger_id=receipt.delivery_ledger_id,
@@ -200,7 +203,7 @@ class KafkaConnectorClient:
                 payload_bytes=request.payload_bytes,
                 correlation_id=request.correlation_id,
                 headers=headers,
-                event_type=request.source_ref_type,
+                event_type=request.entity_type or "platform.batch",
                 connection=self._ctx.connection,
             )
             if pub_res.is_err:
@@ -218,8 +221,9 @@ class KafkaConnectorClient:
                 idempotency_key=request.idempotency_key,
                 target_system=self.vendor,
                 transport=DeliveryTransport.KAFKA,
-                source_ref_type=request.source_ref_type,
-                source_ref_id=request.source_ref_id,
+                entity_type=request.entity_type,
+                entity_id=request.entity_id,
+                contains_pii=request.contains_pii,
                 correlation_id=request.correlation_id,
                 record_count=request.record_count,
                 payload_bytes=request.payload_bytes,

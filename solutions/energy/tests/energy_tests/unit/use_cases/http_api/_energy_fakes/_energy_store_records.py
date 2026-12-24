@@ -111,7 +111,7 @@ class _EnergyStoreRecordsMixin:
         if meter is None:
             return None
         dlvs = tuple(
-            d for d in self.deliveries.values() if d.source_ref_id in (meter.id, meter.meter_serial)
+            d for d in self.deliveries.values() if d.entity_id in (meter.id, meter.meter_serial)
         )
         hb = self.hes_bindings.get(meter.meter_serial)
         batches = (
@@ -169,7 +169,7 @@ class _EnergyStoreRecordsMixin:
         dlvs = tuple(
             d
             for d in self.deliveries.values()
-            if d.source_ref_id == so.id
+            if d.entity_id == so.id
             or (so.correlation_id is not None and d.correlation_id == so.correlation_id)
         )
         return RecordDetailSnapshot(
@@ -186,7 +186,7 @@ class _EnergyStoreRecordsMixin:
         dlvs = tuple(
             d
             for d in self.deliveries.values()
-            if d.source_ref_id == wo.id
+            if d.entity_id == wo.id
             or (wo.correlation_id is not None and d.correlation_id == wo.correlation_id)
         )
         return RecordDetailSnapshot(
@@ -210,7 +210,7 @@ class _EnergyStoreRecordsMixin:
             d
             for d in self.deliveries.values()
             if d.id in (dc.hes_delivery_ledger_id, dc.mdm_callback_delivery_id)
-            or d.source_ref_id == dc.batch_id
+            or d.entity_id == dc.batch_id
         )
         return RecordDetailSnapshot(
             entity_type="device_commands",

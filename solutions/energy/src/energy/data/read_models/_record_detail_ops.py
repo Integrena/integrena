@@ -18,9 +18,9 @@ from energy.data.repositories import SqlAlchemyOpsReadRepository
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    DeliverySourceRefType,
     DeviceCommand,
     DeviceCommandBatch,
+    EnergyCanonicalEntityCode,
     GemEntityType,
     GridTopology,
     MeterAsset,
@@ -122,8 +122,8 @@ async def load_meter_event_detail(
         d.id: d
         for d in await repos.delivery_repo.find_matching_queries(event_delivery_refs, limit=100)
     }
-    for d in await repos.delivery_repo.find_by_source_ref_type_and_payload_contains(
-        source_ref_type=DeliverySourceRefType.METER_EVENT_CLUSTER.value,
+    for d in await repos.delivery_repo.find_by_entity_type_and_payload_contains(
+        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value,
         payload_patterns=meter_event_cluster_patterns(
             event_id=meter_event.id,
             external_event_id=meter_event.external_event_id,

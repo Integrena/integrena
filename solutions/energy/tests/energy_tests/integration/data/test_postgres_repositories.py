@@ -31,7 +31,6 @@ from energy.data.repositories import (
 )
 from energy.domain.models import (
     BatchManifest,
-    DeliverySourceRefType,
     GemEntityType,
     HesVendor,
     MeterAsset,
@@ -468,8 +467,8 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
         idempotency_key="sap:so:pg:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id="ig_sro_pg_1",
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id="ig_sro_pg_1",
         payload_sha256="e" * 64,
         record_count=1,
         created_at_utc=now,
@@ -497,8 +496,8 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
         idempotency_key="sap:so:pg:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id="ig_sro_pg_1",
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id="ig_sro_pg_1",
         payload_sha256="a" * 64,
         record_count=1,
         created_at_utc=now,
@@ -557,8 +556,8 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
     ).unwrap()
     assert replay_claim.outcome is DeliveryClaimOutcome.ALREADY_DELIVERED
 
-    listed = await dlv_repo.list_by_source_ref(
-        source_ref_type=DeliverySourceRefType.SERVICE_ORDER,
-        source_ref_id="ig_sro_pg_1",
+    listed = await dlv_repo.list_by_entity(
+        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_id="ig_sro_pg_1",
     )
     assert len(listed) == 1

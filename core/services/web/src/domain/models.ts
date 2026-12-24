@@ -188,8 +188,9 @@ export interface DeliveryLedgerItem {
   readonly idempotencyKey: string;
   readonly targetSystem: string;
   readonly transport: string;
-  readonly sourceRefType: string;
-  readonly sourceRefId: string;
+  readonly entityType: string | null;
+  readonly entityId: string | null;
+  readonly containsPii: boolean;
   readonly correlationId: string | null;
   readonly status: DeliveryStatusValue;
   readonly attemptCount: number;
@@ -257,8 +258,9 @@ export interface LineageDeliverySummary {
   readonly httpStatusCode: number | null;
   readonly errorCode: string | null;
   readonly idempotencyKey?: string | null;
-  readonly sourceRefType?: string | null;
-  readonly sourceRefId?: string | null;
+  readonly entityType?: string | null;
+  readonly entityId?: string | null;
+  readonly containsPii?: boolean | null;
   readonly correlationId?: string | null;
   readonly attemptCount?: number | null;
   readonly recordCount?: number | null;
