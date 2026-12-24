@@ -13,8 +13,13 @@ from database import (
     DEFAULT_PARTITIONED_TABLES,
     MAX_PG_IDENTIFIER_LENGTH,
     AsyncSqlExecutorPort,
+    DatabaseConfigurationError,
     build_attach_no_truncate_trigger_sql,
     run_database_maintenance,
+)
+from database.maintenance import (
+    build_maintenance_provider_from_env,
+    parse_maintenance_engine_options,
 )
 
 
@@ -84,3 +89,68 @@ async def test_run_database_maintenance_executes_partitions_with_retention() -> 
         for sql in provider.session_obj.executed_sql
     )
     assert any("FOR UPDATE SKIP LOCKED" in sql for sql in provider.session_obj.executed_sql)
+
+
+@pytest.mark.unit
+def test_parse_maintenance_engine_options_honors_pgbouncer_env_guardrails() -> None:
+    opts = parse_maintenance_engine_options(
+        {
+            "INTEGRENA_DATABASE_URL": "postgresql+asyncpg://u:p@pgbouncer:5432/integrena",
+            "INTEGRENA_DB_STATEMENT_CACHE_SIZE": "0",
+            "INTEGRENA_DB_POOL_RECYCLE_SECONDS": "900",
+            "INTEGRENA_DB_POOL_TIMEOUT_SECONDS": "15",
+            "INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS": "120",
+        }
+    )
+
+    assert opts.pool_size == 2
+    assert opts.max_overflow == 0
+    assert opts.statement_cache_size == 0
+    assert opts.pool_recycle == 900
+    assert opts.pool_timeout == 15.0
+    assert opts.command_timeout_seconds == 120.0
+
+
+@pytest.mark.unit
+def test_parse_maintenance_engine_options_auto_disables_cache_in_multi_tenant() -> None:
+    opts = parse_maintenance_engine_options(
+        {
+            "INTEGRENA_DATABASE_URL": "postgresql+asyncpg://u:p@pgbouncer:5432/shard",
+            "INTEGRENA_TENANCY_MODE": "multi_tenant",
+        }
+    )
+    assert opts.statement_cache_size == 0
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_build_maintenance_provider_applies_bounded_pool_from_env() -> None:
+    provider = build_maintenance_provider_from_env(
+        {
+            "INTEGRENA_DATABASE_URL": "postgresql://integrena:local@localhost:5432/integrena",
+            "INTEGRENA_DB_STATEMENT_CACHE_SIZE": "0",
+            "INTEGRENA_DB_POOL_RECYCLE_SECONDS": "900",
+        }
+    )
+    try:
+        assert provider.engine.pool._recycle == 900
+    finally:
+        await provider.close()
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(
+    ("env_overrides",),
+    [
+        ({"INTEGRENA_DB_STATEMENT_CACHE_SIZE": "-1"},),
+        ({"INTEGRENA_DB_STATEMENT_CACHE_SIZE": "abc"},),
+        ({"INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS": "0"},),
+    ],
+)
+def test_parse_maintenance_engine_options_rejects_invalid_env_values(
+    env_overrides: dict[str, str],
+) -> None:
+    env = {"INTEGRENA_DATABASE_URL": "postgresql+asyncpg://u:p@localhost:5432/integrena"}
+    env.update(env_overrides)
+    with pytest.raises(DatabaseConfigurationError):
+        parse_maintenance_engine_options(env)

@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
+from config import _parsers
 from config._parsers import (
     DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
     DEFAULT_DB_MAX_OVERFLOW,
@@ -55,14 +56,14 @@ class ObjectStoreScheme(StrEnum):
 
 
 def _parse_tenancy_mode(environ: Mapping[str, str]) -> TenancyMode:
-    raw = environ.get("INTEGRENA_TENANCY_MODE", TenancyMode.DEDICATED.value).strip().lower()
+    raw = environ.get(_parsers.ENV_TENANCY_MODE, TenancyMode.DEDICATED.value).strip().lower()
     resolved = raw or TenancyMode.DEDICATED.value
     try:
         return TenancyMode(resolved)
     except ValueError as exc:
         valid = ", ".join(member.value for member in TenancyMode)
         raise ValueError(
-            f"Unsupported INTEGRENA_TENANCY_MODE '{resolved}'. Expected one of: {valid}."
+            f"Unsupported {_parsers.ENV_TENANCY_MODE} '{resolved}'. Expected one of: {valid}."
         ) from exc
 
 
@@ -183,7 +184,7 @@ class RuntimeSettings:
             )
         database_url = require_env(
             env_map,
-            "INTEGRENA_DATABASE_URL",
+            _parsers.ENV_DATABASE_URL,
             local_default="postgresql+asyncpg://integrena:integrena_local@localhost:5432/integrena",
             is_local=is_local,
         )
@@ -255,24 +256,24 @@ class RuntimeSettings:
                 env_map, is_multi_tenant=tenancy_mode is TenancyMode.MULTI_TENANT
             ),
             db_pool_size=parse_positive_int(
-                env_map, "INTEGRENA_DB_POOL_SIZE", default=DEFAULT_DB_POOL_SIZE
+                env_map, _parsers.ENV_DB_POOL_SIZE, default=DEFAULT_DB_POOL_SIZE
             ),
             db_max_overflow=parse_non_negative_int(
-                env_map, "INTEGRENA_DB_MAX_OVERFLOW", default=DEFAULT_DB_MAX_OVERFLOW
+                env_map, _parsers.ENV_DB_MAX_OVERFLOW, default=DEFAULT_DB_MAX_OVERFLOW
             ),
             db_pool_recycle_seconds=parse_positive_int(
                 env_map,
-                "INTEGRENA_DB_POOL_RECYCLE_SECONDS",
+                _parsers.ENV_DB_POOL_RECYCLE_SECONDS,
                 default=DEFAULT_DB_POOL_RECYCLE_SECONDS,
             ),
             db_pool_timeout_seconds=parse_positive_int(
                 env_map,
-                "INTEGRENA_DB_POOL_TIMEOUT_SECONDS",
+                _parsers.ENV_DB_POOL_TIMEOUT_SECONDS,
                 default=DEFAULT_DB_POOL_TIMEOUT_SECONDS,
             ),
             db_command_timeout_seconds=parse_positive_int(
                 env_map,
-                "INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS",
+                _parsers.ENV_DB_COMMAND_TIMEOUT_SECONDS,
                 default=DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
             ),
             control_plane_database_url=control_plane_database_url,

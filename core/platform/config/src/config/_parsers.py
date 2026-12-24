@@ -16,6 +16,15 @@ DEFAULT_DB_POOL_RECYCLE_SECONDS: int = 1800
 DEFAULT_DB_POOL_TIMEOUT_SECONDS: int = 30
 DEFAULT_DB_COMMAND_TIMEOUT_SECONDS: int = 30
 
+ENV_DATABASE_URL: str = "INTEGRENA_DATABASE_URL"
+ENV_TENANCY_MODE: str = "INTEGRENA_TENANCY_MODE"
+ENV_DB_POOL_SIZE: str = "INTEGRENA_DB_POOL_SIZE"
+ENV_DB_MAX_OVERFLOW: str = "INTEGRENA_DB_MAX_OVERFLOW"
+ENV_DB_POOL_RECYCLE_SECONDS: str = "INTEGRENA_DB_POOL_RECYCLE_SECONDS"
+ENV_DB_POOL_TIMEOUT_SECONDS: str = "INTEGRENA_DB_POOL_TIMEOUT_SECONDS"
+ENV_DB_COMMAND_TIMEOUT_SECONDS: str = "INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS"
+ENV_DB_STATEMENT_CACHE_SIZE: str = "INTEGRENA_DB_STATEMENT_CACHE_SIZE"
+
 INSTANCE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _MODULE_NAME_RE = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
@@ -104,7 +113,7 @@ def parse_non_negative_int(
 
 
 def parse_statement_cache_size(environ: Mapping[str, str], *, is_multi_tenant: bool) -> int | None:
-    raw = environ.get("INTEGRENA_DB_STATEMENT_CACHE_SIZE")
+    raw = environ.get(ENV_DB_STATEMENT_CACHE_SIZE)
     if raw is None or not raw.strip():
         return 0 if is_multi_tenant else None
     clean = raw.strip()
@@ -112,10 +121,10 @@ def parse_statement_cache_size(environ: Mapping[str, str], *, is_multi_tenant: b
         parsed = int(clean)
     except ValueError as exc:
         raise ValueError(
-            f"Invalid INTEGRENA_DB_STATEMENT_CACHE_SIZE '{clean}'. Expected a non-negative integer."
+            f"Invalid {ENV_DB_STATEMENT_CACHE_SIZE} '{clean}'. Expected a non-negative integer."
         ) from exc
     if parsed < 0:
         raise ValueError(
-            f"Invalid INTEGRENA_DB_STATEMENT_CACHE_SIZE '{clean}'. Expected a non-negative integer."
+            f"Invalid {ENV_DB_STATEMENT_CACHE_SIZE} '{clean}'. Expected a non-negative integer."
         )
     return parsed
