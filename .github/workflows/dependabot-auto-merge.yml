@@ -1,0 +1,102 @@
+name: Dependabot Auto-Merge
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  auto-merge:
+    name: Auto-Merge Verified Dependabot PR
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/')
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+    steps:
+      - name: Verify gates and squash-merge Dependabot PR
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+
+          PR_JSON="$(gh api -X GET "repos/${REPOSITORY}/pulls" \
+            -f state=open \
+            -f base=development \
+            -f "head=${REPO_OWNER}:${HEAD_BRANCH}")"
+          PR_COUNT="$(jq 'length' <<< "${PR_JSON}")"
+          if [[ "${PR_COUNT}" -ne 1 ]]; then
+            echo "No single matching open PR for ${HEAD_BRANCH} targeting development (found ${PR_COUNT}); skipping."
+            exit 0
+          fi
+
+          PR_NUMBER="$(jq -r '.[0].number' <<< "${PR_JSON}")"
+          PR_AUTHOR="$(jq -r '.[0].user.login' <<< "${PR_JSON}")"
+          PR_DRAFT="$(jq -r '.[0].draft' <<< "${PR_JSON}")"
+          PR_BASE="$(jq -r '.[0].base.ref' <<< "${PR_JSON}")"
+          PR_HEAD_SHA="$(jq -r '.[0].head.sha' <<< "${PR_JSON}")"
+          PR_HEAD_REPO="$(jq -r '.[0].head.repo.full_name' <<< "${PR_JSON}")"
+          PR_TITLE="$(jq -r '.[0].title' <<< "${PR_JSON}")"
+
+          if [[ "${PR_AUTHOR}" != "dependabot[bot]" ]]; then
+            echo "PR #${PR_NUMBER} author is '${PR_AUTHOR}', not dependabot[bot]; skipping."
+            exit 0
+          fi
+
+          if [[ "${PR_DRAFT}" == "true" ]]; then
+            echo "PR #${PR_NUMBER} is a draft; skipping."
+            exit 0
+          fi
+
+          if [[ "${PR_BASE}" != "development" ]]; then
+            echo "PR #${PR_NUMBER} targets '${PR_BASE}', not development; skipping."
+            exit 0
+          fi
+
+          if [[ "${PR_HEAD_REPO}" != "${REPOSITORY}" ]]; then
+            echo "PR #${PR_NUMBER} head repo '${PR_HEAD_REPO}' does not match '${REPOSITORY}'; skipping."
+            exit 0
+          fi
+
+          if [[ "${PR_HEAD_SHA}" != "${HEAD_SHA}" ]]; then
+            echo "PR #${PR_NUMBER} head SHA moved (${PR_HEAD_SHA} != ${HEAD_SHA}); waiting for fresh CI run."
+            exit 0
+          fi
+
+          # Guard against single-package major version bumps (e.g., security PRs jumping major versions).
+          if [[ "${PR_TITLE}" =~ from[[:space:]]+v?([0-9]+)\.[0-9]+.*to[[:space:]]+v?([0-9]+)\.[0-9]+ ]]; then
+            FROM_MAJOR="${BASH_REMATCH[1]}"
+            TO_MAJOR="${BASH_REMATCH[2]}"
+            if [[ "${FROM_MAJOR}" != "${TO_MAJOR}" ]]; then
+              echo "PR #${PR_NUMBER} is a major version bump (${FROM_MAJOR} -> ${TO_MAJOR}); leaving open for human review."
+              exit 0
+            fi
+          fi
+
+          # Re-verify quality-gates check run succeeded on this exact head SHA.
+          PASSED_GATES="$(gh api -X GET "repos/${REPOSITORY}/commits/${HEAD_SHA}/check-runs" \
+            -f check_name=quality-gates \
+            --jq '[.check_runs[] | select(.status == "completed" and .conclusion == "success")] | length')"
+          if [[ "${PASSED_GATES}" -lt 1 ]]; then
+            echo "PR #${PR_NUMBER} does not have a completed successful quality-gates check on ${HEAD_SHA}; skipping."
+            exit 0
+          fi
+
+          echo "All gates verified for Dependabot PR #${PR_NUMBER} (${PR_TITLE}); squash-merging."
+          gh pr merge "${PR_NUMBER}" --repo "${REPOSITORY}" --squash --delete-branch
