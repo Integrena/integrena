@@ -468,6 +468,7 @@ class DataExplorerEntityKey(StrEnum):
     METER_EVENTS = "meter_events"
     DEVICE_COMMANDS = "device_commands"
     INTERVAL_READINGS = "interval_readings"
+    OBIS_CODES = "obis_codes"
 
 
 class EnergyCanonicalEntityCode(StrEnum):
@@ -475,6 +476,7 @@ class EnergyCanonicalEntityCode(StrEnum):
 
     METER_EVENT = "METER_EVENT"
     DEVICE_COMMAND = "DEVICE_COMMAND"
+    OBIS_CODE = "OBIS_CODE"
 
 
 class EnergyFilterParam(StrEnum):
@@ -483,6 +485,8 @@ class EnergyFilterParam(StrEnum):
     HES_VENDOR = "hes_vendor"
     BATCH_ID = "batch_id"
     OBIS_CODE = "obis_code"
+    OBIS_CATEGORY = "category"
+    VENDOR_SCOPE = "vendor_scope"
     EVENT_CATEGORY = "event_category"
     SEVERITY = "severity"
 

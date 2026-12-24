@@ -8,14 +8,18 @@ from dataclasses import dataclass
 from energy.domain.models.enums import QuarantineReasonCode, ReadingKind
 from seedwork import DomainError, Result, ValidationError
 
-_OBIS_PATTERN = re.compile(
+_OBIS_DASH_PATTERN = re.compile(
     r"^(?P<a>\d{1,3})-(?P<b>\d{1,3}):(?P<c>\d{1,3})\.(?P<d>\d{1,3})\.(?P<e>\d{1,3})(?:\*(?P<f>\d{1,3}))?$"
 )
+_OBIS_DOTTED_PATTERN = re.compile(
+    r"^(?P<a>\d{1,3})\.(?P<b>\d{1,3})\.(?P<c>\d{1,3})\.(?P<d>\d{1,3})\.(?P<e>\d{1,3})\.(?P<f>\d{1,3})$"
+)
+INVALID_OBIS_CODE_ERROR = "INVALID_OBIS_CODE"
 
 
 @dataclass(frozen=True)
 class ObisCode:
-    """Validated IEC 62056-61 6-group OBIS identifier (A-B:C.D.E*F)."""
+    """Validated IEC 62056-61 6-group OBIS identifier (A-B:C.D.E*F / A.B.C.D.E.F)."""
 
     medium: int
     channel: int
@@ -31,17 +35,25 @@ class ObisCode:
             f"{self.measure}.{self.measure_type}.{self.tariff_tier}*{self.billing_period}"
         )
 
+    @property
+    def dotted(self) -> str:
+        return (
+            f"{self.medium}.{self.channel}.{self.measure}."
+            f"{self.measure_type}.{self.tariff_tier}.{self.billing_period}"
+        )
+
     @classmethod
     def parse(cls, raw: str) -> Result[ObisCode, DomainError]:
-        match = _OBIS_PATTERN.match(raw.strip())
+        cleaned = raw.strip()
+        match = _OBIS_DASH_PATTERN.match(cleaned) or _OBIS_DOTTED_PATTERN.match(cleaned)
         if not match:
             return Result.fail(
                 ValidationError(
-                    code="INVALID_OBIS_CODE",
+                    code=INVALID_OBIS_CODE_ERROR,
                     message=f"Malformed OBIS code '{raw}'.",
                     remediation_hint=(
-                        "Provide a valid IEC 62056-61 OBIS code in format A-B:C.D.E*F "
-                        "(e.g. 1-0:1.8.0*255)."
+                        "Provide a valid IEC 62056-61 OBIS code in A-B:C.D.E*F "
+                        "(e.g. 1-0:1.8.0*255) or A.B.C.D.E.F (e.g. 1.0.1.8.0.255) format."
                     ),
                 )
             )
@@ -56,7 +68,7 @@ class ObisCode:
         if any(value < 0 or value > 255 for value in groups):
             return Result.fail(
                 ValidationError(
-                    code="INVALID_OBIS_CODE",
+                    code=INVALID_OBIS_CODE_ERROR,
                     message=f"OBIS group out of 0..255 range in '{raw}'.",
                     remediation_hint="Each OBIS group (A..F) must be an integer between 0 and 255.",
                 )

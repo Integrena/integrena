@@ -87,7 +87,31 @@ from energy.domain.models.meter_event import (
 )
 from energy.domain.models.meter_hes_binding import MeterHesBinding
 from energy.domain.models.meter_reading import CanonicalMeterReading
-from energy.domain.models.obis import ObisCode, ObisMapping, ObisMappingRegistry
+from energy.domain.models.obis import (
+    INVALID_OBIS_CODE_ERROR,
+    ObisCode,
+    ObisMapping,
+    ObisMappingRegistry,
+)
+from energy.domain.models.obis_catalog import (
+    MAX_OBIS_IMPORT_ROWS,
+    OBIS_BUILTIN_ACTOR,
+    STANDARD_VENDOR_SCOPE_LABEL,
+    ObisApplicableProfile,
+    ObisCatalogErrorCode,
+    ObisCategory,
+    ObisCodeDefinition,
+    ObisExplanation,
+    ObisResolutionSource,
+)
+from energy.domain.models.obis_catalog_ports import (
+    ObisCatalogProviderPort,
+    ObisCatalogRepositoryPort,
+)
+from energy.domain.models.obis_seed import (
+    BUILTIN_OBIS_DEFINITIONS,
+    build_builtin_obis_definitions,
+)
 from energy.domain.models.ports import (
     BatchManifestRepositoryPort,
     ConsumerRepositoryPort,
@@ -119,9 +143,14 @@ __all__ = [
     "ALLOWED_EXTRACTION_SLICE_TRANSITIONS",
     "ALLOWED_SERVICE_ORDER_TRANSITIONS",
     "ALLOWED_WORK_ORDER_TRANSITIONS",
+    "BUILTIN_OBIS_DEFINITIONS",
     "ENERGY_MODULE_NAME",
+    "INVALID_OBIS_CODE_ERROR",
     "MAX_COMMANDS_PER_HES_PER_MIN",
     "MAX_COMMAND_TTL_MINUTES",
+    "MAX_OBIS_IMPORT_ROWS",
+    "OBIS_BUILTIN_ACTOR",
+    "STANDARD_VENDOR_SCOPE_LABEL",
     "TERMINAL_DEVICE_COMMAND_BATCH_STATUSES",
     "TERMINAL_DEVICE_COMMAND_STATUSES",
     "TERMINAL_EXTRACTION_JOB_STATUSES",
@@ -188,9 +217,17 @@ __all__ = [
     "MeterHesBindingRepositoryPort",
     "MeterLifecycleStatus",
     "MeterTopologySnapshot",
+    "ObisApplicableProfile",
+    "ObisCatalogErrorCode",
+    "ObisCatalogProviderPort",
+    "ObisCatalogRepositoryPort",
+    "ObisCategory",
     "ObisCode",
+    "ObisCodeDefinition",
+    "ObisExplanation",
     "ObisMapping",
     "ObisMappingRegistry",
+    "ObisResolutionSource",
     "OpsHealthMetricsSnapshot",
     "PhaseConfiguration",
     "Premise",
@@ -215,4 +252,5 @@ __all__ = [
     "WorkOrderPriority",
     "WorkOrderRepositoryPort",
     "WorkOrderStatus",
+    "build_builtin_obis_definitions",
 ]

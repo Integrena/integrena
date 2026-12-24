@@ -278,7 +278,7 @@ def test_platform_only_boot_loads_zero_energy_modules() -> None:
 
 
 @pytest.mark.unit
-def test_energy_enabled_boot_exposes_83_openapi_operations() -> None:
+def test_energy_enabled_boot_exposes_90_openapi_operations() -> None:
     app = create_app(
         settings=RuntimeSettings.from_env(
             {"INTEGRENA_ENV": "local", "INTEGRENA_ENABLED_MODULES": "energy"}
@@ -294,7 +294,7 @@ def test_energy_enabled_boot_exposes_83_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 83
+    assert len(op_signatures) == 90
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
         (
             "get",
@@ -321,6 +321,18 @@ def test_energy_enabled_boot_exposes_83_openapi_operations() -> None:
             "/api/v1/energy/calendar",
             ("energy-operations",),
             "create_calendar_event_api_v1_energy_calendar_post",
+        ),
+        (
+            "get",
+            "/api/v1/obis-codes",
+            ("obis-codes",),
+            "list_obis_codes_api_v1_obis_codes_get",
+        ),
+        (
+            "get",
+            "/api/v1/obis-codes/explain",
+            ("obis-codes",),
+            "explain_obis_code_api_v1_obis_codes_explain_get",
         ),
         ("get", "/api/v1/lineage/search", ("lineage",), "search_lineage_api_v1_lineage_search_get"),
         ("get", "/api/v1/data/entities", ("data",), "list_data_entities_api_v1_data_entities_get"),

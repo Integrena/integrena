@@ -18,8 +18,10 @@ from energy.data.read_models.store import SqlAlchemyEnergyOpsStore
 from energy.data.read_models.temporal_ops import EnergyTemporalOpsAdapter
 from energy.data.read_models.workflow_enricher import EnergyWorkflowPipelineEnricher
 from energy.data.repositories import (
+    CachedObisCatalogProvider,
     DatabaseProviderDeviceCommandRepository,
     DatabaseProviderDisconnectPolicyRepository,
+    DatabaseProviderObisCatalogRepository,
 )
 from energy.domain.models import DataExplorerEntityKey
 from runtime.read_model_contracts import (
@@ -46,6 +48,12 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         if ctx.db_provider is not None
         else None
     )
+    obis_catalog_repo = (
+        DatabaseProviderObisCatalogRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    obis_catalog_provider = CachedObisCatalogProvider(repo=obis_catalog_repo)
     quarantine_query = (
         ParquetQuarantineQueryAdapter(object_storage=ctx.object_storage)
         if ctx.object_storage is not None
@@ -89,6 +97,8 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         connection_repo=ctx.connection_repo,
         disconnect_policy_repo=disconnect_policy_repo,
         device_command_repo=device_command_repo,
+        obis_catalog_repo=obis_catalog_repo,
+        obis_catalog_provider=obis_catalog_provider,
     )
     return ModuleReadModelProviders(
         health_overview_provider=(

@@ -20,9 +20,12 @@ def test_energy_module_manifest_loads_via_entry_point() -> None:
     manifest = build_module()
     assert isinstance(manifest, ModuleManifest)
     assert manifest.name == ENERGY_MODULE_NAME == "energy"
-    assert len(manifest.api_routers) == len(ENERGY_API_ROUTERS)
+    expected_router_count = len(ENERGY_API_ROUTERS) + sum(
+        len(s.api_routers) for s in manifest.use_case_slices
+    )
+    assert len(manifest.api_routers) == expected_router_count
     assert manifest.api_providers_factory is not None
-    assert len(manifest.entity_table_specs) == 11
+    assert len(manifest.entity_table_specs) == 12
     assert len(manifest.orphan_check_rules) == 5
     assert len(manifest.workflow_classes) >= 1
     assert len(manifest.activity_registrations) >= 1
@@ -36,7 +39,7 @@ def test_energy_module_manifest_loads_via_entry_point() -> None:
     assert len(api_modules) == 1
     assert isinstance(api_modules[0], ApiModuleSpec)
     assert api_modules[0].name == "energy"
-    assert len(api_modules[0].routers) == len(ENERGY_API_ROUTERS)
+    assert len(api_modules[0].routers) == expected_router_count
 
 
 @pytest.mark.unit
