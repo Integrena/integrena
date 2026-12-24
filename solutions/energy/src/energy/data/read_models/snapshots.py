@@ -9,7 +9,6 @@ from delivery_ledger import DeliveryLedgerEntry
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    DataExplorerEntityKey,
     DeviceCommand,
     DeviceCommandBatch,
     ExtractionJob,
@@ -25,7 +24,7 @@ from energy.domain.models import (
 from entity_map import GlobalEntityMapEntry
 from strace import TraceLineageItemDTO
 
-__all__ = ["DataExplorerEntityKey", "LineageDbSnapshot", "RecordDetailSnapshot"]
+__all__ = ["LineageDbSnapshot", "RecordDetailSnapshot"]
 
 
 @dataclass(frozen=True)

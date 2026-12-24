@@ -11,7 +11,6 @@ import pytest
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import HesVendor
 from simulators.common import (
     AsgiHttpClientAdapter,
     ChaosEngine,
@@ -127,7 +126,7 @@ def test_meter_fleet_builder_preserves_exact_solar_ratio() -> None:
     assets = build_meter_fleet(
         MeterFleetSpec(
             meter_count=10,
-            hes_vendor=HesVendor.ITRON,
+            hes_vendor="itron",
             feeder_count=4,
             transformers_per_feeder=2,
             solar_ratio=0.6,

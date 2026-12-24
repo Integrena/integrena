@@ -5,11 +5,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
+from enum import StrEnum
 
-from energy.domain.models.enums import PremiseType
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import DomainError, Result, ValidationError, generate_id
 from seedwork.validation import normalize_optional_utc
+
+
+class PremiseType(StrEnum):
+    """Physical location classification for a utility Premise."""
+
+    RESIDENTIAL = "RESIDENTIAL"
+    COMMERCIAL = "COMMERCIAL"
+    INDUSTRIAL = "INDUSTRIAL"
+    SUBSTATION = "SUBSTATION"
+
 
 _MIN_LAT = Decimal("-90")
 _MAX_LAT = Decimal("90")

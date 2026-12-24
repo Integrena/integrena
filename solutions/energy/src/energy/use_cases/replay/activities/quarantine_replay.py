@@ -12,7 +12,6 @@ from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     EnergyIdPrefix,
-    HesVendor,
     MeterAssetRepositoryPort,
 )
 from energy.domain.vee.engine_rules import PolarsPreVeeEngine
@@ -26,16 +25,16 @@ from energy.domain.vee.ports import BatchIngestContext
 from energy.domain.vee.schemas.arrow_schemas import parquet_bytes_to_table, table_to_parquet_bytes
 from energy.domain.vee.sinks import ParquetSilverSink
 from energy.use_cases.replay.activities.quarantine_overrides import (
+    DEFAULT_REPLAY_HES_VENDOR,
     RepositoryMeterAssetSnapshot,
     apply_quarantine_overrides,
     parse_vendor_slug,
 )
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
-from seedwork import generate_id
+from seedwork import ReplayKind, generate_id
 from storage import ObjectStoragePort, StorageLayer
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
@@ -130,7 +129,7 @@ async def execute_quarantine_reprocess(
         activity.heartbeat(f"quarantine_commit:{reprocess_batch_id}")
 
     vendor_raw = (
-        original_batch.hes_vendor if original_batch is not None else HesVendor.LANDIS_GYR.value
+        original_batch.hes_vendor if original_batch is not None else DEFAULT_REPLAY_HES_VENDOR
     )
     endpoint_key = original_batch.hes_endpoint_key if original_batch is not None else "replay-local"
     coordinator = ReprocessQuarantineCoordinator(

@@ -9,7 +9,7 @@ import pytest
 from audit import PlatformAuditAction
 from authz import ActorType, AuthzDecision, AuthzEffect, AuthzReasonCode
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
-from energy.domain.models import CanonicalSyncEntityType
+from energy.domain.models import EnergyEntity
 from http_api import (
     AuthenticatedOperator,
     EntityRecordsFilterDto,
@@ -68,12 +68,8 @@ def _make_spec(
 
 @pytest.mark.unit
 def test_entity_catalog_rejects_duplicate_entity_key() -> None:
-    s1 = _make_spec(
-        entity_key="consumers", canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value
-    )
-    s2 = _make_spec(
-        entity_key="consumers", canonical_entity_type=CanonicalSyncEntityType.PREMISE.value
-    )
+    s1 = _make_spec(entity_key="consumers", canonical_entity_type=EnergyEntity.CONSUMER.value)
+    s2 = _make_spec(entity_key="consumers", canonical_entity_type=EnergyEntity.PREMISE.value)
     with pytest.raises(ValueError, match="Duplicate EntityTableSpec entity_key"):
         PlatformEntityCatalogService(specs=(s1, s2))
 
@@ -97,12 +93,8 @@ def test_entity_catalog_allows_multiple_unscoped_entities() -> None:
 
 @pytest.mark.unit
 def test_entity_catalog_rejects_duplicate_canonical_type() -> None:
-    s1 = _make_spec(
-        entity_key="consumers", canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value
-    )
-    s2 = _make_spec(
-        entity_key="premises", canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value
-    )
+    s1 = _make_spec(entity_key="consumers", canonical_entity_type=EnergyEntity.CONSUMER.value)
+    s2 = _make_spec(entity_key="premises", canonical_entity_type=EnergyEntity.CONSUMER.value)
     with pytest.raises(ValueError, match="canonical_entity_type"):
         PlatformEntityCatalogService(specs=(s1, s2))
 
@@ -158,7 +150,7 @@ async def test_entity_catalog_blocks_unmasked_pii_list_before_database_read() ->
         specs=(
             _make_spec(
                 entity_key="consumers",
-                canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value,
+                canonical_entity_type=EnergyEntity.CONSUMER.value,
                 pii_protected=True,
             ),
         ),

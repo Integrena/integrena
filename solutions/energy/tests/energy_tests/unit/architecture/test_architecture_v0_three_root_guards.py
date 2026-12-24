@@ -300,3 +300,17 @@ def test_solutions_forbid_sqlalchemy_outside_data_layer() -> None:
     assert not violations, (
         "SQLAlchemy imports in solutions/ are strictly confined to data/:\n" + "\n".join(violations)
     )
+
+
+@pytest.mark.unit
+def test_solutions_forbid_global_domain_enums_god_file() -> None:
+    solutions_root = _REPO_ROOT / "solutions"
+    violations = [
+        str(p.relative_to(_REPO_ROOT))
+        for p in sorted(solutions_root.rglob("enums.py"))
+        if "__pycache__" not in p.parts and "domain" in p.parts and "models" in p.parts
+    ]
+    assert not violations, (
+        "Global domain/models/enums.py GOD files are forbidden in solutions/; "
+        "co-locate enums with their owning entity or use-case:\n" + "\n".join(violations)
+    )

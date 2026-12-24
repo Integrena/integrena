@@ -14,7 +14,6 @@ from fastapi.responses import JSONResponse, Response
 
 from energy.domain.models import (
     HesDispatchMode,
-    HesVendor,
 )
 from seedwork import JsonDict
 from simulators.common.chaos import ChaosEngine
@@ -80,7 +79,7 @@ _MAX_METER_BEHAVIOR_OVERRIDES = 10_000
 class HesDeviceCommandState:
     """Inspectable per-HES state for UC-02 remote disconnect commands & cancellations."""
 
-    hes_vendor: HesVendor
+    hes_vendor: str
     default_behavior: HesCommandBehavior = HesCommandBehavior.ASYNC_ACCEPTED
     meter_behaviors: OrderedDict[str, HesCommandBehavior] = field(default_factory=OrderedDict)
     dispatched_commands: BoundedRingBuffer[HesDispatchedCommandRecord] = field(
@@ -146,23 +145,22 @@ class HesDeviceCommandState:
         default_reason = "HES_DISCONNECTED" if norm_status == "SUCCEEDED" else "FAILED_RELAY_FAULT"
         return {
             "event_type": "hes.command.completed",
-            "hes_vendor": self.hes_vendor.value,
+            "hes_vendor": self.hes_vendor,
             "hes_command_id": record.hes_command_id,
             "command_id": record.command_id,
             "batch_id": record.batch_id,
             "meter_serial": record.meter_serial,
             "status": norm_status,
             "reason_code": reason_code or default_reason,
-            "detail": detail
-            or f"Simulated {self.hes_vendor.value} async callback ({norm_status}).",
+            "detail": detail or f"Simulated {self.hes_vendor} async callback ({norm_status}).",
             "completed_at_utc": datetime.now(UTC).isoformat(),
             "correlation_id": record.correlation_id,
         }
 
 
-def default_command_behavior_for_vendor(hes_vendor: HesVendor) -> HesCommandBehavior:
+def default_command_behavior_for_vendor(hes_vendor: str) -> HesCommandBehavior:
     """Return realistic default command dispatch mode per HES vendor."""
-    if hes_vendor is HesVendor.ITRON:
+    if hes_vendor == "itron":
         return HesCommandBehavior.SYNC_TERMINAL
     return HesCommandBehavior.ASYNC_ACCEPTED
 
@@ -170,7 +168,7 @@ def default_command_behavior_for_vendor(hes_vendor: HesVendor) -> HesCommandBeha
 def attach_hes_device_command_routes(
     app: FastAPI,
     *,
-    hes_vendor: HesVendor,
+    hes_vendor: str,
     chaos: ChaosEngine,
     idempotency: IdempotencyTracker,
     command_state: HesDeviceCommandState | None = None,
@@ -180,8 +178,8 @@ def attach_hes_device_command_routes(
         hes_vendor=hes_vendor,
         default_behavior=default_command_behavior_for_vendor(hes_vendor),
     )
-    vendor_label = f"HES_{hes_vendor.value.upper()}"
-    prefix = f"{hes_vendor.value[:3]}-cmd"
+    vendor_label = f"HES_{hes_vendor.upper()}"
+    prefix = f"{hes_vendor[:3]}-cmd"
 
     @app.post("/commands")
     async def dispatch_device_command(
@@ -285,7 +283,7 @@ def attach_hes_device_command_routes(
 
         logger.info(
             "hes_sim_device_command_received",
-            hes_vendor=hes_vendor.value,
+            hes_vendor=hes_vendor,
             hes_command_id=hes_cmd_id,
             meter_serial=meter_serial,
             behavior=behavior.value,
@@ -374,7 +372,7 @@ def attach_hes_device_command_routes(
 
         logger.info(
             "hes_sim_device_command_cancelled",
-            hes_vendor=hes_vendor.value,
+            hes_vendor=hes_vendor,
             hes_command_id=hes_command_id,
             reason=reason_res.unwrap() or "TTL_EXPIRED",
         )
@@ -465,7 +463,7 @@ def attach_hes_device_command_routes(
         return JSONResponse(
             status_code=200,
             content={
-                "hes_vendor": hes_vendor.value,
+                "hes_vendor": hes_vendor,
                 "default_behavior": state.get_default_behavior().value,
                 "meter_behaviors": state.snapshot_meter_behaviors(),
             },
@@ -476,7 +474,7 @@ def attach_hes_device_command_routes(
         return JSONResponse(
             status_code=200,
             content={
-                "hes_vendor": hes_vendor.value,
+                "hes_vendor": hes_vendor,
                 "default_behavior": state.get_default_behavior().value,
                 "dispatched_count": state.dispatched_commands.total_count,
                 "cancelled_count": state.cancelled_commands.total_count,
@@ -515,36 +513,36 @@ def _build_command_response(
     hes_command_id: str,
     behavior: HesCommandBehavior,
     dispatch_mode: HesDispatchMode,
-    hes_vendor: HesVendor,
+    hes_vendor: str,
     duplicate: bool,
 ) -> JSONResponse:
     base: JsonDict = {
         "ackId": hes_command_id,
         "hes_command_id": hes_command_id,
-        "hes_vendor": hes_vendor.value,
+        "hes_vendor": hes_vendor,
         "dispatch_mode": dispatch_mode.value,
         "duplicate": duplicate,
     }
     if behavior is HesCommandBehavior.SYNC_TERMINAL:
         base["status"] = "SUCCEEDED"
         base["reason_code"] = "HES_DISCONNECTED"
-        base["detail"] = f"{hes_vendor.value} confirmed synchronous remote disconnect."
+        base["detail"] = f"{hes_vendor} confirmed synchronous remote disconnect."
         return JSONResponse(status_code=200, content=base)
     if behavior is HesCommandBehavior.RELAY_FAULT:
         base["status"] = "FAILED"
         base["reason_code"] = "FAILED_RELAY_FAULT"
-        base["detail"] = f"{hes_vendor.value} reported internal disconnect relay fault."
+        base["detail"] = f"{hes_vendor} reported internal disconnect relay fault."
         return JSONResponse(status_code=200, content=base)
     if behavior is HesCommandBehavior.NO_RELAY:
         base["status"] = "FAILED"
         base["reason_code"] = "REJECTED_NO_DISCONNECT_RELAY"
-        base["detail"] = f"{hes_vendor.value} meter does not support remote disconnect relay."
+        base["detail"] = f"{hes_vendor} meter does not support remote disconnect relay."
         return JSONResponse(status_code=200, content=base)
     base["status"] = "ACCEPTED"
     base["detail"] = (
-        f"{hes_vendor.value} accepted async command (simulated timeout)."
+        f"{hes_vendor} accepted async command (simulated timeout)."
         if behavior is HesCommandBehavior.TIMEOUT
-        else f"{hes_vendor.value} accepted async command for field execution."
+        else f"{hes_vendor} accepted async command for field execution."
     )
     return JSONResponse(status_code=202, content=base)
 

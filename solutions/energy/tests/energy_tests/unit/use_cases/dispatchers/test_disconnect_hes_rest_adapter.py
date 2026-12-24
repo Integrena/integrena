@@ -9,11 +9,10 @@ import pytest
 
 from connections import ConnectionProtocol
 from energy.domain.models import (
-    CommandTransport,
-    ConnectionCategory,
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
+    EnergyConnectionCategory,
     HesDispatchMode,
 )
 from energy.use_cases.remote_disconnection.dispatchers import RestHesDeviceCommandAdapter
@@ -33,7 +32,7 @@ async def test_rest_hes_adapter_returns_sync_terminal_on_http_200() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_rest",
         slug="landis-gyr-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="landis_gyr",
         endpoint_url="https://hes.example.com/api",
@@ -82,7 +81,7 @@ async def test_rest_hes_adapter_returns_async_accepted_on_http_202() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_async",
         slug="itron-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="itron",
         endpoint_url="https://hes.example.com/commands",
@@ -127,7 +126,7 @@ async def test_rest_hes_adapter_maps_sync_relay_fault_failure() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_fault",
         slug="lg-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="landis_gyr",
         endpoint_url="https://hes.example.com",
@@ -179,7 +178,7 @@ async def test_rest_hes_adapter_cancels_command_on_connection() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_cancel",
         slug="lg-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="landis_gyr",
         endpoint_url="https://hes.example.com",
@@ -204,7 +203,7 @@ async def test_rest_hes_adapter_cancels_command_on_connection() -> None:
     dispatched = base_cmd.mark_dispatched_async(
         hes_vendor="landis_gyr",
         hes_connection_id=conn.id,
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="DEV-400",
         hes_command_id="hes-cmd-77",
         hes_delivery_ledger_id="ig_dlv_1",
@@ -228,7 +227,7 @@ async def test_rest_hes_adapter_preserves_no_relay_failure_on_idempotent_replay(
     conn = make_conn(
         conn_id="ig_con_hes_norelay",
         slug="itron-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="itron",
         endpoint_url="https://hes.example.com",

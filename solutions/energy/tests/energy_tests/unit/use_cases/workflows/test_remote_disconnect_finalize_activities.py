@@ -6,9 +6,9 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from connections.domain import ConnectionProtocol
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
@@ -35,10 +35,10 @@ async def test_finalize_streaming_sweeps_missing_command_callbacks() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-STRM-SWEEP",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.STREAMING,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         callback_target="https://mdm.example.com/cb",
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
@@ -90,10 +90,10 @@ async def test_finalize_flushes_over_200_commands_in_chunks() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-BIG-FIN",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         callback_target="https://mdm.example.com/cb",
         expires_at_utc=now + timedelta(hours=1),
         total_count=205,

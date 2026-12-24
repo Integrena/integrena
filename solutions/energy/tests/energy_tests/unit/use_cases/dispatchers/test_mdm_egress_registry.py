@@ -10,7 +10,6 @@ from delivery_ledger import (
     DeliveryReceipt,
     DeliveryTransport,
 )
-from energy.domain.models import TargetSystem
 from seedwork import DomainError, Result, generate_id
 
 
@@ -44,12 +43,12 @@ class _StubMdmAdapter:
 
 @pytest.mark.unit
 def test_mdm_egress_registry_resolves_enum_string_keys() -> None:
-    oracle = _StubMdmAdapter(TargetSystem.ORACLE_MDM.value)
-    itron = _StubMdmAdapter(TargetSystem.ITRON_EE.value)
+    oracle = _StubMdmAdapter("oracle_mdm")
+    itron = _StubMdmAdapter("itron_ee")
     registry = MdmEgressRegistry((oracle, itron))
 
     assert registry.registered_systems == ("itron_ee", "oracle_mdm")
-    assert registry.resolve(TargetSystem.ORACLE_MDM).unwrap() is oracle
+    assert registry.resolve("oracle_mdm").unwrap() is oracle
     assert registry.resolve("  ITRON_EE ").unwrap() is itron
 
 

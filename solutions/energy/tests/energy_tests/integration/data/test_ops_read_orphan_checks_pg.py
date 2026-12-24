@@ -25,7 +25,6 @@ from energy.domain.entity_specs import (
 from energy.domain.models import (
     Consumer,
     ConsumerType,
-    EnergyOrphanCheckKey,
     GridTopology,
     MeterAsset,
     MeterHesBinding,
@@ -34,7 +33,7 @@ from energy.domain.models import (
     PremiseType,
     ServicePoint,
 )
-from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
+from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES, EnergyOrphanCheckKey
 from http_api import SqlAlchemyGenericEntityStore
 
 from ._pg_ops_fixtures import SingleSessionProvider

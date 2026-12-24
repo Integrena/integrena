@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connections import ConnectionProtocol
 from energy.data.repositories import (
     SqlAlchemyConsumerRepository,
     SqlAlchemyDeviceCommandRepository,
@@ -16,7 +17,6 @@ from energy.data.repositories import (
 )
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     Consumer,
     DeviceCommand,
     DeviceCommandBatch,
@@ -68,10 +68,10 @@ async def test_device_command_batch_lifecycle_pg(
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-BATCH-PG-001",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=4),
         total_count=1,
         temporal_workflow_id="disconnect:test_pg_1",
@@ -88,7 +88,7 @@ async def test_device_command_batch_lifecycle_pg(
     dispatched = cmd.mark_dispatched_async(
         hes_vendor="landis_gyr",
         hes_connection_id=None,
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="DEV-01",
         hes_command_id="LG-ASYNC-999",
         hes_delivery_ledger_id=None,
@@ -186,10 +186,10 @@ async def test_device_command_bulk_queries_pg(db_session: AsyncSession) -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-BULK-PG-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.KAFKA,
+        source_transport=ConnectionProtocol.KAFKA,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         expires_at_utc=now + timedelta(hours=3),
         total_count=3,
         policy_key="commercial_disconnect",

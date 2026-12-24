@@ -40,11 +40,10 @@ from energy.data.repositories.db_provider import (
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     ExtractionJob,
     ExtractionSlice,
     ExtractionSliceStatus,
-    GemEntityType,
     GridTopology,
     MeterAsset,
     MeterAssetVeeSnapshot,
@@ -492,7 +491,7 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
     gem_repo = DatabaseProviderGlobalEntityMapRepository(provider)
     assert (
         await gem_repo.resolve_canonical_id(
-            entity_type=GemEntityType.METER_ASSET,
+            entity_type=EnergyEntity.METER_ASSET,
             external_system="sap",
             external_id="EXT-1",
         )
@@ -500,20 +499,20 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
     )
     assert (
         await gem_repo.resolve_external_id(
-            entity_type=GemEntityType.METER_ASSET,
+            entity_type=EnergyEntity.METER_ASSET,
             canonical_id="ig_mtr_1",
             external_system="sap",
         )
         is entry
     )
     assert await gem_repo.list_for_canonical(
-        entity_type=GemEntityType.METER_ASSET,
+        entity_type=EnergyEntity.METER_ASSET,
         canonical_id="ig_mtr_1",
     ) == (entry,)
     assert (await gem_repo.upsert(entry)).is_ok
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=GemEntityType.METER_ASSET,
+            entity_type=EnergyEntity.METER_ASSET,
             canonical_id="ig_mtr_1",
             external_system="sap",
             new_external_id="EXT-2",
@@ -525,7 +524,7 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
     assert await ledger_repo.get_by_id("ig_dlv_1") is ledger
     assert await ledger_repo.get_by_idempotency_key("idem-1") is ledger
     assert await ledger_repo.list_by_entity(
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT,
+        entity_type=EnergyEntity.METER_EVENT,
         entity_id="ig_mev_1",
     ) == (ledger,)
     assert (await ledger_repo.claim_in_flight(ledger, now_utc=now)).unwrap() is claim

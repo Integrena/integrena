@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 import pyarrow as pa
 import structlog
 
-from energy.domain.models import HesVendor
 from energy.domain.vee.ports.storage import (
     BatchIngestContext,
     SilverCommitReceipt,
@@ -28,11 +27,7 @@ logger = structlog.get_logger(__name__)
 
 
 def _resolve_vendor_stream_name(context: BatchIngestContext) -> str:
-    return (
-        context.hes_vendor.value
-        if isinstance(context.hes_vendor, HesVendor)
-        else str(context.hes_vendor)
-    )
+    return context.hes_vendor.strip().lower()
 
 
 def _resolve_partition_date(context: BatchIngestContext) -> datetime:

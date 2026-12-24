@@ -25,8 +25,7 @@ from delivery_ledger import (
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     BatchStatus,
-    EnergyCanonicalEntityCode,
-    HesVendor,
+    EnergyEntity,
     MeterAsset,
     MeterAssetVeeSnapshot,
     UtilityTopic,
@@ -249,7 +248,7 @@ class OutageBurstBenchmarkRunner:
         assets = build_meter_fleet(
             MeterFleetSpec(
                 meter_count=cfg.ami_meter_count,
-                hes_vendor=HesVendor.LANDIS_GYR,
+                hes_vendor="landis_gyr",
                 feeder_count=cfg.outage_feeder_count,
             )
         )
@@ -544,7 +543,7 @@ class OutageBurstBenchmarkRunner:
             batch_id = f"bat_outage_bench_{shard_idx + 1:03d}"
             bronze_key = storage.build_partitioned_key(
                 layer=StorageLayer.BRONZE,
-                stream_name=HesVendor.LANDIS_GYR.value,
+                stream_name="landis_gyr",
                 batch_id=batch_id,
                 extension="csv",
                 partition_date_utc=datetime(2026, 6, 1, tzinfo=UTC),
@@ -561,7 +560,7 @@ class OutageBurstBenchmarkRunner:
                     bronze_uri=bronze_uri,
                     context=BatchIngestContext(
                         batch_id=batch_id,
-                        hes_vendor=HesVendor.LANDIS_GYR,
+                        hes_vendor="landis_gyr",
                         hes_endpoint_key="hes-east-01",
                         source_filename=f"{batch_id}.csv",
                         partition_date_utc=datetime(2026, 6, 1, tzinfo=UTC),
@@ -702,7 +701,7 @@ class OutageBurstBenchmarkRunner:
             idempotency_key="crash:phase12:001",
             target_system="oracle_mdm",
             transport=DeliveryTransport.REST,
-            entity_type=EnergyCanonicalEntityCode.BATCH,
+            entity_type=EnergyEntity.BATCH,
             entity_id="bat_crash_p12",
             contains_pii=False,
             record_count=10,
@@ -754,7 +753,7 @@ class OutageBurstBenchmarkRunner:
         )
         key = storage.build_partitioned_key(
             layer=StorageLayer.BRONZE,
-            stream_name=HesVendor.LANDIS_GYR.value,
+            stream_name="landis_gyr",
             batch_id="bat_crash_001",
             extension="csv",
             partition_date_utc=datetime(2026, 6, 2, tzinfo=UTC),
@@ -773,7 +772,7 @@ class OutageBurstBenchmarkRunner:
             bronze_uri=bronze_uri,
             context=BatchIngestContext(
                 batch_id="bat_crash_001",
-                hes_vendor=HesVendor.LANDIS_GYR,
+                hes_vendor="landis_gyr",
                 hes_endpoint_key="hes-east-01",
                 source_filename="bat_crash_001.csv",
                 partition_date_utc=datetime(2026, 6, 2, tzinfo=UTC),

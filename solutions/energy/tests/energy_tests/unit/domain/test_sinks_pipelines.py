@@ -19,7 +19,6 @@ from pyiceberg.catalog.sql import SqlCatalog
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
-    HesVendor,
     MeterAssetVeeSnapshot,
     ProfileType,
     QuarantineReasonCode,
@@ -115,7 +114,7 @@ class _RecordingArrowTransport:
 class _CrashingParser:
     @property
     def vendor_key(self) -> str:
-        return HesVendor.ZONOS.value
+        return "zonos"
 
     def parse_stream(
         self,
@@ -238,7 +237,7 @@ async def test_process_bronze_batch_commits_zero_loss_manifest_with_chunked_clic
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_e2e_1",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos_oct.json.zst",
         default_profile_type=ProfileType.MONTHLY_BILLING,
@@ -305,7 +304,7 @@ async def test_process_bronze_batch_marks_failed_on_sink_error_recovers_on_retry
     )
     ctx1 = BatchIngestContext(
         batch_id="ig_bat_retry_orig",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="retry.json",
     )
@@ -327,7 +326,7 @@ async def test_process_bronze_batch_marks_failed_on_sink_error_recovers_on_retry
 
     ctx2 = BatchIngestContext(
         batch_id="ig_bat_retry_new_attempt",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="retry.json",
     )
@@ -362,7 +361,7 @@ async def test_process_bronze_batch_marks_failed_on_unexpected_parser_exception(
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_crash_b10",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="crash.json",
     )
@@ -394,7 +393,7 @@ async def test_process_bronze_batch_allows_zero_valid_rows_with_null_silver_uri(
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_zero_valid",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="all_q.json",
     )
@@ -430,7 +429,7 @@ async def test_process_bronze_batch_enforces_decoded_memory_budget() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_oom_guard",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="mem.json",
     )
@@ -458,7 +457,7 @@ async def test_composite_sink_cleans_only_parquet_files_across_three_sinks() -> 
 
     ctx = BatchIngestContext(
         batch_id="ig_bat_comp3",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="c.json",
     )
@@ -478,7 +477,7 @@ async def test_clickhouse_sink_validates_table_name_rejects_missing_quarantine_s
     sink = ClickHouseSilverSink(_RecordingArrowTransport())
     ctx = BatchIngestContext(
         batch_id="ig_bat_ch_q",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos.json",
     )
@@ -509,7 +508,7 @@ async def test_duckdb_query_adapter_reads_compressed_zstd_gzip_snippets() -> Non
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_zst_snip",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos.json.zst",
         default_profile_type=ProfileType.MONTHLY_BILLING,
@@ -648,7 +647,7 @@ async def test_reprocess_quarantine_preview_commit_idempotency() -> None:
     sink = ParquetSilverSink(storage)
     ctx = BatchIngestContext(
         batch_id="ig_bat_rep_orig",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos_oct.json",
         default_profile_type=ProfileType.MONTHLY_BILLING,
@@ -814,7 +813,7 @@ async def test_reprocess_quarantine_enforces_surgical_scope_schema_error_policy(
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_merged",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="z1",
         source_filename="merged.parquet",
     )
@@ -876,7 +875,7 @@ async def test_reprocess_quarantine_rejects_malformed_parquet_schema() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_bad_q",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="z1",
         source_filename="wrong.parquet",
     )
@@ -917,7 +916,7 @@ async def test_pyiceberg_sink_commits_idempotent_avro_manifest_snapshot(tmp_path
         ).unwrap()
         ctx = BatchIngestContext(
             batch_id="ig_bat_ice_real",
-            hes_vendor=HesVendor.ZONOS,
+            hes_vendor="zonos",
             hes_endpoint_key="zonos_main",
             source_filename="zonos.json",
         )
@@ -949,7 +948,7 @@ async def test_pyiceberg_sink_commits_idempotent_avro_manifest_snapshot(tmp_path
         # Concurrent distinct batch_id writes serialize cleanly without table creation race!
         ctx_b2 = BatchIngestContext(
             batch_id="ig_bat_ice_concurrent_2",
-            hes_vendor=HesVendor.ZONOS,
+            hes_vendor="zonos",
             hes_endpoint_key="zonos_main",
             source_filename="zonos2.json",
         )
@@ -990,7 +989,7 @@ async def test_iceberg_config_hides_bearer_token_supports_empty_write_noop() -> 
     sink = IcebergRestSilverSink(quarantine_sink=ParquetSilverSink(storage), config=cfg)
     ctx = BatchIngestContext(
         batch_id="ig_bat_empty",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="empty.json",
     )
@@ -1006,7 +1005,7 @@ async def test_parquet_sink_handles_empty_tables_cleanly() -> None:
     sink = ParquetSilverSink(storage)
     ctx = BatchIngestContext(
         batch_id="ig_bat_pq_empty",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="empty.json",
     )
@@ -1026,7 +1025,7 @@ async def test_clickhouse_sink_handles_empty_silver_delegates_quarantine() -> No
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_ch_empty",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="empty.json",
     )

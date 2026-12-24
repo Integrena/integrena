@@ -7,8 +7,7 @@ import pytest
 
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
-    EnergyCanonicalEntityCode,
-    HesVendor,
+    EnergyEntity,
     InboundMeterEvent,
     MeterEvent,
     MeterEventCategory,
@@ -33,7 +32,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         InboundMeterEvent(
             external_event_id="ext-o1",
             meter_serial="MTR-1",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             detected_at_utc=utc(4),
             event_category=MeterEventCategory.OUTAGE,
             severity=MeterEventSeverity.FEEDER,
@@ -44,7 +43,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         InboundMeterEvent(
             external_event_id="ext-o2",
             meter_serial="MTR-2",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             detected_at_utc=utc(4),
             event_category=MeterEventCategory.OUTAGE,
             severity=MeterEventSeverity.FEEDER,
@@ -55,7 +54,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         InboundMeterEvent(
             external_event_id="ext-o3",
             meter_serial="MTR-3",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             detected_at_utc=utc(4),
             event_category=MeterEventCategory.OUTAGE,
             severity=MeterEventSeverity.FEEDER,
@@ -78,15 +77,11 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             await oms.publish_outages((), idempotency_key="oms:empty")
         ).unwrap_err().code == "EMPTY_OUTAGE_BATCH"
 
-        # Single event uses EnergyCanonicalEntityCode.METER_EVENT
+        # Single event uses EnergyEntity.METER_EVENT
         single_receipt = (await oms.publish_outages((o1,), idempotency_key="oms:single:1")).unwrap()
         assert single_receipt.published_count == 1
         assert (
-            len(
-                await repo.list_by_entity(
-                    entity_type=EnergyCanonicalEntityCode.METER_EVENT, entity_id=o1.id
-                )
-            )
+            len(await repo.list_by_entity(entity_type=EnergyEntity.METER_EVENT, entity_id=o1.id))
             == 1
         )
 
@@ -96,7 +91,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         r1 = await repo.get_by_idempotency_key("oms:c1")
         r2 = await repo.get_by_idempotency_key("oms:c2")
         assert r1 is not None and r2 is not None
-        assert r1.entity_type == EnergyCanonicalEntityCode.METER_EVENT_CLUSTER
+        assert r1.entity_type == EnergyEntity.METER_EVENT_CLUSTER
         assert r1.contains_pii is False
         assert r1.entity_id != r2.entity_id
 
@@ -115,7 +110,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             InboundMeterEvent(
                 external_event_id="ext-tamper-1",
                 meter_serial="MTR-9",
-                hes_vendor=HesVendor.LANDIS_GYR.value,
+                hes_vendor="landis_gyr",
                 detected_at_utc=utc(4),
                 event_category=MeterEventCategory.TAMPER,
                 severity=MeterEventSeverity.SINGLE_METER,
@@ -144,7 +139,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             InboundMeterEvent(
                 external_event_id="ext-long-1",
                 meter_serial="MTR-L1",
-                hes_vendor=HesVendor.LANDIS_GYR.value,
+                hes_vendor="landis_gyr",
                 detected_at_utc=utc(4),
                 event_category=MeterEventCategory.OUTAGE,
                 severity=MeterEventSeverity.FEEDER,
@@ -155,7 +150,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             InboundMeterEvent(
                 external_event_id="ext-long-2",
                 meter_serial="MTR-L2",
-                hes_vendor=HesVendor.LANDIS_GYR.value,
+                hes_vendor="landis_gyr",
                 detected_at_utc=utc(4),
                 event_category=MeterEventCategory.OUTAGE,
                 severity=MeterEventSeverity.FEEDER,

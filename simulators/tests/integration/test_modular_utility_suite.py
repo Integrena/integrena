@@ -17,7 +17,6 @@ from connectors.apps.itron_ee.entities.batches import ItronEeMdmEgressAdapter
 from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
-    HesVendor,
     MeterAsset,
     MeterLifecycleStatus,
     UtilityTopic,
@@ -594,7 +593,7 @@ async def test_itron_ee_egress_adapter_round_trip_against_simulator() -> None:
                 idempotency_key="iee-sim-ok-1",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_sim_1",
-                    hes_vendor=HesVendor.ITRON.value,
+                    hes_vendor="itron",
                     record_count=1,
                     payload_sha256=sha,
                 ),
@@ -609,7 +608,7 @@ async def test_itron_ee_egress_adapter_round_trip_against_simulator() -> None:
             idempotency_key="iee-sim-err-2",
             metadata=BatchDeliveryMetadata(
                 batch_id="ig_bat_sim_2",
-                hes_vendor=HesVendor.ITRON.value,
+                hes_vendor="itron",
                 record_count=1,
                 payload_sha256=sha,
             ),

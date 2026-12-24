@@ -12,7 +12,7 @@ from energy.data.lakehouse.interval_reader import IntervalReadingEntityReader
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
     BatchManifest,
-    ConnectionCategory,
+    EnergyConnectionCategory,
 )
 from energy.domain.vee.ports import (
     QuarantineQueryFilter,
@@ -31,7 +31,7 @@ def _make_hes_conn() -> ConnectionSpec:
     return ConnectionSpec.create(
         slug="lg-hes-east",
         name="Landis+Gyr HES East",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="landis_gyr",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://hes.utility.local",

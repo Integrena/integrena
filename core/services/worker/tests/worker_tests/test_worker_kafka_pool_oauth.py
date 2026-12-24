@@ -9,7 +9,7 @@ from collections.abc import Sequence
 import pytest
 
 from connections import ConnectionAuthType, ConnectionProtocol, ConnectionSpec, ConnectionStatus
-from energy.domain.models import ConnectionCategory
+from energy.domain.models import EnergyConnectionCategory
 from pubsub import (
     BatchConsumerPort,
     BatchMessageHandler,
@@ -143,7 +143,7 @@ async def test_connection_backed_publisher_routes_external_kafka_connection_via_
     ext_conn = ConnectionSpec.create(
         slug="itron-hes-ext",
         name="Itron HES Kafka",
-        category=ConnectionCategory.HES.value,
+        category=EnergyConnectionCategory.HES.value,
         vendor="itron",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="hes-ext.utility.example:9093",
@@ -222,7 +222,7 @@ async def test_connection_backed_publisher_rejects_inactive_or_non_kafka_connect
         id="ig_conn_disabled",
         slug="disabled-hes",
         name="Disabled HES",
-        category=ConnectionCategory.HES.value,
+        category=EnergyConnectionCategory.HES.value,
         vendor="itron",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="hes-ext.utility.example:9093",
@@ -242,7 +242,7 @@ async def test_connection_backed_publisher_rejects_inactive_or_non_kafka_connect
     rest_conn = ConnectionSpec.create(
         slug="rest-hes",
         name="REST HES",
-        category=ConnectionCategory.HES.value,
+        category=EnergyConnectionCategory.HES.value,
         vendor="itron",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://hes.utility.example",
@@ -306,7 +306,7 @@ async def test_connection_backed_publisher_requires_token_manager_for_oauthbeare
     oauth_conn = ConnectionSpec.create(
         slug="oauth-hes",
         name="OAuth HES",
-        category=ConnectionCategory.HES.value,
+        category=EnergyConnectionCategory.HES.value,
         vendor="itron",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="hes-ext.utility.example:9093",

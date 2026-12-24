@@ -28,7 +28,6 @@ from energy.data.tables import BatchManifestRecord
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
-    HesVendor,
     MeterAsset,
 )
 from seedwork import DomainError, InternalError, Result
@@ -92,7 +91,7 @@ def test_meter_asset_mapper_round_trips_all_fields() -> None:
 @pytest.mark.unit
 def test_batch_manifest_mapper_round_trips_normalized_batch() -> None:
     received = BatchManifest.received(
-        hes_vendor=HesVendor.ITRON.value,
+        hes_vendor="itron",
         hes_endpoint_key="itron_east",
         bronze_uri="s3://integrena-data/bronze/itron/raw.xml",
         bronze_sha256="b" * 64,
@@ -118,7 +117,7 @@ def test_batch_manifest_mapper_round_trips_normalized_batch() -> None:
 @pytest.mark.unit
 async def test_batch_manifest_repository_inserts_updates_enforces_state_machine() -> None:
     received = BatchManifest.received(
-        hes_vendor=HesVendor.ZONOS.value,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_west",
         bronze_uri="memory://cell/bronze/z.json",
         bronze_sha256="c" * 64,
@@ -169,7 +168,7 @@ async def test_batch_manifest_repository_inserts_updates_enforces_state_machine(
 @pytest.mark.unit
 async def test_batch_manifest_repository_rejects_negative_unbalanced_metrics() -> None:
     received = BatchManifest.received(
-        hes_vendor=HesVendor.ZONOS.value,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_west",
         bronze_uri="memory://cell/bronze/z2.json",
         bronze_sha256="d" * 64,

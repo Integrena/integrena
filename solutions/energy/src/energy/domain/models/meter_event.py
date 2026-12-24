@@ -5,12 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import (
-    MeterEventCategory,
-    MeterEventSeverity,
-    MeterEventStatus,
-)
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import (
     DomainError,
@@ -21,6 +17,33 @@ from seedwork import (
     generate_id,
     require_aware_utc,
 )
+
+
+class MeterEventCategory(StrEnum):
+    """IEC 61968-9 EndDeviceEvent category classification across smart-meter telemetry streams."""
+
+    OUTAGE = "OUTAGE"
+    TAMPER = "TAMPER"
+    POWER_QUALITY = "POWER_QUALITY"
+    HARDWARE = "HARDWARE"
+    COMMUNICATION = "COMMUNICATION"
+
+
+class MeterEventSeverity(StrEnum):
+    """Grid topology scope of a detected meter event."""
+
+    SINGLE_METER = "SINGLE_METER"
+    TRANSFORMER = "TRANSFORMER"
+    FEEDER = "FEEDER"
+
+
+class MeterEventStatus(StrEnum):
+    """Lifecycle status of an authoritative meter event (including two-phase escalation lease)."""
+
+    OPEN = "OPEN"
+    ESCALATING = "ESCALATING"
+    ESCALATED = "ESCALATED"
+    RESOLVED = "RESOLVED"
 
 
 def _strip_optional(value: str | None) -> str | None:

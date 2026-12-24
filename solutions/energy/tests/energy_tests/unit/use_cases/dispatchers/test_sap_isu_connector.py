@@ -11,7 +11,7 @@ import pytest
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.data.erp import SapIsuErpConnector
 from energy.domain.models import (
-    GemEntityType,
+    EnergyEntity,
     MeterAsset,
     ServiceOrder,
     ServiceOrderType,
@@ -59,7 +59,7 @@ async def test_sap_isu_handles_patch_request_id_odata_header_missing_id_reconcil
     (
         await gem_repo.upsert(
             GlobalEntityMapEntry.create(
-                entity_type=GemEntityType.SERVICE_POINT,
+                entity_type=EnergyEntity.SERVICE_POINT,
                 canonical_id="SP-1",
                 external_system="sap_isu",
                 external_id="SAP-INST-AUTO-99",
@@ -138,7 +138,7 @@ async def test_sap_isu_handles_patch_request_id_odata_header_missing_id_reconcil
         assert no_id_err.code == "GEM_SYNC_RECONCILIATION_REQUIRED"
         assert (
             await gem_repo.resolve_external_id(
-                entity_type=GemEntityType.WORK_ORDER,
+                entity_type=EnergyEntity.WORK_ORDER,
                 canonical_id=wo.id,
                 external_system="sap_isu",
             )

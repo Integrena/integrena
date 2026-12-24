@@ -5,11 +5,22 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from decimal import Decimal
+from enum import StrEnum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from energy.domain.models.enums import MeterLifecycleStatus
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import DomainError, Result, ValidationError, generate_id
+
+
+class MeterLifecycleStatus(StrEnum):
+    """IEC 61968 CIM operational lifecycle state of an authoritative MeterAsset."""
+
+    IN_STOCK = "IN_STOCK"
+    INSTALLED = "INSTALLED"
+    ENERGIZED = "ENERGIZED"
+    DISCONNECTED = "DISCONNECTED"
+    REMOVED = "REMOVED"
+    RETIRED = "RETIRED"
 
 
 @dataclass(frozen=True)

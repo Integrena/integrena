@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import structlog
 
-from energy.domain.models import HesVendor
 from energy.domain.vee.ports.parsers import AmiVendorParserPort
 from seedwork import ConflictError, DomainError, NotFoundError, Result, ValidationError
 
@@ -69,8 +68,8 @@ class VendorParserRegistry:
         self._parsers[key] = parser
         return Result.ok(parser)
 
-    def resolve(self, vendor: HesVendor | str) -> Result[AmiVendorParserPort, DomainError]:
-        key = (vendor.value if isinstance(vendor, HesVendor) else vendor).strip().lower()
+    def resolve(self, vendor: str) -> Result[AmiVendorParserPort, DomainError]:
+        key = vendor.strip().lower()
         found = self._parsers.get(key)
         if found is None:
             return Result.fail(

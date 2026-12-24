@@ -18,6 +18,9 @@ from seedwork import (
     generate_id,
     normalize_optional_utc,
 )
+from seedwork import (
+    ConnectionProtocol as ConnectionProtocol,
+)
 
 _SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
 _SAFE_SECRET_REF_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,256}$")
@@ -35,16 +38,6 @@ class ConnectionsIdPrefix(StrEnum):
     CONNECTION_ENTITY = "ig_ent"
     SYNC_RUN = "ig_run"
     OAUTH_TOKEN = "ig_tok"
-
-
-class ConnectionProtocol(StrEnum):
-    """Wire transport protocol supported by a configured integration endpoint."""
-
-    REST = "REST"
-    SOAP = "SOAP"
-    SFTP = "SFTP"
-    WEBHOOK = "WEBHOOK"
-    KAFKA = "KAFKA"
 
 
 class ConnectionAuthType(StrEnum):

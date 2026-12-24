@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
+from connections import ConnectionProtocol
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
     DeviceCommandType,
@@ -95,10 +95,10 @@ def test_cancel_command_batch_signals_temporal_workflow() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-B-10",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=2,
         temporal_workflow_id="cmd-disconnect-wf-10",
@@ -193,10 +193,10 @@ def test_cancel_command_batch_rejects_blank_reason_before_signalling() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-B-BLANK",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
         temporal_workflow_id="cmd-disconnect-wf-blank",
@@ -224,10 +224,10 @@ def test_cancel_command_batch_returns_409_when_workflow_not_running() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-B-GONE",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
         temporal_workflow_id="cmd-disconnect-wf-gone",

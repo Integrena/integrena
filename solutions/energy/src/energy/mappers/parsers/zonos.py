@@ -9,7 +9,6 @@ from typing import BinaryIO
 import pyarrow as pa
 
 from energy.domain.models import (
-    HesVendor,
     QualityFlag,
 )
 from energy.domain.vee.ports.storage import BatchIngestContext
@@ -81,6 +80,9 @@ def _quality_from_status_word(status_word: int) -> str:
     return QualityFlag.VALIDATED.value
 
 
+VENDOR_KEY = "zonos"
+
+
 class ZonosProfileParser:
     """Streaming parser for ZONOS DBRead profile JSON payloads (DLMS/COSEM OBIS registers).
 
@@ -91,7 +93,7 @@ class ZonosProfileParser:
 
     @property
     def vendor_key(self) -> str:
-        return HesVendor.ZONOS.value
+        return VENDOR_KEY
 
     def parse_stream(
         self,

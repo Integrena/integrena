@@ -12,7 +12,6 @@ from dataclasses import dataclass, field
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import HesVendor
 from seedwork import JsonValue
 from simulators.common.chaos import ChaosEngine
 from simulators.common.http_helpers import evaluate_rest_chaos_response
@@ -180,7 +179,7 @@ def attach_entity_discovery_routes(
     allowed_entities: Sequence[str],
     default_page_size_fn: Callable[[], int],
     is_degraded_fn: Callable[[], bool],
-    hes_vendor: HesVendor | None = None,
+    hes_vendor: str | None = None,
     oauth_state: OAuthTokenState | None = None,
     on_request_served: Callable[[int], None] | None = None,
 ) -> None:

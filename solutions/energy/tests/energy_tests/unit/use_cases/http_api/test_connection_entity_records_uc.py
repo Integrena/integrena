@@ -17,8 +17,8 @@ from connections import (
 )
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
+    EnergyConnectionCategory,
+    EnergyEntity,
     Premise,
 )
 from http_api import (
@@ -92,7 +92,7 @@ def _make_single_conn_repo(
     *,
     slug: str,
     category: str = PlatformConnectionCategory.GENERIC,
-    canonical_type: str = CanonicalSyncEntityType.CONSUMER.value,
+    canonical_type: str = EnergyEntity.CONSUMER.value,
 ) -> tuple[ConnectionSpec, ConnectionEntityConfig, InMemoryConnectionRepo]:
     conn = ConnectionSpec.create(
         slug=slug,
@@ -123,8 +123,8 @@ def _make_single_conn_repo(
 async def test_connection_entity_records_resolve_target_when_omitted() -> None:
     conn, entity, conn_repo = _make_single_conn_repo(
         slug="lg-hes-east",
-        category=ConnectionCategory.HES,
-        canonical_type=CanonicalSyncEntityType.PREMISE.value,
+        category=EnergyConnectionCategory.HES,
+        canonical_type=EnergyEntity.PREMISE.value,
     )
     premise = Premise.create(
         premise_code="PRM-SCOPED",
@@ -176,7 +176,7 @@ async def test_connection_entity_records_uses_injected_entity_store() -> None:
     spec = EntityTableSpec(
         entity_key="consumers",
         label="Consumers",
-        canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value,
+        canonical_entity_type=EnergyEntity.CONSUMER.value,
         primary_key="id",
         table_name="consumers",
         storage_tier=EntityStorageTier.POSTGRES,

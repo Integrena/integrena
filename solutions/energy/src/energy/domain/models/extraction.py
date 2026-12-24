@@ -5,12 +5,34 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import (
-    DeliveryMode,
-    ExtractionJobStatus,
-    ExtractionSliceStatus,
-)
+
+class DeliveryMode(StrEnum):
+    """MDM multi-HES extraction delivery mode."""
+
+    STREAMING = "STREAMING"
+    CONSOLIDATED = "CONSOLIDATED"
+
+
+class ExtractionJobStatus(StrEnum):
+    """Status of a parent MDM multi-HES extraction job."""
+
+    RUNNING = "RUNNING"
+    COMPLETED = "COMPLETED"
+    PARTIAL_SLA = "PARTIAL_SLA"
+    FAILED = "FAILED"
+
+
+class ExtractionSliceStatus(StrEnum):
+    """Status of an individual per-HES extraction slice."""
+
+    PENDING = "PENDING"
+    DISPATCHED = "DISPATCHED"
+    RECEIVED = "RECEIVED"
+    DELIVERED = "DELIVERED"
+    FAILED = "FAILED"
+
 
 TERMINAL_EXTRACTION_JOB_STATUSES: frozenset[ExtractionJobStatus] = frozenset(
     {

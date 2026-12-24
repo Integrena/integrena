@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
+    EnergyEntity,
     MeterHesBinding,
     MeterHesBindingRepositoryPort,
 )
@@ -24,8 +24,8 @@ class MeterHesBindingRecordIngestor(EntityRecordIngestorPort):
         self._hes_bindings = hes_binding_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.METER_HES_BINDING
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.METER_HES_BINDING
 
     async def ingest_record(
         self,

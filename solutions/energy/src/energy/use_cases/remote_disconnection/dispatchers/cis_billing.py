@@ -8,9 +8,9 @@ from connections import (
     ConnectionSecretLookupPort,
     ConnectionSpec,
     ConnectionStatus,
+    PlatformConnectionCategory,
     resolve_connection_auth,
 )
-from energy.domain.models import ConnectionCategory
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
     encode_json_bytes,
@@ -49,7 +49,7 @@ def _select_cis_connection(
         c
         for c in all_conns
         if c.status is ConnectionStatus.ACTIVE
-        and c.category == ConnectionCategory.ERP.value
+        and c.category == PlatformConnectionCategory.ERP.value
         and c.protocol is ConnectionProtocol.REST
     ]
     role_explicit = [

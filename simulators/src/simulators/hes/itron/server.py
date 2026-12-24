@@ -19,7 +19,6 @@ import structlog
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import HesVendor
 from http_client.soap import (
     WsSecurityPasswordMode,
     WsSecurityUsernameToken,
@@ -572,7 +571,7 @@ def create_itron_simulator_app(
         return JSONResponse(
             status_code=200,
             content={
-                "vendor": HesVendor.ITRON.value,
+                "vendor": "itron",
                 "operations": state.operations.total_count,
                 "duplicate_delivery_attempts": state.duplicate_delivery_attempts,
                 "chaos": state.chaos.snapshot_counts(),

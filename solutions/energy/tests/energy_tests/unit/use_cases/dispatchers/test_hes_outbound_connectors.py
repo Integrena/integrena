@@ -18,7 +18,6 @@ from connectors.runtime.outbound import (
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     DeviceCommandType,
-    HesVendor,
 )
 from http_client import ResilientHttpClient, SoapMtlsClient, SoapVersion
 
@@ -47,11 +46,11 @@ async def test_hes_registry_validates_duplicates_unknown_vendors() -> None:
             HesConnectorRegistry((c1, c2))
 
         registry = HesConnectorRegistry((c1,))
-        assert registry.resolve(HesVendor.LANDIS_GYR).unwrap() is c1
+        assert registry.resolve("landis_gyr").unwrap() is c1
         assert registry.resolve("LANDIS_GYR").unwrap() is c1
         assert registry.resolve("   ").unwrap_err().code == "UNSUPPORTED_HES_VENDOR"
         assert registry.resolve("unknown_vendor").unwrap_err().code == "UNSUPPORTED_HES_VENDOR"
-        assert registry.resolve(HesVendor.ZONOS).unwrap_err().code == "UNSUPPORTED_HES_VENDOR"
+        assert registry.resolve("zonos").unwrap_err().code == "UNSUPPORTED_HES_VENDOR"
 
 
 @pytest.mark.unit
@@ -100,7 +99,7 @@ async def test_hes_connectors_dispatch_all_five_reject_redirects_multispeak_erro
                     slice_id="ig_slc_redir",
                     job_id="ig_job_1",
                     correlation_id="corr-r",
-                    hes_vendor=HesVendor.LANDIS_GYR,
+                    hes_vendor="landis_gyr",
                     hes_endpoint_key="lg_main",
                     meter_serials=("MTR-1",),
                     range_start_utc=utc(0),
@@ -120,7 +119,7 @@ async def test_hes_connectors_dispatch_all_five_reject_redirects_multispeak_erro
                     slice_id="ig_slc_mserr",
                     job_id="ig_job_1",
                     correlation_id="corr-e",
-                    hes_vendor=HesVendor.ITRON,
+                    hes_vendor="itron",
                     hes_endpoint_key="itron_main",
                     meter_serials=("MTR-BAD",),
                     range_start_utc=utc(0),
@@ -160,21 +159,21 @@ async def test_hes_connectors_dispatch_all_five_reject_redirects_multispeak_erro
         )
         assert len(registry.registered_vendors) == 5
         for vendor in (
-            HesVendor.LANDIS_GYR,
-            HesVendor.ITRON,
-            HesVendor.ZONOS,
-            HesVendor.SIEMENS,
-            HesVendor.SENSUS,
+            "landis_gyr",
+            "itron",
+            "zonos",
+            "siemens",
+            "sensus",
         ):
             conn = registry.resolve(vendor).unwrap()
             ack = (
                 await conn.dispatch_interval_extract(
                     HesSliceDispatchSpec(
-                        slice_id=f"ig_slc_{vendor.value}",
+                        slice_id=f"ig_slc_{vendor}",
                         job_id="ig_job_1",
                         correlation_id="corr-1",
                         hes_vendor=vendor,
-                        hes_endpoint_key=f"{vendor.value}_main",
+                        hes_endpoint_key=f"{vendor}_main",
                         meter_serials=("MTR-1", "MTR-2"),
                         range_start_utc=utc(0),
                         range_end_utc=utc(2),
@@ -183,21 +182,19 @@ async def test_hes_connectors_dispatch_all_five_reject_redirects_multispeak_erro
                     )
                 )
             ).unwrap()
-            assert ack.vendor_key == vendor.value
-            ledger_row = await repo.get_by_idempotency_key(
-                f"hes:{vendor.value}:ig_slc_{vendor.value}"
-            )
+            assert ack.vendor_key == vendor
+            ledger_row = await repo.get_by_idempotency_key(f"hes:{vendor}:ig_slc_{vendor}")
             assert ledger_row is not None
-            if vendor is HesVendor.ITRON:
+            if vendor == "itron":
                 assert ack.external_request_id == "ITRON-TX-88"
 
             cmd_ack = (
                 await conn.send_device_command(
                     DeviceControlCommand(
-                        command_id=f"ig_cmd_{vendor.value}",
+                        command_id=f"ig_cmd_{vendor}",
                         correlation_id="corr-cmd",
                         hes_vendor=vendor,
-                        hes_endpoint_key=f"{vendor.value}_main",
+                        hes_endpoint_key=f"{vendor}_main",
                         meter_serial="MTR-1",
                         hes_device_id="DEV-1",
                         command_type=DeviceCommandType.REMOTE_DISCONNECT,
@@ -206,7 +203,7 @@ async def test_hes_connectors_dispatch_all_five_reject_redirects_multispeak_erro
                     )
                 )
             ).unwrap()
-            assert cmd_ack.vendor_key == vendor.value
+            assert cmd_ack.vendor_key == vendor
 
         # Verify Itron SOAP forwarded Idempotency-Key & X-Correlation-Id headers (M14)
         assert any(

@@ -19,11 +19,11 @@ from delivery_ledger import (
     DeliveryTransportOutcome,
 )
 from energy.domain.models import (
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     MeterEvent,
     MeterEventCategory,
-    TargetSystem,
 )
+from energy.use_cases.outage_detection.ports import OMS_TARGET_SYSTEM
 from http_client import HttpClientPort, OAuth2TokenManagerPort
 from http_client.response_parsing import (
     build_http_status_failure,
@@ -112,7 +112,7 @@ class OmsHttpPublisher:
 
     @property
     def target_system(self) -> str:
-        return TargetSystem.OMS.value
+        return OMS_TARGET_SYSTEM
 
     async def publish_outages(
         self,
@@ -126,10 +126,10 @@ class OmsHttpPublisher:
         if validation_err is not None:
             return Result.fail(validation_err)
         if len(outages) == 1:
-            entity_type = EnergyCanonicalEntityCode.METER_EVENT.value
+            entity_type = EnergyEntity.METER_EVENT.value
             entity_id = outages[0].id.strip()[:128]
         else:
-            entity_type = EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value
+            entity_type = EnergyEntity.METER_EVENT_CLUSTER.value
             cleaned_cluster = cluster_ref_id.strip() if cluster_ref_id else ""
             if cleaned_cluster:
                 entity_id = cleaned_cluster[:128]

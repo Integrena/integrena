@@ -55,7 +55,7 @@ flowchart LR
 ```
 
 ### Destination Kafka Resolution & Two-Phase JSON-Array Audit Contract
-- **Connection Lookup (Zero Magic Categories):** Destination Kafka is resolved dynamically from PostgreSQL `connections` matching `category in (ConnectionCategory.MDM, ConnectionCategory.MESSAGING)` (optionally pinned by `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or ambiguous (`> 1`) active matches. Activities publish through injected `RuntimeContext.message_publisher` (`connections.ports.JsonMessagePublisherPort`), backed at the worker Composition Root by `ConnectionBrokerPool`.
+- **Connection Lookup (Zero Magic Categories):** Destination Kafka is resolved dynamically from PostgreSQL `connections` matching `category in (EnergyConnectionCategory.MDM, PlatformConnectionCategory.MESSAGING)` (optionally pinned by `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or ambiguous (`> 1`) active matches. Activities publish through injected `RuntimeContext.message_publisher` (`connections.ports.JsonMessagePublisherPort`), backed at the worker Composition Root by `ConnectionBrokerPool`.
 - **`DeliveryExecutionRequest` JSON-Array Contract:** Live `delivery_ledger.domain.DeliveryExecutionRequest` requires `request_payload_json` to be a `JsonDict | None` (never a `list`). Therefore, `payload_bytes` carries the exact UTF-8 JSON array `[ { ... } ]` (hashed for `payload_sha256` and sent verbatim via `publish_json`), while `request_payload_json` records a scrubbed `JsonDict` audit wrapper `{"topic": "BILLING_PROFILE", "key": device_id, "items": [...]}` (or spills to `outbound_payload_uri` when `> 100 KiB`).
 
 ---
@@ -368,8 +368,7 @@ erDiagram
 - **Kafka Deduplication:** `DeliveryExecutorPort` idempotency key `pr:{batch_id}:{tracking_id}:terminal` (and `:status` for optional `PROFILE_COMMAND_STATUS`); downstream consumer deduplication key is `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
 - **Typed Enum & Manifest Additions (Zero Magic Strings):**
   - `EnergyIdPrefix`: `PROFILE_READ_BATCH = "ig_prb"`, `PROFILE_READ_COMMAND = "ig_prc"`
-  - `EnergyCanonicalEntityCode` (`<= 32` chars): `PROFILE_READ_COMMAND` (paired with `entity_id` and `contains_pii=False` on delivery ledger entries)
-  - `DataExplorerEntityKey`: `PROFILE_READ_COMMANDS = "profile_read_commands"` (`PROFILE_READ_COMMANDS_SPEC` with `connection_scoped=False`)
+  - `EnergyEntity` (`<= 32` chars): `PROFILE_READ_COMMAND` (`.explorer_key == "profile_read_commands"`, paired with `entity_id` and `contains_pii=False` on delivery ledger entries, and `PROFILE_READ_COMMANDS_SPEC` with `connection_scoped=False`)
   - `ENERGY_PASSTHROUGH_MODULES`: add `"energy.use_cases.profile_read.contracts"`
   - `ENERGY_WORKFLOW_CATALOG`, `ENERGY_DELIVERY_WORKFLOW_ID_RULES`, `ENERGY_WORKFLOW_PRESENTATION_RULES`: register `energy.ProfileReadBatchWorkflow` and `profile-read:` prefix
   - `EnergyApiState`: add `profile_read_repo`

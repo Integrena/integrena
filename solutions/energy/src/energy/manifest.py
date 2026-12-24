@@ -18,8 +18,8 @@ from energy.domain.catalog import (
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
-    ConnectionCategory,
-    DataExplorerEntityKey,
+    EnergyConnectionCategory,
+    EnergyEntity,
     UtilityTopic,
 )
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
@@ -60,7 +60,7 @@ ENERGY_PASSTHROUGH_MODULES: tuple[str, ...] = (
 )
 
 ENERGY_ALLOWED_CONNECTION_CATEGORIES: frozenset[str] = frozenset(
-    category.value for category in ConnectionCategory
+    category.value for category in EnergyConnectionCategory
 )
 
 ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
@@ -164,12 +164,11 @@ def build_module() -> ModuleManifest:
         stream_triggers=ENERGY_STREAM_TRIGGERS,
         pipeline_specs=default_energy_pipeline_specs(),
         policy_type_descriptors=(build_remote_disconnect_policy_descriptor(),),
-        egress_connection_categories=frozenset({ConnectionCategory.HES.value}),
+        egress_connection_categories=frozenset({EnergyConnectionCategory.HES.value}),
         notification_link_templates=MappingProxyType(
             {
                 "energy.outage.escalated": (
-                    f"/explorer?entityKey={DataExplorerEntityKey.METER_EVENTS.value}"
-                    "&q={cluster_ref}"
+                    f"/explorer?entityKey={EnergyEntity.METER_EVENT.explorer_key}&q={{cluster_ref}}"
                 )
             }
         ),

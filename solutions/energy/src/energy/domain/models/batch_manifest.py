@@ -5,10 +5,21 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, replace
 from datetime import datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import BatchStatus
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import ConflictError, DomainError, Result, ValidationError, generate_id
+
+
+class BatchStatus(StrEnum):
+    """Lifecycle status of an AMI Bronze-to-Silver batch manifest."""
+
+    RECEIVED = "RECEIVED"
+    PROCESSING = "PROCESSING"
+    NORMALIZED = "NORMALIZED"
+    DELIVERED = "DELIVERED"
+    FAILED = "FAILED"
+
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 

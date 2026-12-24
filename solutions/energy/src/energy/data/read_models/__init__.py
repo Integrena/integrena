@@ -7,7 +7,6 @@ from energy.data.read_models.matchers import (
     delivery_contains_meter_event,
 )
 from energy.data.read_models.ports import (
-    DataExplorerEntityKey,
     EnergyOpsStorePort,
     LineageDbSnapshot,
     QuarantinePageResultDto,
@@ -25,7 +24,6 @@ from energy.data.read_models.temporal_ops import (
 
 __all__ = [
     "DEFAULT_PROGRESS_QUERY_NAME",
-    "DataExplorerEntityKey",
     "EnergyOpsStorePort",
     "EnergyTemporalOpsAdapter",
     "EnergyTemporalOpsPort",

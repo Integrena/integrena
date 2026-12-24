@@ -8,7 +8,7 @@ from collections.abc import Callable, Mapping
 import pytest
 
 from connections import EntityDiscoveryCatalogPort, GenericRestDiscoveryConnector
-from energy.domain.models import CanonicalSyncEntityType
+from energy.domain.models import SYNCABLE_ENERGY_ENTITIES, EnergyEntity
 from energy.manifest import build_module
 from http_client import HttpResponseSnapshot
 from runtime.api import compose_api_module_catalog
@@ -62,7 +62,7 @@ def _json_snap(url: str, payload: object, status_code: int = 200) -> HttpRespons
 @pytest.mark.unit
 def test_energy_discovery_catalog_normalizes_all_canonical_sync_types() -> None:
     catalog = _energy_catalog()
-    for member in CanonicalSyncEntityType:
+    for member in SYNCABLE_ENERGY_ENTITIES:
         assert catalog.normalize_canonical_entity_type(member.value.lower()) == member.value
     assert catalog.normalize_canonical_entity_type("unknown_entity") is None
 
@@ -130,7 +130,7 @@ async def test_energy_wired_discovery_connector_parses_live_rest_response() -> N
     res = await connector.discover_entities("http://localhost:9100/enterprise", vendor="sap_isu")
     assert res.is_ok
     assert len(res.unwrap()) == 1
-    assert res.unwrap()[0].canonical_entity_type == CanonicalSyncEntityType.METER_ASSET.value
+    assert res.unwrap()[0].canonical_entity_type == EnergyEntity.METER_ASSET.value
 
 
 @pytest.mark.unit

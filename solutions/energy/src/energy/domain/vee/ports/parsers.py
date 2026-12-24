@@ -7,7 +7,6 @@ from typing import BinaryIO, Protocol
 
 import pyarrow as pa
 
-from energy.domain.models import HesVendor
 from energy.domain.vee.ports.storage import BatchIngestContext
 from seedwork import DomainError, Result
 
@@ -42,4 +41,4 @@ class AmiVendorParserPort(Protocol):
 class VendorParserRegistryPort(Protocol):
     """Abstract registry resolving HES vendor keys to streaming AmiVendorParserPort adapters."""
 
-    def resolve(self, vendor: HesVendor | str) -> Result[AmiVendorParserPort, DomainError]: ...
+    def resolve(self, vendor: str) -> Result[AmiVendorParserPort, DomainError]: ...

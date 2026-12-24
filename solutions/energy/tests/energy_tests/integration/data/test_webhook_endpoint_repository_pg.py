@@ -11,9 +11,9 @@ from connections import (
     ConnectionAuthType,
     ConnectionProtocol,
     ConnectionSpec,
+    PlatformConnectionCategory,
     SqlAlchemyConnectionRepository,
 )
-from energy.domain.models import ConnectionCategory
 from webhooks import (
     PayloadSemantic,
     SqlAlchemyWebhookEndpointRepository,
@@ -36,7 +36,7 @@ async def test_webhook_endpoint_routes_round_trip_with_kafka_connection_pg(
     kafka_conn = ConnectionSpec.create(
         slug="test-kafka-mdm",
         name="Test Kafka MDM Broker",
-        category=ConnectionCategory.MESSAGING,
+        category=PlatformConnectionCategory.MESSAGING,
         vendor="kafka",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="redpanda:9092",

@@ -14,11 +14,10 @@ from connectors.apps.sap_isu.entities.operations import (
 from connectors.runtime.outbound import ErpSyncResult
 from delivery_ledger import DeliveryExecutorPort
 from energy.domain.models import (
-    GemEntityType,
+    EnergyEntity,
     MeterAsset,
     MeterHesBinding,
     ServiceOrder,
-    TargetSystem,
     WorkOrder,
 )
 from energy.mappers.sap_isu import (
@@ -29,6 +28,8 @@ from energy.mappers.sap_isu import (
 from entity_map import GlobalEntityMapRepositoryPort
 from http_client import HttpClientPort
 from seedwork import DomainError, Result, ValidationError
+
+SAP_ISU_TARGET_SYSTEM = "sap_isu"
 
 
 def _utc_now() -> datetime:
@@ -52,13 +53,13 @@ class SapIsuErpConnector:
             http_client=http_client,
             delivery_executor=delivery_executor,
             gem_repo=gem_repo,
-            target_system=TargetSystem.SAP_ISU.value,
+            target_system=SAP_ISU_TARGET_SYSTEM,
             clock=clock,
         )
 
     @property
     def target_system(self) -> str:
-        return TargetSystem.SAP_ISU.value
+        return SAP_ISU_TARGET_SYSTEM
 
     async def sync_service_order(
         self,
@@ -68,12 +69,12 @@ class SapIsuErpConnector:
         external_service_point_id: str | None = None,
     ) -> Result[ErpSyncResult, DomainError]:
         installation_id = await self._client.resolve_external_id(
-            entity_type=GemEntityType.SERVICE_POINT.value,
+            entity_type=EnergyEntity.SERVICE_POINT.value,
             canonical_id=order.service_point_id,
             override=external_service_point_id,
         )
         return await self._client.upsert_entity(
-            entity_type=GemEntityType.SERVICE_ORDER.value,
+            entity_type=EnergyEntity.SERVICE_ORDER.value,
             canonical_id=order.id,
             endpoint_path=SAP_SERVICE_ORDERS_PATH,
             payload=build_service_order_payload(order, installation_id=installation_id),
@@ -89,12 +90,12 @@ class SapIsuErpConnector:
         external_service_point_id: str | None = None,
     ) -> Result[ErpSyncResult, DomainError]:
         installation_id = await self._client.resolve_external_id(
-            entity_type=GemEntityType.SERVICE_POINT.value,
+            entity_type=EnergyEntity.SERVICE_POINT.value,
             canonical_id=order.service_point_id,
             override=external_service_point_id,
         )
         return await self._client.upsert_entity(
-            entity_type=GemEntityType.WORK_ORDER.value,
+            entity_type=EnergyEntity.WORK_ORDER.value,
             canonical_id=order.id,
             endpoint_path=SAP_WORK_ORDERS_PATH,
             payload=build_work_order_payload(order, installation_id=installation_id),
@@ -123,12 +124,12 @@ class SapIsuErpConnector:
                 )
             )
         installation_id = await self._client.resolve_external_id(
-            entity_type=GemEntityType.SERVICE_POINT.value,
+            entity_type=EnergyEntity.SERVICE_POINT.value,
             canonical_id=asset.service_point_code,
             override=external_service_point_id,
         )
         return await self._client.upsert_entity(
-            entity_type=GemEntityType.METER_ASSET.value,
+            entity_type=EnergyEntity.METER_ASSET.value,
             canonical_id=asset.meter_serial,
             endpoint_path=SAP_DEVICES_PATH,
             payload=build_meter_asset_payload(
@@ -141,4 +142,4 @@ class SapIsuErpConnector:
         )
 
 
-__all__ = ["SapIsuErpConnector"]
+__all__ = ["SAP_ISU_TARGET_SYSTEM", "SapIsuErpConnector"]

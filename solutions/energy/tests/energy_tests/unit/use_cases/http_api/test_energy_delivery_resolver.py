@@ -8,7 +8,7 @@ import pytest
 
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
 from energy.domain.catalog import ENERGY_DELIVERY_WORKFLOW_ID_RULES
-from energy.domain.models import EnergyCanonicalEntityCode
+from energy.domain.models import EnergyEntity
 from http_api import RuleBasedDeliveryWorkflowIdResolver
 
 
@@ -40,7 +40,7 @@ def _make_entry(
 def test_delivery_resolver_wraps_realtime_outage_correlation_id() -> None:
     resolver = RuleBasedDeliveryWorkflowIdResolver(ENERGY_DELIVERY_WORKFLOW_ID_RULES)
     entry = _make_entry(
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT.value,
+        entity_type=EnergyEntity.METER_EVENT.value,
         correlation_id="batchhash123",
     )
     assert resolver.derive_workflow_id(entry) == "stream-outage_telemetry-batchhash123"
@@ -50,12 +50,12 @@ def test_delivery_resolver_wraps_realtime_outage_correlation_id() -> None:
 def test_delivery_resolver_preserves_direct_workflow_id_prefixes() -> None:
     resolver = RuleBasedDeliveryWorkflowIdResolver(ENERGY_DELIVERY_WORKFLOW_ID_RULES)
     esc = _make_entry(
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value,
+        entity_type=EnergyEntity.METER_EVENT_CLUSTER.value,
         correlation_id="outage-escalation-sweep:2026-12-17T12:00:00+00:00",
         idempotency_key="oms:esc:FDR-1",
     )
     replay = _make_entry(
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT.value,
+        entity_type=EnergyEntity.METER_EVENT.value,
         correlation_id="wf-replay-01J9TEST",
     )
     assert resolver.derive_workflow_id(esc) == "outage-escalation-sweep:2026-12-17T12:00:00+00:00"
@@ -66,7 +66,7 @@ def test_delivery_resolver_preserves_direct_workflow_id_prefixes() -> None:
 def test_delivery_resolver_returns_none_for_non_meter_event_sources() -> None:
     resolver = RuleBasedDeliveryWorkflowIdResolver(ENERGY_DELIVERY_WORKFLOW_ID_RULES)
     entry = _make_entry(
-        entity_type=EnergyCanonicalEntityCode.BATCH.value,
+        entity_type=EnergyEntity.BATCH.value,
         correlation_id="batchhash123",
     )
     assert resolver.derive_workflow_id(entry) is None

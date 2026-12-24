@@ -6,7 +6,6 @@ import pytest
 from temporalio.exceptions import ApplicationError
 
 from energy.data.erp import ErpConnectorRegistry
-from energy.domain.models import HesVendor
 from energy.use_cases.master_data_sync.contracts.meter_asset_sync import (
     SyncMeterAssetActivityRequestDto,
 )
@@ -17,7 +16,7 @@ from ._fakes import FakeErpConnector, InMemoryMeterAssetRepo, make_meter_asset
 
 @pytest.mark.unit
 async def test_meter_asset_sync_activity_delivers_scd2_asset() -> None:
-    asset = make_meter_asset("M-SYNC-1", HesVendor.LANDIS_GYR, "lg-1")
+    asset = make_meter_asset("M-SYNC-1", "landis_gyr", "lg-1")
     erp = FakeErpConnector()
     acts = MeterAssetSyncActivities(
         meter_asset_repo=InMemoryMeterAssetRepo([asset]),

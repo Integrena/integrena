@@ -6,7 +6,6 @@ from datetime import UTC, datetime
 
 import pytest
 
-from energy.domain.models import HesVendor
 from simulators.common import (
     BoundedRingBuffer,
     ComponentModeUpdate,
@@ -132,7 +131,7 @@ def test_utility_asset_registry_maintains_referential_integrity_across_all_entit
         assert registry.topology_for_meter(str(meter["meter_serial"])) is not None
 
     # All 4 HES vendors receive balanced slices
-    for vendor in (HesVendor.LANDIS_GYR, HesVendor.ITRON, HesVendor.SIEMENS, HesVendor.ZONOS):
+    for vendor in ("landis_gyr", "itron", "siemens", "zonos"):
         assert len(registry.meter_serials_for_vendor(vendor)) == 5
 
 

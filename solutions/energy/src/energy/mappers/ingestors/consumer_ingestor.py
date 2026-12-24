@@ -5,11 +5,11 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
     Consumer,
     ConsumerLifecycleStatus,
     ConsumerRepositoryPort,
     ConsumerType,
+    EnergyEntity,
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
@@ -29,8 +29,8 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
         self._consumers = consumer_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.CONSUMER
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.CONSUMER
 
     async def ingest_record(
         self,

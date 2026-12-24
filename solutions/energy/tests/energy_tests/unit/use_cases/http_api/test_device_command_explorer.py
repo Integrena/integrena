@@ -9,17 +9,17 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from audit import PlatformAuditAction, RawEventAudit
+from connections import ConnectionProtocol
 from delivery_ledger import DeliveryLedgerEntry, DeliveryTransport
 from energy.data.read_models.matchers import delivery_contains_device_command
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     HesDispatchMode,
 )
 from seedwork import JsonDict
@@ -47,10 +47,10 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-EXP-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=4),
         total_count=1,
         temporal_workflow_id="wf-exp-1",
@@ -75,7 +75,7 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
             completed_at_utc=now + timedelta(seconds=5),
             dispatched_at_utc=now + timedelta(seconds=1),
             hes_vendor="landis_gyr",
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_dispatch_mode=HesDispatchMode.SYNC_TERMINAL,
             rule_evaluation_json={"meter_serial": "MTR-9001", "effective_life_support": False},
         )
@@ -161,7 +161,7 @@ def test_delivery_contains_device_command_isolates_sibling_meters() -> None:
             idempotency_key=f"idem-{suffix}",
             target_system="mdm",
             transport=DeliveryTransport.REST,
-            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH,
+            entity_type=EnergyEntity.DEVICE_COMMAND_BATCH,
             entity_id=entity_id,
             payload_sha256="a" * 64,
             record_count=1,

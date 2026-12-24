@@ -7,9 +7,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from temporalio.exceptions import ApplicationError
 
+from connections.domain import ConnectionProtocol
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
@@ -91,10 +91,10 @@ async def test_initialize_rejects_duplicate_external_batch_owned_by_other_workfl
     existing = DeviceCommandBatch.create(
         external_batch_id="MDM-DUP-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
         temporal_workflow_id="wf-owner-1",
@@ -125,10 +125,10 @@ async def test_dispatch_chunk_retries_on_delivery_already_in_flight() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-INFLIGHT-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
         now_utc=now,
@@ -177,10 +177,10 @@ async def test_dispatch_chunk_raises_non_retryable_on_stale_in_flight_delivery()
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-STALE-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=1,
         now_utc=now,

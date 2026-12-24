@@ -21,8 +21,6 @@ from delivery_ledger import (
 )
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
-    ConnectionCategory,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandType,
@@ -184,7 +182,7 @@ def make_conn(
     *,
     conn_id: str,
     slug: str,
-    category: ConnectionCategory,
+    category: str,
     protocol: ConnectionProtocol,
     vendor: str,
     endpoint_url: str,
@@ -195,7 +193,7 @@ def make_conn(
         id=conn_id,
         slug=slug,
         name=slug,
-        category=category.value,
+        category=str(category),
         protocol=protocol,
         vendor=vendor,
         endpoint_url=endpoint_url,
@@ -208,14 +206,14 @@ def make_conn(
 def make_batch(
     *,
     response_mode: CommandResponseMode = CommandResponseMode.AGGREGATED_FINAL,
-    callback_transport: CommandTransport = CommandTransport.WEBHOOK,
+    callback_transport: ConnectionProtocol = ConnectionProtocol.WEBHOOK,
     callback_target: str | None = "https://mdm.example.com/callbacks",
 ) -> DeviceCommandBatch:
     now = datetime(2026, 6, 15, 10, 0, tzinfo=UTC)
     return DeviceCommandBatch.create(
         external_batch_id="MDM-BATCH-1",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=response_mode,
         callback_transport=callback_transport,

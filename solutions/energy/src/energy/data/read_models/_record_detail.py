@@ -17,16 +17,12 @@ from energy.data.read_models._record_detail_ops import (
     load_service_order_detail,
     load_work_order_detail,
 )
-from energy.data.read_models.ports import (
-    DataExplorerEntityKey,
-    RecordDetailSnapshot,
-)
+from energy.data.read_models.ports import RecordDetailSnapshot
 from energy.data.repositories import SqlAlchemyOpsReadRepository
 from energy.domain.models import (
     BatchManifest,
     Consumer,
-    EnergyCanonicalEntityCode,
-    GemEntityType,
+    EnergyEntity,
     GridTopology,
     Premise,
     ServicePoint,
@@ -123,7 +119,7 @@ async def _load_meter_asset_detail(
         )
     gem_entries = tuple(
         await repos.gem_repo.list_for_canonical(
-            entity_type=GemEntityType.METER_ASSET,
+            entity_type=EnergyEntity.METER_ASSET,
             canonical_id=meter.meter_serial,
         )
     )
@@ -138,7 +134,7 @@ async def _load_meter_asset_detail(
         {
             d.entity_id
             for d in deliveries_map.values()
-            if d.entity_type == EnergyCanonicalEntityCode.BATCH and d.entity_id is not None
+            if d.entity_type == EnergyEntity.BATCH and d.entity_id is not None
         }
     )
     if batch_ids:
@@ -204,49 +200,49 @@ async def _load_grid_topology_detail(
     )
 
 
-_ENTITY_ALIAS_MAP: MappingProxyType[str, DataExplorerEntityKey] = MappingProxyType(
+_ENTITY_ALIAS_MAP: MappingProxyType[str, str] = MappingProxyType(
     {
-        "consumer": DataExplorerEntityKey.CONSUMERS,
-        DataExplorerEntityKey.CONSUMERS.value: DataExplorerEntityKey.CONSUMERS,
-        "premise": DataExplorerEntityKey.PREMISES,
-        DataExplorerEntityKey.PREMISES.value: DataExplorerEntityKey.PREMISES,
-        "service_point": DataExplorerEntityKey.SERVICE_POINTS,
-        DataExplorerEntityKey.SERVICE_POINTS.value: DataExplorerEntityKey.SERVICE_POINTS,
-        "meter_asset": DataExplorerEntityKey.METER_ASSETS,
-        DataExplorerEntityKey.METER_ASSETS.value: DataExplorerEntityKey.METER_ASSETS,
-        "meter_hes_binding": DataExplorerEntityKey.METER_HES_BINDINGS,
-        DataExplorerEntityKey.METER_HES_BINDINGS.value: DataExplorerEntityKey.METER_HES_BINDINGS,
-        DataExplorerEntityKey.GRID_TOPOLOGY.value: DataExplorerEntityKey.GRID_TOPOLOGY,
-        "service_order": DataExplorerEntityKey.SERVICE_ORDERS,
-        DataExplorerEntityKey.SERVICE_ORDERS.value: DataExplorerEntityKey.SERVICE_ORDERS,
-        "work_order": DataExplorerEntityKey.WORK_ORDERS,
-        DataExplorerEntityKey.WORK_ORDERS.value: DataExplorerEntityKey.WORK_ORDERS,
-        "meter_event": DataExplorerEntityKey.METER_EVENTS,
-        DataExplorerEntityKey.METER_EVENTS.value: DataExplorerEntityKey.METER_EVENTS,
-        "device_command": DataExplorerEntityKey.DEVICE_COMMANDS,
-        DataExplorerEntityKey.DEVICE_COMMANDS.value: DataExplorerEntityKey.DEVICE_COMMANDS,
+        "consumer": EnergyEntity.CONSUMER.explorer_key,
+        EnergyEntity.CONSUMER.explorer_key: EnergyEntity.CONSUMER.explorer_key,
+        "premise": EnergyEntity.PREMISE.explorer_key,
+        EnergyEntity.PREMISE.explorer_key: EnergyEntity.PREMISE.explorer_key,
+        "service_point": EnergyEntity.SERVICE_POINT.explorer_key,
+        EnergyEntity.SERVICE_POINT.explorer_key: EnergyEntity.SERVICE_POINT.explorer_key,
+        "meter_asset": EnergyEntity.METER_ASSET.explorer_key,
+        EnergyEntity.METER_ASSET.explorer_key: EnergyEntity.METER_ASSET.explorer_key,
+        "meter_hes_binding": EnergyEntity.METER_HES_BINDING.explorer_key,
+        EnergyEntity.METER_HES_BINDING.explorer_key: EnergyEntity.METER_HES_BINDING.explorer_key,
+        EnergyEntity.GRID_TOPOLOGY.explorer_key: EnergyEntity.GRID_TOPOLOGY.explorer_key,
+        "service_order": EnergyEntity.SERVICE_ORDER.explorer_key,
+        EnergyEntity.SERVICE_ORDER.explorer_key: EnergyEntity.SERVICE_ORDER.explorer_key,
+        "work_order": EnergyEntity.WORK_ORDER.explorer_key,
+        EnergyEntity.WORK_ORDER.explorer_key: EnergyEntity.WORK_ORDER.explorer_key,
+        "meter_event": EnergyEntity.METER_EVENT.explorer_key,
+        EnergyEntity.METER_EVENT.explorer_key: EnergyEntity.METER_EVENT.explorer_key,
+        "device_command": EnergyEntity.DEVICE_COMMAND.explorer_key,
+        EnergyEntity.DEVICE_COMMAND.explorer_key: EnergyEntity.DEVICE_COMMAND.explorer_key,
     }
 )
 
-_DETAIL_LOADERS: MappingProxyType[DataExplorerEntityKey, RecordDetailLoader] = MappingProxyType(
+_DETAIL_LOADERS: MappingProxyType[str, RecordDetailLoader] = MappingProxyType(
     {
-        DataExplorerEntityKey.CONSUMERS: _load_consumer_detail,
-        DataExplorerEntityKey.PREMISES: _load_premise_detail,
-        DataExplorerEntityKey.SERVICE_POINTS: _load_service_point_detail,
-        DataExplorerEntityKey.METER_ASSETS: _load_meter_asset_detail,
-        DataExplorerEntityKey.METER_HES_BINDINGS: _load_hes_binding_detail,
-        DataExplorerEntityKey.GRID_TOPOLOGY: _load_grid_topology_detail,
-        DataExplorerEntityKey.SERVICE_ORDERS: load_service_order_detail,
-        DataExplorerEntityKey.WORK_ORDERS: load_work_order_detail,
-        DataExplorerEntityKey.METER_EVENTS: load_meter_event_detail,
-        DataExplorerEntityKey.DEVICE_COMMANDS: load_device_command_detail,
+        EnergyEntity.CONSUMER.explorer_key: _load_consumer_detail,
+        EnergyEntity.PREMISE.explorer_key: _load_premise_detail,
+        EnergyEntity.SERVICE_POINT.explorer_key: _load_service_point_detail,
+        EnergyEntity.METER_ASSET.explorer_key: _load_meter_asset_detail,
+        EnergyEntity.METER_HES_BINDING.explorer_key: _load_hes_binding_detail,
+        EnergyEntity.GRID_TOPOLOGY.explorer_key: _load_grid_topology_detail,
+        EnergyEntity.SERVICE_ORDER.explorer_key: load_service_order_detail,
+        EnergyEntity.WORK_ORDER.explorer_key: load_work_order_detail,
+        EnergyEntity.METER_EVENT.explorer_key: load_meter_event_detail,
+        EnergyEntity.DEVICE_COMMAND.explorer_key: load_device_command_detail,
     }
 )
 
 
 def resolve_record_detail_loader(
     entity_type: str,
-) -> tuple[DataExplorerEntityKey, RecordDetailLoader] | None:
+) -> tuple[str, RecordDetailLoader] | None:
     """Resolve an entity type alias to its canonical key and loader before opening a DB session."""
     clean_type = _ENTITY_ALIAS_MAP.get(entity_type.strip().lower())
     if clean_type is None:
@@ -262,7 +258,7 @@ async def get_record_detail_snapshot(
     *,
     entity_type: str,
     record_id: str,
-    resolved: tuple[DataExplorerEntityKey, RecordDetailLoader] | None = None,
+    resolved: tuple[str, RecordDetailLoader] | None = None,
 ) -> RecordDetailSnapshot | None:
     """Resolve a canonical entity detail snapshot via the Open-Closed loader registry."""
     clean_id = record_id.strip()

@@ -15,7 +15,6 @@ import structlog
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import TargetSystem
 from seedwork import DomainError, JsonDict, Result
 from simulators.common.chaos import ChaosEngine, ChaosPolicy
 from simulators.common.discovery_routes import (
@@ -235,7 +234,7 @@ def create_oracle_mdm_simulator_app(
     ) -> Response:
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.ORACLE_MDM.value.upper(),
+            vendor_label="oracle_mdm".upper(),
         )
         if fault is not None:
             return fault
@@ -427,7 +426,7 @@ def create_oracle_mdm_simulator_app(
     ) -> Response:
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.ORACLE_MDM.value.upper(),
+            vendor_label="oracle_mdm".upper(),
         )
         if fault is not None:
             return fault

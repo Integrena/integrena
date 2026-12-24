@@ -12,7 +12,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 
-from energy.domain.models import HesVendor
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
 _DEFAULT_BASE_TIME_UTC = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
@@ -33,18 +32,18 @@ _UPSERT_ENTITIES: frozenset[str] = frozenset(
     {"Consumers", "Premises", "ServicePoints", "GridTopology", "MeterAssets", "MeterHesBindings"}
 )
 
-_HES_VENDORS_ROTATION: tuple[HesVendor, ...] = (
-    HesVendor.LANDIS_GYR,
-    HesVendor.ITRON,
-    HesVendor.SIEMENS,
-    HesVendor.ZONOS,
+_HES_VENDORS_ROTATION: tuple[str, ...] = (
+    "landis_gyr",
+    "itron",
+    "siemens",
+    "zonos",
 )
 
-_VENDOR_META: dict[HesVendor, tuple[str, str, str, str, str]] = {
-    HesVendor.LANDIS_GYR: ("Landis+Gyr", "E650-S4x", "LG", "lg-north-hes", "SFTP"),
-    HesVendor.ITRON: ("Itron", "OpenWay-Riva", "ITR", "itron-west-hes", "SOAP"),
-    HesVendor.SIEMENS: ("Siemens", "EnergyIP-S3", "SIE", "siemens-east-hes", "REST"),
-    HesVendor.ZONOS: ("ZONOS", "DLMS-Z4", "ZON", "zonos-south-hes", "REST"),
+_VENDOR_META: dict[str, tuple[str, str, str, str, str]] = {
+    "landis_gyr": ("Landis+Gyr", "E650-S4x", "LG", "lg-north-hes", "SFTP"),
+    "itron": ("Itron", "OpenWay-Riva", "ITR", "itron-west-hes", "SOAP"),
+    "siemens": ("Siemens", "EnergyIP-S3", "SIE", "siemens-east-hes", "REST"),
+    "zonos": ("ZONOS", "DLMS-Z4", "ZON", "zonos-south-hes", "REST"),
 }
 
 _ENTITY_ALIASES: dict[str, str] = {
@@ -329,7 +328,7 @@ class UtilityAssetRegistry:
         self._entity_pk_index: dict[str, dict[str, int]] = {}
         self._meters_by_sp: dict[str, list[str]] = {}
         self._topology_by_meter: dict[str, JsonDict] = {}
-        self._meters_by_vendor: dict[HesVendor, list[JsonDict]] = {}
+        self._meters_by_vendor: dict[str, list[JsonDict]] = {}
         self._mutations: deque[MutationEvent] = deque(maxlen=_MUTATION_HISTORY_LIMIT)
         self._mutation_seq = 0
         self._build_world()
@@ -367,7 +366,7 @@ class UtilityAssetRegistry:
         service_orders: list[JsonDict] = []
         work_orders: list[JsonDict] = []
         topology_by_meter: dict[str, JsonDict] = {}
-        meters_by_vendor: dict[HesVendor, list[JsonDict]] = {
+        meters_by_vendor: dict[str, list[JsonDict]] = {
             vendor: [] for vendor in _HES_VENDORS_ROTATION
         }
 
@@ -458,7 +457,7 @@ class UtilityAssetRegistry:
             meter_hes_bindings.append(
                 {
                     "meter_serial": meter_serial,
-                    "hes_vendor": vendor.value,
+                    "hes_vendor": vendor,
                     "hes_endpoint_key": endpoint_key,
                     "hes_device_id": f"{prefix}-DEV-{seq:05d}",
                     "protocol": protocol,
@@ -543,12 +542,12 @@ class UtilityAssetRegistry:
                 schemas.append(_ENTITY_SCHEMAS[canonical])
         return tuple(schemas)
 
-    def meters_for_vendor(self, hes_vendor: HesVendor) -> tuple[JsonDict, ...]:
+    def meters_for_vendor(self, hes_vendor: str) -> tuple[JsonDict, ...]:
         """Return all MeterAsset dictionaries routed through a specific HES vendor."""
         with self._lock:
             return tuple(dict(rec) for rec in self._meters_by_vendor.get(hes_vendor, ()))
 
-    def meter_serials_for_vendor(self, hes_vendor: HesVendor) -> tuple[str, ...]:
+    def meter_serials_for_vendor(self, hes_vendor: str) -> tuple[str, ...]:
         """Return all meter serials belonging to one HES vendor."""
         with self._lock:
             return tuple(
@@ -572,7 +571,7 @@ class UtilityAssetRegistry:
         *,
         cursor: str | None = None,
         page_size: int = 25,
-        hes_vendor: HesVendor | None = None,
+        hes_vendor: str | None = None,
         inject_dirty: bool = False,
     ) -> Result[EntityPageSlice, DomainError]:
         """Return an opaque-cursor paginated slice of records for a canonical entity."""
@@ -603,7 +602,7 @@ class UtilityAssetRegistry:
             if canonical in self._dynamic_orders:
                 filtered = [*source, *self._dynamic_orders[canonical].values()]
             elif hes_vendor is not None and canonical == "MeterHesBindings":
-                filtered = [rec for rec in source if rec.get("hes_vendor") == hes_vendor.value]
+                filtered = [rec for rec in source if rec.get("hes_vendor") == hes_vendor]
             elif hes_vendor is not None and canonical == "MeterAssets":
                 filtered = list(self._meters_by_vendor.get(hes_vendor, ()))
             else:
@@ -702,13 +701,13 @@ class UtilityAssetRegistry:
                             ]
                     mfr = str(cloned.get("manufacturer") or "").lower()
                     vendor = (
-                        HesVendor.ITRON
+                        "itron"
                         if "itron" in mfr
-                        else HesVendor.SIEMENS
+                        else "siemens"
                         if "siemens" in mfr
-                        else HesVendor.ZONOS
+                        else "zonos"
                         if "zonos" in mfr
-                        else HesVendor.LANDIS_GYR
+                        else "landis_gyr"
                     )
                     self._meters_by_vendor[vendor].append(cloned)
 

@@ -20,7 +20,7 @@ from energy.data.repositories import (
 )
 from energy.domain.models import (
     BatchManifest,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     ExtractionJob,
     MeterEvent,
     ServiceOrder,
@@ -98,7 +98,7 @@ async def _link_meter_event_deliveries(
         if already_linked:
             continue
         cluster_matches = await delivery_repo.find_by_entity_type_and_payload_contains(
-            entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value,
+            entity_type=EnergyEntity.METER_EVENT_CLUSTER.value,
             payload_patterns=meter_event_cluster_patterns(
                 event_id=ev.id,
                 external_event_id=ev.external_event_id,

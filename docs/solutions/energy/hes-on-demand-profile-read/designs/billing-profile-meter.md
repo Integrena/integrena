@@ -55,7 +55,7 @@ flowchart LR
 
 ### Per-HES Rate-Limited Bulkhead, Kafka Resolution & Audit Contract
 - **Egress Bulkhead:** Live physical-meter billing reads traverse constrained field networks (RF mesh / NB-IoT / PLC). `execute_meter_profile_chunk` is decorated with `@activity_tier(ActivityQueueTarget.EGRESS)` so workers register it on per-vendor queues (`egress.<vendor>`) with bounded `asyncio.Semaphore` concurrency.
-- **Destination Kafka Lookup:** Resolved dynamically from PostgreSQL `connections` where `category in (ConnectionCategory.MDM, ConnectionCategory.MESSAGING)` (optionally pinned via `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or `> 1` matches, and published via `RuntimeContext.message_publisher` (`JsonMessagePublisherPort`).
+- **Destination Kafka Lookup:** Resolved dynamically from PostgreSQL `connections` where `category in (EnergyConnectionCategory.MDM, PlatformConnectionCategory.MESSAGING)` (optionally pinned via `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or `> 1` matches, and published via `RuntimeContext.message_publisher` (`JsonMessagePublisherPort`).
 - **JSON-Array Ledger Audit:** `DeliveryExecutionRequest.payload_bytes` carries the raw UTF-8 JSON array `[ { ... } ]` published to Kafka, while `request_payload_json` stores a scrubbed `JsonDict` wrapper `{"topic": "BILLING_PROFILE", "key": device_id, "items": [...]}` (or spills to `outbound_payload_uri` above `100 KiB`).
 
 ---
@@ -316,7 +316,7 @@ erDiagram
 - **Idempotency:** `UNIQUE (source_system, request_id)` + `request_fingerprint_sha256` on `profile_read_batches`; `UNIQUE (batch_id, tracking_id)` on `profile_read_commands`.
 - **Keyset & Lease Indexes:** `(batch_id, next_attempt_at_utc, id) WHERE next_attempt_at_utc IS NOT NULL` and `(batch_id, dispatch_lease_expires_at_utc) WHERE status = 'DISPATCHING'`.
 - **Temporal History Safety:** `< 500 B` workflow input + `workflow.continue_as_new` every 200 rounds.
-- **Kafka Idempotency & Enums:** `DeliveryExecutorPort` key `pr:{batch_id}:{tracking_id}:terminal` (`entity_type=EnergyCanonicalEntityCode.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `DataExplorerEntityKey.PROFILE_READ_COMMANDS` with `connection_scoped=False`); consumer deduplication key `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
+- **Kafka Idempotency & Enums:** `DeliveryExecutorPort` key `pr:{batch_id}:{tracking_id}:terminal` (`entity_type=EnergyEntity.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `EnergyEntity.PROFILE_READ_COMMAND.explorer_key` with `connection_scoped=False`); consumer deduplication key `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
 
 ---
 

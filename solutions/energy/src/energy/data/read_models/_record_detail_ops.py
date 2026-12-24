@@ -20,8 +20,7 @@ from energy.domain.models import (
     Consumer,
     DeviceCommand,
     DeviceCommandBatch,
-    EnergyCanonicalEntityCode,
-    GemEntityType,
+    EnergyEntity,
     GridTopology,
     MeterAsset,
     MeterEvent,
@@ -123,7 +122,7 @@ async def load_meter_event_detail(
         for d in await repos.delivery_repo.find_matching_queries(event_delivery_refs, limit=100)
     }
     for d in await repos.delivery_repo.find_by_entity_type_and_payload_contains(
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value,
+        entity_type=EnergyEntity.METER_EVENT_CLUSTER.value,
         payload_patterns=meter_event_cluster_patterns(
             event_id=meter_event.id,
             external_event_id=meter_event.external_event_id,
@@ -283,7 +282,7 @@ async def load_service_order_detail(
     )
     gem_entries = tuple(
         await repos.gem_repo.list_for_canonical(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id=service_order.id,
         )
     )
@@ -318,7 +317,7 @@ async def load_work_order_detail(
     )
     gem_entries = tuple(
         await repos.gem_repo.list_for_canonical(
-            entity_type=GemEntityType.WORK_ORDER,
+            entity_type=EnergyEntity.WORK_ORDER,
             canonical_id=work_order.id,
         )
     )

@@ -12,7 +12,6 @@ from temporalio.testing import WorkflowEnvironment
 from connectors.runtime.outbound import OutageAlertReceipt
 from energy.domain.models import (
     GridTopology,
-    HesVendor,
     MeterAsset,
     MeterAssetVeeSnapshot,
     MeterEvent,
@@ -215,7 +214,7 @@ async def test_stream_bridge_routes_valid_outages_dlqs_corrupt_messages() -> Non
         {
             "external_outage_id": "out-bridge-100",
             "meter_serial": "M-100",
-            "hes_vendor": HesVendor.LANDIS_GYR.value,
+            "hes_vendor": "landis_gyr",
             "detected_at_utc": "2026-06-01T10:00:00+00:00",
             "severity": "FEEDER",
         }

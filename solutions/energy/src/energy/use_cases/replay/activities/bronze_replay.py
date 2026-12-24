@@ -18,7 +18,6 @@ from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     EnergyIdPrefix,
-    HesVendor,
     MeterAssetRepositoryPort,
 )
 from energy.domain.vee.engine_rules import PolarsPreVeeEngine
@@ -30,17 +29,17 @@ from energy.domain.vee.ports import (
 from energy.domain.vee.schemas.arrow_schemas import RAW_PARSED_SCHEMA, empty_table
 from energy.domain.vee.sinks import ParquetSilverSink
 from energy.use_cases.replay.activities.quarantine_overrides import (
+    DEFAULT_REPLAY_HES_VENDOR,
     RepositoryMeterAssetSnapshot,
     extract_unique_serials,
     parse_vendor_slug,
 )
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from security import scrub_string_value
-from seedwork import PayloadTooLargeError, generate_id
+from seedwork import PayloadTooLargeError, ReplayKind, generate_id
 from storage import DecompressionLimits, ObjectStoragePort
 from storage.codecs import StorageCodec
 from temporal import raise_temporal_non_retryable_error
@@ -128,7 +127,7 @@ async def execute_bronze_replay(
             else (
                 str(cmd.payload_override.get("hes_vendor"))
                 if cmd.payload_override and isinstance(cmd.payload_override.get("hes_vendor"), str)
-                else HesVendor.LANDIS_GYR.value
+                else DEFAULT_REPLAY_HES_VENDOR
             )
         )
         endpoint_key = (

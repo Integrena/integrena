@@ -31,8 +31,7 @@ from energy.data.repositories import (
 )
 from energy.domain.models import (
     BatchManifest,
-    GemEntityType,
-    HesVendor,
+    EnergyEntity,
     MeterAsset,
     ServiceOrder,
     ServiceOrderStatus,
@@ -121,7 +120,7 @@ async def test_batch_manifest_repository_enforces_zero_loss_constraint(
 ) -> None:
     repo = SqlAlchemyBatchManifestRepository(db_session)
     received = BatchManifest.received(
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         bronze_uri="s3://integrena-data/bronze/lg/batch.csv",
         bronze_sha256="c" * 64,
@@ -240,7 +239,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     gem_repo = SqlAlchemyGlobalEntityMapRepository(db_session)
 
     gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_1",
         external_system="sap_isu",
         external_id="SAP-SO-PG-1",
@@ -251,7 +250,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     assert (await gem_repo.upsert(gem)).is_ok
 
     resolved = await gem_repo.resolve_canonical_id(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         external_system="sap_isu",
         external_id="SAP-SO-PG-1",
     )
@@ -266,7 +265,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
 
     # Silent external_id overwrite on upsert is REFUSED
     silent_change = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_1",
         external_system="sap_isu",
         external_id="SAP-SO-DIFFERENT",
@@ -276,7 +275,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
 
     # Another canonical entity claiming same external_id returns GEM_CONFLICT
     conflict = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_2",
         external_system="sap_isu",
         external_id="SAP-SO-PG-1",
@@ -287,7 +286,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     # Explicit audited reassignment succeeds and clears stale last_synced_hash (M2)
     reassigned = (
         await gem_repo.reassign_external_id(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_pg_1",
             external_system="sap_isu",
             new_external_id="SAP-SO-PG-NEW",
@@ -299,7 +298,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
 
     # Stale timestamp update rejected (M4)
     stale_gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_1",
         external_system="sap_isu",
         external_id="SAP-SO-PG-NEW",
@@ -310,7 +309,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     # Reassignment on missing canonical returns GEM_NOT_FOUND
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_missing",
             external_system="sap_isu",
             new_external_id="SAP-X",
@@ -320,7 +319,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
 
     # Second canonical entity creates conflict on reassignment
     other_gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_other",
         external_system="sap_isu",
         external_id="SAP-SO-OTHER",
@@ -329,7 +328,7 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     assert (await gem_repo.upsert(other_gem)).is_ok
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_pg_other",
             external_system="sap_isu",
             new_external_id="SAP-SO-PG-NEW",
@@ -338,14 +337,14 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     ).unwrap_err().code == "GEM_CONFLICT"
 
     resolved_ext = await gem_repo.resolve_external_id(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_pg_1",
         external_system="sap_isu",
     )
     assert resolved_ext is not None
     assert resolved_ext.external_id == "SAP-SO-PG-NEW"
     listed_gems = await gem_repo.list_for_canonical(
-        entity_type=GemEntityType.SERVICE_ORDER, canonical_id="ig_sro_pg_1"
+        entity_type=EnergyEntity.SERVICE_ORDER, canonical_id="ig_sro_pg_1"
     )
     assert len(listed_gems) == 1
 
@@ -467,7 +466,7 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
         idempotency_key="sap:so:pg:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_pg_1",
         payload_sha256="e" * 64,
         record_count=1,
@@ -496,7 +495,7 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
         idempotency_key="sap:so:pg:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_pg_1",
         payload_sha256="a" * 64,
         record_count=1,
@@ -557,7 +556,7 @@ async def test_delivery_ledger_repository_enforces_claims_leases_reclaims_immuta
     assert replay_claim.outcome is DeliveryClaimOutcome.ALREADY_DELIVERED
 
     listed = await dlv_repo.list_by_entity(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_pg_1",
     )
     assert len(listed) == 1

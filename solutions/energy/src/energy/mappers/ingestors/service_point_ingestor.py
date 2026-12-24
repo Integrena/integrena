@@ -5,8 +5,8 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
     CommodityType,
+    EnergyEntity,
     ServicePoint,
     ServicePointLifecycleStatus,
     ServicePointRepositoryPort,
@@ -28,8 +28,8 @@ class ServicePointRecordIngestor(EntityRecordIngestorPort):
         self._service_points = service_point_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.SERVICE_POINT
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.SERVICE_POINT
 
     async def ingest_record(
         self,

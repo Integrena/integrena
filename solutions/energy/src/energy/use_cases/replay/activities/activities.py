@@ -30,10 +30,10 @@ from energy.use_cases.replay.activities.delivery_replay import execute_delivery_
 from energy.use_cases.replay.activities.hes_replay import execute_slice_replay
 from energy.use_cases.replay.activities.quarantine_replay import execute_quarantine_reprocess
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
+from seedwork import ReplayKind
 from storage import ObjectStoragePort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 

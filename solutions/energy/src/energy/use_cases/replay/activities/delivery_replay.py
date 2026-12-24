@@ -20,11 +20,10 @@ from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     BatchStatus,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     MeterAssetRepositoryPort,
     MeterHesBindingRepositoryPort,
     ServiceOrderRepositoryPort,
-    TargetSystem,
     WorkOrderRepositoryPort,
 )
 from energy.use_cases.replay.activities._erp_delivery_replay import (
@@ -32,18 +31,19 @@ from energy.use_cases.replay.activities._erp_delivery_replay import (
     replay_erp_delivery_entry,
 )
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from replay import REPLAY_ID_PREFIX
 from security import scrub_string_value
-from seedwork import generate_id
+from seedwork import ReplayKind, generate_id
 from storage import ObjectStoragePort
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
+
+_DEFAULT_SILVER_EGRESS_TARGET_SYSTEM = "oracle_mdm"
 
 
 async def _replay_mdm_delivery_entry(
@@ -104,7 +104,7 @@ async def _replay_mdm_delivery_entry(
         payload_sha256=payload_sha256,
         correlation_id=cmd.correlation_id or entry.correlation_id,
         silver_uri=artifact_uri,
-        entity_type=entry.entity_type or EnergyCanonicalEntityCode.BATCH.value,
+        entity_type=entry.entity_type or EnergyEntity.BATCH.value,
         contains_pii=entry.contains_pii,
     )
     deliver_res = await adapter.deliver_silver_batch(
@@ -214,7 +214,7 @@ async def execute_delivery_replay(
             ),
         )
 
-    target_system = TargetSystem.ORACLE_MDM.value
+    target_system = _DEFAULT_SILVER_EGRESS_TARGET_SYSTEM
     if cmd.payload_override and isinstance(cmd.payload_override.get("target_system"), str):
         candidate = str(cmd.payload_override["target_system"]).strip().lower()
         if candidate:
@@ -238,7 +238,7 @@ async def execute_delivery_replay(
         payload_sha256=hashlib.sha256(payload_bytes).hexdigest(),
         correlation_id=cmd.correlation_id,
         silver_uri=silver_uri,
-        entity_type=EnergyCanonicalEntityCode.BATCH.value,
+        entity_type=EnergyEntity.BATCH.value,
         contains_pii=False,
     )
     deliver_res = await adapter.deliver_silver_batch(

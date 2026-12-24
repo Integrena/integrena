@@ -16,7 +16,6 @@ import structlog
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
-    HesVendor,
     MeterAssetVeeSnapshot,
 )
 from energy.domain.vee.engine_rules.engine import PolarsPreVeeEngine
@@ -121,9 +120,7 @@ class ProcessBronzeBatchCoordinator:
             if command.context.partition_date_utc is not None
             else replace(command.context, partition_date_utc=ts_now)
         )
-        vendor_str = (
-            ctx.hes_vendor.value if isinstance(ctx.hes_vendor, HesVendor) else str(ctx.hes_vendor)
-        )
+        vendor_str = ctx.hes_vendor.strip().lower()
 
         spool_res = await spool_and_hash_bronze(
             self._storage,

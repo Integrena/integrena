@@ -12,7 +12,7 @@ from correlation import (
     PlatformStreamCorrelationResolver,
     WorkflowCorrelation,
 )
-from energy.domain.models import HesDispatchMode, HesVendor
+from energy.domain.models import HesDispatchMode
 from energy.use_cases.remote_disconnection.contracts import (
     DispatchHesChunkRequestDto,
     FinalizationReason,
@@ -199,9 +199,7 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
         command_repo=cmd_repo,
         raw_event_repo=raw_repo,
         meter_asset_repo=InMemoryMeterAssetRepo([make_asset("MTR-LIFE-1")]),
-        meter_hes_binding_repo=InMemoryHesBindingRepo(
-            [make_binding("MTR-LIFE-1", HesVendor.LANDIS_GYR.value)]
-        ),
+        meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("MTR-LIFE-1", "landis_gyr")]),
         hes_command_port=FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED),
         correlation_repo=corr_repo,
     )
@@ -241,7 +239,7 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
     dispatch_res = await activities.dispatch_hes_command_chunk(
         DispatchHesChunkRequestDto(
             batch_id=init_res.batch_id,
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             hes_connection_id=None,
             correlation_id="corr-life-1",
             now_utc=_NOW,

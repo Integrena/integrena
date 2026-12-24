@@ -1,4 +1,4 @@
-"""Entity-specific record ingestor handlers registered per CanonicalSyncEntityType."""
+"""Entity-specific record ingestor handlers registered per EnergyEntity."""
 
 from __future__ import annotations
 

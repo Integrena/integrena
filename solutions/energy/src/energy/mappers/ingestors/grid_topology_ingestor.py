@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
+    EnergyEntity,
     GridTopology,
     GridTopologyRepositoryPort,
     PhaseConfiguration,
@@ -26,8 +26,8 @@ class GridTopologyRecordIngestor(EntityRecordIngestorPort):
         self._grid_topology = grid_topology_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.GRID_TOPOLOGY
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.GRID_TOPOLOGY
 
     async def ingest_record(
         self,

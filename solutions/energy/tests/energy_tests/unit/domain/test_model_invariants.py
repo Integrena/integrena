@@ -10,6 +10,7 @@ import pytest
 from connections import (
     ConnectionAuthType,
     ConnectionProtocol,
+    PlatformConnectionCategory,
     SyncFromWindow,
     SyncMode,
     SyncTriggerType,
@@ -19,10 +20,7 @@ from connections.domain import (
     ConnectionSpec,
     SyncRun,
 )
-from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
-)
+from energy.domain.models import EnergyConnectionCategory, EnergyEntity
 from energy.domain.models.meter_asset import MeterAsset
 from energy.domain.models.premise import Premise
 from seedwork.validation import normalize_optional_utc
@@ -32,7 +30,7 @@ def _make_base_connection() -> ConnectionSpec:
     result = ConnectionSpec.create(
         slug="sap-isu-west",
         name="SAP IS-U West",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.local",
@@ -45,7 +43,7 @@ def _make_base_entity(connection_id: str) -> ConnectionEntityConfig:
     result = ConnectionEntityConfig.create(
         connection_id=connection_id,
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         now_utc=datetime(2026, 6, 1, 12, 0, tzinfo=UTC),
     )
     return result.unwrap()
@@ -74,7 +72,7 @@ def test_connection_spec_create_accepts_valid_relative_mtls_cert_path() -> None:
     res = ConnectionSpec.create(
         slug="itron-hes-mtls",
         name="Itron HES mTLS",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="itron",
         protocol=ConnectionProtocol.SOAP,
         endpoint_url="https://hes.utility.local/soap",
@@ -90,7 +88,7 @@ def test_connection_spec_create_requires_secret_ref_for_api_key() -> None:
     res = ConnectionSpec.create(
         slug="sap-api-key",
         name="SAP API Key",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.local",
@@ -105,7 +103,7 @@ def test_connection_spec_create_requires_mtls_cert_path_for_mtls() -> None:
     res = ConnectionSpec.create(
         slug="hes-missing-cert",
         name="HES Missing Cert",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="itron",
         protocol=ConnectionProtocol.SOAP,
         endpoint_url="https://hes.utility.local",
@@ -120,7 +118,7 @@ def test_connection_spec_create_rejects_naive_now_utc() -> None:
     res = ConnectionSpec.create(
         slug="sap-naive-ts",
         name="SAP Naive TS",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.local",
@@ -213,7 +211,7 @@ def test_connection_entity_create_requires_date_for_custom_sync_from() -> None:
     res = ConnectionEntityConfig.create(
         connection_id="ig_con_1",
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         sync_from=SyncFromWindow.CUSTOM,
     )
 
@@ -225,7 +223,7 @@ def test_connection_entity_create_rejects_naive_custom_sync_from_date() -> None:
     res = ConnectionEntityConfig.create(
         connection_id="ig_con_1",
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         sync_from=SyncFromWindow.CUSTOM,
         sync_from_at_utc=datetime(2026, 5, 1, 0, 0),
     )
@@ -239,7 +237,7 @@ def test_connection_entity_create_normalizes_aware_custom_sync_from_date() -> No
     res = ConnectionEntityConfig.create(
         connection_id="ig_con_1",
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         sync_from=SyncFromWindow.CUSTOM,
         sync_from_at_utc=datetime(2026, 5, 1, 7, 0, tzinfo=eastern),
     )
@@ -252,7 +250,7 @@ def test_connection_entity_create_rejects_naive_now_utc() -> None:
     res = ConnectionEntityConfig.create(
         connection_id="ig_con_1",
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         now_utc=datetime(2026, 5, 1, 0, 0),
     )
 
@@ -264,7 +262,7 @@ def test_connection_entity_with_policy_requires_interval_for_scheduled() -> None
     entity = _make_base_entity("ig_con_1")
 
     res = entity.with_policy(
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         is_enabled=True,
         sync_mode=SyncMode.SCHEDULED,
         schedule_interval="  ",
@@ -278,7 +276,7 @@ def test_connection_entity_with_policy_requires_date_for_custom_window() -> None
     entity = _make_base_entity("ig_con_1")
 
     res = entity.with_policy(
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         is_enabled=True,
         sync_mode=SyncMode.MANUAL,
         schedule_interval=None,
@@ -293,7 +291,7 @@ def test_connection_entity_with_policy_rejects_naive_custom_window_date() -> Non
     entity = _make_base_entity("ig_con_1")
 
     res = entity.with_policy(
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         is_enabled=True,
         sync_mode=SyncMode.MANUAL,
         schedule_interval=None,
@@ -309,7 +307,7 @@ def test_connection_entity_with_policy_rejects_naive_now_utc() -> None:
     entity = _make_base_entity("ig_con_1")
 
     res = entity.with_policy(
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         is_enabled=True,
         sync_mode=SyncMode.MANUAL,
         schedule_interval=None,

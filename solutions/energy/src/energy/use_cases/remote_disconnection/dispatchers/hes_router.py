@@ -12,9 +12,9 @@ from connections import (
     ConnectionStatus,
 )
 from energy.domain.models import (
-    ConnectionCategory,
     DeviceCommand,
     DeviceCommandType,
+    EnergyConnectionCategory,
 )
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
     HesConnectionTransportPort,
@@ -36,7 +36,7 @@ def _find_active_hes_connection(
     for conn in connections:
         if (
             conn.status is ConnectionStatus.ACTIVE
-            and conn.category == ConnectionCategory.HES.value
+            and conn.category == EnergyConnectionCategory.HES.value
             and conn.vendor.strip().lower() == vendor_norm
         ):
             return conn

@@ -12,7 +12,6 @@ from temporalio.exceptions import ApplicationError
 from connectors.runtime.outbound import HesConnectorRegistry, MdmEgressRegistry
 from energy.domain.models import (
     ExtractionSliceStatus,
-    HesVendor,
     MeterHesBinding,
 )
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
@@ -36,10 +35,10 @@ from ._fakes import (
 )
 
 
-def _make_binding(serial: str, vendor: HesVendor, endpoint: str) -> MeterHesBinding:
+def _make_binding(serial: str, vendor: str, endpoint: str) -> MeterHesBinding:
     return MeterHesBinding.create(
         meter_serial=serial,
-        hes_vendor=vendor.value,
+        hes_vendor=vendor,
         hes_endpoint_key=endpoint,
         hes_device_id=f"dev-{serial}",
     ).unwrap()
@@ -86,8 +85,8 @@ def test_raise_for_domain_error_honors_typed_retry_metadata() -> None:
 async def test_mdm_extract_activities_plan_is_idempotent_on_retry() -> None:
     binding_repo = InMemoryMeterHesBindingRepo(
         [
-            _make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east"),
-            _make_binding("M-2", HesVendor.ITRON, "itron-west"),
+            _make_binding("M-1", "landis_gyr", "lg-east"),
+            _make_binding("M-2", "itron", "itron-west"),
         ]
     )
     job_repo = InMemoryExtractionJobRepo()
@@ -122,9 +121,7 @@ async def test_mdm_extract_activities_plan_is_idempotent_on_retry() -> None:
 
 @pytest.mark.unit
 async def test_mdm_extract_finalize_marks_failed_slices_in_repository() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_make_binding("M-1", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     acts = MdmExtractActivities(
         hes_binding_repo=binding_repo,
@@ -184,8 +181,8 @@ async def test_mdm_extract_activities_reject_invalid_range() -> None:
 async def test_mdm_extract_activities_consolidated_isolates_rejected_batch() -> None:
     binding_repo = InMemoryMeterHesBindingRepo(
         [
-            _make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east"),
-            _make_binding("M-2", HesVendor.ITRON, "itron-west"),
+            _make_binding("M-1", "landis_gyr", "lg-east"),
+            _make_binding("M-2", "itron", "itron-west"),
         ]
     )
     job_repo = InMemoryExtractionJobRepo()
@@ -272,9 +269,7 @@ def test_mdm_extract_input_rejects_invalid_delivery_mode() -> None:
 
 @pytest.mark.unit
 async def test_mdm_extract_activities_reject_unregistered_mdm_system_at_plan_time() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_make_binding("M-1", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     acts = MdmExtractActivities(
         hes_binding_repo=binding_repo,
@@ -302,9 +297,7 @@ async def test_mdm_extract_activities_reject_unregistered_mdm_system_at_plan_tim
 
 @pytest.mark.unit
 async def test_mdm_extract_activities_routes_silver_delivery_to_requested_mdm() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_make_binding("M-1", HesVendor.ITRON, "itron-west")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_make_binding("M-1", "itron", "itron-west")])
     job_repo = InMemoryExtractionJobRepo()
     silver = b"PAR1-itron-ee-batch"
     sha = hashlib.sha256(silver).hexdigest()
@@ -348,9 +341,7 @@ async def test_mdm_extract_activities_routes_silver_delivery_to_requested_mdm() 
 
 @pytest.mark.unit
 async def test_mdm_extract_activities_supports_least_privilege_allowed_mdm_systems() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_make_binding("M-1", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     # default-tier pod mounts zero MDM egress credentials; validates against allowlist only.
     acts = MdmExtractActivities(
@@ -389,9 +380,7 @@ async def test_mdm_extract_activities_supports_least_privilege_allowed_mdm_syste
 
 @pytest.mark.unit
 async def test_mdm_extract_activities_reject_changed_mdm_system_on_retry() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_make_binding("M-1", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_make_binding("M-1", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     acts = MdmExtractActivities(
         hes_binding_repo=binding_repo,

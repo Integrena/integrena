@@ -10,7 +10,6 @@ from typing import BinaryIO
 import pyarrow as pa
 
 from energy.domain.models import (
-    HesVendor,
     QualityFlag,
 )
 from energy.domain.vee.ports.storage import BatchIngestContext
@@ -73,12 +72,15 @@ def _wh_to_kwh_str(raw_wh: object) -> str | None:
     return formatted
 
 
+VENDOR_KEY = "siemens"
+
+
 class SiemensEnergyIpParser:
     """Streaming BinaryIO parser for Siemens EnergyIP XML, JSON/NDJSON, and CSV exports."""
 
     @property
     def vendor_key(self) -> str:
-        return HesVendor.SIEMENS.value
+        return VENDOR_KEY
 
     def parse_stream(
         self,

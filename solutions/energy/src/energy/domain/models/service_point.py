@@ -4,11 +4,28 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import CommodityType, ServicePointLifecycleStatus
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import DomainError, Result, ValidationError, generate_id
 from seedwork.validation import normalize_optional_utc
+
+
+class CommodityType(StrEnum):
+    """Metered commodity delivered at a ServicePoint."""
+
+    ELECTRIC = "ELECTRIC"
+    GAS = "GAS"
+    WATER = "WATER"
+
+
+class ServicePointLifecycleStatus(StrEnum):
+    """Operational energization lifecycle state of a utility ServicePoint."""
+
+    PROVISIONED = "PROVISIONED"
+    ENERGIZED = "ENERGIZED"
+    DE_ENERGIZED = "DE_ENERGIZED"
+    RETIRED = "RETIRED"
 
 
 def _clean(value: str | None) -> str | None:

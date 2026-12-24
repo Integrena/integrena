@@ -8,10 +8,10 @@ from datetime import UTC, datetime
 
 from temporalio.client import Client
 
+from connections.domain import ConnectionProtocol
 from correlation import CorrelationRepositoryPort
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
@@ -20,7 +20,6 @@ from energy.domain.models import (
     DisconnectReasonCode,
     HappyHourBlackout,
     HesDispatchMode,
-    HesVendor,
     MeterAsset,
     MeterHesBinding,
     MeterLifecycleStatus,
@@ -84,7 +83,7 @@ class FakeHesCommandPort:
         self,
         *,
         mode: HesDispatchMode = HesDispatchMode.SYNC_TERMINAL,
-        transport: CommandTransport = CommandTransport.REST,
+        transport: ConnectionProtocol = ConnectionProtocol.REST,
     ) -> None:
         self.mode = mode
         self.transport = transport
@@ -240,7 +239,7 @@ def make_asset(
     ).unwrap()
 
 
-def make_binding(serial: str, vendor: str = HesVendor.LANDIS_GYR.value) -> MeterHesBinding:
+def make_binding(serial: str, vendor: str = "landis_gyr") -> MeterHesBinding:
     return MeterHesBinding.create(
         meter_serial=serial,
         hes_vendor=vendor,

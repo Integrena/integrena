@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 import pytest
 from temporalio.exceptions import ApplicationError
 
-from energy.domain.models import GemEntityType
+from energy.domain.models import EnergyEntity
 from energy.use_cases.master_data_sync.gem_activities import GemCrosswalkActivities
 from entity_map import (
     EntityMapIdPrefix,
@@ -24,7 +24,7 @@ async def test_gem_activity_resolves_linked_parent_external_id() -> None:
     t0 = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
     entry = GlobalEntityMapEntry(
         id=generate_id(EntityMapIdPrefix.GLOBAL_ENTITY_MAP),
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-1",
         external_system="sap_isu",
         external_id="SAP-SP-999",

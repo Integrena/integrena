@@ -7,10 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, TypeVar
 
-from energy.domain.models import (
-    HesVendor,
-    ProfileType,
-)
+from energy.domain.models import ProfileType
 
 T_contra = TypeVar("T_contra", contravariant=True)
 
@@ -44,7 +41,7 @@ class BatchIngestContext:
     """Envelope metadata carried alongside raw streams for vendor parsers and Silver sinks."""
 
     batch_id: str
-    hes_vendor: HesVendor | str
+    hes_vendor: str
     hes_endpoint_key: str
     source_filename: str
     default_meter_serial: str | None = None

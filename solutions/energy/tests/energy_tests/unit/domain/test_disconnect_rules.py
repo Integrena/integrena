@@ -5,9 +5,9 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from connections import ConnectionProtocol
 from energy.domain.models import (
     CalendarEventKind,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandStatus,
     DisconnectPolicy,
@@ -436,7 +436,7 @@ def test_disconnect_policy_rejects_bool_weekdays_terminal_command_immutable() ->
     dispatched = cmd.mark_dispatched_async(
         hes_vendor="Landis_Gyr",
         hes_connection_id="ig_con_1",
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="DEV-1",
         hes_command_id="HES-1",
         hes_delivery_ledger_id=None,
@@ -459,7 +459,7 @@ def test_disconnect_policy_rejects_bool_weekdays_terminal_command_immutable() ->
     re_dispatch = terminal.mark_dispatched_async(
         hes_vendor="landis_gyr",
         hes_connection_id=None,
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="DEV-1",
         hes_command_id="HES-2",
         hes_delivery_ledger_id=None,

@@ -78,7 +78,7 @@ from energy.data.repositories.transactional_repositories import (
     validate_work_order_upsert,
 )
 from energy.domain.models import (
-    GemEntityType,
+    EnergyEntity,
     MeterAsset,
     ServiceOrder,
     ServiceOrderStatus,
@@ -125,7 +125,7 @@ def test_transactional_mappers_roundtrip_all_entities() -> None:
     assert raw_event_audit_to_domain(raw_event_audit_to_record(raw)) == raw
 
     gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.METER_ASSET,
+        entity_type=EnergyEntity.METER_ASSET,
         canonical_id="ig_mtr_1",
         external_system="sap_isu",
         external_id="SAP-EQ-1",
@@ -158,7 +158,7 @@ def test_transactional_mappers_roundtrip_all_entities() -> None:
         idempotency_key="sap:wo:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.WORK_ORDER,
+        entity_type=EnergyEntity.WORK_ORDER,
         entity_id=wo.id,
         payload_sha256="c" * 64,
         record_count=1,
@@ -261,7 +261,7 @@ def test_raw_event_audit_guards_block_sha_mutation_regression() -> None:
 @pytest.mark.unit
 def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() -> None:
     gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_1",
         external_system="sap_isu",
         external_id="SAP-1",
@@ -272,7 +272,7 @@ def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() ->
     rec = gem_entry_to_record(gem)
 
     diff_ext = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_1",
         external_system="sap_isu",
         external_id="SAP-2",
@@ -283,7 +283,7 @@ def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() ->
     assert err_imm.code == "GEM_EXTERNAL_ID_IMMUTABLE"
 
     stale = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_1",
         external_system="sap_isu",
         external_id="SAP-1",
@@ -295,7 +295,7 @@ def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() ->
 
     # Incoming None last_synced_hash MUST NOT wipe existing persisted hash (M4)
     no_hash = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_1",
         external_system="sap_isu",
         external_id="SAP-1",
@@ -379,7 +379,7 @@ def test_delivery_ledger_claim_final_guards_enforce_fencing_leases() -> None:
         idempotency_key="sap:so:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_1",
         payload_sha256="e" * 64,
         record_count=1,
@@ -471,7 +471,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     lock_stmts = (
         build_lock_raw_event_stmt("ig_raw_1"),
         build_lock_gem_stmt(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_1",
             external_system="SAP_ISU",
         ),
@@ -486,7 +486,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         assert "FOR UPDATE" in compiled
 
     gem = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         canonical_id="ig_sro_1",
         external_system="sap_isu",
         external_id="SAP-1",
@@ -508,7 +508,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         idempotency_key="sap:so:1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_1",
         payload_sha256="e" * 64,
         record_count=1,
@@ -535,21 +535,21 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     )
     assert "external_id" in str(
         build_gem_by_external_stmt(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             external_system="sap_isu",
             external_id="SAP-1",
         ).compile()
     )
     assert "canonical_id" in str(
         build_gem_by_canonical_stmt(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_1",
             external_system="sap_isu",
         ).compile()
     )
     assert "ORDER BY" in str(
         build_gem_list_stmt(
-            entity_type=GemEntityType.SERVICE_ORDER, canonical_id="ig_sro_1"
+            entity_type=EnergyEntity.SERVICE_ORDER, canonical_id="ig_sro_1"
         ).compile()
     )
     assert "external_order_id" in str(build_service_order_by_external_stmt("SO-1").compile())
@@ -557,7 +557,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     assert "idempotency_key" in str(build_delivery_by_key_stmt("sap:so:1").compile())
     assert "LIMIT" in str(
         build_delivery_by_entity_stmt(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             entity_id="ig_sro_1",
             limit=100,
         ).compile()
@@ -577,7 +577,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     assert duplicate_raw_event_error(raw_sample).code == "DUPLICATE_RAW_EVENT"
     assert (
         gem_conflict_error(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             external_system="sap_isu",
             external_id="SAP-1",
             constraint_name="uq_gem_external",
@@ -586,7 +586,7 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     )
     assert (
         gem_not_found_error(
-            entity_type=GemEntityType.SERVICE_ORDER,
+            entity_type=EnergyEntity.SERVICE_ORDER,
             canonical_id="ig_sro_1",
             external_system="sap_isu",
         ).code

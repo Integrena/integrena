@@ -7,13 +7,13 @@ from datetime import UTC, datetime
 from urllib.parse import quote
 
 from connections import (
+    ConnectionProtocol,
     ConnectionSecretLookupPort,
     ConnectionSpec,
     resolve_connection_auth,
 )
 from delivery_ledger import DeliveryExecutorPort, DeliveryReceipt
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandStatus,
     DeviceCommandType,
@@ -207,7 +207,7 @@ class RestHesDeviceCommandAdapter:
             HesCommandDispatchResult(
                 hes_vendor=clean_vendor,
                 hes_connection_id=connection.id,
-                hes_transport=CommandTransport.REST,
+                hes_transport=ConnectionProtocol.REST,
                 hes_command_id=receipt.external_ack_id or command.id,
                 dispatch_mode=dispatch_mode,
                 dispatched_at_utc=now,

@@ -13,8 +13,7 @@ from connections import (
 )
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
-    ConnectionCategory,
+    EnergyConnectionCategory,
 )
 from energy.use_cases.remote_disconnection.dispatchers import MdmCommandCallbackAdapter
 
@@ -35,7 +34,7 @@ async def test_mdm_callback_adapter_delivers_kafka_payload() -> None:
     mdm_kafka = ConnectionSpec.create(
         slug="oracle_mdm",
         name="Oracle MDM Kafka",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         vendor="oracle_mdm",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="redpanda:9092",
@@ -50,7 +49,7 @@ async def test_mdm_callback_adapter_delivers_kafka_payload() -> None:
     )
     batch = make_batch(
         response_mode=CommandResponseMode.STREAMING,
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target="energy.mdm.callbacks",
     )
     cmd = make_cmd(batch.id)
@@ -77,7 +76,7 @@ async def test_mdm_callback_adapter_blocks_unallowlisted_kafka_topic() -> None:
     )
     for evil_topic in ("energy.hes.commands.landis_gyr", "memory://internal-bus"):
         batch = make_batch(
-            callback_transport=CommandTransport.KAFKA,
+            callback_transport=ConnectionProtocol.KAFKA,
             callback_target=evil_topic,
         )
         res = await adapter.deliver_command_callback(
@@ -97,7 +96,7 @@ async def test_mdm_callback_kafka_fails_closed_when_slug_connection_inactive() -
     inactive_conn = make_conn(
         conn_id="ig_conn_mdm_disabled",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-kafka.utility.example:9093",
@@ -111,7 +110,7 @@ async def test_mdm_callback_kafka_fails_closed_when_slug_connection_inactive() -
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
     res = await adapter.deliver_command_callback(
@@ -131,7 +130,7 @@ async def test_mdm_callback_kafka_fails_closed_when_multiple_active_ambiguous() 
     mdm_a = make_conn(
         conn_id="ig_conn_mdm_a",
         slug="mdm-east",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-east.utility.example:9093",
@@ -139,7 +138,7 @@ async def test_mdm_callback_kafka_fails_closed_when_multiple_active_ambiguous() 
     mdm_b = make_conn(
         conn_id="ig_conn_mdm_b",
         slug="mdm-west",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-west.utility.example:9093",
@@ -152,7 +151,7 @@ async def test_mdm_callback_kafka_fails_closed_when_multiple_active_ambiguous() 
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
     res = await adapter.deliver_command_callback(
@@ -172,7 +171,7 @@ async def test_mdm_callback_kafka_forwards_active_connection_to_publisher() -> N
     mdm_conn = make_conn(
         conn_id="ig_conn_mdm_active",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-kafka.utility.example:9093",
@@ -186,7 +185,7 @@ async def test_mdm_callback_kafka_forwards_active_connection_to_publisher() -> N
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target="mdm.disconnect.results",
     )
     res = await adapter.deliver_command_callback(
@@ -205,7 +204,7 @@ async def test_mdm_callback_kafka_defaults_topic_to_connection_callback_topic() 
     mdm_conn = make_conn(
         conn_id="ig_conn_mdm_default_topic",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-kafka.utility.example:9093",
@@ -219,7 +218,7 @@ async def test_mdm_callback_kafka_defaults_topic_to_connection_callback_topic() 
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
     res = await adapter.deliver_command_callback(
@@ -239,7 +238,7 @@ async def test_mdm_callback_kafka_fails_closed_on_single_active_vendor_mismatch(
     other_mdm = make_conn(
         conn_id="ig_conn_other_mdm",
         slug="itron-mdm-kafka",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="itron_ee",
         endpoint_url="itron-mdm.utility.example:9093",
@@ -252,7 +251,7 @@ async def test_mdm_callback_kafka_fails_closed_on_single_active_vendor_mismatch(
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
     res = await adapter.deliver_command_callback(
@@ -272,7 +271,7 @@ async def test_mdm_callback_kafka_fails_closed_when_all_non_matching_connections
     inactive_other = make_conn(
         conn_id="ig_conn_mdm_other_disabled",
         slug="mdm-east",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.KAFKA,
         vendor="oracle_mdm",
         endpoint_url="mdm-east.utility.example:9093",
@@ -286,7 +285,7 @@ async def test_mdm_callback_kafka_fails_closed_when_all_non_matching_connections
         kafka_publisher=pub,
     )
     batch = make_batch(
-        callback_transport=CommandTransport.KAFKA,
+        callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
     res = await adapter.deliver_command_callback(

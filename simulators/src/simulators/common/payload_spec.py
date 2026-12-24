@@ -10,7 +10,6 @@ from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from energy.domain.models import (
-    HesVendor,
     MeterAsset,
     MeterLifecycleStatus,
 )
@@ -129,7 +128,7 @@ class MeterFleetSpec:
     """Deterministic generator specification for a synthetic utility meter asset fleet."""
 
     meter_count: int = 100
-    hes_vendor: HesVendor = HesVendor.LANDIS_GYR
+    hes_vendor: str = "landis_gyr"
     hes_endpoint_key: str = "hes-east-01"
     iana_timezone: str = "America/Chicago"
     feeder_count: int = 10
@@ -205,7 +204,7 @@ def build_meter_fleet(spec: MeterFleetSpec) -> tuple[MeterAsset, ...]:
     target_solar = round(spec.meter_count * spec.solar_ratio)
     assets: list[MeterAsset] = []
     for idx in range(spec.meter_count):
-        serial = f"{spec.serial_prefix}-{spec.hes_vendor.value.upper()[:3]}-{idx + 1:07d}"
+        serial = f"{spec.serial_prefix}-{spec.hes_vendor.upper()[:3]}-{idx + 1:07d}"
         # Bresenham-exact uniform distribution matching target_solar / meter_count
         is_solar = ((idx + 1) * target_solar) // spec.meter_count > (
             idx * target_solar
@@ -215,8 +214,8 @@ def build_meter_fleet(spec: MeterFleetSpec) -> tuple[MeterAsset, ...]:
             iana_timezone=spec.iana_timezone,
             effective_from_utc=spec.effective_from_utc,
             service_point_code=f"SP-{idx + 1:07d}",
-            manufacturer="Landis+Gyr" if spec.hes_vendor is HesVendor.LANDIS_GYR else "Itron",
-            model_code=f"{spec.hes_vendor.value.upper()}-E650",
+            manufacturer="Landis+Gyr" if spec.hes_vendor == "landis_gyr" else "Itron",
+            model_code=f"{spec.hes_vendor.upper()}-E650",
             multiplier=Decimal("1"),
             register_digits=5,
             is_solar_bidirectional=is_solar,

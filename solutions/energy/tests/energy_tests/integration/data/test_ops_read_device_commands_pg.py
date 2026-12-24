@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connections import ConnectionProtocol
 from delivery_ledger import (
     DeliveryLedgerEntry,
     DeliveryTransport,
@@ -18,17 +19,15 @@ from energy.data.repositories import (
     SqlAlchemyOpsReadRepository,
 )
 from energy.domain.entity_specs import DEVICE_COMMANDS_SPEC, ENERGY_ENTITY_TABLE_SPECS
+from energy.domain.entity_specs_ops import EnergyFilterParam
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
-    DataExplorerEntityKey,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
-    EnergyCanonicalEntityCode,
-    EnergyFilterParam,
+    EnergyEntity,
     HesDispatchMode,
 )
 from http_api import SqlAlchemyGenericEntityStore
@@ -48,10 +47,10 @@ async def test_ops_read_repository_queries_device_commands_batches_deliveries_pg
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-OPS-PG-01",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=3),
         total_count=1,
         temporal_workflow_id="wf-ops-read-pg-01",
@@ -63,7 +62,7 @@ async def test_ops_read_repository_queries_device_commands_batches_deliveries_pg
         idempotency_key="hes_cmd:landis_gyr:ops_pg_01",
         target_system="landis_gyr",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH,
+        entity_type=EnergyEntity.DEVICE_COMMAND_BATCH,
         entity_id=batch.id,
         record_count=1,
         payload_sha256=hashlib.sha256(b"cmd-pg").hexdigest(),
@@ -90,7 +89,7 @@ async def test_ops_read_repository_queries_device_commands_batches_deliveries_pg
             completed_at_utc=now + timedelta(seconds=10),
             dispatched_at_utc=now + timedelta(seconds=2),
             hes_vendor="landis_gyr",
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_dispatch_mode=HesDispatchMode.SYNC_TERMINAL,
             hes_delivery_ledger_id=dlv.id,
         )
@@ -100,7 +99,7 @@ async def test_ops_read_repository_queries_device_commands_batches_deliveries_pg
 
     entity_store = SqlAlchemyGenericEntityStore(db_provider=SingleSessionProvider(db_session))
     counts = await entity_store.count_entities(ENERGY_ENTITY_TABLE_SPECS)
-    assert counts[DataExplorerEntityKey.DEVICE_COMMANDS.value] >= 1
+    assert counts[EnergyEntity.DEVICE_COMMAND.explorer_key] >= 1
 
     page = await entity_store.list_rows(
         DEVICE_COMMANDS_SPEC,

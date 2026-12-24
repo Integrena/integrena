@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from energy.domain.models import CanonicalSyncEntityType
+from energy.domain.models import EnergyEntity
 from energy.mappers.ingestors.base import EntityRecordIngestorPort
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
@@ -13,8 +13,8 @@ class IntervalReadingRecordIngestor(EntityRecordIngestorPort):
     """Rejects row-wise entity sync for AMI intervals so Zero-Loss accounting never drops readings."""
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.INTERVAL_READINGS
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.INTERVAL_READINGS
 
     async def ingest_record(
         self,

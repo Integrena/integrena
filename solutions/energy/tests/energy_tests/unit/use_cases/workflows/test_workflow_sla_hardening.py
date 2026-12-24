@@ -27,7 +27,8 @@ from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
 from energy.use_cases.bulk_ami_extract.contracts import SliceDeliverRequestDto
 from energy.use_cases.bulk_ami_extract.workflow import _MAX_CONCURRENT_CHILD_WORKFLOWS
 from energy.use_cases.replay.activities import ReplayActivities
-from energy.use_cases.replay.contracts import ReplayKind, ReplayWorkflowInput
+from energy.use_cases.replay.contracts import ReplayWorkflowInput
+from seedwork import ReplayKind
 
 from ._fakes import (
     FakeMdmEgress,

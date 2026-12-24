@@ -29,10 +29,8 @@ from connections import (
     SyncStrategy,
     SyncTriggerType,
 )
-from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
-)
+from connections.domain import PlatformConnectionCategory
+from energy.domain.models import EnergyEntity
 from energy.mappers.ingestors import (
     EntityRecordIngestorPort,
     EntityRecordIngestorRegistry,
@@ -62,7 +60,7 @@ def _make_conn(auth_type: ConnectionAuthType = ConnectionAuthType.NONE) -> Conne
     return ConnectionSpec.create(
         slug="sap-cis-prod",
         name="SAP CIS",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.local",
@@ -76,7 +74,7 @@ def _make_entity(conn_id: str) -> ConnectionEntityConfig:
     return ConnectionEntityConfig.create(
         connection_id=conn_id,
         source_entity_name="premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         now_utc=_NOW,
     ).unwrap()
 
@@ -199,8 +197,8 @@ class _StubIngestor:
         self.seen: list[JsonDict] = []
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.PREMISE
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.PREMISE
 
     async def ingest_record(
         self,
