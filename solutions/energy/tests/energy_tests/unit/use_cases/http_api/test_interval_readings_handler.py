@@ -212,7 +212,7 @@ async def test_interval_readings_propagates_silver_query_error() -> None:
         Result.fail(
             TransientError(
                 code="SILVER_QUERY_FAILED",
-                message="DuckDB unavailable",
+                message="Parquet Silver query unavailable",
                 remediation_hint="Retry",
             )
         )
