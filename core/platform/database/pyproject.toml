@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "100% domain-agnostic async PostgreSQL engine, DeclarativeBase, UoW, Bulk Ingestor & error interceptors"
 requires-python = ">=3.13"
 dependencies = [
+    "config",
     "seedwork",
     "asyncpg>=0.30.0",
     "sqlalchemy[asyncio]>=2.0.36",
@@ -11,6 +12,7 @@ dependencies = [
 ]
 
 [tool.uv.sources]
+config = { workspace = true }
 seedwork = { workspace = true }
 
 [project.optional-dependencies]
