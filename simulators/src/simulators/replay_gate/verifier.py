@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from energy.manifest import ENERGY_PASSTHROUGH_MODULES, build_module
+from energy.manifest import build_module
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
 from runtime.worker import resolve_worker_modules
@@ -32,7 +32,8 @@ from temporal import (
 )
 
 _NOTIFICATION_CATALOG = discover_workflow_catalog(notification_workflows)
-_ENERGY_MODULE_SPECS = resolve_worker_modules((build_module(),))
+_ENERGY_MANIFEST = build_module()
+_ENERGY_MODULE_SPECS = resolve_worker_modules((_ENERGY_MANIFEST,))
 _ENERGY_WORKFLOW_CATALOG = WorkflowCatalog.from_workflows(
     (
         *_NOTIFICATION_CATALOG.all_workflows(),
@@ -41,7 +42,7 @@ _ENERGY_WORKFLOW_CATALOG = WorkflowCatalog.from_workflows(
 )
 ALL_ENERGY_WORKFLOWS: tuple[type[object], ...] = _ENERGY_WORKFLOW_CATALOG.all_workflows()
 ALL_REPLAY_PASSTHROUGH_MODULES: tuple[str, ...] = (
-    *ENERGY_PASSTHROUGH_MODULES,
+    *_ENERGY_MANIFEST.passthrough_modules,
     *NOTIFICATION_PASSTHROUGH_MODULES,
 )
 

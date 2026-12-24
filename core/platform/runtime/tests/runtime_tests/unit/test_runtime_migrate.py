@@ -158,7 +158,7 @@ def test_build_alembic_config_parses_real_multi_branch_script_directory() -> Non
     cfg_energy, _ = build_alembic_config(alembic_ini=alembic_ini, enabled_modules=("energy",))
     assert set(ScriptDirectory.from_config(cfg_energy).get_heads()) == {
         "platform_0003",
-        "energy_0002",
+        "energy_0003",
     }
 
 

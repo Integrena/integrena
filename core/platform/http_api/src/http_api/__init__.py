@@ -41,6 +41,7 @@ from http_api.entity_ports import (
     OrphanQualityReportResultDto,
 )
 from http_api.errors import (
+    http_status_for_error_category,
     raise_http_for_domain_error,
     require_host_platform_ops_store,
     require_platform_ops_store,
@@ -209,6 +210,7 @@ __all__ = [
     "extract_workflow_correlation_id",
     "get_api_host",
     "get_runtime_settings",
+    "http_status_for_error_category",
     "mask_address",
     "mask_email",
     "mask_name",

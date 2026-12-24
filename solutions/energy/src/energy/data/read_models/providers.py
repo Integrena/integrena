@@ -22,6 +22,7 @@ from energy.data.repositories import (
     DatabaseProviderDeviceCommandRepository,
     DatabaseProviderDisconnectPolicyRepository,
     DatabaseProviderObisCatalogRepository,
+    DatabaseProviderProfileReadRepository,
 )
 from energy.domain.models import EnergyEntity
 from runtime.read_model_contracts import (
@@ -54,6 +55,11 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         else None
     )
     obis_catalog_provider = CachedObisCatalogProvider(repo=obis_catalog_repo)
+    profile_read_repo = (
+        DatabaseProviderProfileReadRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
     quarantine_query = (
         ParquetQuarantineQueryAdapter(object_storage=ctx.object_storage)
         if ctx.object_storage is not None
@@ -99,6 +105,8 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         device_command_repo=device_command_repo,
         obis_catalog_repo=obis_catalog_repo,
         obis_catalog_provider=obis_catalog_provider,
+        profile_read_repo=profile_read_repo,
+        policy_repo=ctx.policy_repo,
     )
     return ModuleReadModelProviders(
         health_overview_provider=(

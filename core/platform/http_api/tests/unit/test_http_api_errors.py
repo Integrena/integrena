@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from http_api import (
     ApiHostServices,
+    http_status_for_error_category,
     raise_http_for_domain_error,
     require_platform_ops_store,
 )
@@ -14,6 +15,7 @@ from seedwork import (
     AuthenticationError,
     AuthorizationError,
     ConflictError,
+    ErrorCategory,
     InternalError,
     NotFoundError,
     RateLimitedError,
@@ -103,3 +105,11 @@ def test_require_platform_ops_store_fails_closed_when_unconfigured() -> None:
     with pytest.raises(HTTPException) as exc_info:
         require_platform_ops_store(host)
     assert exc_info.value.status_code == 503
+
+
+@pytest.mark.unit
+def test_http_status_for_error_category_supports_validation_status_override() -> None:
+    assert http_status_for_error_category(ErrorCategory.VALIDATION) == 422
+    assert http_status_for_error_category(ErrorCategory.VALIDATION, validation_status=400) == 400
+    assert http_status_for_error_category(ErrorCategory.PAYLOAD_TOO_LARGE) == 413
+    assert http_status_for_error_category(ErrorCategory.CONFLICT) == 409

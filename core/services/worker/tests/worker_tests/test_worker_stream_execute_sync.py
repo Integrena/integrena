@@ -38,10 +38,10 @@ from ._worker_test_fakes import _FakeBatchConsumer, _sample_stream_messages
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_12_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_13_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 12
+    assert len(catalog.all_workflows()) == 13
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageBatchWorkflow",
         "energy.OutageEscalationSweepWorkflow",
@@ -52,6 +52,7 @@ def test_default_cell_workflow_catalog_discovers_all_12_tiered_workflows() -> No
         "energy.HesVendorExtractChildWorkflow",
         "energy.MdmHesExtractWorkflow",
         "energy.MeterAssetSyncWorkflow",
+        "energy.ProfileReadBatchWorkflow",
         "energy.RemoteDisconnectBatchWorkflow",
         "energy.ReplayWorkflow",
         "energy.ServiceOrderSyncWorkflow",
@@ -229,6 +230,10 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             "energy.init_disconnect_batch",
             "energy.plan_disconnect_dispatch",
             "energy.process_disconnect_signals_batch",
+            "energy.profile_read.execute_profile_chunk",
+            "energy.profile_read.finalize_batch",
+            "energy.profile_read.load_due_chunk",
+            "energy.profile_read.publish_expired_outcomes",
             "energy.resolve_and_plan_hes_slices",
             "energy.sync_meter_asset",
             "energy.sync_service_order",
@@ -243,6 +248,7 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
         assert egress_names == [
             "energy.dispatch_hes_command_chunk",
             "energy.dispatch_hes_extract_slice",
+            "energy.profile_read.execute_profile_chunk",
         ]
     finally:
         await deps.aclose()

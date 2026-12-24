@@ -3,6 +3,7 @@
 from seedwork.aggregate import AggregateRoot
 from seedwork.cache import TtlCache
 from seedwork.callables import CallableRef, resolve_callable_ref
+from seedwork.concurrency import chunk_sequence, run_bounded_async
 from seedwork.csv_import import CsvImportErrorCode, parse_bounded_csv_rows
 from seedwork.errors import (
     AuthenticationError,
@@ -25,6 +26,12 @@ from seedwork.ids import generate_id
 from seedwork.pagination import OpsPage
 from seedwork.protocols import ConnectionProtocol, ReplayKind
 from seedwork.result import Result
+from seedwork.retry_policy import (
+    RetryDecision,
+    RetryDecisionKind,
+    clamp_attempt_timeout,
+    evaluate_retry_decision,
+)
 from seedwork.types import (
     UNSET,
     JsonDict,
@@ -72,6 +79,8 @@ __all__ = [
     "ReadOnlyJsonValue",
     "ReplayKind",
     "Result",
+    "RetryDecision",
+    "RetryDecisionKind",
     "TransientError",
     "TtlCache",
     "UnsetType",
@@ -79,6 +88,9 @@ __all__ = [
     "ValidationError",
     "canonical_json_bytes",
     "canonical_json_sha256",
+    "chunk_sequence",
+    "clamp_attempt_timeout",
+    "evaluate_retry_decision",
     "freeze_json_mapping",
     "freeze_json_value",
     "generate_id",
@@ -89,6 +101,7 @@ __all__ = [
     "require_aware_utc",
     "resolve_callable_ref",
     "resolve_unset",
+    "run_bounded_async",
     "unfreeze_json_mapping",
     "unfreeze_json_value",
     "utc_now",

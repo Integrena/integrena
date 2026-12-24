@@ -43,7 +43,7 @@ integrena/
 │
 ├── core/
 │   ├── platform/                                    # LAYER 1: 100% INDUSTRY- & APP-AGNOSTIC CAPABILITY LIBRARIES
-│   │   ├── seedwork/                                # seedwork: Pure stdlib DDD kernel (Result, DomainError, AggregateRoot, prefix IDs, validators)
+│   │   ├── seedwork/                                # seedwork: Pure stdlib DDD kernel (Result, DomainError, AggregateRoot, concurrency, retry_policy, protocols)
 │   │   ├── config/                                  # config: Typed Utility Cell env & YAML config (zero runtime cloud discovery)
 │   │   ├── observability/                           # observability: OTel traces/metrics + structlog + PII/secret scrubber
 │   │   ├── secret_store/                            # secret-store: SecretProviderPort + K8s ESO ..data symlink-safe tmpfs loader
@@ -68,7 +68,7 @@ integrena/
 │   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver
 │   │   ├── storage/                                 # storage: Pure ObjectStoragePort, PyArrow codecs, bomb-safe parquet_reader, ClaimCheckRouter & adapters
 │   │   ├── sftp/                                    # sftp: Hardened SftpTransferPort & atomic temp+rename SftpOutboundClient
-│   │   ├── http_client/                             # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker) & XXE-safe SoapMtlsClient
+│   │   ├── http_client/                             # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker), json_fetch & XXE-safe SoapMtlsClient
 │   │   └── olap/                                    # olap: OlapClientPort & ClickHouse HTTP ArrowStream adapter
 │   ├── control-plane/                               # Optional multi-tenant SaaS Control Plane (never shipped in Utility Cell images)
 │   ├── ui/                                          # @integrena/ui — Shared React 19 + Radix UI + shadcn + Tailwind v4 primitives
@@ -95,14 +95,16 @@ integrena/
 │       └── src/energy/
 │           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy CallableRefs ONLY)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, topics, policies, rules, VEE engine, catalog & entity_specs
-│           ├── mappers/                             # Source-to-canonical entity registry, parsers, ingestors & SAP IS-U payload mappers
+│           ├── mappers/                             # Source-to-canonical entity registry, parsers, ingestors, SAP IS-U, ZONOS & MDMS Kafka mappers
 │           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero _shared/cockpit/data_explorer/extensions/sqlalchemy)
 │               ├── outage_detection/                #   workflow.py, escalation_workflow.py, batch_activities/, oms_publisher.py, routes.py, wiring.py
 │               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
 │               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
 │               ├── master_data_sync/                #   workflows/, connection_sync_activities/, gem_activities.py, contracts/, wiring.py
-│               └── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
+│               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
+│               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, schemas.py, routes.py, slice.py
+│               └── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
 │
 ├── apps/
 │   └── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism

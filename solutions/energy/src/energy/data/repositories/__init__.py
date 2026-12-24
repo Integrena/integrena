@@ -78,6 +78,12 @@ from energy.data.repositories.premise_repository import (
     SqlAlchemyPremiseRepository,
     premise_to_domain,
 )
+from energy.data.repositories.profile_read_db_provider import (
+    DatabaseProviderProfileReadRepository,
+)
+from energy.data.repositories.profile_read_repository import (
+    SqlAlchemyProfileReadRepository,
+)
 from energy.data.repositories.service_point_repository import (
     SqlAlchemyServicePointRepository,
     service_point_to_domain,
@@ -105,6 +111,7 @@ __all__ = [
     "DatabaseProviderMeterHesBindingRepository",
     "DatabaseProviderObisCatalogRepository",
     "DatabaseProviderPremiseRepository",
+    "DatabaseProviderProfileReadRepository",
     "DatabaseProviderServiceOrderRepository",
     "DatabaseProviderServicePointRepository",
     "DatabaseProviderWorkOrderRepository",
@@ -120,6 +127,7 @@ __all__ = [
     "SqlAlchemyObisCatalogRepository",
     "SqlAlchemyOpsReadRepository",
     "SqlAlchemyPremiseRepository",
+    "SqlAlchemyProfileReadRepository",
     "SqlAlchemyServiceOrderRepository",
     "SqlAlchemyServicePointRepository",
     "SqlAlchemyWorkOrderRepository",

@@ -30,6 +30,7 @@ from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
+from energy.use_cases.profile_read.slice import PROFILE_READ_SLICE
 from energy.use_cases.remote_disconnection.contracts import (
     DEFAULT_HES_RESPONSES_CONSUMER_GROUP,
     DEFAULT_REMOTE_DISCONNECT_CONSUMER_GROUP,
@@ -188,7 +189,7 @@ def build_module() -> ModuleManifest:
         group_signal_names=ENERGY_GROUP_SIGNAL_NAMES,
         workflow_classes=ENERGY_WORKFLOW_CLASSES,
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
-        use_case_slices=(OBIS_CATALOG_SLICE,),
+        use_case_slices=(OBIS_CATALOG_SLICE, PROFILE_READ_SLICE),
         startup_validators=(
             CallableRef(
                 "connectors.runtime.manifest_loader",

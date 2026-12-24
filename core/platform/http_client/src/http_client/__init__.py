@@ -33,6 +33,7 @@ from http_client.error_classifier import (
     classify_http_status,
     to_domain_error,
 )
+from http_client.json_fetch import HttpJsonFetchReceipt, execute_json_fetch
 from http_client.oauth2 import (
     DEFAULT_MAX_OAUTH2_RESPONSE_BYTES,
     DEFAULT_PROACTIVE_REFRESH_BUFFER_SECONDS,
@@ -144,6 +145,7 @@ __all__ = [
     "HttpClientPort",
     "HttpConflictError",
     "HttpFailureClassification",
+    "HttpJsonFetchReceipt",
     "HttpRateLimitedError",
     "HttpResponseSnapshot",
     "HttpRetryPolicy",
@@ -178,6 +180,7 @@ __all__ = [
     "classify_http_status",
     "encode_inline_utf8_or_base64",
     "encode_inline_xml_safe_or_base64",
+    "execute_json_fetch",
     "extract_ack_id",
     "inspect_soap_vendor_body",
     "is_retryable_transport_error",
