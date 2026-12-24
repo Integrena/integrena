@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from temporalio import workflow
 
-from energy.domain.models import GemEntityType
+from energy.domain.models import EnergyEntity
 from energy.use_cases.master_data_sync.contracts.service_order_sync import (
     ServiceOrderSyncInput,
     SyncServiceOrderActivityRequestDto,
@@ -42,7 +42,7 @@ class ServiceOrderSyncWorkflow:
         return await await_and_sync_parent_gated_entity(
             check_activity_name=_ACTIVITY_CHECK_PARENT_GEM,
             sync_activity_name=_ACTIVITY_SYNC_SERVICE_ORDER,
-            parent_entity_type=GemEntityType.SERVICE_POINT.value,
+            parent_entity_type=EnergyEntity.SERVICE_POINT.value,
             canonical_id=cmd.service_order_id,
             target_system=cmd.target_system,
             required_parent_id=cmd.required_service_point_id,

@@ -4,11 +4,23 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import PhaseConfiguration
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import DomainError, Result, ValidationError, generate_id
 from seedwork.validation import normalize_optional_utc
+
+
+class PhaseConfiguration(StrEnum):
+    """Electrical phase configuration for GIS GridTopology."""
+
+    A = "A"
+    B = "B"
+    C = "C"
+    AB = "AB"
+    BC = "BC"
+    CA = "CA"
+    ABC = "ABC"
 
 
 def _clean(value: str | None) -> str | None:

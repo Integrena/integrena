@@ -9,7 +9,6 @@ from typing import BinaryIO
 import pyarrow as pa
 
 from energy.domain.models import (
-    HesVendor,
     QualityFlag,
 )
 from energy.domain.vee.ports.storage import BatchIngestContext
@@ -54,12 +53,15 @@ _XML_ANCESTOR_KEYS = frozenset(
 )
 
 
+VENDOR_KEY = "itron"
+
+
 class ItronOpenWayParser:
     """Streaming BinaryIO parser for Itron OpenWay / ChoiceConnect XML, JSON, NDJSON, and CSV."""
 
     @property
     def vendor_key(self) -> str:
-        return HesVendor.ITRON.value
+        return VENDOR_KEY
 
     def parse_stream(
         self,

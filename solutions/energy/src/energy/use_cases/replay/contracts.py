@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from energy.domain.models import ReplayKind
 from seedwork import JsonDict
 
 
@@ -47,7 +46,6 @@ class ReplayWorkflowOutcomeDto:
 
 
 __all__ = [
-    "ReplayKind",
     "ReplayWorkflowInput",
     "ReplayWorkflowOutcomeDto",
 ]

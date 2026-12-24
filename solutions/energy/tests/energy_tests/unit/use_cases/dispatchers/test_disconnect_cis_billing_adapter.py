@@ -6,8 +6,12 @@ import json
 
 import pytest
 
-from connections import ConnectionAuthType, ConnectionProtocol, ConnectionSpec
-from energy.domain.models import ConnectionCategory
+from connections import (
+    ConnectionAuthType,
+    ConnectionProtocol,
+    ConnectionSpec,
+    PlatformConnectionCategory,
+)
 from energy.use_cases.remote_disconnection.dispatchers import RestCisBillingAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import Result, TransientError
@@ -20,7 +24,7 @@ async def test_rest_cis_billing_adapter_parses_live_snapshots() -> None:
     erp_conn = make_conn(
         conn_id="ig_con_sap",
         slug="sap-isu",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         protocol=ConnectionProtocol.REST,
         vendor="sap_isu",
         endpoint_url="https://cis.example.com/api",
@@ -81,7 +85,7 @@ async def test_rest_cis_billing_enforces_explicit_role_strict_booleans() -> None
     erp_assets = ConnectionSpec.create(
         slug="sap-isu-assets",
         name="SAP Assets",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap-assets.example.com",
@@ -90,7 +94,7 @@ async def test_rest_cis_billing_enforces_explicit_role_strict_booleans() -> None
     erp_cis = ConnectionSpec.create(
         slug="sap-isu-cis",
         name="SAP CIS",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap-cis.example.com",

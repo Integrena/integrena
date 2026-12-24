@@ -16,12 +16,13 @@ from connections import (
 )
 from connectors.runtime.outbound import OutageAlertReceipt
 from delivery_ledger import DeliveryExecutorPort
-from energy.domain.models import ConnectionCategory, MeterEvent, TargetSystem
+from energy.domain.models import EnergyConnectionCategory, MeterEvent
 from energy.use_cases.outage_detection._oms_http_publisher import (
     OmsHttpPublisher,
     resolve_oms_outages_endpoint,
     validate_oms_outages_batch,
 )
+from energy.use_cases.outage_detection.ports import OMS_TARGET_SYSTEM
 from http_client import HttpClientPort, OAuth2TokenManagerPort
 from seedwork import ConflictError, DomainError, Result, TransientError, ValidationError
 
@@ -61,7 +62,7 @@ class ConnectionBackedOmsPublisher:
 
     @property
     def target_system(self) -> str:
-        return TargetSystem.OMS.value
+        return OMS_TARGET_SYSTEM
 
     async def invalidate_cache(self) -> None:
         """Evict cached OMS connection metadata so credential/endpoint updates take effect immediately."""
@@ -81,7 +82,7 @@ class ConnectionBackedOmsPublisher:
                 return self._cached_connections
             loaded = await self._connections.list_connections()
             has_active_oms = any(
-                c.category == ConnectionCategory.OMS and c.status is ConnectionStatus.ACTIVE
+                c.category == EnergyConnectionCategory.OMS and c.status is ConnectionStatus.ACTIVE
                 for c in loaded
             )
             if has_active_oms:
@@ -107,7 +108,8 @@ class ConnectionBackedOmsPublisher:
         active_oms_list = [
             conn
             for conn in all_connections
-            if conn.category == ConnectionCategory.OMS and conn.status is ConnectionStatus.ACTIVE
+            if conn.category == EnergyConnectionCategory.OMS
+            and conn.status is ConnectionStatus.ACTIVE
         ]
         if not active_oms_list:
             return Result.fail(

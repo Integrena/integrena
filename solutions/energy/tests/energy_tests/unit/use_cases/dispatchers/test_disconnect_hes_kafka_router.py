@@ -8,9 +8,8 @@ import pytest
 
 from connections import ConnectionProtocol
 from energy.domain.models import (
-    CommandTransport,
-    ConnectionCategory,
     DeviceCommandType,
+    EnergyConnectionCategory,
     HesDispatchMode,
 )
 from energy.use_cases.remote_disconnection.dispatchers import (
@@ -36,7 +35,7 @@ async def test_kafka_hes_adapter_publishes_dispatch() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_kafka",
         slug="siemens-kafka-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.KAFKA,
         vendor="siemens",
         endpoint_url="kafka.internal:9092",
@@ -58,7 +57,7 @@ async def test_kafka_hes_adapter_publishes_dispatch() -> None:
     )
     assert res.is_ok
     out = res.unwrap()
-    assert out.hes_transport is CommandTransport.KAFKA
+    assert out.hes_transport is ConnectionProtocol.KAFKA
     assert out.dispatch_mode is HesDispatchMode.ASYNC_ACCEPTED
     assert len(pub.published) == 1
     assert pub.published[0][0] == "energy.hes.siemens.commands"
@@ -69,7 +68,7 @@ async def test_kafka_hes_adapter_publishes_cancel() -> None:
     conn = make_conn(
         conn_id="ig_con_hes_kafka_cancel",
         slug="siemens-kafka-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.KAFKA,
         vendor="siemens",
         endpoint_url="kafka.internal:9092",
@@ -96,7 +95,7 @@ async def test_kafka_hes_adapter_forwards_connection_on_dispatch_cancel() -> Non
     hes_conn = make_conn(
         conn_id="ig_conn_hes_ext",
         slug="itron-kafka-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.KAFKA,
         vendor="itron",
         endpoint_url="hes-kafka.utility.example:9093",
@@ -135,7 +134,7 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     rest_conn = make_conn(
         conn_id="ig_con_rest",
         slug="lg-rest",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.REST,
         vendor="landis_gyr",
         endpoint_url="https://hes.example.com",
@@ -143,7 +142,7 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     kafka_conn = make_conn(
         conn_id="ig_con_kafka",
         slug="siemens-kafka",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         protocol=ConnectionProtocol.KAFKA,
         vendor="siemens",
         endpoint_url="kafka.internal:9092",
@@ -181,7 +180,7 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
         correlation_id="cor-6",
         expires_at_utc=cmd_rest.expires_at_utc,
     )
-    assert r1.is_ok and r1.unwrap().hes_transport is CommandTransport.REST
+    assert r1.is_ok and r1.unwrap().hes_transport is ConnectionProtocol.REST
 
     cmd_kafka = make_cmd("ig_cmb_6", "M-KAFKA")
     r2 = await routed.dispatch_device_command(
@@ -194,7 +193,7 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
         correlation_id="cor-6",
         expires_at_utc=cmd_kafka.expires_at_utc,
     )
-    assert r2.is_ok and r2.unwrap().hes_transport is CommandTransport.KAFKA
+    assert r2.is_ok and r2.unwrap().hes_transport is ConnectionProtocol.KAFKA
 
     r_missing = await routed.dispatch_device_command(
         batch_id="ig_cmb_6",

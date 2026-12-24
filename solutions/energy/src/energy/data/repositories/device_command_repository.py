@@ -14,7 +14,6 @@ from energy.domain.models import (
     TERMINAL_DEVICE_COMMAND_BATCH_STATUSES,
     TERMINAL_DEVICE_COMMAND_STATUSES,
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
@@ -24,7 +23,14 @@ from energy.domain.models import (
     DisconnectReasonCode,
     HesDispatchMode,
 )
-from seedwork import ConflictError, DomainError, NotFoundError, Result, ValidationError
+from seedwork import (
+    ConflictError,
+    ConnectionProtocol,
+    DomainError,
+    NotFoundError,
+    Result,
+    ValidationError,
+)
 
 _COMMAND_QUERY_CHUNK_SIZE: int = 5000
 
@@ -40,10 +46,10 @@ def device_command_batch_to_domain(record: DeviceCommandBatchRecord) -> DeviceCo
         id=record.id,
         external_batch_id=record.external_batch_id,
         source_system=record.source_system,
-        source_transport=CommandTransport(record.source_transport),
+        source_transport=ConnectionProtocol(record.source_transport),
         command_type=DeviceCommandType(record.command_type),
         response_mode=CommandResponseMode(record.response_mode),
-        callback_transport=CommandTransport(record.callback_transport),
+        callback_transport=ConnectionProtocol(record.callback_transport),
         callback_target=record.callback_target,
         status=DeviceCommandBatchStatus(record.status),
         temporal_workflow_id=record.temporal_workflow_id,
@@ -100,7 +106,7 @@ def device_command_to_domain(record: DeviceCommandRecord) -> DeviceCommand:
         hes_vendor=record.hes_vendor,
         hes_connection_id=record.hes_connection_id,
         hes_transport=(
-            CommandTransport(record.hes_transport) if record.hes_transport is not None else None
+            ConnectionProtocol(record.hes_transport) if record.hes_transport is not None else None
         ),
         hes_device_id=record.hes_device_id,
         hes_command_id=record.hes_command_id,

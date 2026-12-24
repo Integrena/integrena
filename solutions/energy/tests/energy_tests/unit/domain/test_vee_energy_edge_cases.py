@@ -10,7 +10,6 @@ import pyarrow as pa
 import pytest
 
 from energy.domain.models import (
-    HesVendor,
     MeterAssetVeeSnapshot,
     MeterEventSeverity,
     ProfileType,
@@ -151,7 +150,7 @@ def _row(
 def _ctx(batch_id: str = "ig_bat_vee_01") -> BatchIngestContext:
     return BatchIngestContext(
         batch_id=batch_id,
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="batch.json",
     )

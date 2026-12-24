@@ -12,7 +12,6 @@ from temporalio.exceptions import ApplicationError as TemporalApplicationError
 from audit import RawEventAudit
 from energy.domain.models import (
     GridTopology,
-    HesVendor,
     InboundMeterEvent,
     MeterEvent,
     MeterEventCategory,
@@ -208,8 +207,8 @@ async def test_outage_batch_activities_chunks_unmapped_singles_into_batched_oms_
 async def test_outage_batch_activities_enriches_topology_rejects_corrupt() -> None:
     asset_repo = InMemoryMeterAssetRepo(
         [
-            make_meter_asset("M-100", HesVendor.LANDIS_GYR, "lg-1"),
-            make_meter_asset("M-101", HesVendor.LANDIS_GYR, "lg-1"),
+            make_meter_asset("M-100", "landis_gyr", "lg-1"),
+            make_meter_asset("M-101", "landis_gyr", "lg-1"),
         ],
         topologies=(
             GridTopology.create(

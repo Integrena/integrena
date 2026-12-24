@@ -7,7 +7,6 @@ from datetime import datetime
 from typing import Protocol
 
 from energy.data.read_models.snapshots import (
-    DataExplorerEntityKey,
     LineageDbSnapshot,
     RecordDetailSnapshot,
 )
@@ -147,7 +146,6 @@ class EnergyOpsStorePort(Protocol):
 
 
 __all__ = [
-    "DataExplorerEntityKey",
     "EnergyOpsStorePort",
     "LineageDbSnapshot",
     "QuarantinePageResultDto",

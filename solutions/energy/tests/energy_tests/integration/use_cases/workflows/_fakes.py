@@ -25,7 +25,6 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
     GridTopology,
-    HesVendor,
     MeterAsset,
     MeterAssetVeeSnapshot,
     MeterEvent,
@@ -59,7 +58,7 @@ from storage import (
 
 def make_meter_asset(
     serial: str,
-    vendor: HesVendor = HesVendor.LANDIS_GYR,
+    vendor: str = "landis_gyr",
     endpoint: str = "lg-default",
     *,
     feeder_id: str | None = "FDR-10",

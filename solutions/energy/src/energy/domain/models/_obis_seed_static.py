@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from energy.domain.models.enums import ReadingKind
+from energy.domain.models.meter_reading import ReadingKind
 from energy.domain.models.obis_catalog import ObisApplicableProfile, ObisCategory
 
 INSTANT_PROFILES = (ObisApplicableProfile.INSTANTANEOUS_PROFILE.value,)

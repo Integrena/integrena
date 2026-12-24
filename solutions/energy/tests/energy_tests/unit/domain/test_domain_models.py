@@ -21,14 +21,13 @@ from energy.domain.models import (
     CanonicalMeterReading,
     Consumer,
     DeliveryMode,
+    EnergyEntity,
     EnergyIdPrefix,
     ExtractionJob,
     ExtractionJobStatus,
     ExtractionSlice,
     ExtractionSliceStatus,
     FeederEventGroup,
-    GemEntityType,
-    HesVendor,
     InboundMeterEvent,
     MdmExtractCommand,
     MeterAsset,
@@ -150,7 +149,7 @@ def test_canonical_meter_reading_preserves_dual_timestamps() -> None:
         reading_reason=1,
         data_source=1,
         quality_flag=QualityFlag.VALIDATED,
-        source_hes=HesVendor.ZONOS.value,
+        source_hes="zonos",
         source_batch_id="ig_bat_001",
     )
     assert res.is_ok
@@ -189,7 +188,7 @@ def test_canonical_meter_reading_rejects_negative_revision() -> None:
 
 def test_batch_manifest_enforces_zero_loss_reconciliation() -> None:
     batch = BatchManifest.received(
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         bronze_uri="s3://integrena-data/bronze/batch.csv",
         bronze_sha256="a" * 64,
@@ -203,7 +202,7 @@ def test_batch_manifest_enforces_zero_loss_reconciliation() -> None:
 
     assert (
         BatchManifest.received(
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             hes_endpoint_key="lg_north",
             bronze_uri="s3://integrena-data/bronze/batch.csv",
             bronze_sha256="not-a-sha256",
@@ -217,7 +216,7 @@ def test_batch_manifest_enforces_zero_loss_reconciliation() -> None:
     )
     assert (
         BatchManifest.received(
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             hes_endpoint_key="lg_north",
             bronze_uri="s3://integrena-data/bronze/batch.csv",
             bronze_sha256="a" * 64,
@@ -231,7 +230,7 @@ def test_batch_manifest_enforces_zero_loss_reconciliation() -> None:
     )
     assert (
         BatchManifest.received(
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             hes_endpoint_key="lg_north",
             bronze_uri="s3://integrena-data/bronze/batch.csv",
             bronze_sha256="a" * 64,
@@ -295,7 +294,7 @@ def test_workflow_domain_models_construct_cleanly() -> None:
     slc = ExtractionSlice(
         id=f"{EnergyIdPrefix.EXTRACTION_SLICE.value}_001",
         job_id=job.id,
-        hes_vendor=HesVendor.ZONOS.value,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_west",
         slice_start_utc=cmd.range_start_utc,
         slice_end_utc=cmd.range_end_utc,
@@ -307,7 +306,7 @@ def test_workflow_domain_models_construct_cleanly() -> None:
     event = InboundMeterEvent(
         external_event_id="ext-mev-1",
         meter_serial="MTR-1",
-        hes_vendor=HesVendor.ITRON.value,
+        hes_vendor="itron",
         detected_at_utc=_utc(2026, 10, 2),
         event_category=MeterEventCategory.OUTAGE,
         severity=MeterEventSeverity.SINGLE_METER,
@@ -469,7 +468,7 @@ def test_workflow_domain_models_construct_cleanly() -> None:
     )
 
     link = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-1",
         external_system="sap_isu",
         external_id="SAP-9001",

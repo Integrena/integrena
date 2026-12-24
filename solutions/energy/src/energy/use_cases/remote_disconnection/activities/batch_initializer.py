@@ -7,8 +7,8 @@ from datetime import datetime, timedelta
 
 import structlog
 
+from connections import ConnectionProtocol
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandRepositoryPort,
@@ -203,7 +203,7 @@ class BatchInitializer:
 
         source_transport = parse_command_transport(
             payload.get("source_transport") or req.source_transport,
-            CommandTransport.WEBHOOK,
+            ConnectionProtocol.WEBHOOK,
         )
         callback_transport = parse_command_transport(
             payload.get("callback_transport"),

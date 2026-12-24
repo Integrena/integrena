@@ -9,7 +9,6 @@ from typing import BinaryIO
 import pyarrow as pa
 
 from energy.domain.models import (
-    HesVendor,
     QualityFlag,
 )
 from energy.domain.vee.ports.storage import BatchIngestContext
@@ -46,12 +45,15 @@ _XML_ANCESTOR_KEYS = frozenset(
 )
 
 
+VENDOR_KEY = "landis_gyr"
+
+
 class LandisGyrParser:
     """Streaming BinaryIO parser for Landis+Gyr JSON, NDJSON, CSV, and nested MultiSpeak XML."""
 
     @property
     def vendor_key(self) -> str:
-        return HesVendor.LANDIS_GYR.value
+        return VENDOR_KEY
 
     def parse_stream(
         self,

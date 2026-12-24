@@ -12,7 +12,6 @@ import structlog
 from fastapi import FastAPI
 
 from energy.domain.models import (
-    HesVendor,
     MeterEventSeverity,
     UtilityTopic,
 )
@@ -137,26 +136,26 @@ class _HesVendorDescriptor:
     builder: _BronzePayloadBuilder
 
 
-_HES_DESCRIPTORS: dict[HesVendor, _HesVendorDescriptor] = {
-    HesVendor.LANDIS_GYR: _HesVendorDescriptor(
+_HES_DESCRIPTORS: dict[str, _HesVendorDescriptor] = {
+    "landis_gyr": _HesVendorDescriptor(
         component_id="hes_landis_gyr",
         mount_path="/hes/landis-gyr",
         bronze_prefix="bronze/landis_gyr",
         builder=_build_landis_bronze,
     ),
-    HesVendor.ITRON: _HesVendorDescriptor(
+    "itron": _HesVendorDescriptor(
         component_id="hes_itron",
         mount_path="/hes/itron",
         bronze_prefix="bronze/itron",
         builder=_build_itron_bronze,
     ),
-    HesVendor.SIEMENS: _HesVendorDescriptor(
+    "siemens": _HesVendorDescriptor(
         component_id="hes_siemens",
         mount_path="/hes/siemens",
         bronze_prefix="bronze/siemens",
         builder=_build_siemens_bronze,
     ),
-    HesVendor.ZONOS: _HesVendorDescriptor(
+    "zonos": _HesVendorDescriptor(
         component_id="hes_zonos",
         mount_path="/hes/zonos",
         bronze_prefix="bronze/zonos",
@@ -175,7 +174,7 @@ class HesComponentSimulator:
     def __init__(
         self,
         *,
-        hes_vendor: HesVendor,
+        hes_vendor: str,
         registry: UtilityAssetRegistry,
         bronze_storage: ObjectStoragePort | None = None,
         outage_publisher: OutageBusPublisherPort | None = None,
@@ -216,7 +215,7 @@ class HesComponentSimulator:
 
         attach_entity_discovery_routes(
             self._app,
-            vendor_label=f"HES_{hes_vendor.value.upper()}",
+            vendor_label=f"HES_{hes_vendor.upper()}",
             registry=self._registry,
             chaos=self._chaos(),
             allowed_entities=("MeterHesBindings",),
@@ -233,19 +232,19 @@ class HesComponentSimulator:
         )
 
     def _build_vendor_app(self) -> tuple[FastAPI, HesVendorState]:
-        if self._hes_vendor is HesVendor.LANDIS_GYR:
+        if self._hes_vendor == "landis_gyr":
             return create_landis_simulator_app(
                 chaos_policy=self._profile.chaos_policy,
                 bronze_storage=self._bronze_storage,
                 bronze_prefix=self._bronze_prefix,
             )
-        if self._hes_vendor is HesVendor.ITRON:
+        if self._hes_vendor == "itron":
             return create_itron_simulator_app(
                 chaos_policy=self._profile.chaos_policy,
                 bronze_storage=self._bronze_storage,
                 bronze_prefix=self._bronze_prefix,
             )
-        if self._hes_vendor is HesVendor.SIEMENS:
+        if self._hes_vendor == "siemens":
             return create_siemens_simulator_app(
                 chaos_policy=self._profile.chaos_policy,
                 bronze_storage=self._bronze_storage,
@@ -299,7 +298,7 @@ class HesComponentSimulator:
         return self._mount_path
 
     @property
-    def hes_vendor(self) -> HesVendor:
+    def hes_vendor(self) -> str:
         return self._hes_vendor
 
     @property
@@ -411,8 +410,7 @@ class HesComponentSimulator:
                 profile.error_injection,
             )
             drop_key = (
-                f"{self._bronze_prefix}/{ts:%Y/%m/%d}/"
-                f"sim_{self._hes_vendor.value}_{tick_seq:06d}.{ext}"
+                f"{self._bronze_prefix}/{ts:%Y/%m/%d}/sim_{self._hes_vendor}_{tick_seq:06d}.{ext}"
             )
             put_res = await self._bronze_storage.put_bytes(
                 drop_key,
@@ -524,7 +522,7 @@ class HesComponentSimulator:
                         f"{self._component_id.upper()}-T{tick_seq:05d}-{idx + 1:05d}"
                     ),
                     "meter_serial": serial,
-                    "hes_vendor": self._hes_vendor.value,
+                    "hes_vendor": self._hes_vendor,
                     "event_type_code": IEC_61968_9_POWER_DOWN_EVENT_CODE,
                     "detected_at_utc": iso_ts,
                     "severity": severity,
@@ -587,7 +585,5 @@ def create_all_hes_components(
             initial_health=initial_health,
             seed=seed + idx,
         )
-        for idx, vendor in enumerate(
-            (HesVendor.LANDIS_GYR, HesVendor.ITRON, HesVendor.SIEMENS, HesVendor.ZONOS)
-        )
+        for idx, vendor in enumerate(("landis_gyr", "itron", "siemens", "zonos"))
     )

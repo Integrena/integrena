@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from energy.domain.models.enums import QuarantineReasonCode, ReadingKind
+from energy.domain.models.meter_reading import QuarantineReasonCode, ReadingKind
 from seedwork import DomainError, Result, ValidationError
 
 _OBIS_DASH_PATTERN = re.compile(

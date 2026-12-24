@@ -10,7 +10,6 @@ from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     BatchStatus,
-    HesVendor,
 )
 from energy.domain.vee.engine_rules.policy import PreVeeResult
 from energy.domain.vee.ports.sinks import SilverReadingsSinkPort
@@ -43,7 +42,7 @@ async def claim_batch_manifest(
     *,
     existing: BatchManifest | None,
     batch_id: str,
-    hes_vendor: HesVendor | str,
+    hes_vendor: str,
     hes_endpoint_key: str,
     bronze_uri: str,
     bronze_sha256: str,
@@ -69,7 +68,7 @@ async def claim_batch_manifest(
             )
         claim_res = existing.mark_processing()
     else:
-        vendor_str = hes_vendor.value if isinstance(hes_vendor, HesVendor) else str(hes_vendor)
+        vendor_str = hes_vendor.strip().lower()
         init_res = BatchManifest.received(
             batch_id=batch_id,
             hes_vendor=vendor_str,

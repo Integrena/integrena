@@ -17,8 +17,7 @@ from delivery_ledger import (
     DeliveryTransport,
 )
 from energy.domain.models import (
-    EnergyCanonicalEntityCode,
-    GemEntityType,
+    EnergyEntity,
     ServiceOrder,
     ServiceOrderStatus,
     ServiceOrderType,
@@ -213,7 +212,7 @@ def test_raw_event_audit_rejects_invalid_inputs() -> None:
 @pytest.mark.unit
 def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     entry = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="ig_sp_001",
         external_system="SAP_ISU",
         external_id="SAP-INST-44012",
@@ -251,7 +250,7 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
 
     assert (
         GlobalEntityMapEntry.create(
-            entity_type=GemEntityType.WORK_ORDER,
+            entity_type=EnergyEntity.WORK_ORDER,
             canonical_id=" ",
             external_system="sap",
             external_id="x",
@@ -263,7 +262,7 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     )
     assert (
         GlobalEntityMapEntry.create(
-            entity_type=GemEntityType.WORK_ORDER,
+            entity_type=EnergyEntity.WORK_ORDER,
             canonical_id="ig_wko_1",
             external_system="sap",
             external_id="x",
@@ -275,7 +274,7 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     )
     assert (
         GlobalEntityMapEntry.create(
-            entity_type=GemEntityType.WORK_ORDER,
+            entity_type=EnergyEntity.WORK_ORDER,
             canonical_id="ig_wko_1",
             external_system="sap",
             external_id="x",
@@ -453,7 +452,7 @@ def test_delivery_ledger_entry_enforces_lease_reclaim_immutability() -> None:
         idempotency_key="sap:so:100",
         target_system="SAP_ISU",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id="ig_sro_100",
         payload_sha256="e" * 64,
         record_count=1,
@@ -508,7 +507,7 @@ def test_delivery_ledger_entry_enforces_lease_reclaim_immutability() -> None:
             idempotency_key="k1",
             target_system="sap",
             transport=DeliveryTransport.REST,
-            entity_type=EnergyCanonicalEntityCode.BATCH,
+            entity_type=EnergyEntity.BATCH,
             entity_id="b1",
             payload_sha256="e" * 64,
             record_count=1,

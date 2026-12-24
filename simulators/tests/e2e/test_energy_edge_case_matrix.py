@@ -18,7 +18,6 @@ from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.data.erp import SapIsuErpConnector
 from energy.domain.models import (
-    HesVendor,
     InboundMeterEvent,
     MeterAsset,
     MeterAssetVeeSnapshot,
@@ -140,7 +139,7 @@ async def test_edge_case_1_dst_spring_forward_emits_92_intervals_quarantines_gap
                 bronze_uri=spring_uri,
                 context=BatchIngestContext(
                     batch_id="bat_dst_spring",
-                    hes_vendor=HesVendor.LANDIS_GYR,
+                    hes_vendor="landis_gyr",
                     hes_endpoint_key="hes-chi",
                     source_filename="spring.csv",
                     partition_date_utc=datetime(2026, 3, 8, tzinfo=UTC),
@@ -205,7 +204,7 @@ async def test_edge_case_2_dst_fall_back_emits_100_distinct_utc_quarantines_naiv
                 bronze_uri=fall_uri,
                 context=BatchIngestContext(
                     batch_id="bat_dst_fall",
-                    hes_vendor=HesVendor.LANDIS_GYR,
+                    hes_vendor="landis_gyr",
                     hes_endpoint_key="hes-chi",
                     source_filename="fall.csv",
                     partition_date_utc=datetime(2026, 11, 1, tzinfo=UTC),
@@ -275,7 +274,7 @@ async def test_edge_case_3_itron_5_digit_register_rollover_computes_15_5_kwh_del
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_itr_rollover",
-                    hes_vendor=HesVendor.ITRON,
+                    hes_vendor="itron",
                     hes_endpoint_key="itron-west",
                     source_filename="itr_rollover.xml",
                     partition_date_utc=datetime(2026, 6, 1, tzinfo=UTC),
@@ -356,7 +355,7 @@ async def test_edge_case_4_solar_export_accepted_non_solar_negative_quarantined(
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_itr_solar",
-                    hes_vendor=HesVendor.ITRON,
+                    hes_vendor="itron",
                     hes_endpoint_key="itron-west",
                     source_filename="itr_solar.xml",
                     partition_date_utc=datetime(2026, 6, 1, tzinfo=UTC),
@@ -496,7 +495,7 @@ async def test_edge_case_8_zonos_dual_timestamps_tou_power_fail_revision_superse
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_zon_edge8",
-                    hes_vendor=HesVendor.ZONOS,
+                    hes_vendor="zonos",
                     hes_endpoint_key="zonos-in",
                     source_filename="zonos_profile.json",
                     partition_date_utc=datetime(2026, 10, 31, tzinfo=UTC),
@@ -567,7 +566,7 @@ async def test_edge_case_8_zonos_power_fail_status_word_maps_to_power_fail_parti
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_zon_pf",
-                    hes_vendor=HesVendor.ZONOS,
+                    hes_vendor="zonos",
                     hes_endpoint_key="zonos-in",
                     source_filename="zonos_pf.json",
                     partition_date_utc=datetime(2026, 10, 31, tzinfo=UTC),
@@ -631,7 +630,7 @@ async def test_edge_case_9_scd2_meter_swap_backfill_applies_historical_multiplie
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_scd2_swap",
-                    hes_vendor=HesVendor.LANDIS_GYR,
+                    hes_vendor="landis_gyr",
                     hes_endpoint_key="hes-east",
                     source_filename="scd2.csv",
                     partition_date_utc=t_oct15,

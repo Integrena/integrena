@@ -17,7 +17,6 @@ from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     BatchStatus,
     DeviceCommandType,
-    HesVendor,
     MeterAssetVeeSnapshot,
 )
 from energy.domain.vee.engine_rules.engine import PolarsPreVeeEngine
@@ -85,12 +84,12 @@ async def test_landis_sim_connector_recovers_from_429_drops_bronze_csv(
             http_client=http_client,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
         )
-        assets = build_meter_fleet(MeterFleetSpec(meter_count=4, hes_vendor=HesVendor.LANDIS_GYR))
+        assets = build_meter_fleet(MeterFleetSpec(meter_count=4, hes_vendor="landis_gyr"))
         slice_spec = HesSliceDispatchSpec(
             slice_id="slc_lg_01",
             job_id="ext_lg_01",
             correlation_id="corr_lg_01",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             hes_endpoint_key="hes-east-01",
             meter_serials=tuple(a.meter_serial for a in assets),
             range_start_utc=datetime(2026, 6, 1, 0, 0, tzinfo=UTC),
@@ -117,7 +116,7 @@ async def test_landis_sim_connector_recovers_from_429_drops_bronze_csv(
             DeviceControlCommand(
                 command_id="cmd_lg_1",
                 correlation_id="corr_cmd_1",
-                hes_vendor=HesVendor.LANDIS_GYR.value,
+                hes_vendor="landis_gyr",
                 hes_endpoint_key="hes-east-01",
                 meter_serial=assets[0].meter_serial,
                 hes_device_id=f"DEV-{assets[0].meter_serial}",
@@ -178,7 +177,7 @@ async def test_landis_sim_rejects_malformed_json_cwe22_slice_id_invalid_time_ran
 @pytest.mark.integration
 async def test_landis_cmep_generator_quarantines_all_injected_edge_cases(tmp_path: Path) -> None:
     storage = FileSystemObjectStorage(tmp_path / "lg_vee")
-    assets = build_meter_fleet(MeterFleetSpec(meter_count=4, hes_vendor=HesVendor.LANDIS_GYR))
+    assets = build_meter_fleet(MeterFleetSpec(meter_count=4, hes_vendor="landis_gyr"))
     gen_csv = generate_cmep_csv_bytes(
         IntervalGenerationSpec(
             meter_serials=tuple(a.meter_serial for a in assets),
@@ -220,7 +219,7 @@ async def test_landis_cmep_generator_quarantines_all_injected_edge_cases(tmp_pat
                 bronze_uri=bronze_uri,
                 context=BatchIngestContext(
                     batch_id="bat_lg_vee",
-                    hes_vendor=HesVendor.LANDIS_GYR,
+                    hes_vendor="landis_gyr",
                     hes_endpoint_key="hes-east-01",
                     source_filename="bat_lg_vee.csv",
                     partition_date_utc=datetime(2026, 6, 1, tzinfo=UTC),
@@ -263,7 +262,7 @@ def test_landis_cmep_generator_parses_daily_billing_rollover_pairs() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="bat_lg_roll",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="hes-east-01",
         source_filename="landis.csv",
     )
@@ -303,7 +302,7 @@ async def test_itron_soap_simulator_validates_ws_security_drops_bronze_xml(tmp_p
                 slice_id="slc_itr_01",
                 job_id="ext_itr_01",
                 correlation_id="corr_itr_01",
-                hes_vendor=HesVendor.ITRON.value,
+                hes_vendor="itron",
                 hes_endpoint_key="itron-west",
                 meter_serials=("ITR-001", "ITR-002"),
                 range_start_utc=datetime(2026, 6, 1, 0, 0, tzinfo=UTC),
@@ -318,7 +317,7 @@ async def test_itron_soap_simulator_validates_ws_security_drops_bronze_xml(tmp_p
                 slice_id="slc_itr_02",
                 job_id="ext_itr_01",
                 correlation_id="corr_itr_02",
-                hes_vendor=HesVendor.ITRON.value,
+                hes_vendor="itron",
                 hes_endpoint_key="itron-west",
                 meter_serials=("ITR-001", "ITR-002"),
                 range_start_utc=datetime(2026, 6, 1, 0, 0, tzinfo=UTC),
@@ -333,7 +332,7 @@ async def test_itron_soap_simulator_validates_ws_security_drops_bronze_xml(tmp_p
             DeviceControlCommand(
                 command_id="cmd_itr_1",
                 correlation_id="corr_cmd_itr",
-                hes_vendor=HesVendor.ITRON.value,
+                hes_vendor="itron",
                 hes_endpoint_key="itron-west",
                 meter_serial="ITR-001",
                 hes_device_id="DEV-ITR-1",
@@ -463,7 +462,7 @@ def test_itron_multispeak_xml_generator_parses_all_injected_rows() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="bat_itr_xml",
-        hes_vendor=HesVendor.ITRON,
+        hes_vendor="itron",
         hes_endpoint_key="itron-west",
         source_filename="itr.xml",
     )
@@ -485,7 +484,7 @@ async def test_zonos_sim_connector_dispatches_extracts_commands() -> None:
                 slice_id="slc_zon_01",
                 job_id="ext_zon_01",
                 correlation_id="corr_zon_01",
-                hes_vendor=HesVendor.ZONOS.value,
+                hes_vendor="zonos",
                 hes_endpoint_key="zonos-india",
                 meter_serials=("ZON-001", "ZON-002"),
                 range_start_utc=datetime(2026, 10, 1, 0, 0, tzinfo=UTC),
@@ -499,7 +498,7 @@ async def test_zonos_sim_connector_dispatches_extracts_commands() -> None:
             DeviceControlCommand(
                 command_id="cmd_zon_1",
                 correlation_id="corr_zon_cmd",
-                hes_vendor=HesVendor.ZONOS.value,
+                hes_vendor="zonos",
                 hes_endpoint_key="zonos-india",
                 meter_serial="ZON-001",
                 hes_device_id="DEV-ZON-1",
@@ -529,7 +528,7 @@ def test_zonos_profile_generator_streams_multiple_chunks_for_parser() -> None:
     profile_bytes = b"".join(chunks)
     ctx = BatchIngestContext(
         batch_id="bat_zon_01",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos-india",
         source_filename="zonos.json",
     )
@@ -552,7 +551,7 @@ async def test_siemens_sim_connector_dispatches_extracts_commands() -> None:
                 slice_id="slc_sie_01",
                 job_id="ext_sie_01",
                 correlation_id="corr_sie_01",
-                hes_vendor=HesVendor.SIEMENS.value,
+                hes_vendor="siemens",
                 hes_endpoint_key="siemens-eu",
                 meter_serials=("SIE-001",),
                 range_start_utc=datetime(2026, 6, 1, 0, 0, tzinfo=UTC),
@@ -566,7 +565,7 @@ async def test_siemens_sim_connector_dispatches_extracts_commands() -> None:
             DeviceControlCommand(
                 command_id="cmd_sie_1",
                 correlation_id="corr_sie_cmd",
-                hes_vendor=HesVendor.SIEMENS.value,
+                hes_vendor="siemens",
                 hes_endpoint_key="siemens-eu",
                 meter_serial="SIE-001",
                 hes_device_id="DEV-SIE-1",
@@ -600,7 +599,7 @@ def test_siemens_ndjson_generator_parses_wh_scaling_dst_rollover() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="bat_sie_01",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens-eu",
         source_filename="siemens.ndjson",
     )

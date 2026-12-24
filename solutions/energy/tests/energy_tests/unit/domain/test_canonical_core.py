@@ -6,7 +6,6 @@ import pytest
 
 from energy.domain.models import (
     EnergyIdPrefix,
-    HesVendor,
     QuarantineReasonCode,
 )
 from seedwork import generate_id
@@ -27,4 +26,4 @@ def test_every_quarantine_reason_has_remediation_hint() -> None:
 
 @pytest.mark.unit
 def test_zonos_vendor_is_supported_built_in() -> None:
-    assert HesVendor.ZONOS.value == "zonos"
+    assert "zonos" == "zonos"

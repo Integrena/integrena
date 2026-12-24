@@ -8,13 +8,12 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from energy.use_cases.replay.contracts import ReplayKind
 from energy.use_cases.replay.processors._base import (
     _BaseStageReplayProcessor,
     _not_found_error,
     _ResolvedStageTarget,
 )
-from replay import ReplayStage, ReplayTargetType
+from replay import ReplayKind, ReplayStage, ReplayTargetType
 from seedwork import ConflictError, DomainError, JsonDict, Result, TransientError
 
 

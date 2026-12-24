@@ -13,20 +13,19 @@ from connections import (
     ConnectionRepositoryPort,
     ConnectionSpec,
     ConnectionStatus,
+    PlatformConnectionCategory,
 )
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
-    ConnectionCategory,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
+    EnergyConnectionCategory,
     HesDispatchMode,
-    HesVendor,
 )
 from energy.use_cases.remote_disconnection.dispatchers import (
     MdmCommandCallbackAdapter,
@@ -106,7 +105,7 @@ def _make_connection(
     *,
     conn_id: str,
     slug: str,
-    category: ConnectionCategory,
+    category: str,
     vendor: str,
     endpoint_url: str,
 ) -> ConnectionSpec:
@@ -115,7 +114,7 @@ def _make_connection(
         id=conn_id,
         slug=slug,
         name=slug,
-        category=category.value,
+        category=str(category),
         vendor=vendor,
         protocol=ConnectionProtocol.REST,
         auth_type=ConnectionAuthType.NONE,
@@ -168,7 +167,7 @@ async def test_cis_simulator_returns_live_billing_overrides() -> None:
     cis_conn = _make_connection(
         conn_id="conn_cis_1",
         slug="sap-isu-cis",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         endpoint_url="http://simulator.local",
     )
@@ -229,11 +228,11 @@ async def test_cis_simulator_billing_overrides_http_endpoint_updates_state() -> 
 @pytest.mark.integration
 async def test_hes_itron_simulator_executes_sync_terminal_disconnect() -> None:
     registry = UtilityAssetRegistry(scale=FleetScale.MINI)
-    itron_sim = HesComponentSimulator(hes_vendor=HesVendor.ITRON, registry=registry)
+    itron_sim = HesComponentSimulator(hes_vendor="itron", registry=registry)
     hes_conn = _make_connection(
         conn_id="conn_hes_itron",
         slug="itron-openway",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="itron",
         endpoint_url="http://simulator.local",
     )
@@ -264,11 +263,11 @@ async def test_hes_itron_simulator_executes_sync_terminal_disconnect() -> None:
 @pytest.mark.integration
 async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None:
     registry = UtilityAssetRegistry(scale=FleetScale.MINI)
-    landis_sim = HesComponentSimulator(hes_vendor=HesVendor.LANDIS_GYR, registry=registry)
+    landis_sim = HesComponentSimulator(hes_vendor="landis_gyr", registry=registry)
     hes_conn = _make_connection(
         conn_id="conn_hes_lg",
         slug="landis-gyr-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="landis_gyr",
         endpoint_url="http://simulator.local",
     )
@@ -320,12 +319,12 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
 @pytest.mark.integration
 async def test_hes_landis_simulator_reports_sync_relay_fault() -> None:
     registry = UtilityAssetRegistry(scale=FleetScale.MINI)
-    landis_sim = HesComponentSimulator(hes_vendor=HesVendor.LANDIS_GYR, registry=registry)
+    landis_sim = HesComponentSimulator(hes_vendor="landis_gyr", registry=registry)
     landis_sim.command_state.set_meter_behavior("MTR-FAULT", HesCommandBehavior.RELAY_FAULT)
     hes_conn = _make_connection(
         conn_id="conn_hes_lg",
         slug="landis-gyr-hes",
-        category=ConnectionCategory.HES,
+        category=EnergyConnectionCategory.HES,
         vendor="landis_gyr",
         endpoint_url="http://simulator.local",
     )
@@ -358,7 +357,7 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
     mdm_conn = _make_connection(
         conn_id="conn_mdm_1",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         vendor="oracle",
         endpoint_url="http://simulator.local",
     )
@@ -367,10 +366,10 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
         id="dbat_cb001",
         external_batch_id="MDM-BATCH-99",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         callback_target="http://simulator.local/command-callbacks",
         status=DeviceCommandBatchStatus.COMPLETED,
         temporal_workflow_id="remote-disconnect-dbat_cb001",

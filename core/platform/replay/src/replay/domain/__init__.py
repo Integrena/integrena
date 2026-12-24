@@ -7,12 +7,13 @@ from replay.domain.dtos import (
     ReplayPreviewRequestDTO,
     ReplayPreviewResponseDTO,
 )
-from replay.domain.enums import ReplayStage, ReplayStatus, ReplayTargetType
+from replay.domain.enums import ReplayKind, ReplayStage, ReplayStatus, ReplayTargetType
 
 __all__ = [
     "ExecuteReplayCommandDTO",
     "ReplayAuditRecord",
     "ReplayExecutionResultDTO",
+    "ReplayKind",
     "ReplayPreviewRequestDTO",
     "ReplayPreviewResponseDTO",
     "ReplayStage",

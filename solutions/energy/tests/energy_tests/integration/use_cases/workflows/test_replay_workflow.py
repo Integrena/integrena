@@ -25,17 +25,14 @@ from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     ExtractionSlice,
     ExtractionSliceStatus,
-    GemEntityType,
-    HesVendor,
     MeterHesBinding,
     QuarantineReasonCode,
     ServiceOrder,
     ServiceOrderStatus,
     ServiceOrderType,
-    TargetSystem,
 )
 from energy.domain.vee.schemas.arrow_schemas import (
     QUARANTINE_READINGS_SCHEMA,
@@ -43,9 +40,9 @@ from energy.domain.vee.schemas.arrow_schemas import (
 )
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
 from energy.use_cases.replay.activities import ReplayActivities
-from energy.use_cases.replay.contracts import ReplayKind, ReplayWorkflowInput
+from energy.use_cases.replay.contracts import ReplayWorkflowInput
 from energy.use_cases.replay.workflow import ReplayWorkflow
-from seedwork import DomainError, Result
+from seedwork import DomainError, ReplayKind, Result
 from temporal import WorkflowCatalog, WorkflowTaskQueue, build_default_worker
 
 from ._fakes import (
@@ -176,10 +173,10 @@ async def test_replay_stage0_dispatches_hes_connector_updates_slice() -> None:
     extraction_repo = InMemoryExtractionJobRepo()
     await extraction_repo.save_slices((slc,))
     hes_connector = FakeHesConnector("landis_gyr")
-    meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
+    meter = make_meter_asset("LG-100001", "landis_gyr", "lg-west-01")
     binding = MeterHesBinding.create(
         meter_serial="LG-100001",
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg-west-01",
         hes_device_id="dev-LG-100001",
     ).unwrap()
@@ -225,7 +222,7 @@ async def test_replay_stage1_bronze_reprocesses_into_silver_parquet() -> None:
         received_at_utc=datetime(2026, 6, 1, 0, 20, tzinfo=UTC),
         correlation_id="corr-bronze-1",
     ).unwrap()
-    meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
+    meter = make_meter_asset("LG-100001", "landis_gyr", "lg-west-01")
     activities = ReplayActivities(
         extraction_job_repo=InMemoryExtractionJobRepo(),
         object_storage=storage,
@@ -253,7 +250,7 @@ async def test_replay_stage1_bronze_reprocesses_into_silver_parquet() -> None:
 async def test_replay_stage2_quarantine_applies_override_promotes_to_silver() -> None:
     q_uri = "quarantine/landis_gyr/2026/06/01/ig_bat_q1.parquet"
     storage = InMemoryObjectStorage({q_uri: _sample_quarantine_parquet_bytes("UNKNOWN-MTR-999")})
-    meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
+    meter = make_meter_asset("LG-100001", "landis_gyr", "lg-west-01")
     activities = ReplayActivities(
         extraction_job_repo=InMemoryExtractionJobRepo(),
         object_storage=storage,
@@ -323,7 +320,7 @@ async def test_replay_stage2_quarantine_multi_row_requires_selector_targets_sing
     )
     q_uri = "quarantine/landis_gyr/2026/06/01/ig_bat_q2.parquet"
     storage = InMemoryObjectStorage({q_uri: table_to_parquet_bytes(two_row_table)})
-    meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
+    meter = make_meter_asset("LG-100001", "landis_gyr", "lg-west-01")
     activities = ReplayActivities(
         extraction_job_repo=InMemoryExtractionJobRepo(),
         object_storage=storage,
@@ -378,9 +375,9 @@ async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
     erp_entry = DeliveryLedgerEntry(
         id="ig_dlv_sap_failed",
         idempotency_key="sap:so:CIS-SO-900",
-        target_system=TargetSystem.SAP_ISU.value,
+        target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        entity_type=GemEntityType.SERVICE_ORDER,
+        entity_type=EnergyEntity.SERVICE_ORDER,
         entity_id=order.id,
         status=DeliveryStatus.FAILED,
         attempt_count=1,
@@ -397,9 +394,9 @@ async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
     mdm_entry = DeliveryLedgerEntry(
         id="ig_dlv_mdm_failed",
         idempotency_key="mdm:batch:b1",
-        target_system=TargetSystem.ORACLE_MDM.value,
+        target_system="oracle_mdm",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.BATCH,
+        entity_type=EnergyEntity.BATCH,
         entity_id="ig_bat_1",
         contains_pii=False,
         status=DeliveryStatus.FAILED,
@@ -415,8 +412,8 @@ async def test_replay_stage3_redelivers_failed_erp_mdm_entries() -> None:
         error_detail="MDM timeout",
     )
 
-    sap_conn = FakeErpConnector(target_system=TargetSystem.SAP_ISU.value)
-    mdm_adapter = FakeMdmEgress(target_system=TargetSystem.ORACLE_MDM.value)
+    sap_conn = FakeErpConnector(target_system="sap_isu")
+    mdm_adapter = FakeMdmEgress(target_system="oracle_mdm")
     activities = ReplayActivities(
         extraction_job_repo=InMemoryExtractionJobRepo(),
         object_storage=InMemoryObjectStorage(),
@@ -469,10 +466,10 @@ async def test_replay_workflow_executes_durably_in_temporal() -> None:
     extraction_repo = InMemoryExtractionJobRepo()
     await extraction_repo.save_slices((slc,))
     hes_connector = FakeHesConnector("landis_gyr")
-    meter = make_meter_asset("LG-100001", HesVendor.LANDIS_GYR, "lg-west-01")
+    meter = make_meter_asset("LG-100001", "landis_gyr", "lg-west-01")
     binding = MeterHesBinding.create(
         meter_serial="LG-100001",
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg-west-01",
         hes_device_id="dev-LG-100001",
     ).unwrap()

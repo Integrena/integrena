@@ -13,7 +13,6 @@ import pyarrow as pa
 import pytest
 
 from energy.domain.models import (
-    HesVendor,
     MeterAssetVeeSnapshot,
 )
 from energy.domain.vee.coalescer import MicroBatchCoalescer
@@ -333,15 +332,15 @@ def test_meter_asset_snapshot_schema_uses_decimal128_18_6_multiplier() -> None:
 
 @pytest.mark.unit
 def test_vendor_parser_registry_enforces_explicit_replace_method() -> None:
-    p1 = _DummyVendorParser(HesVendor.SENSUS.value, label="v1")
-    p2 = _DummyVendorParser(HesVendor.SENSUS.value, label="v2")
+    p1 = _DummyVendorParser("sensus", label="v1")
+    p2 = _DummyVendorParser("sensus", label="v2")
     registry = VendorParserRegistry((p1,))
 
-    assert registry.resolve(HesVendor.SENSUS).unwrap() is p1
+    assert registry.resolve("sensus").unwrap() is p1
     dup = registry.register(p2)
     assert dup.is_err
     assert dup.unwrap_err().code == "DUPLICATE_VENDOR_KEY"
 
     registry.register_or_replace(p2).unwrap()
-    assert registry.resolve(HesVendor.SENSUS).unwrap() is p2
+    assert registry.resolve("sensus").unwrap() is p2
     assert registry.resolve("unknown_hes").unwrap_err().code == "UNSUPPORTED_HES_VENDOR"

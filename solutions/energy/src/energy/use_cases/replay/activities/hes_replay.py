@@ -12,18 +12,17 @@ from temporalio import activity
 
 from connectors.runtime.outbound import HesConnectorRegistry, HesSliceDispatchSpec
 from energy.domain.models import (
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     ExtractionJobRepositoryPort,
     ExtractionSliceStatus,
     MeterHesBindingRepositoryPort,
 )
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from replay import REPLAY_ID_PREFIX
-from seedwork import ConflictError, JsonDict, NotFoundError, generate_id
+from seedwork import ConflictError, JsonDict, NotFoundError, ReplayKind, generate_id
 from storage import ObjectStoragePort
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
@@ -143,7 +142,7 @@ async def execute_slice_replay(
         range_end_utc=slc.slice_end_utc,
         callback_url=None,
         idempotency_key=f"replay:slice:{slc.id}:{replay_suffix}",
-        entity_type=EnergyCanonicalEntityCode.EXTRACTION_SLICE.value,
+        entity_type=EnergyEntity.EXTRACTION_SLICE.value,
         contains_pii=False,
     )
     dispatch_res = await conn_res.unwrap().dispatch_interval_extract(spec)

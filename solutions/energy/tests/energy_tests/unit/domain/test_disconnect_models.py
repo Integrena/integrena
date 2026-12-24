@@ -6,10 +6,10 @@ from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
+from connections import ConnectionProtocol
 from energy.domain.models import (
     CalendarEventKind,
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
@@ -76,10 +76,10 @@ def test_device_command_batch_state_machine_invariants() -> None:
     assert DeviceCommandBatch.create(
         external_batch_id=" ",
         source_system="mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=1),
         total_count=1,
         temporal_workflow_id="wf-1",
@@ -88,10 +88,10 @@ def test_device_command_batch_state_machine_invariants() -> None:
     assert DeviceCommandBatch.create(
         external_batch_id="B-1",
         source_system="mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now - timedelta(minutes=1),
         total_count=1,
         temporal_workflow_id="wf-1",
@@ -100,10 +100,10 @@ def test_device_command_batch_state_machine_invariants() -> None:
     assert DeviceCommandBatch.create(
         external_batch_id="B-1",
         source_system="mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=1),
         total_count=0,
         temporal_workflow_id="wf-1",
@@ -113,10 +113,10 @@ def test_device_command_batch_state_machine_invariants() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="B-OK",
         source_system="mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=2,
         temporal_workflow_id="wf-ok",
@@ -168,10 +168,10 @@ def test_device_command_state_machine_invariants() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="B-CMD",
         source_system="mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         expires_at_utc=now + timedelta(hours=2),
         total_count=2,
         temporal_workflow_id="wf-cmd",
@@ -208,7 +208,7 @@ def test_device_command_state_machine_invariants() -> None:
         waiting.mark_dispatched_async(
             hes_vendor="landis_gyr",
             hes_connection_id=None,
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_device_id="D1",
             hes_command_id="H1",
             hes_delivery_ledger_id=None,
@@ -222,7 +222,7 @@ def test_device_command_state_machine_invariants() -> None:
         waiting.mark_dispatched_async(
             hes_vendor="",
             hes_connection_id=None,
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_device_id="D1",
             hes_command_id="H1",
             hes_delivery_ledger_id=None,
@@ -236,7 +236,7 @@ def test_device_command_state_machine_invariants() -> None:
     dispatched = waiting.mark_dispatched_async(
         hes_vendor="landis_gyr",
         hes_connection_id="ig_con_1",
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="D1",
         hes_command_id="H1",
         hes_delivery_ledger_id=None,
@@ -255,7 +255,7 @@ def test_device_command_state_machine_invariants() -> None:
         dispatched.mark_dispatched_async(
             hes_vendor="landis_gyr",
             hes_connection_id="ig_con_1",
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_device_id="D1",
             hes_command_id="H2",
             hes_delivery_ledger_id=None,
@@ -298,7 +298,7 @@ def test_device_command_state_machine_invariants() -> None:
         done.mark_dispatched_async(
             hes_vendor="landis_gyr",
             hes_connection_id="ig_con_1",
-            hes_transport=CommandTransport.REST,
+            hes_transport=ConnectionProtocol.REST,
             hes_device_id="D1",
             hes_command_id="H3",
             hes_delivery_ledger_id=None,

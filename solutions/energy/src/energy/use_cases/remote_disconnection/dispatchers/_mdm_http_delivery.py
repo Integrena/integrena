@@ -13,8 +13,8 @@ from connections import (
 )
 from delivery_ledger import DeliveryExecutorPort, DeliveryReceipt
 from energy.domain.models import (
-    ConnectionCategory,
     DeviceCommandBatch,
+    EnergyConnectionCategory,
 )
 from energy.use_cases.remote_disconnection.dispatchers._mdm_payload import normalized_origin
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
@@ -40,7 +40,7 @@ def _resolve_mdm_http_target(
         c
         for c in all_conns
         if c.status is ConnectionStatus.ACTIVE
-        and c.category == ConnectionCategory.MDM.value
+        and c.category == EnergyConnectionCategory.MDM.value
         and c.protocol in (ConnectionProtocol.REST, ConnectionProtocol.WEBHOOK)
     ]
     mdm_conn = next((c for c in active_mdm_http_conns if c.slug == source_slug), None)

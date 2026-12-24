@@ -30,9 +30,9 @@ from energy.domain.catalog import (
 )
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
-    DataExplorerEntityKey,
     DeviceCommandRepositoryPort,
     DisconnectPolicyRepositoryPort,
+    EnergyEntity,
     ObisCatalogProviderPort,
     ObisCatalogRepositoryPort,
 )
@@ -160,7 +160,7 @@ def build_energy_test_app(
             audit_store=platform_ops_store,
             connection_repo=connection_repo,
             custom_readers={
-                DataExplorerEntityKey.INTERVAL_READINGS.value: IntervalReadingEntityReader(
+                EnergyEntity.INTERVAL_READINGS.explorer_key: IntervalReadingEntityReader(
                     ops_store=energy_ops_store,
                     silver_query=silver_query,
                     connection_repo=connection_repo,

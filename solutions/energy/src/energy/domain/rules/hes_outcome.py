@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from energy.domain.models.enums import DeviceCommandStatus, DisconnectReasonCode
+from energy.domain.models import DeviceCommandStatus, DisconnectReasonCode
 
 HES_SUCCESS_STATUS_TOKENS: frozenset[str] = frozenset(
     {"SUCCEEDED", "SUCCESS", "DISCONNECTED", "COMPLETED", "OK"}

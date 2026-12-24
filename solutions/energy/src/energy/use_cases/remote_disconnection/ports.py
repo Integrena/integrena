@@ -8,7 +8,6 @@ from typing import Protocol
 
 from delivery_ledger.domain import DeliveryReceipt
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
@@ -17,7 +16,7 @@ from energy.domain.models import (
     HesDispatchMode,
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
-from seedwork import DomainError, Result
+from seedwork import ConnectionProtocol, DomainError, Result
 
 
 def _require_aware(dt: datetime, name: str) -> None:
@@ -31,7 +30,7 @@ class HesCommandDispatchResult:
 
     hes_vendor: str
     hes_connection_id: str | None
-    hes_transport: CommandTransport
+    hes_transport: ConnectionProtocol
     hes_command_id: str
     dispatch_mode: HesDispatchMode
     dispatched_at_utc: datetime

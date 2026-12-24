@@ -10,7 +10,6 @@ from temporalio.testing import WorkflowEnvironment
 
 from energy.domain.models import (
     GridTopology,
-    HesVendor,
     UtilityTopic,
 )
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
@@ -48,7 +47,7 @@ def _valid_outage_bytes() -> bytes:
 @pytest.mark.narrow_integration
 async def test_outage_batch_workflow_processes_valid_messages_rejecting_corrupt() -> None:
     asset_repo = InMemoryMeterAssetRepo(
-        [make_meter_asset("M-100", HesVendor.LANDIS_GYR, "lg-1")],
+        [make_meter_asset("M-100", "landis_gyr", "lg-1")],
         topologies=(
             GridTopology.create(
                 service_point_code="SP-10",
@@ -115,7 +114,7 @@ async def test_outage_batch_workflow_processes_valid_messages_rejecting_corrupt(
 @pytest.mark.narrow_integration
 async def test_outage_batch_workflow_history_replays_deterministically() -> None:
     asset_repo = InMemoryMeterAssetRepo(
-        [make_meter_asset("M-100", HesVendor.LANDIS_GYR, "lg-1")],
+        [make_meter_asset("M-100", "landis_gyr", "lg-1")],
         topologies=(
             GridTopology.create(
                 service_point_code="SP-10",

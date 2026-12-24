@@ -10,7 +10,6 @@ import pyarrow as pa
 import structlog
 
 from energy.domain.models import (
-    HesVendor,
     MeterAssetVeeSnapshot,
     ObisMappingRegistry,
 )
@@ -87,11 +86,7 @@ class PolarsPreVeeEngine:
         if ts_res.is_err:
             return Result.fail(ts_res.unwrap_err())
         timestamp_now = ts_res.unwrap()
-        hes_vendor_str = (
-            context.hes_vendor.value
-            if isinstance(context.hes_vendor, HesVendor)
-            else str(context.hes_vendor)
-        )
+        hes_vendor_str = context.hes_vendor.strip().lower()
 
         raw_row_count = raw_table.num_rows
         if raw_row_count == 0:

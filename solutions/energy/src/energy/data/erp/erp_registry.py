@@ -6,7 +6,6 @@ from collections.abc import Sequence
 
 from connectors.runtime.outbound import KeyedAdapterRegistry
 from energy.data.erp.ports import ErpConnectorPort
-from energy.domain.models import TargetSystem
 from seedwork import DomainError, Result
 
 
@@ -31,7 +30,7 @@ class ErpConnectorRegistry:
     def register_or_replace(self, connector: ErpConnectorPort) -> Result[None, DomainError]:
         return self._inner.register_or_replace(connector)
 
-    def resolve(self, target_system: TargetSystem | str) -> Result[ErpConnectorPort, DomainError]:
+    def resolve(self, target_system: str) -> Result[ErpConnectorPort, DomainError]:
         return self._inner.resolve(target_system)
 
     @property

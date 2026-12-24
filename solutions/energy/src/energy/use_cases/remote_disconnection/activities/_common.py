@@ -8,10 +8,10 @@ from typing import NoReturn
 
 from temporalio import activity
 
+from connections import ConnectionProtocol
 from energy.domain.models import (
     CalendarEventKind,
     CommandResponseMode,
-    CommandTransport,
     DeviceCommandType,
 )
 from seedwork import DomainError, RateLimitedError, TransientError
@@ -75,11 +75,11 @@ def parse_optional_iso_utc(raw: object) -> datetime | None:
     return parsed.astimezone(UTC)
 
 
-def parse_command_transport(raw: object, default: CommandTransport) -> CommandTransport:
-    """Parse a CommandTransport string falling back to default on invalid/missing values."""
+def parse_command_transport(raw: object, default: ConnectionProtocol) -> ConnectionProtocol:
+    """Parse a ConnectionProtocol string falling back to default on invalid/missing values."""
     if isinstance(raw, str) and raw.strip():
         try:
-            return CommandTransport(raw.strip().upper())
+            return ConnectionProtocol(raw.strip().upper())
         except ValueError:
             return default
     return default

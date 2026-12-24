@@ -9,7 +9,6 @@ from datetime import UTC, datetime
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import TargetSystem
 from seedwork import DomainError, Result
 from simulators.common.chaos import ChaosEngine, ChaosPolicy
 from simulators.common.discovery_routes import (
@@ -103,7 +102,7 @@ def create_oms_core_simulator_app(
     ) -> Response:
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.OMS.value.upper(),
+            vendor_label="oms".upper(),
         )
         if fault is not None:
             return fault

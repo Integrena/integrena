@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from temporalio import activity
 
-from energy.domain.models import GemEntityType
+from energy.domain.models import EnergyEntity
 from entity_map import GlobalEntityMapRepositoryPort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 from temporal.parent_wait import ParentLinkCheckRequestDto, ParentLinkCheckResultDto
@@ -25,7 +25,7 @@ class GemCrosswalkActivities:
     ) -> ParentLinkCheckResultDto:
         """Check whether a required parent entity already exists in GEM for the target system."""
         try:
-            parent_type = GemEntityType(req.parent_entity_type.strip().upper())
+            parent_type = EnergyEntity(req.parent_entity_type.strip().upper())
         except ValueError:
             raise_temporal_non_retryable_error(
                 code="INVALID_ENTITY_TYPE",

@@ -9,7 +9,7 @@ import pytest
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
 from energy.domain.catalog import ENERGY_DELIVERY_WORKFLOW_ID_RULES
 from energy.domain.models import (
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     MeterEvent,
     MeterEventCategory,
     MeterEventSeverity,
@@ -53,7 +53,7 @@ def test_escalation_delivery_workflow_id_preserves_workflow_id_directly() -> Non
         idempotency_key="oms:esc:wf-esc-1:feeder:FDR-1:abcd1234",
         target_system="oms",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER,
+        entity_type=EnergyEntity.METER_EVENT_CLUSTER,
         entity_id="FDR-1",
         contains_pii=False,
         correlation_id="outage-escalation-sweep:2026-12-08T12:00:00+00:00",
@@ -75,7 +75,7 @@ def test_escalation_delivery_workflow_id_preserves_workflow_id_directly() -> Non
         idempotency_key="oms:rt:feeder:FDR-1:abcd1234",
         target_system="oms",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER,
+        entity_type=EnergyEntity.METER_EVENT_CLUSTER,
         entity_id="FDR-1",
         contains_pii=False,
         correlation_id="batchhash123",
@@ -94,7 +94,7 @@ def test_escalation_delivery_workflow_id_preserves_workflow_id_directly() -> Non
         idempotency_key="oms:rt:feeder:FDR-1:replay123",
         target_system="oms",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.METER_EVENT_CLUSTER,
+        entity_type=EnergyEntity.METER_EVENT_CLUSTER,
         entity_id="FDR-1",
         contains_pii=False,
         correlation_id="wf-replay-01J9TEST",

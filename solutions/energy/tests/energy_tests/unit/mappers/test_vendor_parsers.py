@@ -11,7 +11,6 @@ import pyarrow as pa
 import pytest
 
 from energy.domain.models import (
-    HesVendor,
     ProfileType,
     QualityFlag,
 )
@@ -35,7 +34,7 @@ from seedwork import DomainError, Result
 class _CustomSensusParser:
     @property
     def vendor_key(self) -> str:
-        return HesVendor.SENSUS.value
+        return "sensus"
 
     def parse_stream(
         self,
@@ -57,10 +56,10 @@ class _NonSeekableBytes(io.BytesIO):
 def test_default_vendor_parser_registry_resolves_all_builtin_vendors() -> None:
     registry = default_vendor_parser_registry()
     for vendor in (
-        HesVendor.ZONOS,
-        HesVendor.LANDIS_GYR,
-        HesVendor.ITRON,
-        HesVendor.SIEMENS,
+        "zonos",
+        "landis_gyr",
+        "itron",
+        "siemens",
         GENERIC_VENDOR_KEY,
     ):
         assert registry.resolve(vendor).is_ok
@@ -71,7 +70,7 @@ def test_default_vendor_parser_registry_resolves_all_builtin_vendors() -> None:
 def test_default_vendor_parser_registry_supports_open_closed_extension() -> None:
     registry = default_vendor_parser_registry()
     assert registry.register(_CustomSensusParser()).is_ok
-    assert registry.resolve(HesVendor.SENSUS).is_ok
+    assert registry.resolve("sensus").is_ok
     dup = registry.register(_CustomSensusParser())
     assert dup.is_err
     assert dup.unwrap_err().code == "DUPLICATE_VENDOR_KEY"
@@ -127,7 +126,7 @@ def test_zonos_parser_handles_multi_envelope_multibyte_utf8_without_data_loss() 
     raw_bytes = json.dumps(payload_obj, ensure_ascii=False, indent=2).encode("utf-8")
     ctx = BatchIngestContext(
         batch_id="ig_bat_z_utf8",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos_utf8.json",
         default_profile_type=ProfileType.MONTHLY_BILLING,
@@ -158,7 +157,7 @@ def test_zonos_parser_handles_multi_envelope_multibyte_utf8_without_data_loss() 
 def test_zonos_parser_quarantines_malformed_envelopes_direct_records() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_z_edge",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="zonos_edge.json",
         default_meter_serial="MTR-FALLBACK",
@@ -210,7 +209,7 @@ def test_json_array_scanner_quarantines_truncated_mismatched_delimiter_without_c
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_json_bad",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="bad.json",
     )
@@ -241,7 +240,7 @@ def test_siemens_parser_preserves_zero_kwh_zero_voltage_zero_export() -> None:
     ).encode("utf-8")
     ctx = BatchIngestContext(
         batch_id="ig_bat_sie_zero",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="siemens.json",
     )
@@ -272,7 +271,7 @@ def test_siemens_parser_maps_unknown_status_to_raw_unvalidated() -> None:
     ).encode("utf-8")
     ctx = BatchIngestContext(
         batch_id="ig_bat_sie_unk",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="siemens.json",
     )
@@ -294,7 +293,7 @@ def test_siemens_parser_streams_energyip_xml_payload_preserves_small_wh_fixed_po
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_sie_xml",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="energyip.xml",
     )
@@ -323,7 +322,7 @@ def test_siemens_xml_respects_explicit_wh_unit_attribute() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_sie_wh",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="energyip.xml",
     )
@@ -348,7 +347,7 @@ def test_landis_gyr_parser_inherits_parent_serial_in_nested_multispeak_xml() -> 
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_lg_nested",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         source_filename="nested.xml",
     )
@@ -381,7 +380,7 @@ def test_xml_byte_span_handles_minified_single_line_self_closing_elements() -> N
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_itr_min",
-        hes_vendor=HesVendor.ITRON,
+        hes_vendor="itron",
         hes_endpoint_key="itron_east",
         source_filename="minified.xml",
     )
@@ -406,7 +405,7 @@ def test_xml_parser_rejects_doctype_xxe_declaration() -> None:
     xxe = b'<?xml version="1.0"?><!DOCTYPE foo [<!ENTITY xxe SYSTEM "file:///etc/passwd">]><MeterReadings/>'
     ctx = BatchIngestContext(
         batch_id="ig_bat_xxe",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         source_filename="xxe.xml",
     )
@@ -427,7 +426,7 @@ def test_xml_parser_blocks_doctype_smuggled_past_8kib_comment() -> None:
     )
     ctx = BatchIngestContext(
         batch_id="ig_bat_xxe_b7",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         source_filename="smuggled.xml",
     )
@@ -569,7 +568,7 @@ def test_canonical_generic_parser_blocks_parquet_bomb() -> None:
 def test_landis_gyr_parser_parses_dual_channel_json_rows() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_lg_json",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         source_filename="lg.json",
     )
@@ -600,7 +599,7 @@ def test_landis_gyr_parser_parses_dual_channel_json_rows() -> None:
 def test_landis_gyr_parser_parses_csv_rows() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_lg_csv",
-        hes_vendor=HesVendor.LANDIS_GYR,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="lg_north",
         source_filename="lg.csv",
     )
@@ -618,7 +617,7 @@ def test_landis_gyr_parser_parses_csv_rows() -> None:
 def test_itron_parser_parses_json_envelope() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_itr_json",
-        hes_vendor=HesVendor.ITRON,
+        hes_vendor="itron",
         hes_endpoint_key="itron_east",
         source_filename="itr.json",
     )
@@ -646,7 +645,7 @@ def test_itron_parser_parses_json_envelope() -> None:
 def test_itron_parser_parses_csv_rows() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_itr_csv",
-        hes_vendor=HesVendor.ITRON,
+        hes_vendor="itron",
         hes_endpoint_key="itron_east",
         source_filename="itr.csv",
     )
@@ -664,7 +663,7 @@ def test_itron_parser_parses_csv_rows() -> None:
 def test_siemens_parser_parses_csv_dual_channel_wh() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_sie_csv",
-        hes_vendor=HesVendor.SIEMENS,
+        hes_vendor="siemens",
         hes_endpoint_key="siemens_core",
         source_filename="sie.csv",
     )
@@ -683,7 +682,7 @@ def test_siemens_parser_parses_csv_dual_channel_wh() -> None:
 def test_parsers_reject_non_positive_chunk_size_or_non_seekable_stream() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_bad_args",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_main",
         source_filename="z.json",
     )

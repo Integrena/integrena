@@ -10,7 +10,6 @@ from energy.domain.models import (
     MeterAsset,
     MeterHesBinding,
     ServiceOrder,
-    TargetSystem,
     WorkOrder,
 )
 from seedwork import DomainError, Result
@@ -59,12 +58,12 @@ class _StubErpConnector:
 
 @pytest.mark.unit
 def test_erp_connector_registry_resolves_multi_erp_fsm_systems() -> None:
-    sap = _StubErpConnector(TargetSystem.SAP_ISU.value)
+    sap = _StubErpConnector("sap_isu")
     maximo = _StubErpConnector("maximo")
     registry = ErpConnectorRegistry((sap, maximo))
 
     assert registry.registered_systems == ("maximo", "sap_isu")
-    assert registry.resolve(TargetSystem.SAP_ISU).unwrap() is sap
+    assert registry.resolve("sap_isu").unwrap() is sap
     assert registry.resolve("  MAXIMO ").unwrap() is maximo
 
 

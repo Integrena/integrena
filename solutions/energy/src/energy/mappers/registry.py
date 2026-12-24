@@ -5,100 +5,100 @@ from __future__ import annotations
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from energy.domain.models import CanonicalSyncEntityType
+from energy.domain.models import EnergyEntity
 
-_APP_SOURCE_MAPPINGS: tuple[tuple[str, Mapping[str, CanonicalSyncEntityType]], ...] = (
+_APP_SOURCE_MAPPINGS: tuple[tuple[str, Mapping[str, EnergyEntity]], ...] = (
     (
         "sap_isu",
         {
-            "BusinessPartner": CanonicalSyncEntityType.CONSUMER,
-            "Consumers": CanonicalSyncEntityType.CONSUMER,
-            "Premise": CanonicalSyncEntityType.PREMISE,
-            "Premises": CanonicalSyncEntityType.PREMISE,
-            "Installation": CanonicalSyncEntityType.SERVICE_POINT,
-            "ServicePoints": CanonicalSyncEntityType.SERVICE_POINT,
-            "Device": CanonicalSyncEntityType.METER_ASSET,
-            "MeterAssets": CanonicalSyncEntityType.METER_ASSET,
-            "ServiceOrder": CanonicalSyncEntityType.SERVICE_ORDER,
-            "ServiceOrders": CanonicalSyncEntityType.SERVICE_ORDER,
-            "WorkOrder": CanonicalSyncEntityType.WORK_ORDER,
-            "WorkOrders": CanonicalSyncEntityType.WORK_ORDER,
+            "BusinessPartner": EnergyEntity.CONSUMER,
+            "Consumers": EnergyEntity.CONSUMER,
+            "Premise": EnergyEntity.PREMISE,
+            "Premises": EnergyEntity.PREMISE,
+            "Installation": EnergyEntity.SERVICE_POINT,
+            "ServicePoints": EnergyEntity.SERVICE_POINT,
+            "Device": EnergyEntity.METER_ASSET,
+            "MeterAssets": EnergyEntity.METER_ASSET,
+            "ServiceOrder": EnergyEntity.SERVICE_ORDER,
+            "ServiceOrders": EnergyEntity.SERVICE_ORDER,
+            "WorkOrder": EnergyEntity.WORK_ORDER,
+            "WorkOrders": EnergyEntity.WORK_ORDER,
         },
     ),
     (
         "oracle_ccb",
         {
-            "Accounts": CanonicalSyncEntityType.CONSUMER,
-            "Consumers": CanonicalSyncEntityType.CONSUMER,
-            "Premises": CanonicalSyncEntityType.PREMISE,
-            "ServicePoints": CanonicalSyncEntityType.SERVICE_POINT,
-            "MeterAssets": CanonicalSyncEntityType.METER_ASSET,
-            "ServiceOrders": CanonicalSyncEntityType.SERVICE_ORDER,
-            "WorkOrders": CanonicalSyncEntityType.WORK_ORDER,
+            "Accounts": EnergyEntity.CONSUMER,
+            "Consumers": EnergyEntity.CONSUMER,
+            "Premises": EnergyEntity.PREMISE,
+            "ServicePoints": EnergyEntity.SERVICE_POINT,
+            "MeterAssets": EnergyEntity.METER_ASSET,
+            "ServiceOrders": EnergyEntity.SERVICE_ORDER,
+            "WorkOrders": EnergyEntity.WORK_ORDER,
         },
     ),
     (
         "ibm_maximo",
         {
-            "WorkOrders": CanonicalSyncEntityType.WORK_ORDER,
-            "ServiceOrders": CanonicalSyncEntityType.SERVICE_ORDER,
+            "WorkOrders": EnergyEntity.WORK_ORDER,
+            "ServiceOrders": EnergyEntity.SERVICE_ORDER,
         },
     ),
     (
         "utility_oms",
         {
-            "WorkOrders": CanonicalSyncEntityType.WORK_ORDER,
-            "ServiceOrders": CanonicalSyncEntityType.SERVICE_ORDER,
+            "WorkOrders": EnergyEntity.WORK_ORDER,
+            "ServiceOrders": EnergyEntity.SERVICE_ORDER,
         },
     ),
     (
         "esri_gis",
         {
-            "NetworkTopology": CanonicalSyncEntityType.GRID_TOPOLOGY,
-            "GridTopology": CanonicalSyncEntityType.GRID_TOPOLOGY,
-            "Premises": CanonicalSyncEntityType.PREMISE,
+            "NetworkTopology": EnergyEntity.GRID_TOPOLOGY,
+            "GridTopology": EnergyEntity.GRID_TOPOLOGY,
+            "Premises": EnergyEntity.PREMISE,
         },
     ),
-    ("oracle_mdm", {"IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS}),
-    ("itron_ee", {"IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS}),
+    ("oracle_mdm", {"IntervalReadings": EnergyEntity.INTERVAL_READINGS}),
+    ("itron_ee", {"IntervalReadings": EnergyEntity.INTERVAL_READINGS}),
     (
         "itron",
         {
-            "EndpointBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "MeterHesBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS,
+            "EndpointBindings": EnergyEntity.METER_HES_BINDING,
+            "MeterHesBindings": EnergyEntity.METER_HES_BINDING,
+            "IntervalReadings": EnergyEntity.INTERVAL_READINGS,
         },
     ),
     (
         "landis_gyr",
         {
-            "EndpointBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "MeterHesBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS,
+            "EndpointBindings": EnergyEntity.METER_HES_BINDING,
+            "MeterHesBindings": EnergyEntity.METER_HES_BINDING,
+            "IntervalReadings": EnergyEntity.INTERVAL_READINGS,
         },
     ),
     (
         "siemens",
         {
-            "EndpointBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "MeterHesBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS,
+            "EndpointBindings": EnergyEntity.METER_HES_BINDING,
+            "MeterHesBindings": EnergyEntity.METER_HES_BINDING,
+            "IntervalReadings": EnergyEntity.INTERVAL_READINGS,
         },
     ),
     (
         "sensus",
         {
-            "EndpointBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "MeterHesBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS,
+            "EndpointBindings": EnergyEntity.METER_HES_BINDING,
+            "MeterHesBindings": EnergyEntity.METER_HES_BINDING,
+            "IntervalReadings": EnergyEntity.INTERVAL_READINGS,
         },
     ),
     (
         "zonos",
         {
-            "EndpointBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "MeterHesBindings": CanonicalSyncEntityType.METER_HES_BINDING,
-            "IntervalReadings": CanonicalSyncEntityType.INTERVAL_READINGS,
+            "EndpointBindings": EnergyEntity.METER_HES_BINDING,
+            "MeterHesBindings": EnergyEntity.METER_HES_BINDING,
+            "IntervalReadings": EnergyEntity.INTERVAL_READINGS,
         },
     ),
 )

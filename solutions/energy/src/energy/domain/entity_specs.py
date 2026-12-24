@@ -8,12 +8,9 @@ from energy.domain.entity_specs_ops import (
     METER_EVENTS_SPEC,
     SERVICE_ORDERS_SPEC,
     WORK_ORDERS_SPEC,
-)
-from energy.domain.models import (
-    CanonicalSyncEntityType,
-    DataExplorerEntityKey,
     EnergyFilterParam,
 )
+from energy.domain.models import EnergyEntity
 from runtime.entity_specs import (
     ColumnDataType,
     EntityColumnSpec,
@@ -27,11 +24,11 @@ from runtime.entity_specs import (
 )
 
 CONSUMERS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.CONSUMERS.value,
+    entity_key=EnergyEntity.CONSUMER.explorer_key,
     label="Consumers",
-    canonical_entity_type=CanonicalSyncEntityType.CONSUMER.value,
+    canonical_entity_type=EnergyEntity.CONSUMER.value,
     primary_key="account_number",
-    table_name=DataExplorerEntityKey.CONSUMERS.value,
+    table_name=EnergyEntity.CONSUMER.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=True,
     connection_id_column="source_connection_id",
@@ -69,11 +66,11 @@ CONSUMERS_SPEC = EntityTableSpec(
 )
 
 PREMISES_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.PREMISES.value,
+    entity_key=EnergyEntity.PREMISE.explorer_key,
     label="Premises",
-    canonical_entity_type=CanonicalSyncEntityType.PREMISE.value,
+    canonical_entity_type=EnergyEntity.PREMISE.value,
     primary_key="premise_code",
-    table_name=DataExplorerEntityKey.PREMISES.value,
+    table_name=EnergyEntity.PREMISE.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=True,
     connection_id_column="source_connection_id",
@@ -121,11 +118,11 @@ PREMISES_SPEC = EntityTableSpec(
 )
 
 SERVICE_POINTS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.SERVICE_POINTS.value,
+    entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
     label="Service Points",
-    canonical_entity_type=CanonicalSyncEntityType.SERVICE_POINT.value,
+    canonical_entity_type=EnergyEntity.SERVICE_POINT.value,
     primary_key="service_point_code",
-    table_name=DataExplorerEntityKey.SERVICE_POINTS.value,
+    table_name=EnergyEntity.SERVICE_POINT.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     connection_id_column="source_connection_id",
@@ -154,11 +151,11 @@ SERVICE_POINTS_SPEC = EntityTableSpec(
 )
 
 METER_ASSETS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.METER_ASSETS.value,
+    entity_key=EnergyEntity.METER_ASSET.explorer_key,
     label="Meter Assets",
-    canonical_entity_type=CanonicalSyncEntityType.METER_ASSET.value,
+    canonical_entity_type=EnergyEntity.METER_ASSET.value,
     primary_key="meter_serial",
-    table_name=DataExplorerEntityKey.METER_ASSETS.value,
+    table_name=EnergyEntity.METER_ASSET.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     non_pii_lineage_payload=True,
@@ -171,7 +168,7 @@ METER_ASSETS_SPEC = EntityTableSpec(
             param_name=EnergyFilterParam.HES_VENDOR.value,
             column_name=EnergyFilterParam.HES_VENDOR.value,
             normalize=FilterNormalization.LOWER,
-            related_table=DataExplorerEntityKey.METER_HES_BINDINGS.value,
+            related_table=EnergyEntity.METER_HES_BINDING.explorer_key,
             related_source_column="meter_serial",
             related_join_column="meter_serial",
         ),
@@ -205,11 +202,11 @@ METER_ASSETS_SPEC = EntityTableSpec(
 )
 
 METER_HES_BINDINGS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.METER_HES_BINDINGS.value,
+    entity_key=EnergyEntity.METER_HES_BINDING.explorer_key,
     label="Meter HES Bindings",
-    canonical_entity_type=CanonicalSyncEntityType.METER_HES_BINDING.value,
+    canonical_entity_type=EnergyEntity.METER_HES_BINDING.value,
     primary_key="meter_serial",
-    table_name=DataExplorerEntityKey.METER_HES_BINDINGS.value,
+    table_name=EnergyEntity.METER_HES_BINDING.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     non_pii_lineage_payload=True,
@@ -242,11 +239,11 @@ METER_HES_BINDINGS_SPEC = EntityTableSpec(
 )
 
 GRID_TOPOLOGY_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.GRID_TOPOLOGY.value,
+    entity_key=EnergyEntity.GRID_TOPOLOGY.explorer_key,
     label="Grid Topology",
-    canonical_entity_type=CanonicalSyncEntityType.GRID_TOPOLOGY.value,
+    canonical_entity_type=EnergyEntity.GRID_TOPOLOGY.value,
     primary_key="service_point_code",
-    table_name=DataExplorerEntityKey.GRID_TOPOLOGY.value,
+    table_name=EnergyEntity.GRID_TOPOLOGY.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     non_pii_lineage_payload=True,

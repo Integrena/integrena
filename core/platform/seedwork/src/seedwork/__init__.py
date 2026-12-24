@@ -23,6 +23,7 @@ from seedwork.events import DOMAIN_EVENT_ID_PREFIX, DomainEvent
 from seedwork.hashing import canonical_json_bytes, canonical_json_sha256
 from seedwork.ids import generate_id
 from seedwork.pagination import OpsPage
+from seedwork.protocols import ConnectionProtocol, ReplayKind
 from seedwork.result import Result
 from seedwork.types import (
     UNSET,
@@ -54,6 +55,7 @@ __all__ = [
     "AuthorizationError",
     "CallableRef",
     "ConflictError",
+    "ConnectionProtocol",
     "CsvImportErrorCode",
     "DomainError",
     "DomainErrorProtocol",
@@ -68,6 +70,7 @@ __all__ = [
     "PayloadTooLargeError",
     "RateLimitedError",
     "ReadOnlyJsonValue",
+    "ReplayKind",
     "Result",
     "TransientError",
     "TtlCache",

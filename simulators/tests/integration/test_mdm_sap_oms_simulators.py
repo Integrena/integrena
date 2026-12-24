@@ -13,7 +13,6 @@ from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.data.erp import SapIsuErpConnector
 from energy.domain.models import (
-    HesVendor,
     InboundMeterEvent,
     MeterAsset,
     MeterEvent,
@@ -80,7 +79,7 @@ async def test_oracle_mdm_sap_isu_isolated_apps_prevent_chaos_idempotency_bleed(
         small_meta = BatchDeliveryMetadata(
             batch_id="bat_mdm_small",
             correlation_id="corr_mdm_1",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             record_count=3,
             payload_sha256=hashlib.sha256(small_payload).hexdigest(),
         )
@@ -128,7 +127,7 @@ async def test_oracle_mdm_verifies_claim_check_zstd_sha256_blocks_traversal(
         large_meta = BatchDeliveryMetadata(
             batch_id="bat_mdm_large",
             correlation_id="corr_mdm_2",
-            hes_vendor=HesVendor.ITRON.value,
+            hes_vendor="itron",
             record_count=100,
             payload_sha256=hashlib.sha256(large_payload).hexdigest(),
         )
@@ -355,7 +354,7 @@ async def test_oms_simulator_publishes_outage_cluster_reports_stats() -> None:
                 InboundMeterEvent(
                     external_event_id=f"EXT-OMS-{i}",
                     meter_serial=f"MTR-{i}",
-                    hes_vendor=HesVendor.LANDIS_GYR.value,
+                    hes_vendor="landis_gyr",
                     event_category=MeterEventCategory.OUTAGE,
                     detected_at_utc=now,
                     severity=MeterEventSeverity.FEEDER,

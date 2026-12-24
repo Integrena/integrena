@@ -19,6 +19,7 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 ### Criterion 1 — SOLID Principles, GOD Files & Open-Closed Discipline (CRITICAL / MAJOR)
 - **File-Size & SRP Gate (Inspect Full File, Not Just Diff!):**
   - Flag any backend source module `> 350` LOC (mandatory **MAJOR** if `> 450` LOC, **CRITICAL** if `> 800` LOC) unless it is a justified cohesive single aggregate/engine.
+  - Flag any global kitchen-sink `domain/models/enums.py` in `solutions/`, any duplicated Layer-1 platform enum (`ConnectionProtocol`, `PlatformConnectionCategory`, `ReplayKind`) inside `solutions/`, any overlapping entity-code enums, or any closed vendor enum (`HesVendor`, `TargetSystem`) inside vertical `domain/models/` as **MAJOR** — require co-located ownership per entity/use-case and direct Layer-1 reuse.
   - Flag any frontend React page/component `> 250` LOC, or any multi-domain hooks/schemas/HTTP repository god file, as **MAJOR/CRITICAL**.
   - Flag any test file `> 350` LOC or mixing unrelated domains/routers in a single test file as **MAJOR**.
 - **Open-Closed Dispatch:** Flag any `>= 4`-branch `if/elif` chain dispatching on entity type, vendor, protocol, or channel as **MAJOR** — require a typed `Protocol` + immutable `MappingProxyType` Registry or Strategy map.

@@ -9,7 +9,7 @@ from temporalio.testing import WorkflowEnvironment
 
 from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
-    GemEntityType,
+    EnergyEntity,
     WorkOrder,
     WorkOrderPriority,
     WorkOrderStatus,
@@ -48,7 +48,7 @@ async def test_work_order_sync_workflow_uses_existing_gem_parent_link() -> None:
     ).unwrap()
     gem_entry = GlobalEntityMapEntry(
         id=generate_id(EntityMapIdPrefix.GLOBAL_ENTITY_MAP),
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-LINKED",
         external_system="sap_isu",
         external_id="SAP-SP-10",

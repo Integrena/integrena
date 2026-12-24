@@ -8,8 +8,8 @@ import structlog
 
 from connections import ConnectionRepositoryPort
 from energy.data.read_models import EnergyOpsStorePort
-from energy.domain.entity_specs_ops import INTERVAL_READINGS_SPEC
-from energy.domain.models import ConnectionCategory, EnergyFilterParam
+from energy.domain.entity_specs_ops import INTERVAL_READINGS_SPEC, EnergyFilterParam
+from energy.domain.models import EnergyConnectionCategory
 from energy.domain.vee.ports import SilverQueryFilter, SilverReadingsQueryPort
 from runtime.entity_specs import PiiVisibilityMode, to_json_scalar
 from runtime.read_model_contracts import CustomEntityReaderPort
@@ -61,7 +61,7 @@ class IntervalReadingEntityReader(CustomEntityReaderPort):
                 return Result.ok(OpsPage(items=(), total_count=0))
             conn_vendor = conn.vendor.strip().lower()
             if (
-                conn.category == ConnectionCategory.HES
+                conn.category == EnergyConnectionCategory.HES
                 and requested_vendor is not None
                 and requested_vendor != conn_vendor
             ):

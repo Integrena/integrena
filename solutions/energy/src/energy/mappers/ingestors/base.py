@@ -7,7 +7,7 @@ from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 from typing import Protocol
 
-from energy.domain.models import CanonicalSyncEntityType
+from energy.domain.models import EnergyEntity
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
 
@@ -303,7 +303,7 @@ class EntityRecordIngestorPort(Protocol):
     """Strategy port normalizing and persisting one entity type into its canonical table."""
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType: ...
+    def entity_type(self) -> EnergyEntity: ...
 
     async def ingest_record(
         self,

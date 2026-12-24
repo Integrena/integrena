@@ -14,6 +14,7 @@ from connections import (
     ConnectionProtocol,
     ConnectionSpec,
     ConnectionTestStatus,
+    PlatformConnectionCategory,
     SqlAlchemyConnectionRepository,
     SqlAlchemyOAuth2TokenRepository,
     SqlAlchemySyncRunRepository,
@@ -25,8 +26,7 @@ from connections import (
 from energy.data.repositories import SqlAlchemyMeterAssetRepository
 from energy.domain.entity_specs import METER_ASSETS_SPEC
 from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
+    EnergyEntity,
     MeterAsset,
     MeterLifecycleStatus,
 )
@@ -48,7 +48,7 @@ async def test_connection_repository_crud_lifecycle_pg(
     spec = ConnectionSpec.create(
         slug="pg-test-sap-isu",
         name="PG Test SAP IS-U",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap-pg.utility.internal/api",
@@ -76,7 +76,7 @@ async def test_connection_repository_crud_lifecycle_pg(
     entity = ConnectionEntityConfig.create(
         connection_id=saved.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.SCHEDULED,
         schedule_interval="15m",
         now_utc=now,
@@ -118,7 +118,7 @@ async def test_sync_run_repository_lifecycle_pg(
             ConnectionSpec.create(
                 slug="pg-test-sync-run-conn",
                 name="PG Sync Run Conn",
-                category=ConnectionCategory.ERP,
+                category=PlatformConnectionCategory.ERP,
                 vendor="sap_isu",
                 protocol=ConnectionProtocol.REST,
                 endpoint_url="https://sap-runs.utility.internal/api",
@@ -131,7 +131,7 @@ async def test_sync_run_repository_lifecycle_pg(
             ConnectionEntityConfig.create(
                 connection_id=spec.id,
                 source_entity_name="MeterAssets",
-                canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+                canonical_entity_type=EnergyEntity.METER_ASSET,
                 sync_mode=SyncMode.MANUAL,
                 now_utc=now,
             ).unwrap()
@@ -246,7 +246,7 @@ async def test_oauth2_token_repository_advisory_lock_upsert_rotation_pg(
     spec = ConnectionSpec.create(
         slug="oauth2-pg-test",
         name="OAuth2 PG Test",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap-oauth2.utility.internal/api",

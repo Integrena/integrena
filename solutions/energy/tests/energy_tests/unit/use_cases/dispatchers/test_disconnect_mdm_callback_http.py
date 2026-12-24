@@ -7,8 +7,13 @@ from dataclasses import replace
 
 import pytest
 
-from connections import ConnectionAuthType, ConnectionProtocol, ConnectionSpec
-from energy.domain.models import ConnectionCategory
+from connections import (
+    ConnectionAuthType,
+    ConnectionProtocol,
+    ConnectionSpec,
+    PlatformConnectionCategory,
+)
+from energy.domain.models import EnergyConnectionCategory
 from energy.use_cases.remote_disconnection.dispatchers import MdmCommandCallbackAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import NotFoundError, Result
@@ -41,7 +46,7 @@ async def test_mdm_callback_adapter_delivers_webhook_payload() -> None:
     mdm_conn = make_conn(
         conn_id="ig_con_mdm_cb",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.REST,
         vendor="oracle_mdm",
         endpoint_url="https://mdm.example.com",
@@ -73,7 +78,7 @@ async def test_mdm_callback_adapter_blocks_untrusted_callback_origin() -> None:
     mdm_conn = make_conn(
         conn_id="ig_con_mdm_cb2",
         slug="oracle_mdm",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         protocol=ConnectionProtocol.REST,
         vendor="oracle_mdm",
         endpoint_url="https://trusted-mdm.example.com",
@@ -103,7 +108,7 @@ async def test_mdm_callback_adapter_blocks_non_mdm_connection_credential_theft()
     sap_conn = ConnectionSpec.create(
         slug="sap-isu",
         name="SAP IS-U",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap-isu.internal",
@@ -113,7 +118,7 @@ async def test_mdm_callback_adapter_blocks_non_mdm_connection_credential_theft()
     mdm_conn = ConnectionSpec.create(
         slug="oracle_mdm",
         name="Oracle MDM",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         vendor="oracle_mdm",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://mdm.example.com",
@@ -158,7 +163,7 @@ async def test_mdm_callback_adapter_rejects_malformed_origin_urls() -> None:
     mdm_conn = ConnectionSpec.create(
         slug="oracle_mdm",
         name="Oracle MDM",
-        category=ConnectionCategory.MDM,
+        category=EnergyConnectionCategory.MDM,
         vendor="oracle_mdm",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://mdm.example.com",

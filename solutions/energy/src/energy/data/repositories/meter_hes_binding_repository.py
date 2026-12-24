@@ -10,11 +10,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from energy.data.repositories._master_upsert import SERIAL_CHUNK_SIZE, upsert_by_business_key
 from energy.data.tables import MeterHesBindingRecord
 from energy.domain.models import (
-    HesProtocol,
     MeterHesBinding,
     MeterHesBindingRepositoryPort,
 )
-from seedwork import DomainError, Result
+from seedwork import ConnectionProtocol, DomainError, Result
 
 
 def meter_hes_binding_to_domain(record: MeterHesBindingRecord) -> MeterHesBinding:
@@ -25,7 +24,7 @@ def meter_hes_binding_to_domain(record: MeterHesBindingRecord) -> MeterHesBindin
         hes_vendor=record.hes_vendor,
         hes_endpoint_key=record.hes_endpoint_key,
         hes_device_id=record.hes_device_id,
-        protocol=HesProtocol(record.protocol),
+        protocol=ConnectionProtocol(record.protocol),
         source_connection_id=record.source_connection_id,
         source_event_id=record.source_event_id,
         updated_at_utc=record.updated_at_utc,

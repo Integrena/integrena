@@ -23,7 +23,7 @@ from energy.data.repositories import (
     DatabaseProviderDisconnectPolicyRepository,
     DatabaseProviderObisCatalogRepository,
 )
-from energy.domain.models import DataExplorerEntityKey
+from energy.domain.models import EnergyEntity
 from runtime.read_model_contracts import (
     CustomEntityReaderPort,
     ModuleProviderContext,
@@ -66,7 +66,7 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
     )
     custom_readers: dict[str, CustomEntityReaderPort] = {}
     if energy_ops_store is not None:
-        custom_readers[DataExplorerEntityKey.INTERVAL_READINGS.value] = IntervalReadingEntityReader(
+        custom_readers[EnergyEntity.INTERVAL_READINGS.explorer_key] = IntervalReadingEntityReader(
             ops_store=energy_ops_store,
             silver_query=silver_query,
             connection_repo=ctx.connection_repo,

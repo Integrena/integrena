@@ -11,12 +11,13 @@ from connections import (
     ConnectionEntityConfig,
     ConnectionProtocol,
     ConnectionSpec,
+    PlatformConnectionCategory,
 )
 from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
     Consumer,
     ConsumerType,
+    EnergyConnectionCategory,
+    EnergyEntity,
 )
 
 from ._energy_fakes import (
@@ -37,7 +38,7 @@ def test_connection_entity_records_endpoint_scopes_records_masks_pii() -> None:
     sap_conn = ConnectionSpec.create(
         slug="sap-conn-rec",
         name="SAP IS-U",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/sap",
@@ -47,7 +48,7 @@ def test_connection_entity_records_endpoint_scopes_records_masks_pii() -> None:
     consumer_ent = ConnectionEntityConfig.create(
         connection_id=sap_conn.id,
         source_entity_name="Consumers",
-        canonical_entity_type=CanonicalSyncEntityType.CONSUMER,
+        canonical_entity_type=EnergyEntity.CONSUMER,
     ).unwrap()
     conn_repo.entities[consumer_ent.id] = consumer_ent
 
@@ -107,7 +108,7 @@ def test_connection_entity_record_detail_enforces_ownership_audits_pii() -> None
     sap_conn = ConnectionSpec.create(
         slug="sap-detail-rec",
         name="SAP IS-U Detail",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/sap",
@@ -117,7 +118,7 @@ def test_connection_entity_record_detail_enforces_ownership_audits_pii() -> None
     consumer_ent = ConnectionEntityConfig.create(
         connection_id=sap_conn.id,
         source_entity_name="Consumers",
-        canonical_entity_type=CanonicalSyncEntityType.CONSUMER,
+        canonical_entity_type=EnergyEntity.CONSUMER,
     ).unwrap()
     conn_repo.entities[consumer_ent.id] = consumer_ent
 
@@ -170,7 +171,7 @@ def test_connection_entity_records_rejects_mismatched_entity_ownership() -> None
     conn_a = ConnectionSpec.create(
         slug="conn-a",
         name="Conn A",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/a",
@@ -179,7 +180,7 @@ def test_connection_entity_records_rejects_mismatched_entity_ownership() -> None
     conn_b = ConnectionSpec.create(
         slug="conn-b",
         name="Conn B",
-        category=ConnectionCategory.GIS,
+        category=EnergyConnectionCategory.GIS,
         vendor="esri_gis",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/b",
@@ -190,7 +191,7 @@ def test_connection_entity_records_rejects_mismatched_entity_ownership() -> None
     ent_b = ConnectionEntityConfig.create(
         connection_id=conn_b.id,
         source_entity_name="GridTopology",
-        canonical_entity_type=CanonicalSyncEntityType.GRID_TOPOLOGY,
+        canonical_entity_type=EnergyEntity.GRID_TOPOLOGY,
     ).unwrap()
     conn_repo.entities[ent_b.id] = ent_b
 

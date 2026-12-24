@@ -11,7 +11,7 @@ from energy.domain.models._obis_seed_static import (
     STATIC_OBIS_SEED_SPECS,
     SeedSpec,
 )
-from energy.domain.models.enums import ReadingKind
+from energy.domain.models.meter_reading import ReadingKind
 from energy.domain.models.obis_catalog import (
     OBIS_BUILTIN_ACTOR,
     ObisCategory,

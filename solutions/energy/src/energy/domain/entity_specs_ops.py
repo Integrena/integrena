@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from energy.domain.models import (
-    CanonicalSyncEntityType,
-    DataExplorerEntityKey,
-    EnergyCanonicalEntityCode,
-    EnergyFilterParam,
+    EnergyEntity,
     MeterEventCategory,
     MeterEventSeverity,
 )
@@ -22,12 +21,23 @@ from runtime.entity_specs import (
     PiiMaskStrategy,
 )
 
+
+class EnergyFilterParam(StrEnum):
+    """Query filter parameter names declared on Energy EntityTableSpecs."""
+
+    HES_VENDOR = "hes_vendor"
+    BATCH_ID = "batch_id"
+    OBIS_CODE = "obis_code"
+    EVENT_CATEGORY = "event_category"
+    SEVERITY = "severity"
+
+
 SERVICE_ORDERS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.SERVICE_ORDERS.value,
+    entity_key=EnergyEntity.SERVICE_ORDER.explorer_key,
     label="Service Orders",
-    canonical_entity_type=CanonicalSyncEntityType.SERVICE_ORDER.value,
+    canonical_entity_type=EnergyEntity.SERVICE_ORDER.value,
     primary_key="external_order_id",
-    table_name=DataExplorerEntityKey.SERVICE_ORDERS.value,
+    table_name=EnergyEntity.SERVICE_ORDER.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     connection_id_column="source_connection_id",
@@ -64,11 +74,11 @@ SERVICE_ORDERS_SPEC = EntityTableSpec(
 )
 
 WORK_ORDERS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.WORK_ORDERS.value,
+    entity_key=EnergyEntity.WORK_ORDER.explorer_key,
     label="Work Orders",
-    canonical_entity_type=CanonicalSyncEntityType.WORK_ORDER.value,
+    canonical_entity_type=EnergyEntity.WORK_ORDER.value,
     primary_key="external_work_order_id",
-    table_name=DataExplorerEntityKey.WORK_ORDERS.value,
+    table_name=EnergyEntity.WORK_ORDER.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     connection_id_column="source_connection_id",
@@ -110,11 +120,11 @@ WORK_ORDERS_SPEC = EntityTableSpec(
 )
 
 METER_EVENTS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.METER_EVENTS.value,
+    entity_key=EnergyEntity.METER_EVENT.explorer_key,
     label="Meter Events",
-    canonical_entity_type=EnergyCanonicalEntityCode.METER_EVENT.value,
+    canonical_entity_type=EnergyEntity.METER_EVENT.value,
     primary_key="external_event_id",
-    table_name=DataExplorerEntityKey.METER_EVENTS.value,
+    table_name=EnergyEntity.METER_EVENT.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=False,
     connection_scoped=False,
@@ -198,11 +208,11 @@ METER_EVENTS_SPEC = EntityTableSpec(
 )
 
 DEVICE_COMMANDS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.DEVICE_COMMANDS.value,
+    entity_key=EnergyEntity.DEVICE_COMMAND.explorer_key,
     label="Device Commands",
-    canonical_entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND.value,
+    canonical_entity_type=EnergyEntity.DEVICE_COMMAND.value,
     primary_key="external_command_id",
-    table_name=DataExplorerEntityKey.DEVICE_COMMANDS.value,
+    table_name=EnergyEntity.DEVICE_COMMAND.explorer_key,
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=True,
     connection_scoped=False,
@@ -275,9 +285,9 @@ DEVICE_COMMANDS_SPEC = EntityTableSpec(
 )
 
 INTERVAL_READINGS_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.INTERVAL_READINGS.value,
+    entity_key=EnergyEntity.INTERVAL_READINGS.explorer_key,
     label="Interval Readings",
-    canonical_entity_type=CanonicalSyncEntityType.INTERVAL_READINGS.value,
+    canonical_entity_type=EnergyEntity.INTERVAL_READINGS.value,
     primary_key="meter_serial",
     table_name=None,
     storage_tier=EntityStorageTier.LAKEHOUSE_PARQUET,
@@ -305,4 +315,5 @@ __all__ = [
     "METER_EVENTS_SPEC",
     "SERVICE_ORDERS_SPEC",
     "WORK_ORDERS_SPEC",
+    "EnergyFilterParam",
 ]

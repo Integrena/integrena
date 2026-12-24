@@ -27,10 +27,8 @@ from connections import (
     SyncRunStatus,
     SyncTriggerType,
 )
-from energy.domain.models import (
-    CanonicalSyncEntityType,
-    ConnectionCategory,
-)
+from connections.domain import PlatformConnectionCategory
+from energy.domain.models import SYNCABLE_ENERGY_ENTITIES, EnergyEntity
 from energy.mappers.ingestors import (
     EntityRecordIngestorRegistry,
     MeterAssetRecordIngestor,
@@ -282,7 +280,7 @@ async def test_connection_entity_sync_syncs_meter_assets() -> None:
     conn = ConnectionSpec.create(
         slug="sap-isu-local",
         name="SAP IS-U Local",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/enterprise",
@@ -294,7 +292,7 @@ async def test_connection_entity_sync_syncs_meter_assets() -> None:
     entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(entity)
@@ -366,7 +364,7 @@ async def test_connection_entity_sync_ingests_claim_check_webhook_orders() -> No
     conn = ConnectionSpec.create(
         slug="sap-webhook",
         name="SAP Webhook",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.WEBHOOK,
         endpoint_url="http://localhost:9100/enterprise",
@@ -376,13 +374,13 @@ async def test_connection_entity_sync_ingests_claim_check_webhook_orders() -> No
     so_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="ServiceOrders",
-        canonical_entity_type=CanonicalSyncEntityType.SERVICE_ORDER,
+        canonical_entity_type=EnergyEntity.SERVICE_ORDER,
         sync_mode=SyncMode.WEBHOOK,
     ).unwrap()
     wo_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="WorkOrders",
-        canonical_entity_type=CanonicalSyncEntityType.WORK_ORDER,
+        canonical_entity_type=EnergyEntity.WORK_ORDER,
         sync_mode=SyncMode.WEBHOOK,
     ).unwrap()
     await conn_repo.save_entity(so_entity)
@@ -551,7 +549,7 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
     conn = ConnectionSpec.create(
         slug="sap-err-test",
         name="SAP Err",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/enterprise",
@@ -572,7 +570,7 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
     meter_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(meter_ent)
@@ -623,17 +621,17 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
     so_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="ServiceOrders",
-        canonical_entity_type=CanonicalSyncEntityType.SERVICE_ORDER,
+        canonical_entity_type=EnergyEntity.SERVICE_ORDER,
     ).unwrap()
     wo_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="WorkOrders",
-        canonical_entity_type=CanonicalSyncEntityType.WORK_ORDER,
+        canonical_entity_type=EnergyEntity.WORK_ORDER,
     ).unwrap()
     ir_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="IntervalReadings",
-        canonical_entity_type=CanonicalSyncEntityType.INTERVAL_READINGS,
+        canonical_entity_type=EnergyEntity.INTERVAL_READINGS,
     ).unwrap()
     await conn_repo.save_entity(so_ent)
     await conn_repo.save_entity(wo_ent)
@@ -690,7 +688,7 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
     conn = ConnectionSpec.create(
         slug="sap-alias-test",
         name="SAP Aliases",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/enterprise",
@@ -700,17 +698,17 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
     meter_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
     ).unwrap()
     so_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="ServiceOrders",
-        canonical_entity_type=CanonicalSyncEntityType.SERVICE_ORDER,
+        canonical_entity_type=EnergyEntity.SERVICE_ORDER,
     ).unwrap()
     wo_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="WorkOrders",
-        canonical_entity_type=CanonicalSyncEntityType.WORK_ORDER,
+        canonical_entity_type=EnergyEntity.WORK_ORDER,
     ).unwrap()
     await conn_repo.save_entity(meter_ent)
     await conn_repo.save_entity(so_ent)
@@ -844,7 +842,7 @@ async def test_connection_entity_sync_marks_queued_run_failed_when_ingestor_unre
     conn = ConnectionSpec.create(
         slug="empty-registry-test",
         name="Empty Registry Test",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.internal/api",
@@ -853,7 +851,7 @@ async def test_connection_entity_sync_marks_queued_run_failed_when_ingestor_unre
     ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     conn_repo.entities[ent.id] = ent
@@ -937,7 +935,7 @@ def test_default_entity_ingestor_registry_covers_every_canonical_sync_entity_typ
         service_order_repo=InMemoryServiceOrderRepo(),
         work_order_repo=InMemoryWorkOrderRepo(),
     )
-    for entity_type in CanonicalSyncEntityType:
+    for entity_type in SYNCABLE_ENERGY_ENTITIES:
         ingestor = registry.resolve(entity_type)
         assert ingestor is not None, f"Missing ingestor for {entity_type.value}"
         assert ingestor.entity_type is entity_type
@@ -950,7 +948,7 @@ async def test_connection_entity_sync_preserves_cursor_on_failed_page() -> None:
     conn = ConnectionSpec.create(
         slug="cursor-preserve-test",
         name="Cursor Preserve Test",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.internal/api",
@@ -960,7 +958,7 @@ async def test_connection_entity_sync_preserves_cursor_on_failed_page() -> None:
         ConnectionEntityConfig.create(
             connection_id=conn.id,
             source_entity_name="MeterAssets",
-            canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+            canonical_entity_type=EnergyEntity.METER_ASSET,
             sync_mode=SyncMode.MANUAL,
         ).unwrap(),
         checkpoint_cursor="cursor-before-failure",
@@ -1029,7 +1027,7 @@ async def test_connection_entity_sync_raises_retryable_when_final_save_run_fails
     conn = ConnectionSpec.create(
         slug="finalize-fail-test",
         name="Finalize Fail Test",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.internal/api",
@@ -1038,7 +1036,7 @@ async def test_connection_entity_sync_raises_retryable_when_final_save_run_fails
     ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(ent)
@@ -1133,7 +1131,7 @@ async def test_connection_entity_sync_propagates_429_retry_after_to_temporal() -
     conn = ConnectionSpec.create(
         slug="rate-limited-sap",
         name="Rate Limited SAP",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://sap.utility.internal/api",
@@ -1142,7 +1140,7 @@ async def test_connection_entity_sync_propagates_429_retry_after_to_temporal() -
     ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(ent)
@@ -1282,7 +1280,7 @@ async def test_connection_entity_sync_replays_once_after_oauth2_401_rotation() -
     conn = ConnectionSpec.create(
         slug="oauth2-sap",
         name="OAuth2 SAP",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://127.0.0.1:9100/enterprise",
@@ -1293,7 +1291,7 @@ async def test_connection_entity_sync_replays_once_after_oauth2_401_rotation() -
     ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterAssets",
-        canonical_entity_type=CanonicalSyncEntityType.METER_ASSET,
+        canonical_entity_type=EnergyEntity.METER_ASSET,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(ent)
@@ -1374,7 +1372,7 @@ async def test_connection_entity_sync_claim_check_spill_for_cim_entities() -> No
     conn = ConnectionSpec.create(
         slug="cim-erp-sync",
         name="CIM ERP",
-        category=ConnectionCategory.ERP,
+        category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://127.0.0.1:9100/enterprise",
@@ -1384,31 +1382,31 @@ async def test_connection_entity_sync_claim_check_spill_for_cim_entities() -> No
     consumer_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="Consumers",
-        canonical_entity_type=CanonicalSyncEntityType.CONSUMER,
+        canonical_entity_type=EnergyEntity.CONSUMER,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     premise_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="Premises",
-        canonical_entity_type=CanonicalSyncEntityType.PREMISE,
+        canonical_entity_type=EnergyEntity.PREMISE,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     sp_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="ServicePoints",
-        canonical_entity_type=CanonicalSyncEntityType.SERVICE_POINT,
+        canonical_entity_type=EnergyEntity.SERVICE_POINT,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     binding_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="MeterHesBindings",
-        canonical_entity_type=CanonicalSyncEntityType.METER_HES_BINDING,
+        canonical_entity_type=EnergyEntity.METER_HES_BINDING,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     topo_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="GridTopology",
-        canonical_entity_type=CanonicalSyncEntityType.GRID_TOPOLOGY,
+        canonical_entity_type=EnergyEntity.GRID_TOPOLOGY,
         sync_mode=SyncMode.MANUAL,
     ).unwrap()
     for ent in (consumer_entity, premise_entity, sp_entity, binding_entity, topo_entity):

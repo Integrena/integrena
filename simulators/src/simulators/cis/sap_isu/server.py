@@ -13,7 +13,6 @@ from urllib.parse import quote, unquote
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import TargetSystem
 from seedwork import DomainError, JsonDict, Result
 from simulators.common.chaos import ChaosEngine, ChaosPolicy
 from simulators.common.discovery_routes import (
@@ -186,7 +185,7 @@ def create_sap_isu_simulator_app(
     if registry is not None:
         attach_entity_discovery_routes(
             app,
-            vendor_label=TargetSystem.SAP_ISU.value.upper(),
+            vendor_label="sap_isu".upper(),
             registry=registry,
             chaos=state.chaos,
             allowed_entities=_CIS_ENTITIES,
@@ -210,7 +209,7 @@ def create_sap_isu_simulator_app(
             return auth_err
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.SAP_ISU.value.upper(),
+            vendor_label="sap_isu".upper(),
         )
         if fault is not None:
             return fault
@@ -274,7 +273,7 @@ def create_sap_isu_simulator_app(
             return auth_err
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.SAP_ISU.value.upper(),
+            vendor_label="sap_isu".upper(),
         )
         if fault is not None:
             return fault
@@ -422,7 +421,7 @@ def create_sap_isu_simulator_app(
             return auth_err
         fault = evaluate_rest_chaos_response(
             state.chaos,
-            vendor_label=TargetSystem.SAP_ISU.value.upper(),
+            vendor_label="sap_isu".upper(),
         )
         if fault is not None:
             return fault

@@ -9,9 +9,9 @@ import pytest
 from temporalio.testing import WorkflowEnvironment
 
 from audit import RawEventStatus
+from connections.domain import ConnectionProtocol
 from energy.domain.models import (
     CommandResponseMode,
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandBatchStatus,
@@ -140,7 +140,7 @@ async def test_async_hes_signals_stream_callbacks_to_mdm() -> None:
     )
     hes_port = FakeHesCommandPort(
         mode=HesDispatchMode.ASYNC_ACCEPTED,
-        transport=CommandTransport.KAFKA,
+        transport=ConnectionProtocol.KAFKA,
     )
     cis_port = FakeCisBillingPort(
         {
@@ -217,10 +217,10 @@ async def test_continue_as_new_resumes_awaiting_async_signals() -> None:
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-CAN-RESUME",
         source_system="oracle_mdm",
-        source_transport=CommandTransport.WEBHOOK,
+        source_transport=ConnectionProtocol.WEBHOOK,
         command_type=DeviceCommandType.REMOTE_DISCONNECT,
         response_mode=CommandResponseMode.AGGREGATED_FINAL,
-        callback_transport=CommandTransport.WEBHOOK,
+        callback_transport=ConnectionProtocol.WEBHOOK,
         callback_target="https://mdm.example.com/cb",
         expires_at_utc=now + timedelta(hours=4),
         total_count=1,
@@ -236,7 +236,7 @@ async def test_continue_as_new_resumes_awaiting_async_signals() -> None:
     dispatched = cmd.mark_dispatched_async(
         hes_vendor="landis_gyr",
         hes_connection_id=None,
-        hes_transport=CommandTransport.REST,
+        hes_transport=ConnectionProtocol.REST,
         hes_device_id="DEV-RES-1",
         hes_command_id="hes-res-1",
         hes_delivery_ledger_id=None,

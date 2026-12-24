@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
+    EnergyEntity,
     MeterAsset,
     MeterAssetRepositoryPort,
     MeterLifecycleStatus,
@@ -31,8 +31,8 @@ class MeterAssetRecordIngestor(EntityRecordIngestorPort):
         self._meter_assets = meter_asset_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.METER_ASSET
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.METER_ASSET
 
     async def ingest_record(
         self,

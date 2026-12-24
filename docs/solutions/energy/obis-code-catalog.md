@@ -98,7 +98,7 @@ All endpoints reuse existing `core/platform/authz` `PlatformCapability` values (
 ### 4.2 Typed Enum & Manifest Registrations
 - `EnergyIdPrefix.OBIS_CODE = "ig_obis"` (`solutions/energy/src/energy/domain/models/ids.py`)
 - `EnergyAuditAction.OBIS_CODE_{CREATE,UPDATE,DELETE,IMPORT}` (`solutions/energy/src/energy/domain/models/audit.py`)
-- `DataExplorerEntityKey.OBIS_CODES = "obis_codes"` (`solutions/energy/src/energy/domain/models/enums.py`)
+- `EnergyEntity.OBIS_CODE` (`.explorer_key == "obis_codes"`, `solutions/energy/src/energy/domain/models/entities.py`)
 - `EnergyApiState.obis_catalog_repo` (`solutions/energy/src/energy/data/read_models/api_state.py`)
 - `OBIS_CODES_SPEC` registered on `ENERGY_ENTITY_TABLE_SPECS` with **`connection_scoped=False`**, `pii_protected=False`, `table_name="obis_code_definitions"`, and `applicable_profiles` exposed via `extra_serialized_fields` (serialized cleanly by `runtime.entity_specs.to_json_scalar`, keeping table columns strictly within supported `ColumnDataType` values).
 

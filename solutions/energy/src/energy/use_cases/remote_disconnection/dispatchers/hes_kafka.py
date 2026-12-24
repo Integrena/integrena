@@ -5,17 +5,16 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from connections import ConnectionSpec, JsonMessagePublisherPort
+from connections import ConnectionProtocol, ConnectionSpec, JsonMessagePublisherPort
 from delivery_ledger import (
     DeliveryExecutorPort,
     DeliveryReceipt,
     execute_kafka_ledger_delivery,
 )
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandType,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     HesDispatchMode,
 )
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
@@ -79,7 +78,7 @@ class KafkaHesDeviceCommandAdapter:
             headers={"event_type": event_type, "command_id": command.id},
             idempotency_key=idempotency_key,
             target_system=target_system,
-            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH.value,
+            entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
             entity_id=batch_id,
             contains_pii=True,
             record_count=1,
@@ -135,7 +134,7 @@ class KafkaHesDeviceCommandAdapter:
             HesCommandDispatchResult(
                 hes_vendor=clean_vendor,
                 hes_connection_id=connection.id,
-                hes_transport=CommandTransport.KAFKA,
+                hes_transport=ConnectionProtocol.KAFKA,
                 hes_command_id=command.id,
                 dispatch_mode=HesDispatchMode.ASYNC_ACCEPTED,
                 dispatched_at_utc=self._clock().astimezone(UTC),

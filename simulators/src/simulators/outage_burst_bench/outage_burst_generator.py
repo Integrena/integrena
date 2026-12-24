@@ -7,7 +7,6 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 from energy.domain.models import (
-    HesVendor,
     MeterAsset,
     MeterEventSeverity,
 )
@@ -49,11 +48,11 @@ def iter_outage_burst_envelopes(
             asset = assets[idx % asset_count]
             meter_serial = asset.meter_serial
             sp_id = asset.service_point_code or f"SP-BURST-{idx + 1:07d}"
-            hes_vendor = HesVendor.LANDIS_GYR.value
+            hes_vendor = "landis_gyr"
         else:
             meter_serial = f"MTR-BURST-{idx + 1:07d}"
             sp_id = f"SP-BURST-{idx + 1:07d}"
-            hes_vendor = HesVendor.LANDIS_GYR.value
+            hes_vendor = "landis_gyr"
 
         severity = (
             MeterEventSeverity.FEEDER.value
@@ -88,10 +87,10 @@ def iter_outage_burst_envelopes(
         if asset_count > 0:
             dup_asset = assets[dup_idx % asset_count]
             meter_serial = dup_asset.meter_serial
-            dup_vendor = HesVendor.LANDIS_GYR.value
+            dup_vendor = "landis_gyr"
         else:
             meter_serial = f"MTR-BURST-{dup_idx + 1:07d}"
-            dup_vendor = HesVendor.LANDIS_GYR.value
+            dup_vendor = "landis_gyr"
         payload = {
             "external_outage_id": f"{burst_id}-LG-{dup_idx + 1:07d}",
             "meter_serial": meter_serial,

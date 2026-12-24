@@ -8,6 +8,7 @@ from decimal import Decimal
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from connections import ConnectionProtocol
 from energy.data.repositories import (
     SqlAlchemyConsumerRepository,
     SqlAlchemyGridTopologyRepository,
@@ -22,7 +23,6 @@ from energy.domain.models import (
     ConsumerType,
     EnergyIdPrefix,
     GridTopology,
-    HesProtocol,
     MeterHesBinding,
     PhaseConfiguration,
     Premise,
@@ -218,7 +218,7 @@ async def test_meter_hes_binding_repository_upserts_queries_by_hes(
         hes_vendor="landis_gyr",
         hes_endpoint_key=ep_key,
         hes_device_id="LG-DEV-01",
-        protocol=HesProtocol.REST,
+        protocol=ConnectionProtocol.REST,
         updated_at_utc=_NOW,
     )
     assert (await repo.upsert(binding)).is_ok
@@ -240,7 +240,7 @@ async def test_meter_hes_binding_repository_upserts_queries_by_hes(
         hes_vendor="itron",
         hes_endpoint_key=ep_key,
         hes_device_id="ITR-DEV-99",
-        protocol=HesProtocol.SOAP,
+        protocol=ConnectionProtocol.SOAP,
         updated_at_utc=_NOW,
     )
     upd = await repo.upsert(revised)

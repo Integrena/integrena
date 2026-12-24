@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
-from energy.domain.models import ReplayKind
+from replay import ReplayKind
 from runtime.read_model_contracts import (
     ReplayWorkflowDispatcherPort,
     TemporalWorkflowQueryPort,

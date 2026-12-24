@@ -10,7 +10,6 @@ import structlog
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
-from energy.domain.models import HesVendor
 from simulators.common.chaos import ChaosEngine, ChaosPolicy
 from simulators.common.discovery_routes import (
     BoundedRingBuffer,
@@ -336,7 +335,7 @@ def create_zonos_simulator_app(
         return JSONResponse(
             status_code=200,
             content={
-                "vendor": HesVendor.ZONOS.value,
+                "vendor": "zonos",
                 "extract_requests": state.extract_requests.total_count,
                 "command_requests": state.command_requests.total_count,
                 "duplicate_delivery_attempts": state.duplicate_delivery_attempts,

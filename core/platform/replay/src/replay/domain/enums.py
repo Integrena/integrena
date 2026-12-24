@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from enum import StrEnum
 
+from seedwork import ReplayKind
+
 
 class ReplayStage(StrEnum):
     """Integrena 4-stage surgical replay entrypoints (Source / Bronze / Quarantine / Silver)."""
@@ -30,3 +32,6 @@ class ReplayStatus(StrEnum):
     IN_FLIGHT = "IN_FLIGHT"
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
+
+
+__all__ = ["ReplayKind", "ReplayStage", "ReplayStatus", "ReplayTargetType"]

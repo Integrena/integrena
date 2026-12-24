@@ -5,61 +5,37 @@ from energy.domain.models.audit import (
     EnergyHealthMetricsSnapshot,
     OpsHealthMetricsSnapshot,
 )
-from energy.domain.models.batch_manifest import BatchManifest
-from energy.domain.models.consumer import Consumer
-from energy.domain.models.disconnect import (
-    MAX_COMMAND_TTL_MINUTES,
-    MAX_COMMANDS_PER_HES_PER_MIN,
-    TERMINAL_DEVICE_COMMAND_BATCH_STATUSES,
-    TERMINAL_DEVICE_COMMAND_STATUSES,
-    DeviceCommand,
-    DeviceCommandBatch,
-    DisconnectPolicy,
+from energy.domain.models.batch_manifest import BatchManifest, BatchStatus
+from energy.domain.models.calendar_event import (
+    CalendarEventKind,
     HappyHourBlackout,
     UtilityCalendarEvent,
 )
-from energy.domain.models.enums import (
-    BatchStatus,
-    CalendarEventKind,
-    CanonicalSyncEntityType,
-    CommandResponseMode,
-    CommandTransport,
-    CommodityType,
-    ConnectionCategory,
-    ConsumerLifecycleStatus,
-    ConsumerType,
-    DataExplorerEntityKey,
-    DeliveryMode,
-    DeviceCommandBatchStatus,
+from energy.domain.models.consumer import Consumer, ConsumerLifecycleStatus, ConsumerType
+from energy.domain.models.device_command import (
+    TERMINAL_DEVICE_COMMAND_STATUSES,
+    DeviceCommand,
     DeviceCommandStatus,
-    DeviceCommandType,
-    DisconnectReasonCode,
-    EnergyCanonicalEntityCode,
-    EnergyFilterParam,
-    EnergyOrphanCheckKey,
-    ExtractionJobStatus,
-    ExtractionSliceStatus,
-    GemEntityType,
     HesDispatchMode,
-    HesProtocol,
-    HesVendor,
-    MeterEventCategory,
-    MeterEventSeverity,
-    MeterEventStatus,
-    MeterLifecycleStatus,
-    PhaseConfiguration,
-    PremiseType,
-    ProfileType,
-    QualityFlag,
-    QuarantineReasonCode,
-    ReadingKind,
-    ReplayKind,
-    ServiceOrderStatus,
-    ServiceOrderType,
-    ServicePointLifecycleStatus,
-    TargetSystem,
-    WorkOrderPriority,
-    WorkOrderStatus,
+)
+from energy.domain.models.device_command_batch import (
+    COMMAND_TRANSPORTS,
+    TERMINAL_DEVICE_COMMAND_BATCH_STATUSES,
+    CommandResponseMode,
+    DeviceCommandBatch,
+    DeviceCommandBatchStatus,
+    DeviceCommandType,
+)
+from energy.domain.models.disconnect_policy import (
+    MAX_COMMAND_TTL_MINUTES,
+    MAX_COMMANDS_PER_HES_PER_MIN,
+    DisconnectPolicy,
+    DisconnectReasonCode,
+)
+from energy.domain.models.entities import (
+    SYNCABLE_ENERGY_ENTITIES,
+    EnergyConnectionCategory,
+    EnergyEntity,
 )
 from energy.domain.models.events import (
     BatchManifestNormalized,
@@ -68,24 +44,37 @@ from energy.domain.models.events import (
 from energy.domain.models.extraction import (
     ALLOWED_EXTRACTION_SLICE_TRANSITIONS,
     TERMINAL_EXTRACTION_JOB_STATUSES,
+    DeliveryMode,
     ExtractionJob,
+    ExtractionJobStatus,
     ExtractionSlice,
+    ExtractionSliceStatus,
     MdmExtractCommand,
 )
-from energy.domain.models.grid_topology import GridTopology
+from energy.domain.models.grid_topology import GridTopology, PhaseConfiguration
 from energy.domain.models.ids import EnergyIdPrefix
 from energy.domain.models.meter_asset import (
     MeterAsset,
     MeterAssetVeeSnapshot,
+    MeterLifecycleStatus,
     MeterTopologySnapshot,
 )
 from energy.domain.models.meter_event import (
     FeederEventGroup,
     InboundMeterEvent,
     MeterEvent,
+    MeterEventCategory,
+    MeterEventSeverity,
+    MeterEventStatus,
 )
-from energy.domain.models.meter_hes_binding import MeterHesBinding
-from energy.domain.models.meter_reading import CanonicalMeterReading
+from energy.domain.models.meter_hes_binding import HES_BINDING_PROTOCOLS, MeterHesBinding
+from energy.domain.models.meter_reading import (
+    CanonicalMeterReading,
+    ProfileType,
+    QualityFlag,
+    QuarantineReasonCode,
+    ReadingKind,
+)
 from energy.domain.models.obis import (
     INVALID_OBIS_CODE_ERROR,
     ObisCode,
@@ -126,16 +115,26 @@ from energy.domain.models.ports import (
     ServicePointRepositoryPort,
     WorkOrderRepositoryPort,
 )
-from energy.domain.models.premise import Premise
-from energy.domain.models.service_point import ServicePoint
-from energy.domain.models.topics import ENERGY_MODULE_NAME, UtilityTopic
-from energy.domain.models.transactional import (
+from energy.domain.models.premise import Premise, PremiseType
+from energy.domain.models.service_order import (
     ALLOWED_SERVICE_ORDER_TRANSITIONS,
-    ALLOWED_WORK_ORDER_TRANSITIONS,
     TERMINAL_SERVICE_ORDER_STATUSES,
-    TERMINAL_WORK_ORDER_STATUSES,
     ServiceOrder,
+    ServiceOrderStatus,
+    ServiceOrderType,
+)
+from energy.domain.models.service_point import (
+    CommodityType,
+    ServicePoint,
+    ServicePointLifecycleStatus,
+)
+from energy.domain.models.topics import ENERGY_MODULE_NAME, UtilityTopic
+from energy.domain.models.work_order import (
+    ALLOWED_WORK_ORDER_TRANSITIONS,
+    TERMINAL_WORK_ORDER_STATUSES,
     WorkOrder,
+    WorkOrderPriority,
+    WorkOrderStatus,
 )
 
 __all__ = [
@@ -143,13 +142,16 @@ __all__ = [
     "ALLOWED_SERVICE_ORDER_TRANSITIONS",
     "ALLOWED_WORK_ORDER_TRANSITIONS",
     "BUILTIN_OBIS_DEFINITIONS",
+    "COMMAND_TRANSPORTS",
     "ENERGY_MODULE_NAME",
+    "HES_BINDING_PROTOCOLS",
     "INVALID_OBIS_CODE_ERROR",
     "MAX_COMMANDS_PER_HES_PER_MIN",
     "MAX_COMMAND_TTL_MINUTES",
     "MAX_OBIS_IMPORT_ROWS",
     "OBIS_BUILTIN_ACTOR",
     "STANDARD_VENDOR_SCOPE_LABEL",
+    "SYNCABLE_ENERGY_ENTITIES",
     "TERMINAL_DEVICE_COMMAND_BATCH_STATUSES",
     "TERMINAL_DEVICE_COMMAND_STATUSES",
     "TERMINAL_EXTRACTION_JOB_STATUSES",
@@ -161,16 +163,12 @@ __all__ = [
     "BatchStatus",
     "CalendarEventKind",
     "CanonicalMeterReading",
-    "CanonicalSyncEntityType",
     "CommandResponseMode",
-    "CommandTransport",
     "CommodityType",
-    "ConnectionCategory",
     "Consumer",
     "ConsumerLifecycleStatus",
     "ConsumerRepositoryPort",
     "ConsumerType",
-    "DataExplorerEntityKey",
     "DeliveryMode",
     "DeviceCommand",
     "DeviceCommandBatch",
@@ -182,24 +180,20 @@ __all__ = [
     "DisconnectPolicyRepositoryPort",
     "DisconnectReasonCode",
     "EnergyAuditAction",
-    "EnergyCanonicalEntityCode",
-    "EnergyFilterParam",
+    "EnergyConnectionCategory",
+    "EnergyEntity",
     "EnergyHealthMetricsSnapshot",
     "EnergyIdPrefix",
-    "EnergyOrphanCheckKey",
     "ExtractionJob",
     "ExtractionJobRepositoryPort",
     "ExtractionJobStatus",
     "ExtractionSlice",
     "ExtractionSliceStatus",
     "FeederEventGroup",
-    "GemEntityType",
     "GridTopology",
     "GridTopologyRepositoryPort",
     "HappyHourBlackout",
     "HesDispatchMode",
-    "HesProtocol",
-    "HesVendor",
     "InboundMeterEvent",
     "MdmExtractCommand",
     "MeterAsset",
@@ -235,7 +229,6 @@ __all__ = [
     "QualityFlag",
     "QuarantineReasonCode",
     "ReadingKind",
-    "ReplayKind",
     "ServiceOrder",
     "ServiceOrderRepositoryPort",
     "ServiceOrderStatus",
@@ -243,7 +236,6 @@ __all__ = [
     "ServicePoint",
     "ServicePointLifecycleStatus",
     "ServicePointRepositoryPort",
-    "TargetSystem",
     "UtilityCalendarEvent",
     "UtilityTopic",
     "WorkOrder",

@@ -9,19 +9,18 @@ from temporalio import activity
 from delivery_ledger import DeliveryLedgerEntry, IdempotencyPayloadMismatchError
 from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
-    GemEntityType,
+    EnergyEntity,
     MeterAssetRepositoryPort,
     MeterHesBindingRepositoryPort,
     ServiceOrderRepositoryPort,
     WorkOrderRepositoryPort,
 )
 from energy.use_cases.replay.contracts import (
-    ReplayKind,
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from replay import REPLAY_ID_PREFIX
-from seedwork import JsonDict, generate_id
+from seedwork import JsonDict, ReplayKind, generate_id
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
 
@@ -60,7 +59,7 @@ async def replay_erp_delivery_entry(
     )
     fallback_key = f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
 
-    if entry.entity_type == GemEntityType.SERVICE_ORDER:
+    if entry.entity_type == EnergyEntity.SERVICE_ORDER:
         if service_order_repo is None:
             raise_temporal_non_retryable_error(
                 code="SERVICE_ORDER_REPO_UNAVAILABLE",
@@ -79,7 +78,7 @@ async def replay_erp_delivery_entry(
         sync_res = await connector.sync_service_order(order, idempotency_key=primary_key)
         if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
             sync_res = await connector.sync_service_order(order, idempotency_key=fallback_key)
-    elif entry.entity_type == GemEntityType.WORK_ORDER:
+    elif entry.entity_type == EnergyEntity.WORK_ORDER:
         if work_order_repo is None:
             raise_temporal_non_retryable_error(
                 code="WORK_ORDER_REPO_UNAVAILABLE",
@@ -99,7 +98,7 @@ async def replay_erp_delivery_entry(
         sync_res = await connector.sync_work_order(work_order, idempotency_key=primary_key)
         if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
             sync_res = await connector.sync_work_order(work_order, idempotency_key=fallback_key)
-    elif entry.entity_type == GemEntityType.METER_ASSET:
+    elif entry.entity_type == EnergyEntity.METER_ASSET:
         if meter_asset_repo is None:
             raise_temporal_non_retryable_error(
                 code="METER_ASSET_REPO_UNAVAILABLE",

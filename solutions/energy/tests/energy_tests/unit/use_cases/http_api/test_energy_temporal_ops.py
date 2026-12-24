@@ -8,7 +8,7 @@ from energy.data.read_models import (
     DEFAULT_PROGRESS_QUERY_NAME,
     EnergyTemporalOpsAdapter,
 )
-from energy.domain.models import ReplayKind
+from replay import ReplayKind
 from seedwork import Result, TransientError
 
 from ._energy_fakes import FakeReplayDispatcherPort, FakeWorkflowQueryPort

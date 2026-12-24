@@ -14,9 +14,9 @@ from delivery_ledger import (
     execute_kafka_ledger_delivery,
 )
 from energy.domain.models import (
-    ConnectionCategory,
     DeviceCommandBatch,
-    EnergyCanonicalEntityCode,
+    EnergyConnectionCategory,
+    EnergyEntity,
 )
 from http_client.response_parsing import is_retryable_transport_error
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
@@ -31,7 +31,7 @@ def _resolve_mdm_kafka_connection(
 ) -> Result[ConnectionSpec | None, DomainError]:
     return find_active_connection(
         all_conns,
-        categories=ConnectionCategory.MDM.value,
+        categories=EnergyConnectionCategory.MDM.value,
         protocol=ConnectionProtocol.KAFKA,
         slug=source_slug,
         target_label="MDM",
@@ -102,7 +102,7 @@ async def deliver_mdm_kafka_callback(
             headers={"event_kind": event_kind, "batch_id": batch.id},
             idempotency_key=part_idem,
             target_system=batch.source_system,
-            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH.value,
+            entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
             entity_id=batch.id,
             contains_pii=True,
             record_count=part_count,

@@ -22,7 +22,7 @@ from delivery_ledger import (
     DeliveryTransportOutcome,
 )
 from energy.domain.models import (
-    ConnectionCategory,
+    EnergyConnectionCategory,
     InboundMeterEvent,
     MeterEvent,
     MeterEventCategory,
@@ -140,7 +140,7 @@ async def test_oms_publisher_sends_bearer_token_strips_secret_caches_connection(
     conn = ConnectionSpec.create(
         slug="oms-primary",
         name="Primary OMS",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="oms",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms.utility.internal",
@@ -169,7 +169,7 @@ async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
     c1 = ConnectionSpec.create(
         slug="oms-a",
         name="OMS A",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="oms",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms-a.utility.internal",
@@ -177,7 +177,7 @@ async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
     c2 = ConnectionSpec.create(
         slug="oms-b",
         name="OMS B",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="oms",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms-b.utility.internal",
@@ -193,7 +193,7 @@ async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
     kafka_oms = ConnectionSpec.create(
         slug="oms-kafka",
         name="OMS Kafka",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="oms",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="redpanda:9092",
@@ -319,7 +319,7 @@ async def test_oms_publisher_skips_missing_connection_cache_invalidates_on_error
     active_oms = ConnectionSpec.create(
         slug="oms-live",
         name="OMS Live",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="utility_oms",
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms.utility.internal",

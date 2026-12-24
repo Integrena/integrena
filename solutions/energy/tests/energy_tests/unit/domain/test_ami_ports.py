@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 
 from energy.domain.models import (
-    HesVendor,
     ProfileType,
 )
 from energy.domain.vee.ports import (
@@ -18,7 +17,7 @@ from energy.domain.vee.ports import (
 def test_batch_ingest_context_defaults_to_interval_load() -> None:
     ctx = BatchIngestContext(
         batch_id="ig_bat_001",
-        hes_vendor=HesVendor.ZONOS,
+        hes_vendor="zonos",
         hes_endpoint_key="zonos_west",
         source_filename="zonos_2026_10_31.json",
         default_meter_serial="MTR-9001",

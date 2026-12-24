@@ -6,7 +6,6 @@ import pytest
 from temporalio.testing import WorkflowEnvironment
 
 from energy.data.erp import ErpConnectorRegistry
-from energy.domain.models import HesVendor
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
 from energy.use_cases.master_data_sync.contracts.meter_asset_sync import MeterAssetSyncInput
 from energy.use_cases.master_data_sync.gem_activities import GemCrosswalkActivities
@@ -24,7 +23,7 @@ from ._fakes import FakeErpConnector, InMemoryGemRepo, InMemoryMeterAssetRepo, m
 
 @pytest.mark.narrow_integration
 async def test_meter_asset_sync_workflow_delivers_directly_without_parent() -> None:
-    asset = make_meter_asset("M-WF-1", HesVendor.ITRON, "itron-north")
+    asset = make_meter_asset("M-WF-1", "itron", "itron-north")
     erp = FakeErpConnector()
     gem_acts = GemCrosswalkActivities(gem_repo=InMemoryGemRepo())
     mtr_acts = MeterAssetSyncActivities(

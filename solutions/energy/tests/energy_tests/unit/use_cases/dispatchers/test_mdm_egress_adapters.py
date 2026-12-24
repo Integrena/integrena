@@ -13,10 +13,6 @@ from connectors.apps.itron_ee.entities.batches import ItronEeMdmEgressAdapter
 from connectors.apps.oracle_mdm.entities.batches import OracleMdmEgressAdapter
 from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger import DeliveryTransport, TwoPhaseDeliveryExecutor
-from energy.domain.models import (
-    HesVendor,
-    TargetSystem,
-)
 from http_client import (
     ResilientHttpClient,
     SoapMtlsClient,
@@ -62,7 +58,7 @@ async def test_oracle_mdm_omits_silver_uri_uses_claim_check_base64_roundtrips() 
                 idempotency_key="mdm:badsha",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_bad",
-                    hes_vendor=HesVendor.ZONOS.value,
+                    hes_vendor="zonos",
                     record_count=40,
                     payload_sha256="0" * 64,
                 ),
@@ -76,7 +72,7 @@ async def test_oracle_mdm_omits_silver_uri_uses_claim_check_base64_roundtrips() 
                 idempotency_key="mdm:bat:1",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_1",
-                    hes_vendor=HesVendor.ZONOS.value,
+                    hes_vendor="zonos",
                     record_count=40,
                     payload_sha256=big_sha,
                     correlation_id="corr-mdm",
@@ -98,7 +94,7 @@ async def test_oracle_mdm_omits_silver_uri_uses_claim_check_base64_roundtrips() 
                 idempotency_key="mdm:bin:1",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_bin",
-                    hes_vendor=HesVendor.ZONOS.value,
+                    hes_vendor="zonos",
                     record_count=1,
                     payload_sha256=hashlib.sha256(binary_payload).hexdigest(),
                 ),
@@ -162,7 +158,7 @@ async def test_itron_ee_handles_xml_control_chars_headers_claim_check_vendor_err
                 idempotency_key="iee:badhdr",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_hdr",
-                    hes_vendor=HesVendor.ITRON.value,
+                    hes_vendor="itron",
                     record_count=1,
                     payload_sha256=ctrl_sha,
                     extra_headers=(("SOAPAction", '"hacked"'),),
@@ -177,7 +173,7 @@ async def test_itron_ee_handles_xml_control_chars_headers_claim_check_vendor_err
                 idempotency_key="iee:bat:ctrl",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_ctrl",
-                    hes_vendor=HesVendor.ITRON.value,
+                    hes_vendor="itron",
                     record_count=1,
                     payload_sha256=ctrl_sha,
                     correlation_id="corr-iee",
@@ -186,7 +182,7 @@ async def test_itron_ee_handles_xml_control_chars_headers_claim_check_vendor_err
             )
         ).unwrap()
         assert receipt.external_ack_id == "IEE-JOB-77"
-        assert receipt.target_system == TargetSystem.ITRON_EE.value
+        assert receipt.target_system == "itron_ee"
         hdrs0, body0 = captured_requests[0]
         assert hdrs0["idempotency-key"] == "iee:bat:ctrl"
         assert hdrs0["x-correlation-id"] == "corr-iee"
@@ -201,7 +197,7 @@ async def test_itron_ee_handles_xml_control_chars_headers_claim_check_vendor_err
                 idempotency_key="iee:bat:cc",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_cc",
-                    hes_vendor=HesVendor.ITRON.value,
+                    hes_vendor="itron",
                     record_count=20,
                     payload_sha256=hashlib.sha256(big_xml).hexdigest(),
                 ),
@@ -224,7 +220,7 @@ async def test_itron_ee_handles_xml_control_chars_headers_claim_check_vendor_err
                 idempotency_key="iee:bat:err",
                 metadata=BatchDeliveryMetadata(
                     batch_id="ig_bat_err",
-                    hes_vendor=HesVendor.ITRON.value,
+                    hes_vendor="itron",
                     record_count=1,
                     payload_sha256=hashlib.sha256(b"<Reads/>").hexdigest(),
                 ),

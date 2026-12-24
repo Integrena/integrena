@@ -18,12 +18,10 @@ from zoneinfo import ZoneInfo
 from energy.domain.models import (
     CalendarEventKind,
     DeviceCommandStatus,
-    DisconnectReasonCode,
-    MeterLifecycleStatus,
-)
-from energy.domain.models.disconnect import (
     DisconnectPolicy,
+    DisconnectReasonCode,
     HappyHourBlackout,
+    MeterLifecycleStatus,
     UtilityCalendarEvent,
 )
 from seedwork import JsonDict

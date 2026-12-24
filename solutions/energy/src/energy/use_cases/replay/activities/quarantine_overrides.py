@@ -9,7 +9,7 @@ from types import MappingProxyType
 
 import pyarrow as pa
 
-from energy.domain.models import HesVendor, MeterAssetRepositoryPort
+from energy.domain.models import MeterAssetRepositoryPort
 from energy.domain.vee.schemas.arrow_schemas import meter_assets_to_arrow_table
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
@@ -104,12 +104,11 @@ def extract_unique_serials(table: pa.Table) -> frozenset[str]:
     )
 
 
-def parse_vendor_slug(raw: str) -> HesVendor | str:
-    cleaned = raw.strip().lower()
-    try:
-        return HesVendor(cleaned)
-    except ValueError:
-        return cleaned
+DEFAULT_REPLAY_HES_VENDOR = "landis_gyr"
+
+
+def parse_vendor_slug(raw: str) -> str:
+    return raw.strip().lower()
 
 
 def _resolve_quarantine_target_indices(

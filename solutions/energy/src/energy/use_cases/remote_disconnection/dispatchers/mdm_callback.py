@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from connections import (
+    ConnectionProtocol,
     ConnectionRepositoryPort,
     ConnectionSecretLookupPort,
     JsonMessagePublisherPort,
 )
 from delivery_ledger import DeliveryExecutorPort, DeliveryReceipt
 from energy.domain.models import (
-    CommandTransport,
     DeviceCommand,
     DeviceCommandBatch,
 )
@@ -67,7 +67,7 @@ class MdmCommandCallbackAdapter(MdmCommandCallbackPort):
         all_conns = await self._connections.list_connections()
         source_slug = batch.source_system.strip().lower()
 
-        if batch.callback_transport is CommandTransport.KAFKA:
+        if batch.callback_transport is ConnectionProtocol.KAFKA:
             return await deliver_mdm_kafka_callback(
                 kafka_publisher=self._kafka,
                 delivery_executor=self._delivery,
@@ -80,7 +80,7 @@ class MdmCommandCallbackAdapter(MdmCommandCallbackPort):
                 correlation_id=correlation_id,
             )
 
-        if batch.callback_transport in (CommandTransport.REST, CommandTransport.WEBHOOK):
+        if batch.callback_transport in (ConnectionProtocol.REST, ConnectionProtocol.WEBHOOK):
             return await deliver_mdm_http_callback(
                 http_client=self._http,
                 delivery_executor=self._delivery,

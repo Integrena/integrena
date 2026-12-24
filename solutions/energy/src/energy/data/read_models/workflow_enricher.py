@@ -7,11 +7,10 @@ from collections.abc import Sequence
 from audit import RawEventAudit, SqlAlchemyRawEventAuditRepository
 from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry, SqlAlchemyDeliveryLedgerRepository
-from energy.data.read_models.ports import DataExplorerEntityKey
 from energy.data.repositories import SqlAlchemyOpsReadRepository
 from energy.domain.models import (
     DeviceCommandBatch,
-    EnergyCanonicalEntityCode,
+    EnergyEntity,
     MeterEventStatus,
 )
 from runtime.read_model_contracts import (
@@ -59,7 +58,7 @@ def extract_workflow_batch_records(
             summary_parts = [p for p in (sev, feeder, xfmr) if p]
             records.append(
                 WorkflowPipelineBatchRecord(
-                    entity_key=DataExplorerEntityKey.METER_EVENTS.value,
+                    entity_key=EnergyEntity.METER_EVENT.explorer_key,
                     record_id=rec_id,
                     display_key=ext_id or rec_id,
                     secondary_key=meter,
@@ -87,7 +86,7 @@ def extract_workflow_batch_records(
                 summary_parts = [p for p in (sev, feeder) if p]
                 records.append(
                     WorkflowPipelineBatchRecord(
-                        entity_key=DataExplorerEntityKey.METER_EVENTS.value,
+                        entity_key=EnergyEntity.METER_EVENT.explorer_key,
                         record_id=ext_id,
                         display_key=ext_id,
                         secondary_key=meter,
@@ -123,8 +122,7 @@ async def _build_device_command_batch_context(
     deliveries = tuple(
         d
         for d in candidate_deliveries
-        if d.entity_type == EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH
-        and d.entity_id == cmd_batch.id
+        if d.entity_type == EnergyEntity.DEVICE_COMMAND_BATCH and d.entity_id == cmd_batch.id
     )
     commands = await ops_repo.list_device_commands_by_batch(
         cmd_batch.id,
@@ -142,7 +140,7 @@ async def _build_device_command_batch_context(
             dlv_status_by_id[dlv.id] = dlv.status.value
     cmd_records = tuple(
         WorkflowPipelineBatchRecord(
-            entity_key=DataExplorerEntityKey.DEVICE_COMMANDS.value,
+            entity_key=EnergyEntity.DEVICE_COMMAND.explorer_key,
             record_id=cmd.id,
             display_key=cmd.meter_serial,
             secondary_key=cmd.meter_serial,

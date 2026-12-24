@@ -52,7 +52,7 @@ flowchart LR
 ```
 
 ### Destination Kafka Resolution & Audit Contract
-- **Connection Lookup:** Resolved dynamically from `connections` where `category in (ConnectionCategory.MDM, ConnectionCategory.MESSAGING)` (or pinned via `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or `> 1` matches.
+- **Connection Lookup:** Resolved dynamically from `connections` where `category in (EnergyConnectionCategory.MDM, PlatformConnectionCategory.MESSAGING)` (or pinned via `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or `> 1` matches.
 - **JSON-Array Ledger Audit:** `DeliveryExecutionRequest.payload_bytes` holds the exact UTF-8 JSON array `[ { ... } ]` published via `JsonMessagePublisherPort.publish_json`, while `request_payload_json` holds a scrubbed `JsonDict` wrapper `{"topic": "DAILY_LOAD_PROFILE", "key": device_id, "items": [...]}` (or spills above `100 KiB`).
 
 ---
@@ -301,7 +301,7 @@ erDiagram
 
 - **Idempotency:** `UNIQUE (source_system, request_id)` + `request_fingerprint_sha256`; `UNIQUE (batch_id, tracking_id)`.
 - **Keyset & Lease Indexes:** `(batch_id, next_attempt_at_utc, id) WHERE next_attempt_at_utc IS NOT NULL` and `(batch_id, dispatch_lease_expires_at_utc) WHERE status = 'DISPATCHING'`.
-- **Kafka Deduplication & Enums:** `DeliveryExecutorPort` key `pr:{batch_id}:{tracking_id}:terminal` (`entity_type=EnergyCanonicalEntityCode.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `DataExplorerEntityKey.PROFILE_READ_COMMANDS` with `connection_scoped=False`); consumer key `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
+- **Kafka Deduplication & Enums:** `DeliveryExecutorPort` key `pr:{batch_id}:{tracking_id}:terminal` (`entity_type=EnergyEntity.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `EnergyEntity.PROFILE_READ_COMMAND.explorer_key` with `connection_scoped=False`); consumer key `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
 
 ---
 

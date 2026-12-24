@@ -13,7 +13,6 @@ from energy.domain.models import (
     DeliveryMode,
     ExtractionJobStatus,
     ExtractionSliceStatus,
-    HesVendor,
     MeterHesBinding,
 )
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
@@ -44,10 +43,10 @@ from ._fakes import (
 )
 
 
-def _binding(serial: str, vendor: HesVendor, endpoint: str) -> MeterHesBinding:
+def _binding(serial: str, vendor: str, endpoint: str) -> MeterHesBinding:
     return MeterHesBinding.create(
         meter_serial=serial,
-        hes_vendor=vendor.value,
+        hes_vendor=vendor,
         hes_endpoint_key=endpoint,
         hes_device_id=f"dev-{serial}",
     ).unwrap()
@@ -62,8 +61,8 @@ _MDM_WORKFLOW_CATALOG = WorkflowCatalog.from_workflows(
 async def test_mdm_hes_extract_workflow_streaming_replayer_determinism() -> None:
     binding_repo = InMemoryMeterHesBindingRepo(
         [
-            _binding("M-LG-1", HesVendor.LANDIS_GYR, "lg-east"),
-            _binding("M-IT-1", HesVendor.ITRON, "itron-west"),
+            _binding("M-LG-1", "landis_gyr", "lg-east"),
+            _binding("M-IT-1", "itron", "itron-west"),
         ]
     )
     job_repo = InMemoryExtractionJobRepo()
@@ -99,13 +98,13 @@ async def test_mdm_hes_extract_workflow_streaming_replayer_determinism() -> None
         )
         lg_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.LANDIS_GYR.value,
+            connection_slug="landis_gyr",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
         it_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.ITRON.value,
+            connection_slug="itron",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
@@ -209,8 +208,8 @@ async def test_mdm_hes_extract_workflow_streaming_replayer_determinism() -> None
 async def test_mdm_hes_extract_workflow_survives_single_slice_delivery_failure() -> None:
     binding_repo = InMemoryMeterHesBindingRepo(
         [
-            _binding("M-LG-1", HesVendor.LANDIS_GYR, "lg-east"),
-            _binding("M-LG-2", HesVendor.LANDIS_GYR, "lg-west"),
+            _binding("M-LG-1", "landis_gyr", "lg-east"),
+            _binding("M-LG-2", "landis_gyr", "lg-west"),
         ]
     )
     job_repo = InMemoryExtractionJobRepo()
@@ -248,7 +247,7 @@ async def test_mdm_hes_extract_workflow_survives_single_slice_delivery_failure()
         )
         lg_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.LANDIS_GYR.value,
+            connection_slug="landis_gyr",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
@@ -311,8 +310,8 @@ async def test_mdm_hes_extract_workflow_survives_single_slice_delivery_failure()
 async def test_mdm_hes_extract_workflow_consolidated_delivers_at_parent() -> None:
     binding_repo = InMemoryMeterHesBindingRepo(
         [
-            _binding("M-LG-1", HesVendor.LANDIS_GYR, "lg-east"),
-            _binding("M-IT-1", HesVendor.ITRON, "itron-west"),
+            _binding("M-LG-1", "landis_gyr", "lg-east"),
+            _binding("M-IT-1", "itron", "itron-west"),
         ]
     )
     job_repo = InMemoryExtractionJobRepo()
@@ -351,13 +350,13 @@ async def test_mdm_hes_extract_workflow_consolidated_delivers_at_parent() -> Non
         )
         lg_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.LANDIS_GYR.value,
+            connection_slug="landis_gyr",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
         it_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.ITRON.value,
+            connection_slug="itron",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
@@ -419,9 +418,7 @@ async def test_mdm_hes_extract_workflow_consolidated_delivers_at_parent() -> Non
 
 @pytest.mark.narrow_integration
 async def test_mdm_hes_extract_workflow_consolidated_sla_timeout() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_binding("M-LG-2", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_binding("M-LG-2", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     hes_lg = FakeHesConnector("landis_gyr")
     mdm_acts = MdmExtractActivities(
@@ -442,7 +439,7 @@ async def test_mdm_hes_extract_workflow_consolidated_sla_timeout() -> None:
         )
         lg_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.LANDIS_GYR.value,
+            connection_slug="landis_gyr",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )
@@ -471,9 +468,7 @@ async def test_mdm_hes_extract_workflow_consolidated_sla_timeout() -> None:
 
 @pytest.mark.narrow_integration
 async def test_mdm_hes_extract_workflow_routes_multi_mdm_cell_by_requested_system() -> None:
-    binding_repo = InMemoryMeterHesBindingRepo(
-        [_binding("M-LG-IEE-1", HesVendor.LANDIS_GYR, "lg-east")]
-    )
+    binding_repo = InMemoryMeterHesBindingRepo([_binding("M-LG-IEE-1", "landis_gyr", "lg-east")])
     job_repo = InMemoryExtractionJobRepo()
     hes_lg = FakeHesConnector("landis_gyr")
     silver_bytes = b"PAR1-itron-ee-streaming"
@@ -505,7 +500,7 @@ async def test_mdm_hes_extract_workflow_routes_multi_mdm_cell_by_requested_syste
         )
         lg_worker = build_egress_worker(
             client=client,
-            connection_slug=HesVendor.LANDIS_GYR.value,
+            connection_slug="landis_gyr",
             activity_handlers=(mdm_acts,),
             passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
         )

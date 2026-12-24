@@ -18,7 +18,7 @@ from connections import (
     ConnectionStatus,
     DatabaseProviderConnectionRepository,
 )
-from energy.domain.models import ConnectionCategory
+from energy.domain.models import EnergyConnectionCategory
 from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
 from energy.use_cases.outage_detection.oms_publisher import (
     ConnectionBackedOmsPublisher,
@@ -132,7 +132,7 @@ async def test_worker_dependencies_discover_egress_slugs_returns_valid_active_he
                 id="ig_con_hes_ok",
                 slug="lg-hes",
                 name="Landis+Gyr",
-                category=ConnectionCategory.HES,
+                category=EnergyConnectionCategory.HES,
                 vendor="landis_gyr",
                 protocol=ConnectionProtocol.REST,
                 endpoint_url="http://127.0.0.1:9101",
@@ -145,7 +145,7 @@ async def test_worker_dependencies_discover_egress_slugs_returns_valid_active_he
                 id="ig_con_hes_bad",
                 slug="bad-hes",
                 name="Bad Vendor",
-                category=ConnectionCategory.HES,
+                category=EnergyConnectionCategory.HES,
                 vendor="bad vendor!!",
                 protocol=ConnectionProtocol.REST,
                 endpoint_url="http://127.0.0.1:9102",
@@ -158,7 +158,7 @@ async def test_worker_dependencies_discover_egress_slugs_returns_valid_active_he
                 id="ig_con_mdm_skip",
                 slug="oracle-mdm",
                 name="Oracle MDM",
-                category=ConnectionCategory.MDM,
+                category=EnergyConnectionCategory.MDM,
                 vendor="oracle_mdm",
                 protocol=ConnectionProtocol.REST,
                 endpoint_url="http://127.0.0.1:9103",
@@ -268,7 +268,7 @@ async def test_connection_backed_oms_publisher_resolves_active_connection_api_ke
         id="ig_con_oms_1",
         slug="utility-oms",
         name="Utility OMS",
-        category=ConnectionCategory.OMS,
+        category=EnergyConnectionCategory.OMS,
         vendor="utility_oms",
         protocol=ConnectionProtocol.REST,
         endpoint_url="http://127.0.0.1:9100/oms/core",

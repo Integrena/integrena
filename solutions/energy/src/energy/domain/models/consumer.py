@@ -4,11 +4,30 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
-from energy.domain.models.enums import ConsumerLifecycleStatus, ConsumerType
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import DomainError, Result, ValidationError, generate_id
 from seedwork.validation import normalize_optional_utc
+
+
+class ConsumerType(StrEnum):
+    """Utility customer account classification."""
+
+    RESIDENTIAL = "RESIDENTIAL"
+    COMMERCIAL = "COMMERCIAL"
+    INDUSTRIAL = "INDUSTRIAL"
+    MUNICIPAL = "MUNICIPAL"
+
+
+class ConsumerLifecycleStatus(StrEnum):
+    """Operational lifecycle state of a utility Consumer account."""
+
+    PENDING = "PENDING"
+    ACTIVE = "ACTIVE"
+    MOVE_OUT = "MOVE_OUT"
+    SUSPENDED = "SUSPENDED"
+    CLOSED = "CLOSED"
 
 
 @dataclass(frozen=True)

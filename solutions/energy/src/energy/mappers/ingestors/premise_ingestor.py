@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
+    EnergyEntity,
     Premise,
     PremiseRepositoryPort,
     PremiseType,
@@ -28,8 +28,8 @@ class PremiseRecordIngestor(EntityRecordIngestorPort):
         self._premises = premise_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.PREMISE
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.PREMISE
 
     async def ingest_record(
         self,

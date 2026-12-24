@@ -5,8 +5,7 @@ from __future__ import annotations
 from connectors.runtime.manifest_loader import load_optional_connector_manifest
 from energy.data.erp.erp_registry import ErpConnectorRegistry
 from energy.data.erp.ports import ErpConnectorPort, ErpSyncResult
-from energy.data.erp.sap_isu_connector import SapIsuErpConnector
-from energy.domain.models import TargetSystem
+from energy.data.erp.sap_isu_connector import SAP_ISU_TARGET_SYSTEM, SapIsuErpConnector
 from runtime.worker import RuntimeContext
 
 
@@ -20,7 +19,7 @@ def build_erp_registry_from_context(context: RuntimeContext) -> ErpConnectorRegi
         delivery_executor=context.delivery_executor,
     )
     connectors: list[ErpConnectorPort] = []
-    sap_url = loaded.erp_endpoints.get(TargetSystem.SAP_ISU.value)
+    sap_url = loaded.erp_endpoints.get(SAP_ISU_TARGET_SYSTEM)
     if sap_url:
         connectors.append(
             SapIsuErpConnector(

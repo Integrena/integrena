@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from energy.domain.models.enums import (
-    DataExplorerEntityKey,
-    EnergyCanonicalEntityCode,
-    EnergyFilterParam,
-)
+from enum import StrEnum
+
+from energy.domain.models import EnergyEntity
 from runtime.entity_specs import (
     ColumnDataType,
     EntityColumnSpec,
@@ -18,10 +16,18 @@ from runtime.entity_specs import (
     FilterNormalization,
 )
 
+
+class ObisFilterParam(StrEnum):
+    """Query filter parameter names declared on the OBIS Code Catalog EntityTableSpec."""
+
+    OBIS_CATEGORY = "category"
+    VENDOR_SCOPE = "vendor_scope"
+
+
 OBIS_CODES_SPEC = EntityTableSpec(
-    entity_key=DataExplorerEntityKey.OBIS_CODES.value,
+    entity_key=EnergyEntity.OBIS_CODE.explorer_key,
     label="OBIS Code Catalog",
-    canonical_entity_type=EnergyCanonicalEntityCode.OBIS_CODE.value,
+    canonical_entity_type=EnergyEntity.OBIS_CODE.value,
     primary_key="obis_code_dotted",
     table_name="obis_code_definitions",
     storage_tier=EntityStorageTier.POSTGRES,
@@ -38,12 +44,12 @@ OBIS_CODES_SPEC = EntityTableSpec(
     ),
     extra_filters=(
         EntityFilterColumnSpec(
-            param_name=EnergyFilterParam.OBIS_CATEGORY.value,
+            param_name=ObisFilterParam.OBIS_CATEGORY.value,
             column_name="category",
             normalize=FilterNormalization.UPPER,
         ),
         EntityFilterColumnSpec(
-            param_name=EnergyFilterParam.VENDOR_SCOPE.value,
+            param_name=ObisFilterParam.VENDOR_SCOPE.value,
             column_name="vendor_scope",
             normalize=FilterNormalization.LOWER,
         ),
@@ -76,4 +82,4 @@ OBIS_CODES_SPEC = EntityTableSpec(
     ),
 )
 
-__all__ = ["OBIS_CODES_SPEC"]
+__all__ = ["OBIS_CODES_SPEC", "ObisFilterParam"]

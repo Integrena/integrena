@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import (
-    CanonicalSyncEntityType,
+    EnergyEntity,
     WorkOrder,
     WorkOrderPriority,
     WorkOrderRepositoryPort,
@@ -51,8 +51,8 @@ class WorkOrderRecordIngestor(EntityRecordIngestorPort):
         self._work_orders = work_order_repo
 
     @property
-    def entity_type(self) -> CanonicalSyncEntityType:
-        return CanonicalSyncEntityType.WORK_ORDER
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.WORK_ORDER
 
     async def ingest_record(
         self,

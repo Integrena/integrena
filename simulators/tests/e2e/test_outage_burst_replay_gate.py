@@ -17,9 +17,7 @@ from delivery_ledger import (
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
-    EnergyCanonicalEntityCode,
-    GemEntityType,
-    HesVendor,
+    EnergyEntity,
     InboundMeterEvent,
     MeterAsset,
     MeterEvent,
@@ -187,7 +185,7 @@ async def test_in_memory_meter_event_store_enforces_lease_fencing_pg_error_codes
         InboundMeterEvent(
             external_event_id="OUT-LEASE-1",
             meter_serial="MTR-1",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             event_category=MeterEventCategory.OUTAGE,
             detected_at_utc=t1,
             severity=MeterEventSeverity.SINGLE_METER,
@@ -270,7 +268,7 @@ async def test_in_memory_meter_event_store_enforces_lease_fencing_pg_error_codes
         InboundMeterEvent(
             external_event_id="TAMPER-1",
             meter_serial="MTR-TAMPER",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             event_category=MeterEventCategory.TAMPER,
             detected_at_utc=t1,
             severity=MeterEventSeverity.SINGLE_METER,
@@ -291,7 +289,7 @@ async def test_in_memory_meter_event_store_enforces_lease_fencing_pg_error_codes
         InboundMeterEvent(
             external_event_id="TAMPER-1",
             meter_serial="MTR-TAMPER",
-            hes_vendor=HesVendor.LANDIS_GYR.value,
+            hes_vendor="landis_gyr",
             event_category=MeterEventCategory.OUTAGE,
             detected_at_utc=t1,
             severity=MeterEventSeverity.FEEDER,
@@ -305,7 +303,7 @@ async def test_in_memory_meter_event_store_enforces_lease_fencing_pg_error_codes
     late_replay = MeterEvent.create(
         external_event_id="OUT-LEASE-1",
         meter_serial="MTR-1",
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         event_category=MeterEventCategory.OUTAGE,
         severity=MeterEventSeverity.FEEDER,
         detected_at_utc=t1 - timedelta(minutes=5),
@@ -320,7 +318,7 @@ async def test_in_memory_meter_event_store_enforces_lease_fencing_pg_error_codes
     skew_ev = MeterEvent.create(
         external_event_id="OUT-SKEW-MEM-1",
         meter_serial="MTR-SKEW-MEM",
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         event_category=MeterEventCategory.OUTAGE,
         severity=MeterEventSeverity.SINGLE_METER,
         detected_at_utc=t2,
@@ -364,7 +362,7 @@ async def test_in_memory_delivery_ledger_store_enforces_pg_fencing_compact_invar
         idempotency_key="dlv:fence:1",
         target_system="oracle_mdm",
         transport=DeliveryTransport.REST,
-        entity_type=EnergyCanonicalEntityCode.BATCH,
+        entity_type=EnergyEntity.BATCH,
         entity_id="bat_1",
         contains_pii=False,
         payload_sha256="a" * 64,
@@ -421,7 +419,7 @@ async def test_in_memory_batch_manifest_store_enforces_lifecycle_zero_loss() -> 
     t1 = datetime(2026, 1, 1, 0, 0, tzinfo=UTC)
     store = InMemoryBatchManifestStore()
     bm = BatchManifest.received(
-        hes_vendor=HesVendor.LANDIS_GYR.value,
+        hes_vendor="landis_gyr",
         hes_endpoint_key="hes-1",
         bronze_uri="file:///tmp/b.csv",
         bronze_sha256="b" * 64,
@@ -468,7 +466,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
     t2 = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
     gem = InMemoryGlobalEntityMapStore()
     e1 = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-1",
         external_system="sap_isu",
         external_id="INST-1",
@@ -477,7 +475,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
         last_synced_at_utc=t1,
     ).unwrap()
     e2 = GlobalEntityMapEntry.create(
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-2",
         external_system="sap_isu",
         external_id="INST-2",
@@ -493,7 +491,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
 
     # Whitespace-padded reassignment colliding with SP-2's INST-2 MUST fail with GEM_CONFLICT
     conflict_res = await gem.reassign_external_id(
-        entity_type=GemEntityType.SERVICE_POINT,
+        entity_type=EnergyEntity.SERVICE_POINT,
         canonical_id="SP-1",
         external_system="sap_isu",
         new_external_id=" INST-2 ",
@@ -503,7 +501,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
 
     reassigned = (
         await gem.reassign_external_id(
-            entity_type=GemEntityType.SERVICE_POINT,
+            entity_type=EnergyEntity.SERVICE_POINT,
             canonical_id="SP-1",
             external_system="sap_isu",
             new_external_id="INST-3",
@@ -514,7 +512,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
     assert reassigned.last_synced_hash is None
     assert (
         await gem.reassign_external_id(
-            entity_type=GemEntityType.SERVICE_POINT,
+            entity_type=EnergyEntity.SERVICE_POINT,
             canonical_id="SP-MISSING",
             external_system="sap_isu",
             new_external_id="INST-9",

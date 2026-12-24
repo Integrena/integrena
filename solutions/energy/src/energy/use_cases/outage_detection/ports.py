@@ -8,6 +8,8 @@ from connectors.runtime.outbound import OutageAlertReceipt
 from energy.domain.models import MeterEvent
 from seedwork import DomainError, Result
 
+OMS_TARGET_SYSTEM = "oms"
+
 
 class OmsPublisherPort(Protocol):
     """Low-latency Outage Management System publisher."""
@@ -25,4 +27,4 @@ class OmsPublisherPort(Protocol):
     ) -> Result[OutageAlertReceipt, DomainError]: ...
 
 
-__all__ = ["OmsPublisherPort", "OutageAlertReceipt"]
+__all__ = ["OMS_TARGET_SYSTEM", "OmsPublisherPort", "OutageAlertReceipt"]
