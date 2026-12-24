@@ -48,8 +48,8 @@ async def test_itron_multispeak_client_executes_soap_operation() -> None:
         WireOperationRequest(
             operation_name="InitiateMeterReadByMeterNumber",
             idempotency_key="idem-itron-1",
-            source_ref_type="EXTRACT_SLICE",
-            source_ref_id="slc-1",
+            entity_type="EXTRACT_SLICE",
+            entity_id="slc-1",
             correlation_id="corr-1",
             record_count=1,
             payload={"meterNo": "MTR-1"},
@@ -70,8 +70,8 @@ async def test_itron_multispeak_client_fails_on_vendor_soap_error_tag() -> None:
         WireOperationRequest(
             operation_name="InitiateConnectDisconnect",
             idempotency_key="idem-itron-err",
-            source_ref_type="COMMAND",
-            source_ref_id="cmd-1",
+            entity_type="COMMAND",
+            entity_id="cmd-1",
             correlation_id="corr-err",
             record_count=1,
             payload={"meterNo": "MTR-2"},
@@ -100,8 +100,8 @@ async def test_itron_ee_client_delivers_large_batch_via_soap_claim_check_with_au
         WireBatchDispatchRequest(
             batch_id="bat-iee-1",
             idempotency_key="idem-iee-1",
-            source_ref_type="INTERVAL_BATCH",
-            source_ref_id="bat-iee-1",
+            entity_type="INTERVAL_BATCH",
+            entity_id="bat-iee-1",
             correlation_id="corr-iee",
             record_count=4,
             payload_bytes=payload,
@@ -129,8 +129,8 @@ async def test_itron_ee_client_delivers_inline_soap_batch() -> None:
         WireBatchDispatchRequest(
             batch_id="bat-iee-inl",
             idempotency_key="idem-iee-inl",
-            source_ref_type="INTERVAL_BATCH",
-            source_ref_id="bat-iee-inl",
+            entity_type="INTERVAL_BATCH",
+            entity_id="bat-iee-inl",
             correlation_id="corr-iee",
             record_count=1,
             payload_bytes=payload,
@@ -153,8 +153,8 @@ async def test_itron_client_rejects_unsupported_modes() -> None:
             WireBatchDispatchRequest(
                 batch_id="b1",
                 idempotency_key="k1",
-                source_ref_type="BATCH",
-                source_ref_id="b1",
+                entity_type="BATCH",
+                entity_id="b1",
                 correlation_id="c1",
                 record_count=1,
                 payload_bytes=b"x",
@@ -174,8 +174,8 @@ async def test_itron_ee_client_executes_nested_soap_operation() -> None:
         WireOperationRequest(
             operation_name="SubmitValidation",
             idempotency_key="idem-iee-op",
-            source_ref_type="BATCH",
-            source_ref_id="b-1",
+            entity_type="BATCH",
+            entity_id="b-1",
             correlation_id="c-1",
             record_count=2,
             payload={
@@ -199,8 +199,8 @@ async def test_itron_client_rejects_excessively_nested_soap_payload() -> None:
         WireOperationRequest(
             operation_name="DeepOp",
             idempotency_key="idem-deep",
-            source_ref_type="CMD",
-            source_ref_id="c-deep",
+            entity_type="CMD",
+            entity_id="c-deep",
             correlation_id="corr-deep",
             record_count=1,
             payload=nested,

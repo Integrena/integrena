@@ -87,10 +87,11 @@ class DeliveryExecutionRequest:
     idempotency_key: str
     target_system: str
     transport: DeliveryTransport
-    source_ref_type: str
-    source_ref_id: str
     record_count: int
     payload_bytes: bytes
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     correlation_id: str | None = None
     request_payload_json: JsonDict | None = None
     outbound_payload_uri: str | None = None
@@ -143,13 +144,14 @@ class DeliveryLedgerEntry:
     idempotency_key: str
     target_system: str
     transport: DeliveryTransport
-    source_ref_type: str
-    source_ref_id: str
     status: DeliveryStatus
     payload_sha256: str
     record_count: int
     created_at_utc: datetime
     updated_at_utc: datetime
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     attempt_count: int = 1
     lease_expires_at_utc: datetime | None = None
     correlation_id: str | None = None
@@ -169,11 +171,12 @@ class DeliveryLedgerEntry:
         idempotency_key: str,
         target_system: str,
         transport: DeliveryTransport,
-        source_ref_type: str,
-        source_ref_id: str,
         payload_sha256: str,
         record_count: int,
         created_at_utc: datetime,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        contains_pii: bool = True,
         lease_seconds: int = DEFAULT_DELIVERY_LEASE_SECONDS,
         attempt_count: int = 1,
         correlation_id: str | None = None,
@@ -183,19 +186,43 @@ class DeliveryLedgerEntry:
     ) -> Result[DeliveryLedgerEntry, DomainError]:
         idem = idempotency_key.strip()
         tgt = target_system.strip().lower()
-        ref_type = str(source_ref_type).strip().upper()
-        ref = source_ref_id.strip()
-        if not idem or not tgt or not ref_type or not ref or len(ref_type) > 32:
+        if not idem or not tgt:
             return Result.fail(
                 ValidationError(
                     code="INVALID_DELIVERY_LEDGER_ENTRY",
-                    message=(
-                        "idempotency_key, target_system, source_ref_type (<=32 chars), and "
-                        "source_ref_id must be non-empty."
-                    ),
+                    message="idempotency_key and target_system must be non-empty.",
                     remediation_hint="Construct a deterministic idempotency_key before Phase 1 claim.",
                 )
             )
+        norm_entity_type: str | None = None
+        norm_entity_id: str | None = None
+        if entity_type is not None or entity_id is not None:
+            if entity_type is None or entity_id is None:
+                return Result.fail(
+                    ValidationError(
+                        code="INVALID_DELIVERY_LEDGER_ENTRY",
+                        message="entity_type and entity_id must either both be provided or both be omitted.",
+                        remediation_hint="Provide both Hub entity_type and entity_id, or omit both for unlinked deliveries.",
+                    )
+                )
+            norm_entity_type = str(entity_type).strip().upper()
+            norm_entity_id = entity_id.strip()
+            if (
+                not norm_entity_type
+                or not norm_entity_id
+                or len(norm_entity_type) > 32
+                or len(norm_entity_id) > 128
+            ):
+                return Result.fail(
+                    ValidationError(
+                        code="INVALID_DELIVERY_LEDGER_ENTRY",
+                        message=(
+                            "When provided, entity_type (<=32 chars) and entity_id (<=128 chars) "
+                            "must be non-empty."
+                        ),
+                        remediation_hint="Pass valid non-empty Hub entity coordinates or omit both.",
+                    )
+                )
         digest = payload_sha256.strip().lower()
         if not is_valid_sha256(digest):
             return Result.fail(
@@ -256,8 +283,9 @@ class DeliveryLedgerEntry:
                 idempotency_key=idem,
                 target_system=tgt,
                 transport=transport,
-                source_ref_type=ref_type,
-                source_ref_id=ref,
+                entity_type=norm_entity_type,
+                entity_id=norm_entity_id,
+                contains_pii=contains_pii,
                 status=DeliveryStatus.IN_FLIGHT,
                 payload_sha256=digest,
                 record_count=record_count,

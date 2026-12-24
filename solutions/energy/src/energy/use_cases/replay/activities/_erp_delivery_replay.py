@@ -9,7 +9,7 @@ from temporalio import activity
 from delivery_ledger import DeliveryLedgerEntry, IdempotencyPayloadMismatchError
 from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
-    DeliverySourceRefType,
+    GemEntityType,
     MeterAssetRepositoryPort,
     MeterHesBindingRepositoryPort,
     ServiceOrderRepositoryPort,
@@ -60,17 +60,17 @@ async def replay_erp_delivery_entry(
     )
     fallback_key = f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
 
-    if entry.source_ref_type == DeliverySourceRefType.SERVICE_ORDER:
+    if entry.entity_type == GemEntityType.SERVICE_ORDER:
         if service_order_repo is None:
             raise_temporal_non_retryable_error(
                 code="SERVICE_ORDER_REPO_UNAVAILABLE",
                 message="ServiceOrderRepositoryPort is required to replay SERVICE_ORDER deliveries.",
             )
-        order = await service_order_repo.get_by_id(entry.source_ref_id)
+        order = await service_order_repo.get_by_id(entry.entity_id) if entry.entity_id else None
         if order is None:
             raise_temporal_non_retryable_error(
                 code="ENTITY_NOT_FOUND",
-                message=f"ServiceOrder '{entry.source_ref_id}' not found for delivery replay.",
+                message=f"ServiceOrder '{entry.entity_id}' not found for delivery replay.",
             )
         if cmd.payload_override:
             order = replace(
@@ -79,17 +79,17 @@ async def replay_erp_delivery_entry(
         sync_res = await connector.sync_service_order(order, idempotency_key=primary_key)
         if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
             sync_res = await connector.sync_service_order(order, idempotency_key=fallback_key)
-    elif entry.source_ref_type == DeliverySourceRefType.WORK_ORDER:
+    elif entry.entity_type == GemEntityType.WORK_ORDER:
         if work_order_repo is None:
             raise_temporal_non_retryable_error(
                 code="WORK_ORDER_REPO_UNAVAILABLE",
                 message="WorkOrderRepositoryPort is required to replay WORK_ORDER deliveries.",
             )
-        work_order = await work_order_repo.get_by_id(entry.source_ref_id)
+        work_order = await work_order_repo.get_by_id(entry.entity_id) if entry.entity_id else None
         if work_order is None:
             raise_temporal_non_retryable_error(
                 code="ENTITY_NOT_FOUND",
-                message=f"WorkOrder '{entry.source_ref_id}' not found for delivery replay.",
+                message=f"WorkOrder '{entry.entity_id}' not found for delivery replay.",
             )
         if cmd.payload_override:
             work_order = replace(
@@ -99,17 +99,21 @@ async def replay_erp_delivery_entry(
         sync_res = await connector.sync_work_order(work_order, idempotency_key=primary_key)
         if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
             sync_res = await connector.sync_work_order(work_order, idempotency_key=fallback_key)
-    elif entry.source_ref_type == DeliverySourceRefType.METER_ASSET:
+    elif entry.entity_type == GemEntityType.METER_ASSET:
         if meter_asset_repo is None:
             raise_temporal_non_retryable_error(
                 code="METER_ASSET_REPO_UNAVAILABLE",
                 message="MeterAssetRepositoryPort is required to replay METER_ASSET deliveries.",
             )
-        asset = await meter_asset_repo.get_current_by_serial(entry.source_ref_id)
+        asset = (
+            await meter_asset_repo.get_current_by_serial(entry.entity_id)
+            if entry.entity_id
+            else None
+        )
         if asset is None:
             raise_temporal_non_retryable_error(
                 code="ENTITY_NOT_FOUND",
-                message=f"MeterAsset '{entry.source_ref_id}' not found for delivery replay.",
+                message=f"MeterAsset '{entry.entity_id}' not found for delivery replay.",
             )
         hes_binding = (
             await hes_binding_repo.get_by_serial(asset.meter_serial)
@@ -126,9 +130,7 @@ async def replay_erp_delivery_entry(
     else:
         raise_temporal_non_retryable_error(
             code="UNSUPPORTED_ERP_REPLAY_ENTITY",
-            message=(
-                f"ERP delivery replay does not support source_ref_type '{entry.source_ref_type}'."
-            ),
+            message=(f"ERP delivery replay does not support entity_type '{entry.entity_type}'."),
         )
 
     if sync_res.is_err:
@@ -144,7 +146,7 @@ async def replay_erp_delivery_entry(
         target_id=cmd.target_id,
         status="COMPLETED",
         detail=(
-            f"Re-delivered {entry.source_ref_type} '{entry.source_ref_id}' to "
+            f"Re-delivered {entry.entity_type} '{entry.entity_id}' to "
             f"'{entry.target_system}' (ack={erp_outcome.external_entity_id})"
         ),
         delivery_ledger_id=delivery_ledger_id,

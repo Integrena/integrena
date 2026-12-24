@@ -13,9 +13,9 @@ from delivery_ledger import (
 )
 from energy.domain.models import (
     CommandTransport,
-    DeliverySourceRefType,
     DeviceCommand,
     DeviceCommandType,
+    EnergyCanonicalEntityCode,
     HesDispatchMode,
 )
 from energy.use_cases.remote_disconnection.dispatchers._shared import (
@@ -79,8 +79,9 @@ class KafkaHesDeviceCommandAdapter:
             headers={"event_type": event_type, "command_id": command.id},
             idempotency_key=idempotency_key,
             target_system=target_system,
-            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH.value,
-            source_ref_id=batch_id,
+            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH.value,
+            entity_id=batch_id,
+            contains_pii=True,
             record_count=1,
             audit_payload_json=payload_dict,
             payload_bytes=encode_json_bytes(payload_dict),

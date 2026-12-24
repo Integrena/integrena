@@ -20,6 +20,7 @@ from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     BatchStatus,
+    EnergyCanonicalEntityCode,
     MeterAssetRepositoryPort,
     MeterHesBindingRepositoryPort,
     ServiceOrderRepositoryPort,
@@ -90,18 +91,21 @@ async def _replay_mdm_delivery_entry(
         if reuse_key
         else f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
     )
+    batch_ref_id = entry.entity_id or entry.id
     source_batch: BatchManifest | None = (
-        await batch_manifest_repo.get_by_id(entry.source_ref_id)
-        if batch_manifest_repo is not None
+        await batch_manifest_repo.get_by_id(batch_ref_id)
+        if batch_manifest_repo is not None and entry.entity_id is not None
         else None
     )
     metadata = BatchDeliveryMetadata(
-        batch_id=entry.source_ref_id,
+        batch_id=batch_ref_id,
         hes_vendor=source_batch.hes_vendor if source_batch is not None else entry.target_system,
         record_count=entry.record_count,
         payload_sha256=payload_sha256,
         correlation_id=cmd.correlation_id or entry.correlation_id,
         silver_uri=artifact_uri,
+        entity_type=entry.entity_type or EnergyCanonicalEntityCode.BATCH.value,
+        contains_pii=entry.contains_pii,
     )
     deliver_res = await adapter.deliver_silver_batch(
         payload_bytes=payload_bytes,
@@ -234,6 +238,8 @@ async def execute_delivery_replay(
         payload_sha256=hashlib.sha256(payload_bytes).hexdigest(),
         correlation_id=cmd.correlation_id,
         silver_uri=silver_uri,
+        entity_type=EnergyCanonicalEntityCode.BATCH.value,
+        contains_pii=False,
     )
     deliver_res = await adapter.deliver_silver_batch(
         payload_bytes=payload_bytes,

@@ -18,9 +18,9 @@ from delivery_ledger import (
     DeliveryTransportOutcome,
 )
 from energy.domain.models import (
-    DeliverySourceRefType,
     DeviceCommand,
     DeviceCommandType,
+    EnergyCanonicalEntityCode,
 )
 from energy.use_cases.remote_disconnection.ports import (
     HesCommandCancelResult,
@@ -131,8 +131,9 @@ async def execute_http_ledger_delivery(
             idempotency_key=idempotency_key,
             target_system=target_system,
             transport=DeliveryTransport.REST,
-            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH,
-            source_ref_id=batch_id,
+            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH.value,
+            entity_id=batch_id,
+            contains_pii=True,
             record_count=record_count,
             payload_bytes=payload_bytes,
             correlation_id=correlation_id,

@@ -126,8 +126,9 @@ async def test_execute_kafka_ledger_delivery_publishes_raw_array_with_dict_audit
         event_type="platform.order.result",
         idempotency_key="ord:ig_b_1:trk_1:terminal",
         target_system="partner_a",
-        source_ref_type="ORDER_COMMAND",
-        source_ref_id="ig_cmd_1",
+        entity_type="ORDER_COMMAND",
+        entity_id="ig_cmd_1",
+        contains_pii=False,
         record_count=1,
         payload_bytes=raw_array,
         correlation_id="req-1",
@@ -138,6 +139,9 @@ async def test_execute_kafka_ledger_delivery_publishes_raw_array_with_dict_audit
     assert receipt.external_ack_id == "offset:42"
     assert publisher.published[0]["payload_bytes"] == raw_array
     assert executor.requests[0].transport is DeliveryTransport.KAFKA
+    assert executor.requests[0].entity_type == "ORDER_COMMAND"
+    assert executor.requests[0].entity_id == "ig_cmd_1"
+    assert executor.requests[0].contains_pii is False
     assert executor.requests[0].payload_bytes == raw_array
     assert isinstance(executor.requests[0].request_payload_json, dict)
     assert executor.requests[0].request_payload_json["topic"] == "ORDERS_OUTBOUND"
@@ -157,8 +161,9 @@ async def test_execute_kafka_ledger_delivery_propagates_retryable_failure() -> N
         event_type="platform.order.result",
         idempotency_key="ord:ig_b_1:trk_1:terminal",
         target_system="partner_a",
-        source_ref_type="ORDER_COMMAND",
-        source_ref_id="ig_cmd_1",
+        entity_type="ORDER_COMMAND",
+        entity_id="ig_cmd_1",
+        contains_pii=False,
         record_count=1,
         payload_bytes=b"[]",
     )

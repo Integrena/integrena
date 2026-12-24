@@ -368,7 +368,7 @@ erDiagram
 - **Kafka Deduplication:** `DeliveryExecutorPort` idempotency key `pr:{batch_id}:{tracking_id}:terminal` (and `:status` for optional `PROFILE_COMMAND_STATUS`); downstream consumer deduplication key is `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
 - **Typed Enum & Manifest Additions (Zero Magic Strings):**
   - `EnergyIdPrefix`: `PROFILE_READ_BATCH = "ig_prb"`, `PROFILE_READ_COMMAND = "ig_prc"`
-  - `DeliverySourceRefType` (`<= 32` chars): `PROFILE_READ_COMMAND`, `PROFILE_READ_STATUS`
+  - `EnergyCanonicalEntityCode` (`<= 32` chars): `PROFILE_READ_COMMAND` (paired with `entity_id` and `contains_pii=False` on delivery ledger entries)
   - `DataExplorerEntityKey`: `PROFILE_READ_COMMANDS = "profile_read_commands"` (`PROFILE_READ_COMMANDS_SPEC` with `connection_scoped=False`)
   - `ENERGY_PASSTHROUGH_MODULES`: add `"energy.use_cases.profile_read.contracts"`
   - `ENERGY_WORKFLOW_CATALOG`, `ENERGY_DELIVERY_WORKFLOW_ID_RULES`, `ENERGY_WORKFLOW_PRESENTATION_RULES`: register `energy.ProfileReadBatchWorkflow` and `profile-read:` prefix

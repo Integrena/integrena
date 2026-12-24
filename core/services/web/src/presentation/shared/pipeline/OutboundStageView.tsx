@@ -96,7 +96,7 @@ export function OutboundStageView({
       displayed: showFullBatchRequest
         ? req
         : {
-            clusterRefId: req['clusterRefId'] ?? active?.sourceRefId ?? null,
+            clusterRefId: req['clusterRefId'] ?? active?.entityId ?? null,
             correlationId: req['correlationId'] ?? active?.correlationId ?? null,
             batchCount: batchItems.length,
             record: matched,
@@ -270,15 +270,15 @@ export function OutboundStageView({
               label: 'Delivery ID',
               value: <CopyableIdPill value={active.id} truncateLength={26} />,
             },
-            ...(active.sourceRefId
+            ...(active.entityId
               ? [
                   {
-                    key: 'sourceRef',
-                    label: 'Source Reference',
+                    key: 'entityRef',
+                    label: 'Entity Reference',
                     value: (
                       <span className="font-mono text-xs">
-                        {active.sourceRefType ? `${active.sourceRefType}: ` : ''}
-                        {active.sourceRefId}
+                        {active.entityType ? `${active.entityType}: ` : ''}
+                        {active.entityId}
                       </span>
                     ),
                   },

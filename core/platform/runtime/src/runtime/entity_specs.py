@@ -184,7 +184,7 @@ class OrphanCheckRule:
 class DeliveryWorkflowIdRule:
     """Declarative rule deriving an originating workflow ID from a DeliveryLedgerEntry."""
 
-    source_ref_types: frozenset[str]
+    entity_types: frozenset[str]
     direct_correlation_prefixes: tuple[str, ...]
     direct_idempotency_prefixes: tuple[str, ...] = ()
     fallback_correlation_prefix: str = ""

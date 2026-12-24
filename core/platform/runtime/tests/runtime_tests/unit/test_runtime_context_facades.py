@@ -197,8 +197,9 @@ async def test_runtime_context_facades_delegate_cleanly() -> None:
         event_type="platform.event",
         idempotency_key="evt:1",
         target_system="vendor_x",
-        source_ref_type="PARTNER_EVENT",
-        source_ref_id="ig_evt_1",
+        entity_type="PARTNER_EVENT",
+        entity_id="ig_evt_1",
+        contains_pii=False,
         record_count=1,
         payload_bytes=b'[{"id":"1"}]',
     )

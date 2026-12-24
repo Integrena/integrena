@@ -41,8 +41,9 @@ class RecordLineageDeliveryResponse(BaseModel):
     idempotency_key: str
     target_system: str
     transport: str
-    source_ref_type: str
-    source_ref_id: str
+    entity_type: str | None = None
+    entity_id: str | None = None
+    contains_pii: bool = True
     correlation_id: str | None = None
     status: str
     attempt_count: int = 1

@@ -13,6 +13,7 @@ from connectors.runtime.outbound import (
     MdmEgressRegistry,
 )
 from energy.domain.models import (
+    EnergyCanonicalEntityCode,
     ExtractionJob,
     ExtractionJobRepositoryPort,
     ExtractionSliceStatus,
@@ -128,6 +129,8 @@ class MdmExtractActivities:
             range_end_utc=parse_aware_iso_utc(req.slice.slice_end_iso, field_name="slice_end_iso"),
             callback_url=req.callback_url,
             idempotency_key=f"hes:extract:{req.correlation_id}:{req.slice.slice_id}",
+            entity_type=EnergyCanonicalEntityCode.EXTRACTION_SLICE.value,
+            contains_pii=False,
         )
         if activity.in_activity():
             activity.heartbeat(f"dispatch_hes:{req.slice.slice_id}")

@@ -55,14 +55,13 @@ def test_module_manifest_merges_use_case_slices_cleanly() -> None:
         entity_table_specs=(spec,),
         delivery_workflow_id_rules=(
             DeliveryWorkflowIdRule(
-                source_ref_types=frozenset({"SAMPLE_CMD"}),
+                entity_types=frozenset({"SAMPLE_CMD"}),
                 direct_correlation_prefixes=("sample:",),
             ),
         ),
         workflow_presentation_rules=(
             WorkflowPrefixPresentationRule(prefix="sample:", trigger_label="Sample"),
         ),
-        non_pii_delivery_source_ref_types=frozenset({"SAMPLE_CMD"}),
         webhook_command_workflows=frozenset({"demo.SampleWorkflow"}),
         group_signal_names=frozenset({"cancel_sample"}),
     )
@@ -81,7 +80,6 @@ def test_module_manifest_merges_use_case_slices_cleanly() -> None:
     assert manifest.passthrough_modules == ("demo.domain.models", "demo.use_cases.sample.contracts")
     assert manifest.entity_table_specs == (spec,)
     assert manifest.entities == ()
-    assert manifest.non_pii_delivery_source_ref_types == frozenset({"SAMPLE_CMD"})
     assert manifest.webhook_command_workflows == frozenset({"demo.SampleWorkflow"})
     assert manifest.group_signal_names == frozenset({"cancel_sample"})
 

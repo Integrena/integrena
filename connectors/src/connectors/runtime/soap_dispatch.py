@@ -130,7 +130,7 @@ async def execute_idempotent_soap_operation(
             error_tag_names=error_tag_names,
             ack_id_tag_names=ack_id_tag_names,
             vendor_error_code=f"CONNECTOR_{vendor.upper()}_SOAP_ERROR",
-            fallback_ack_id=f"{vendor}:{request.source_ref_id}",
+            fallback_ack_id=f"{vendor}:{request.entity_id or request.idempotency_key}",
         )
         if ack_res.is_err:
             return Result.fail(to_delivery_failure(ack_res.unwrap_err()))
@@ -147,8 +147,9 @@ async def execute_idempotent_soap_operation(
             idempotency_key=request.idempotency_key,
             target_system=vendor,
             transport=DeliveryTransport.SOAP,
-            source_ref_type=request.source_ref_type,
-            source_ref_id=request.source_ref_id,
+            entity_type=request.entity_type,
+            entity_id=request.entity_id,
+            contains_pii=request.contains_pii,
             correlation_id=request.correlation_id,
             record_count=request.record_count,
             payload_bytes=canonical_xml_bytes,
@@ -163,7 +164,8 @@ async def execute_idempotent_soap_operation(
     return Result.ok(
         WireOperationReceipt(
             vendor=vendor,
-            external_id=receipt.external_ack_id or f"{vendor}:{request.source_ref_id}",
+            external_id=receipt.external_ack_id
+            or f"{vendor}:{request.entity_id or request.idempotency_key}",
             accepted_at_utc=receipt.delivered_at_utc or ensure_aware_utc(clock),
             http_status_code=receipt.http_status_code or 200,
             delivery_ledger_id=receipt.delivery_ledger_id,
@@ -292,8 +294,9 @@ async def execute_claim_check_soap_batch(
             idempotency_key=request.idempotency_key,
             target_system=vendor,
             transport=transport,
-            source_ref_type=request.source_ref_type,
-            source_ref_id=request.source_ref_id,
+            entity_type=request.entity_type,
+            entity_id=request.entity_id,
+            contains_pii=request.contains_pii,
             correlation_id=request.correlation_id,
             record_count=request.record_count,
             payload_bytes=request.payload_bytes,

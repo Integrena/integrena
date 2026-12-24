@@ -79,8 +79,8 @@ async def test_sap_isu_client_creates_registers_gem_then_patches_existing_entity
         WireOperationRequest(
             operation_name="ServiceOrder",
             idempotency_key="idem-1",
-            source_ref_type="SERVICE_ORDER",
-            source_ref_id="so-1",
+            entity_type="SERVICE_ORDER",
+            entity_id="so-1",
             correlation_id="corr-1",
             record_count=1,
             payload={"_gem_entity_type": "SERVICE_ORDER", "Status": "OPEN"},
@@ -94,8 +94,8 @@ async def test_sap_isu_client_creates_registers_gem_then_patches_existing_entity
         WireOperationRequest(
             operation_name="ServiceOrder",
             idempotency_key="idem-2",
-            source_ref_type="SERVICE_ORDER",
-            source_ref_id="so-1",
+            entity_type="SERVICE_ORDER",
+            entity_id="so-1",
             correlation_id="corr-2",
             record_count=1,
             payload={"_gem_entity_type": "SERVICE_ORDER", "Status": "CLOSED"},
@@ -127,8 +127,8 @@ async def test_sap_isu_client_escapes_odata_single_quotes_on_patch_key() -> None
         WireOperationRequest(
             operation_name="BusinessPartner",
             idempotency_key="idem-quote",
-            source_ref_type="ACCOUNT",
-            source_ref_id="acc-1",
+            entity_type="ACCOUNT",
+            entity_id="acc-1",
             correlation_id="corr-q",
             record_count=1,
             payload={"_gem_entity_type": "ACCOUNT", "Name": "Updated"},
@@ -173,8 +173,8 @@ async def test_sap_isu_client_rejects_caller_auth_header_override() -> None:
         WireOperationRequest(
             operation_name="ServiceOrder",
             idempotency_key="idem-hdr",
-            source_ref_type="SERVICE_ORDER",
-            source_ref_id="so-9",
+            entity_type="SERVICE_ORDER",
+            entity_id="so-9",
             correlation_id="corr-h",
             record_count=1,
             payload={"Status": "OPEN"},

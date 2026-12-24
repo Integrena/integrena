@@ -132,8 +132,8 @@ async def test_declarative_client_executes_write_action_through_delivery_ledger(
         WireOperationRequest(
             operation_name="upsert_service_order",
             idempotency_key="idem-so-99",
-            source_ref_type="SERVICE_ORDER",
-            source_ref_id="so-99",
+            entity_type="SERVICE_ORDER",
+            entity_id="so-99",
             correlation_id="corr-1",
             record_count=1,
             payload={"order_type": "CONNECT"},
@@ -158,8 +158,8 @@ async def test_declarative_client_delivers_large_batch_via_claim_check() -> None
         WireBatchDispatchRequest(
             batch_id="bat-1",
             idempotency_key="idem-bat-1",
-            source_ref_type="BATCH",
-            source_ref_id="bat-1",
+            entity_type="BATCH",
+            entity_id="bat-1",
             correlation_id="corr-bat",
             record_count=5,
             payload_bytes=payload,
@@ -210,8 +210,8 @@ async def test_declarative_client_fails_when_write_action_undeclared_without_pat
         WireOperationRequest(
             operation_name="unknown_action",
             idempotency_key="idem-unk",
-            source_ref_type="ITEM",
-            source_ref_id="i-1",
+            entity_type="ITEM",
+            entity_id="i-1",
             correlation_id="c-1",
             record_count=1,
             payload={},
@@ -244,8 +244,8 @@ async def test_declarative_client_blocks_caller_reserved_header_overrides(
         WireOperationRequest(
             operation_name="upsert_service_order",
             idempotency_key="idem-hdr-block",
-            source_ref_type="SERVICE_ORDER",
-            source_ref_id="so-1",
+            entity_type="SERVICE_ORDER",
+            entity_id="so-1",
             correlation_id="corr-1",
             record_count=1,
             payload={"order_type": "CONNECT"},

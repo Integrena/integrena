@@ -33,7 +33,6 @@ from config import RuntimeSettings
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
 
 from ._fakes import InMemoryPlatformOpsStore, OidcTestHarness
-from ._ingress_test_fakes import build_stub_module_manifest
 
 
 def _build_delivery_pii_client() -> tuple[
@@ -47,8 +46,9 @@ def _build_delivery_pii_client() -> tuple[
         idempotency_key="sap:so:pii-1",
         target_system="sap_isu",
         transport=DeliveryTransport.REST,
-        source_ref_type="SERVICE_ORDER",
-        source_ref_id="SO-1",
+        entity_type="SERVICE_ORDER",
+        entity_id="SO-1",
+        contains_pii=True,
         status=DeliveryStatus.DELIVERED,
         attempt_count=1,
         payload_sha256="c" * 64,
@@ -67,8 +67,9 @@ def _build_delivery_pii_client() -> tuple[
         idempotency_key="oms:out:tel-1",
         target_system="oms",
         transport=DeliveryTransport.REST,
-        source_ref_type="TELEMETRY_EVENT",
-        source_ref_id="ig_mev_1",
+        entity_type="TELEMETRY_EVENT",
+        entity_id="ig_mev_1",
+        contains_pii=False,
         status=DeliveryStatus.DELIVERED,
         attempt_count=1,
         payload_sha256="d" * 64,
@@ -87,9 +88,7 @@ def _build_delivery_pii_client() -> tuple[
     app = create_app(
         RuntimeSettings.from_env({"INTEGRENA_ENV": "local"}),
         runtime=ApiRuntime(authz_runtime=oidc.authz_runtime, platform_ops_store=ops_store),
-        manifests=(
-            build_stub_module_manifest(non_pii_delivery_ref_types=frozenset({"TELEMETRY_EVENT"})),
-        ),
+        manifests=(),
     )
     return TestClient(app), oidc, ops_store, service_order_dlv, outage_dlv
 

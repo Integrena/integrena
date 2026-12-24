@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from delivery_ledger import DeliveryLedgerEntry
-from energy.domain.models import DeliverySourceRefType
+from energy.domain.models import EnergyCanonicalEntityCode
 
 
 def delivery_contains_meter_event(
@@ -13,9 +13,9 @@ def delivery_contains_meter_event(
     external_event_id: str,
 ) -> bool:
     """Return True if a delivery ledger entry explicitly delivered this meter event (fail-closed)."""
-    if delivery.source_ref_type == DeliverySourceRefType.METER_EVENT:
-        return delivery.source_ref_id in (event_id, external_event_id)
-    if delivery.source_ref_type != DeliverySourceRefType.METER_EVENT_CLUSTER:
+    if delivery.entity_type == EnergyCanonicalEntityCode.METER_EVENT:
+        return delivery.entity_id in (event_id, external_event_id)
+    if delivery.entity_type != EnergyCanonicalEntityCode.METER_EVENT_CLUSTER:
         return False
     payload = delivery.request_payload_json
     if not isinstance(payload, dict):

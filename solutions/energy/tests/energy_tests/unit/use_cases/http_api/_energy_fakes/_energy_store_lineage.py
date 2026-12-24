@@ -61,7 +61,7 @@ class _EnergyStoreLineageMixin:
         deliveries_map: dict[str, DeliveryLedgerEntry] = {
             d.id: d
             for d in self.deliveries.values()
-            if clean in {d.id, d.correlation_id, d.source_ref_id, d.external_ack_id}
+            if clean in {d.id, d.correlation_id, d.entity_id, d.external_ack_id}
         }
         meter_events = tuple(
             ev

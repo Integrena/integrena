@@ -7,7 +7,7 @@ import pytest
 
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     HesVendor,
     InboundMeterEvent,
     MeterEvent,
@@ -78,13 +78,13 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             await oms.publish_outages((), idempotency_key="oms:empty")
         ).unwrap_err().code == "EMPTY_OUTAGE_BATCH"
 
-        # Single event uses DeliverySourceRefType.METER_EVENT
+        # Single event uses EnergyCanonicalEntityCode.METER_EVENT
         single_receipt = (await oms.publish_outages((o1,), idempotency_key="oms:single:1")).unwrap()
         assert single_receipt.published_count == 1
         assert (
             len(
-                await repo.list_by_source_ref(
-                    source_ref_type=DeliverySourceRefType.METER_EVENT, source_ref_id=o1.id
+                await repo.list_by_entity(
+                    entity_type=EnergyCanonicalEntityCode.METER_EVENT, entity_id=o1.id
                 )
             )
             == 1
@@ -96,8 +96,9 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         r1 = await repo.get_by_idempotency_key("oms:c1")
         r2 = await repo.get_by_idempotency_key("oms:c2")
         assert r1 is not None and r2 is not None
-        assert r1.source_ref_type == DeliverySourceRefType.METER_EVENT_CLUSTER
-        assert r1.source_ref_id != r2.source_ref_id
+        assert r1.entity_type == EnergyCanonicalEntityCode.METER_EVENT_CLUSTER
+        assert r1.contains_pii is False
+        assert r1.entity_id != r2.entity_id
 
         # HTTP 503 surfaces retryable OMS_HTTP_ERROR
         oms_err = OmsHttpPublisher(
@@ -137,7 +138,7 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         assert first_pub.was_idempotent_replay is False
         assert second_pub.was_idempotent_replay is True
 
-        # Long feeder_id fallback cluster source_ref_id stays strictly <= 128 chars
+        # Long feeder_id fallback cluster entity_id stays strictly <= 128 chars
         long_feeder = "FDR-" + ("X" * 124)
         o_long_1 = MeterEvent.from_inbound(
             InboundMeterEvent(
@@ -164,7 +165,8 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         (await oms.publish_outages((o_long_1, o_long_2), idempotency_key="oms:long:1")).unwrap()
         long_entry = await repo.get_by_idempotency_key("oms:long:1")
         assert long_entry is not None
-        assert len(long_entry.source_ref_id) <= 128
+        assert long_entry.entity_id is not None
+        assert len(long_entry.entity_id) <= 128
 
         # Explicit cluster_ref_id > 128 chars is bounded safely
         (
@@ -176,4 +178,5 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         ).unwrap()
         explicit_long = await repo.get_by_idempotency_key("oms:longcluster:1")
         assert explicit_long is not None
-        assert len(explicit_long.source_ref_id) == 128
+        assert explicit_long.entity_id is not None
+        assert len(explicit_long.entity_id) == 128

@@ -19,7 +19,7 @@ from delivery_ledger import (
     DeliveryTransportOutcome,
 )
 from energy.domain.models import (
-    DeliverySourceRefType,
+    EnergyCanonicalEntityCode,
     MeterEvent,
     MeterEventCategory,
     TargetSystem,
@@ -126,20 +126,20 @@ class OmsHttpPublisher:
         if validation_err is not None:
             return Result.fail(validation_err)
         if len(outages) == 1:
-            source_ref_type = DeliverySourceRefType.METER_EVENT
-            source_ref_id = outages[0].id.strip()[:128]
+            entity_type = EnergyCanonicalEntityCode.METER_EVENT.value
+            entity_id = outages[0].id.strip()[:128]
         else:
-            source_ref_type = DeliverySourceRefType.METER_EVENT_CLUSTER
+            entity_type = EnergyCanonicalEntityCode.METER_EVENT_CLUSTER.value
             cleaned_cluster = cluster_ref_id.strip() if cluster_ref_id else ""
             if cleaned_cluster:
-                source_ref_id = cleaned_cluster[:128]
+                entity_id = cleaned_cluster[:128]
             else:
                 member_digest = hashlib.sha256(
                     ",".join(sorted(o.id for o in outages)).encode("utf-8")
                 ).hexdigest()[:12]
                 first_feeder = outages[0].feeder_id.strip() if outages[0].feeder_id else ""
                 prefix = (first_feeder or outages[0].id.strip())[:96]
-                source_ref_id = f"cluster:{prefix}:{len(outages)}:{member_digest}"[:128]
+                entity_id = f"cluster:{prefix}:{len(outages)}:{member_digest}"[:128]
 
         events_list: list[JsonValue] = [
             {
@@ -160,7 +160,7 @@ class OmsHttpPublisher:
         ]
         # Exclude volatile correlationId from the idempotency-hashed body; send it via X-Correlation-Id header.
         payload: JsonDict = {
-            "clusterRefId": source_ref_id if len(outages) > 1 else None,
+            "clusterRefId": entity_id if len(outages) > 1 else None,
             "count": len(outages),
             "outages": events_list,
         }
@@ -255,7 +255,7 @@ class OmsHttpPublisher:
             return Result.ok(
                 DeliveryTransportOutcome(
                     http_status_code=snap.status_code,
-                    external_ack_id=extract_ack_id(resp_json, fallback=f"oms:{source_ref_id}"),
+                    external_ack_id=extract_ack_id(resp_json, fallback=f"oms:{entity_id}"),
                     response_payload_json=resp_json,
                 )
             )
@@ -265,8 +265,9 @@ class OmsHttpPublisher:
                 idempotency_key=idempotency_key,
                 target_system=self.target_system,
                 transport=DeliveryTransport.REST,
-                source_ref_type=source_ref_type,
-                source_ref_id=source_ref_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                contains_pii=False,
                 correlation_id=correlation_id,
                 record_count=len(outages),
                 payload_bytes=payload_bytes,

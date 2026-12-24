@@ -89,7 +89,7 @@ export function DeliveriesPage({
             </div>
             <div className="font-mono text-xs text-muted-foreground">
               {row.original.transport}
-              {row.original.sourceRefId ? ` · ${row.original.sourceRefId}` : ''}
+              {row.original.entityId ? ` · ${row.original.entityId}` : ''}
             </div>
           </div>
         ),

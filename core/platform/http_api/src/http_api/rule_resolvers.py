@@ -29,8 +29,10 @@ class RuleBasedDeliveryWorkflowIdResolver(DeliveryWorkflowIdResolverPort):
         corr = entry.correlation_id.strip() if entry.correlation_id else ""
         if not corr:
             return None
+        if entry.entity_type is None:
+            return None
         for rule in self._rules:
-            if entry.source_ref_type not in rule.source_ref_types:
+            if entry.entity_type not in rule.entity_types:
                 continue
             if (
                 rule.direct_idempotency_prefixes

@@ -303,7 +303,7 @@ erDiagram
 
 - **Idempotency:** `UNIQUE (source_system, request_id)` + `request_fingerprint_sha256`; `UNIQUE (batch_id, tracking_id)`.
 - **Keyset & Lease Indexes:** `(batch_id, next_attempt_at_utc, id) WHERE next_attempt_at_utc IS NOT NULL` and `(batch_id, dispatch_lease_expires_at_utc) WHERE status = 'DISPATCHING'`.
-- **Chunked Kafka Delivery Ledger & Enums:** Each chunk uses deterministic idempotency key `pr:{batch_id}:{tracking_id}:chunk:{chunk_index}` (`DeliverySourceRefType.PROFILE_READ_COMMAND` / `PROFILE_READ_STATUS`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `DataExplorerEntityKey.PROFILE_READ_COMMANDS` with `connection_scoped=False`); consumer deduplication key is `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
+- **Chunked Kafka Delivery Ledger & Enums:** Each chunk uses deterministic idempotency key `pr:{batch_id}:{tracking_id}:chunk:{chunk_index}` (`entity_type=EnergyCanonicalEntityCode.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `DataExplorerEntityKey.PROFILE_READ_COMMANDS` with `connection_scoped=False`); consumer deduplication key is `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
 
 ---
 

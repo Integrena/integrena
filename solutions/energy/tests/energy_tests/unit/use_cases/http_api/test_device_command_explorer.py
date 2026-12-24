@@ -14,12 +14,12 @@ from energy.data.read_models.matchers import delivery_contains_device_command
 from energy.domain.models import (
     CommandResponseMode,
     CommandTransport,
-    DeliverySourceRefType,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
+    EnergyCanonicalEntityCode,
     HesDispatchMode,
 )
 from seedwork import JsonDict
@@ -154,15 +154,15 @@ def test_delivery_contains_device_command_isolates_sibling_meters() -> None:
     def _entry(
         payload: JsonDict | None,
         *,
-        source_ref_id: str = "dbat_1",
+        entity_id: str = "dbat_1",
         suffix: str = "1",
     ) -> DeliveryLedgerEntry:
         return DeliveryLedgerEntry.in_flight(
             idempotency_key=f"idem-{suffix}",
             target_system="mdm",
             transport=DeliveryTransport.REST,
-            source_ref_type=DeliverySourceRefType.DEVICE_COMMAND_BATCH,
-            source_ref_id=source_ref_id,
+            entity_type=EnergyCanonicalEntityCode.DEVICE_COMMAND_BATCH,
+            entity_id=entity_id,
             payload_sha256="a" * 64,
             record_count=1,
             request_payload_json=payload,
