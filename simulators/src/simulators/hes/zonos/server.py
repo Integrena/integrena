@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 
 import structlog
 from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse, Response
 
+from seedwork import utc_now
 from simulators.common.chaos import ChaosEngine, ChaosPolicy
 from simulators.common.discovery_routes import (
     BoundedRingBuffer,
@@ -27,11 +29,14 @@ from simulators.common.http_helpers import (
     validate_safe_key_segment,
 )
 from simulators.hes.zonos.generator import ZonosBillingProfileSpec, generate_zonos_profile_bytes
+from simulators.hes.zonos.profile_read_routes import (
+    ZONOS_ERR_EXTRA,
+    ZonosProfileReadRecord,
+    attach_zonos_profile_read_routes,
+)
 from storage.ports import ObjectStoragePort
 
 logger = structlog.get_logger(__name__)
-
-_ZONOS_ERR_EXTRA: dict[str, object] = {"success": False}
 
 
 @dataclass(frozen=True)
@@ -68,6 +73,9 @@ class ZonosSimulatorState:
     command_requests: BoundedRingBuffer[ZonosCommandRecord] = field(
         default_factory=BoundedRingBuffer
     )
+    profile_read_requests: BoundedRingBuffer[ZonosProfileReadRecord] = field(
+        default_factory=BoundedRingBuffer
+    )
 
     @property
     def duplicate_delivery_attempts(self) -> int:
@@ -79,12 +87,14 @@ def create_zonos_simulator_app(
     chaos_policy: ChaosPolicy | None = None,
     bronze_storage: ObjectStoragePort | None = None,
     bronze_prefix: str = "bronze/zonos",
+    clock: Callable[[], datetime] = utc_now,
 ) -> tuple[FastAPI, ZonosSimulatorState]:
     """Build a standalone ZONOS FastAPI ASGI simulator matching ``ZonosHesConnector``."""
     clean_prefix = validate_bronze_prefix(bronze_prefix)
     state = ZonosSimulatorState(chaos=ChaosEngine(chaos_policy))
     app = FastAPI(title="Integrena ZONOS HES Simulator")
     attach_component_health_route(app, component_id="hes_zonos", chaos=state.chaos)
+    attach_zonos_profile_read_routes(app, state=state, clock=clock)
 
     @app.post("/api/dbread/profiles/extract")
     async def dispatch_extract(
@@ -94,7 +104,7 @@ def create_zonos_simulator_app(
         fault = evaluate_rest_chaos_response(
             state.chaos,
             vendor_label="ZONOS",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if fault is not None:
             return fault
@@ -107,7 +117,7 @@ def create_zonos_simulator_app(
         slice_res = parse_optional_str(
             raw_body.get("sliceId"),
             field_name="sliceId",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if slice_res.is_err:
             return slice_res.unwrap_err()
@@ -128,19 +138,19 @@ def create_zonos_simulator_app(
         meters_res = parse_optional_str_list(
             raw_body.get("meterSerials"),
             field_name="meterSerials",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if meters_res.is_err:
             return meters_res.unwrap_err()
         meters = meters_res.unwrap()
 
-        now_utc = datetime.now(UTC)
+        now_utc = clock()
         default_from = now_utc - timedelta(hours=1)
         from_res = parse_iso_utc(
             raw_body.get("fromUtc"),
             field_name="fromUtc",
             default=default_from,
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if from_res.is_err:
             return from_res.unwrap_err()
@@ -148,7 +158,7 @@ def create_zonos_simulator_app(
             raw_body.get("toUtc"),
             field_name="toUtc",
             default=now_utc,
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if to_res.is_err:
             return to_res.unwrap_err()
@@ -261,7 +271,7 @@ def create_zonos_simulator_app(
         fault = evaluate_rest_chaos_response(
             state.chaos,
             vendor_label="ZONOS",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if fault is not None:
             return fault
@@ -274,21 +284,21 @@ def create_zonos_simulator_app(
         cmd_id_res = parse_optional_str(
             raw_body.get("commandId"),
             field_name="commandId",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if cmd_id_res.is_err:
             return cmd_id_res.unwrap_err()
         meter_res = parse_optional_str(
             raw_body.get("meterSerial"),
             field_name="meterSerial",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if meter_res.is_err:
             return meter_res.unwrap_err()
         cmd_type_res = parse_optional_str(
             raw_body.get("commandType"),
             field_name="commandType",
-            extra_error_fields=_ZONOS_ERR_EXTRA,
+            extra_error_fields=ZONOS_ERR_EXTRA,
         )
         if cmd_type_res.is_err:
             return cmd_type_res.unwrap_err()
@@ -338,6 +348,7 @@ def create_zonos_simulator_app(
                 "vendor": "zonos",
                 "extract_requests": state.extract_requests.total_count,
                 "command_requests": state.command_requests.total_count,
+                "profile_read_requests": state.profile_read_requests.total_count,
                 "duplicate_delivery_attempts": state.duplicate_delivery_attempts,
                 "chaos": state.chaos.snapshot_counts(),
             },

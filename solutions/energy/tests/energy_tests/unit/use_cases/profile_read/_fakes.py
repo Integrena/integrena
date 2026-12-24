@@ -20,6 +20,7 @@ from policies.domain import Policy
 from runtime.worker import RuntimeContext
 from seedwork import ConnectionProtocol, DomainError, JsonDict, JsonValue, Result
 from storage.bronze import BronzeArchiveReceipt
+from storage.ports import StorageLayer, build_partitioned_key
 
 from ._fakes_repo import InMemoryProfileReadRepo
 
@@ -86,10 +87,19 @@ class FakeProfileRuntimeContext:
     async def archive_bronze(
         self, *, stream_name: str, batch_id: str, payload_bytes: bytes
     ) -> Result[BronzeArchiveReceipt, DomainError]:
+        key_res = build_partitioned_key(
+            layer=StorageLayer.BRONZE,
+            stream_name=stream_name,
+            batch_id=batch_id,
+            extension="json",
+            partition_date_utc=self.clock(),
+        )
+        if key_res.is_err:
+            return Result.fail(key_res.unwrap_err())
         self.bronze_writes.append((stream_name, batch_id, payload_bytes))
         return Result.ok(
             BronzeArchiveReceipt(
-                uri=f"s3://bronze/{stream_name}/{batch_id}.json.gz",
+                uri=f"s3://bronze/{key_res.unwrap()}",
                 payload_sha256="a" * 64,
                 payload_bytes=len(payload_bytes),
             )
