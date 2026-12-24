@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-from energy.domain.entity_specs_profile import PROFILE_READ_COMMANDS_SPEC
+from energy.domain.entity_specs_profile import (
+    PROFILE_READ_BATCHES_SPEC,
+    PROFILE_READ_COMMANDS_SPEC,
+)
 from energy.domain.models import PROFILE_READ_WORKFLOW_ID_PREFIX, EnergyEntity
 from energy.domain.policies.profile_read import build_profile_read_policy_descriptor
 from energy.use_cases.profile_read.contracts import PROFILE_READ_WORKFLOW_NAME
@@ -41,7 +44,7 @@ PROFILE_READ_SLICE = UseCaseSlice(
         ),
     ),
     api_routers=(CallableRef("energy.use_cases.profile_read.routes", "router"),),
-    entity_table_specs=(PROFILE_READ_COMMANDS_SPEC,),
+    entity_table_specs=(PROFILE_READ_BATCHES_SPEC, PROFILE_READ_COMMANDS_SPEC),
     policy_type_descriptors=(build_profile_read_policy_descriptor(),),
     passthrough_modules=("energy.use_cases.profile_read.contracts",),
     delivery_workflow_id_rules=(

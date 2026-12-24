@@ -129,9 +129,9 @@ def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
     assert PROFILE_READ_SLICE.name == "profile_read"
     assert PROFILE_READ_SLICE.workflows[0].workflow_type == PROFILE_READ_WORKFLOW_NAME
     assert PROFILE_READ_SLICE.workflows[0].contains_pii is False
-    assert (
-        PROFILE_READ_SLICE.entity_table_specs[0].canonical_entity_type
-        == EnergyEntity.PROFILE_READ_COMMAND.value
+    assert tuple(spec.canonical_entity_type for spec in PROFILE_READ_SLICE.entity_table_specs) == (
+        EnergyEntity.PROFILE_READ_BATCH.value,
+        EnergyEntity.PROFILE_READ_COMMAND.value,
     )
     assert PROFILE_READ_SLICE.delivery_workflow_id_rules[0].entity_types == frozenset(
         {EnergyEntity.PROFILE_READ_COMMAND.value}

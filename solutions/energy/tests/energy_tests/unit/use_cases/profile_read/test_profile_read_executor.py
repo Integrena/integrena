@@ -41,6 +41,7 @@ def _make_batch_and_command(
     expiry_offset_secs: int | None = 3600,
     retry_count_limit: int | None = 2,
     attempts_used: int = 0,
+    tracking_id: str = "TRK-1",
 ) -> tuple[ProfileReadBatch, ProfileReadCommand]:
     batch = ProfileReadBatch(
         id="ig_prb_1",
@@ -77,7 +78,7 @@ def _make_batch_and_command(
         id="ig_prc_1",
         batch_id=batch.id,
         device_id="MTR-1001",
-        tracking_id="TRK-1",
+        tracking_id=tracking_id,
         status=ProfileReadCommandStatus.DISPATCHING,
         attempts_used=attempts_used,
         next_attempt_at_utc=None,
@@ -125,7 +126,7 @@ def _sample_capture() -> CanonicalProfileCapture:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_executor_archives_bronze_publishes_kafka_delivery_on_success() -> None:
-    batch, cmd = _make_batch_and_command()
+    batch, cmd = _make_batch_and_command(tracking_id="MDMS/TRK:001")
     repo = InMemoryProfileReadRepo()
     repo.batches[batch.id] = batch
     repo.commands[cmd.id] = cmd
@@ -158,7 +159,9 @@ async def test_executor_archives_bronze_publishes_kafka_delivery_on_success() ->
     assert main_pub.entity_id == cmd.id
     assert main_pub.contains_pii is False
     wire = json.loads(main_pub.payload_bytes.decode("utf-8"))
-    assert wire[0]["status"] == "SUCCESS"
+    assert wire[0]["status"] == ProfileReadCommandStatus.SUCCESS.value
+    assert wire[0]["trackingId"] == "MDMS/TRK:001"
+    assert repo.commands[cmd.id].bronze_uri is not None
     assert repo.commands[cmd.id].status is ProfileReadCommandStatus.SUCCESS
     assert repo.commands[cmd.id].records_published == 1
     assert repo.commands[cmd.id].delivery_ledger_id == "ig_dlv_1"

@@ -12,7 +12,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import SessionProviderPort
 from energy.data.repositories import SqlAlchemyProfileReadRepository
-from energy.domain.entity_specs_profile import PROFILE_READ_COMMANDS_SPEC
+from energy.domain.entity_specs_profile import (
+    PROFILE_READ_BATCHES_SPEC,
+    PROFILE_READ_COMMANDS_SPEC,
+)
 from energy.domain.models import (
     EnergyIdPrefix,
     ProfileCommandDestination,
@@ -200,6 +203,18 @@ async def test_profile_read_commands_explorer_lists_rows_pg(db_session: AsyncSes
     store = SqlAlchemyGenericEntityStore(
         db_provider=cast(SessionProviderPort, _SessionWrapper(db_session))
     )
+    batch_page = await store.list_rows(
+        PROFILE_READ_BATCHES_SPEC,
+        query="REQ-PG-EXP-UI",
+        connection_id=None,
+        status=None,
+        extra_filters={"profile_name": ProfileReadName.DAILY_LOAD_PROFILE.value},
+        limit=10,
+        offset=0,
+    )
+    assert batch_page.total_count == 1
+    assert batch_page.items[0]["request_id"] == "REQ-PG-EXP-UI"
+
     page = await store.list_rows(
         PROFILE_READ_COMMANDS_SPEC,
         query="TRK-REQ-PG-EXP-UI",

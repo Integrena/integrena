@@ -1,6 +1,8 @@
-"""Declarative EntityTableSpec for Profile Read Commands in Operations Cockpit Data Explorer."""
+"""Declarative EntityTableSpecs for Profile Read Batches & Commands in Operations Cockpit Data Explorer."""
 
 from __future__ import annotations
+
+from enum import StrEnum
 
 from energy.domain.entity_specs_ops import EnergyFilterParam
 from energy.domain.models import EnergyEntity
@@ -13,6 +15,82 @@ from runtime.entity_specs import (
     EntityStorageTier,
     EntityTableSpec,
     FilterNormalization,
+)
+
+
+class ProfileReadBatchFilterParam(StrEnum):
+    """Query filter parameter names declared on the Profile Read Batches EntityTableSpec."""
+
+    PROFILE_NAME = "profile_name"
+    COMMAND_TO = "command_to"
+    SOURCE_SYSTEM = "source_system"
+
+
+PROFILE_READ_BATCHES_SPEC = EntityTableSpec(
+    entity_key=EnergyEntity.PROFILE_READ_BATCH.explorer_key,
+    label="Profile Read Batches",
+    canonical_entity_type=EnergyEntity.PROFILE_READ_BATCH.value,
+    primary_key="request_id",
+    table_name="profile_read_batches",
+    storage_tier=EntityStorageTier.POSTGRES,
+    pii_protected=False,
+    connection_scoped=False,
+    non_pii_lineage_payload=True,
+    status_column="status",
+    search_columns=(
+        "id",
+        "request_id",
+        "source_system",
+        "key_reference",
+        "profile_name",
+        "profile_obis",
+        "temporal_workflow_id",
+    ),
+    extra_filters=(
+        EntityFilterColumnSpec(
+            param_name=ProfileReadBatchFilterParam.PROFILE_NAME.value,
+            column_name="profile_name",
+            normalize=FilterNormalization.UPPER,
+        ),
+        EntityFilterColumnSpec(
+            param_name=ProfileReadBatchFilterParam.COMMAND_TO.value,
+            column_name="command_to",
+            normalize=FilterNormalization.STRIP,
+        ),
+        EntityFilterColumnSpec(
+            param_name=ProfileReadBatchFilterParam.SOURCE_SYSTEM.value,
+            column_name="source_system",
+            normalize=FilterNormalization.STRIP,
+        ),
+    ),
+    order_by=(
+        EntitySortKeySpec("created_at_utc", descending=True),
+        EntitySortKeySpec("id", descending=True),
+    ),
+    columns=(
+        EntityColumnSpec("request_id", "Request ID", ColumnDataType.STRING, primary=True),
+        EntityColumnSpec("profile_name", "Profile", ColumnDataType.ENUM),
+        EntityColumnSpec("command_to", "Target", ColumnDataType.ENUM),
+        EntityColumnSpec("status", "Status", ColumnDataType.BADGE),
+        EntityColumnSpec("total_devices", "Devices", ColumnDataType.INTEGER),
+        EntityColumnSpec("succeeded_count", "Succeeded", ColumnDataType.INTEGER),
+        EntityColumnSpec("failed_count", "Failed", ColumnDataType.INTEGER),
+        EntityColumnSpec("created_at_utc", "Created At", ColumnDataType.TIMESTAMP),
+    ),
+    extra_serialized_fields=(
+        EntityExtraFieldSpec("source_system"),
+        EntityExtraFieldSpec("key_reference"),
+        EntityExtraFieldSpec("profile_obis"),
+        EntityExtraFieldSpec("priority"),
+        EntityExtraFieldSpec("partial_count"),
+        EntityExtraFieldSpec("no_data_count"),
+        EntityExtraFieldSpec("expired_count"),
+        EntityExtraFieldSpec("temporal_workflow_id"),
+        EntityExtraFieldSpec("start_date_utc"),
+        EntityExtraFieldSpec("end_date_utc"),
+        EntityExtraFieldSpec("expiry_at_utc"),
+        EntityExtraFieldSpec("completed_at_utc"),
+    ),
 )
 
 PROFILE_READ_COMMANDS_SPEC = EntityTableSpec(
@@ -66,4 +144,8 @@ PROFILE_READ_COMMANDS_SPEC = EntityTableSpec(
     ),
 )
 
-__all__ = ["PROFILE_READ_COMMANDS_SPEC"]
+__all__ = [
+    "PROFILE_READ_BATCHES_SPEC",
+    "PROFILE_READ_COMMANDS_SPEC",
+    "ProfileReadBatchFilterParam",
+]

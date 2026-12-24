@@ -25,7 +25,7 @@ def test_energy_module_manifest_loads_via_entry_point() -> None:
     )
     assert len(manifest.api_routers) == expected_router_count
     assert manifest.api_providers_factory is not None
-    assert len(manifest.entity_table_specs) == 13
+    assert len(manifest.entity_table_specs) == 14
     assert len(manifest.orphan_check_rules) == 5
     assert len(manifest.workflow_classes) >= 1
     assert len(manifest.activity_registrations) >= 1

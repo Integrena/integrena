@@ -2496,6 +2496,7 @@ depends_on = [
     "storage.ports",
     "http_client",
     "http_client.soap",
+    "connectors.apps.zonos.entities.profiles",
     "energy.domain.models",
     "energy.domain.vee",
     "energy.domain.vee.ports",

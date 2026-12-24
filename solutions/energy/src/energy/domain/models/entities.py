@@ -22,6 +22,7 @@ class EnergyEntity(StrEnum):
     METER_EVENT_CLUSTER = "METER_EVENT_CLUSTER"
     DEVICE_COMMAND = "DEVICE_COMMAND"
     DEVICE_COMMAND_BATCH = "DEVICE_COMMAND_BATCH"
+    PROFILE_READ_BATCH = "PROFILE_READ_BATCH"
     PROFILE_READ_COMMAND = "PROFILE_READ_COMMAND"
     BATCH = "BATCH"
     EXTRACTION_SLICE = "EXTRACTION_SLICE"
@@ -48,6 +49,7 @@ _ENTITY_EXPLORER_KEYS: MappingProxyType[EnergyEntity, str] = MappingProxyType(
         EnergyEntity.WORK_ORDER: "work_orders",
         EnergyEntity.METER_EVENT: "meter_events",
         EnergyEntity.DEVICE_COMMAND: "device_commands",
+        EnergyEntity.PROFILE_READ_BATCH: "profile_read_batches",
         EnergyEntity.PROFILE_READ_COMMAND: "profile_read_commands",
         EnergyEntity.INTERVAL_READINGS: "interval_readings",
         EnergyEntity.OBIS_CODE: "obis_codes",

@@ -187,8 +187,8 @@ async def execute_single_profile_command(
 
     # 5. Archive raw JSON bytes to Bronze WORM (always archived for audit forensics)
     bronze_res = await ctx.archive_bronze(
-        stream_name=f"{_BRONZE_STREAM_PREFIX}/{vendor}",
-        batch_id=f"{batch.id}_{command.tracking_id}_a{attempt_num}",
+        stream_name=f"{_BRONZE_STREAM_PREFIX}_{vendor}",
+        batch_id=f"{batch.id}_{command.id}_a{attempt_num}",
         payload_bytes=read_out.raw_bytes,
     )
     if bronze_res.is_ok:
