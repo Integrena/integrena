@@ -204,6 +204,33 @@ def test_dockerfiles_enforce_runtime_container_isolation() -> None:
     assert "--package api" not in runtime_df
     assert "--package http-api" not in runtime_df
 
+    # Enforce Docker supply-chain & build-performance best practices across all 3 Dockerfiles
+    web_df = (_REPO_ROOT / "docker" / "Dockerfile.web").read_text(encoding="utf-8")
+    for name, df in (
+        ("Dockerfile.api", api_df),
+        ("Dockerfile.runtime", runtime_df),
+        ("Dockerfile.web", web_df),
+    ):
+        from_lines = [line.strip() for line in df.splitlines() if line.strip().startswith("FROM ")]
+        assert from_lines, f"{name} must declare FROM stages"
+        for line in from_lines:
+            assert "@sha256:" in line, f"{name} has unpinned FROM base image: {line}"
+        assert "--mount=type=cache" in df, f"{name} must use BuildKit cache mounts"
+        assert "org.opencontainers.image.source" in df, f"{name} missing OCI labels"
+        assert "STOPSIGNAL " in df, f"{name} missing explicit STOPSIGNAL"
+
+    for name, df in (("Dockerfile.api", api_df), ("Dockerfile.runtime", runtime_df)):
+        assert "--no-editable" in df, f"{name} must install workspace wheels non-editably"
+        assert "--no-cache" not in df, f"{name} must use BuildKit cache mount instead of --no-cache"
+        assert "USER 10001:10001" in df, f"{name} must run as non-root USER 10001:10001"
+        assert "COPY --from=builder --chown=root:10001 /app/core" not in df, (
+            f"{name} must not copy raw /app/core source tree into runtime"
+        )
+
+    assert "USER 101" in web_df, "Dockerfile.web must run as non-root USER 101"
+    assert "ARG VITE_" not in web_df, "Dockerfile.web must not bake VITE_* config at build time"
+    assert "VITE_UTILITY_ID" not in web_df, "Dockerfile.web must not leak vertical utility IDs"
+
 
 @pytest.mark.unit
 def test_platform_database_sharding_sandbox_boundaries() -> None:
