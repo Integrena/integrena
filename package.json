@@ -45,7 +45,7 @@
     "check": "pnpm run lint && pnpm run lint:semgrep && pnpm run typecheck && pnpm run arch:py && pnpm run test && pnpm run build:web"
   },
   "devDependencies": {
-    "turbo": "^2.5.0"
+    "turbo": "^2.11.17"
   },
   "pnpm": {
     "onlyBuiltDependencies": [
