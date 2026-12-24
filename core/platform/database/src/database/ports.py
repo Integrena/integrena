@@ -1,11 +1,39 @@
-"""Tenancy-agnostic async database session provider port."""
+"""Tenancy-agnostic async database session and SQL execution ports."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from contextlib import AbstractAsyncContextManager
 from typing import Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.sql.elements import TextClause
+
+
+class SqlRowsResultPort(Protocol):
+    """Minimal result protocol satisfied by SQLAlchemy async query results."""
+
+    def first(self) -> object: ...
+
+    def all(self) -> Sequence[object]: ...
+
+
+class AsyncSqlExecutorPort(Protocol):
+    """Minimal async SQL execution protocol satisfied by AsyncSession and AsyncConnection."""
+
+    async def execute(
+        self,
+        statement: TextClause,
+        params: Mapping[str, object] | None = None,
+    ) -> SqlRowsResultPort: ...
+
+
+class TransactionalSqlProviderPort(Protocol):
+    """Minimal transactional provider port satisfied by SessionProviderPort and test doubles."""
+
+    def transaction(self) -> AbstractAsyncContextManager[AsyncSqlExecutorPort]:
+        """Yield an auto-committing transactional SQL executor."""
+        ...
 
 
 class SessionProviderPort(Protocol):
@@ -28,4 +56,9 @@ class SessionProviderPort(Protocol):
         ...
 
 
-__all__ = ["SessionProviderPort"]
+__all__ = [
+    "AsyncSqlExecutorPort",
+    "SessionProviderPort",
+    "SqlRowsResultPort",
+    "TransactionalSqlProviderPort",
+]

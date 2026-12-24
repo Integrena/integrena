@@ -176,3 +176,30 @@ def test_runtime_settings_rejects_negative_statement_cache_size() -> None:
         RuntimeSettings.from_env(
             {"INTEGRENA_ENV": "local", "INTEGRENA_DB_STATEMENT_CACHE_SIZE": "-1"}
         )
+
+
+@pytest.mark.unit
+def test_runtime_settings_parses_db_pool_timeout_overrides() -> None:
+    custom = RuntimeSettings.from_env(
+        {
+            "INTEGRENA_ENV": "local",
+            "INTEGRENA_DB_POOL_SIZE": "16",
+            "INTEGRENA_DB_MAX_OVERFLOW": "0",
+            "INTEGRENA_DB_POOL_RECYCLE_SECONDS": "900",
+            "INTEGRENA_DB_POOL_TIMEOUT_SECONDS": "15",
+            "INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS": "25",
+        }
+    )
+    assert custom.db_pool_size == 16
+    assert custom.db_max_overflow == 0
+    assert custom.db_pool_recycle_seconds == 900
+    assert custom.db_pool_timeout_seconds == 15
+    assert custom.db_command_timeout_seconds == 25
+
+
+@pytest.mark.unit
+def test_runtime_settings_rejects_invalid_db_max_overflow() -> None:
+    with pytest.raises(ValueError, match="INTEGRENA_DB_MAX_OVERFLOW"):
+        RuntimeSettings.from_env({"INTEGRENA_ENV": "local", "INTEGRENA_DB_MAX_OVERFLOW": "-1"})
+    with pytest.raises(ValueError, match="INTEGRENA_DB_MAX_OVERFLOW"):
+        RuntimeSettings.from_env({"INTEGRENA_ENV": "local", "INTEGRENA_DB_MAX_OVERFLOW": "abc"})

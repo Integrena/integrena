@@ -18,9 +18,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-import audit.models  # noqa: F401  # Registers raw_event_audit on Base.metadata for Energy FKs
 import connections.models  # noqa: F401  # Registers connections on Base.metadata for Energy FKs
-import delivery_ledger.models  # noqa: F401  # Registers delivery_ledger on Base.metadata for Energy FKs
 from database.base import Base, utc_now
 
 
@@ -93,9 +91,7 @@ class MeterAssetRecord(Base):
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
-    source_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     updated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -144,9 +140,7 @@ class ConsumerRecord(Base):
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
-    source_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     updated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -193,9 +187,7 @@ class PremiseRecord(Base):
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
-    source_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     updated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -237,9 +229,7 @@ class ServicePointRecord(Base):
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
-    source_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     updated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,
@@ -281,9 +271,7 @@ class MeterHesBindingRecord(Base):
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
-    source_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     updated_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

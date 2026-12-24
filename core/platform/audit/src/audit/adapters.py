@@ -21,7 +21,12 @@ from audit.ports import (
     RawEventAuditQueryPort,
     RawEventAuditRepositoryPort,
 )
-from database import SessionProviderPort, run_db_read, run_db_write_result
+from database import (
+    SessionProviderPort,
+    run_db_read,
+    run_db_write_result,
+    validate_inline_jsonb_payloads,
+)
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import (
     PostgresErrorCodes,
@@ -486,6 +491,13 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
         return None if record is None else raw_event_audit_to_domain(record)
 
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
+        size_err = validate_inline_jsonb_payloads(
+            request_payload_json=event.request_payload_json,
+            response_payload_json=event.response_payload_json,
+            spill_hint="Spill large payloads to Object Storage via bronze_uri.",
+        )
+        if size_err is not None:
+            return Result.fail(size_err)
         existing = (
             await self._session.execute(build_lock_raw_event_stmt(event.id))
         ).scalar_one_or_none()

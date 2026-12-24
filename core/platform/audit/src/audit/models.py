@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.base import Base, utc_now
+from database.constants import MAX_INLINE_JSONB_BYTES
 from seedwork import JsonDict
 
 
@@ -22,11 +23,13 @@ class AuditLogRecord(Base):
         CheckConstraint("btrim(resource_type) <> ''", name="ck_audit_log_resource_type_non_blank"),
         CheckConstraint("btrim(resource_id) <> ''", name="ck_audit_log_resource_id_non_blank"),
         CheckConstraint("btrim(reason) <> ''", name="ck_audit_log_reason_non_blank"),
+        Index("ix_audit_log_id", "id"),
         Index(
             "ix_audit_log_created_at_id",
             text("created_at_utc DESC"),
             text("id DESC"),
         ),
+        {"postgresql_partition_by": "RANGE (created_at_utc)"},
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -40,6 +43,7 @@ class AuditLogRecord(Base):
     )
     created_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        primary_key=True,
         nullable=False,
         default=utc_now,
         server_default=text("now()"),
@@ -64,6 +68,14 @@ class RawEventAuditRecord(Base):
         CheckConstraint(
             "request_payload_json IS NOT NULL OR bronze_uri IS NOT NULL",
             name="ck_raw_event_audit_payload_ref",
+        ),
+        CheckConstraint(
+            f"request_payload_json IS NULL OR pg_column_size(request_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
+            name="ck_raw_event_audit_req_jsonb_size",
+        ),
+        CheckConstraint(
+            f"response_payload_json IS NULL OR pg_column_size(response_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
+            name="ck_raw_event_audit_resp_jsonb_size",
         ),
         Index(
             "uq_raw_event_audit_dedup_key",

@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from database.base import Base, utc_now
+from database.constants import MAX_INLINE_JSONB_BYTES
 from seedwork import JsonDict
 
 
@@ -50,6 +51,14 @@ class DeliveryLedgerRecord(Base):
         CheckConstraint(
             "request_payload_json IS NOT NULL OR outbound_payload_uri IS NOT NULL",
             name="ck_delivery_ledger_payload_ref",
+        ),
+        CheckConstraint(
+            f"request_payload_json IS NULL OR pg_column_size(request_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
+            name="ck_delivery_ledger_req_jsonb_size",
+        ),
+        CheckConstraint(
+            f"response_payload_json IS NULL OR pg_column_size(response_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
+            name="ck_delivery_ledger_resp_jsonb_size",
         ),
         CheckConstraint(
             "(status = 'IN_FLIGHT' AND lease_expires_at_utc IS NOT NULL) "

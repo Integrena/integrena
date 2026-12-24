@@ -9,6 +9,11 @@ from enum import StrEnum
 from pathlib import Path
 
 from config._parsers import (
+    DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
+    DEFAULT_DB_MAX_OVERFLOW,
+    DEFAULT_DB_POOL_RECYCLE_SECONDS,
+    DEFAULT_DB_POOL_SIZE,
+    DEFAULT_DB_POOL_TIMEOUT_SECONDS,
     DEFAULT_ENABLED_MODULES,
     DEFAULT_TEMPORAL_BATCH_MAX_CONCURRENT_ACTIVITIES,
     DEFAULT_TEMPORAL_CRITICAL_MAX_CONCURRENT_ACTIVITIES,
@@ -17,6 +22,7 @@ from config._parsers import (
     INSTANCE_ID_RE,
     parse_csv_tuple,
     parse_enabled_modules,
+    parse_non_negative_int,
     parse_positive_int,
     parse_statement_cache_size,
     require_env,
@@ -80,6 +86,11 @@ class RuntimeSettings:
     secrets_dir: Path
     tenancy_mode: TenancyMode = TenancyMode.DEDICATED
     db_statement_cache_size: int | None = None
+    db_pool_size: int = DEFAULT_DB_POOL_SIZE
+    db_max_overflow: int = DEFAULT_DB_MAX_OVERFLOW
+    db_pool_recycle_seconds: int = DEFAULT_DB_POOL_RECYCLE_SECONDS
+    db_pool_timeout_seconds: int = DEFAULT_DB_POOL_TIMEOUT_SECONDS
+    db_command_timeout_seconds: int = DEFAULT_DB_COMMAND_TIMEOUT_SECONDS
     control_plane_database_url: str = ""
     mt_app_slug: str = "platform"
     oidc_allowed_audiences: tuple[str, ...] = ("integrena-api",)
@@ -242,6 +253,27 @@ class RuntimeSettings:
             tenancy_mode=tenancy_mode,
             db_statement_cache_size=parse_statement_cache_size(
                 env_map, is_multi_tenant=tenancy_mode is TenancyMode.MULTI_TENANT
+            ),
+            db_pool_size=parse_positive_int(
+                env_map, "INTEGRENA_DB_POOL_SIZE", default=DEFAULT_DB_POOL_SIZE
+            ),
+            db_max_overflow=parse_non_negative_int(
+                env_map, "INTEGRENA_DB_MAX_OVERFLOW", default=DEFAULT_DB_MAX_OVERFLOW
+            ),
+            db_pool_recycle_seconds=parse_positive_int(
+                env_map,
+                "INTEGRENA_DB_POOL_RECYCLE_SECONDS",
+                default=DEFAULT_DB_POOL_RECYCLE_SECONDS,
+            ),
+            db_pool_timeout_seconds=parse_positive_int(
+                env_map,
+                "INTEGRENA_DB_POOL_TIMEOUT_SECONDS",
+                default=DEFAULT_DB_POOL_TIMEOUT_SECONDS,
+            ),
+            db_command_timeout_seconds=parse_positive_int(
+                env_map,
+                "INTEGRENA_DB_COMMAND_TIMEOUT_SECONDS",
+                default=DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
             ),
             control_plane_database_url=control_plane_database_url,
             mt_app_slug=mt_app_slug,

@@ -369,15 +369,16 @@ async def test_service_order_work_order_repositories_enforce_fk_terminal_guards(
     ).unwrap()
     saved_raw = (await raw_repo.save(raw)).unwrap()
 
-    # Bad source_event_id FK returns structured Result.fail instead of crashing!
+    # Bad source_connection_id FK returns structured Result.fail instead of crashing,
+    # while source_event_id is a decoupled logical reference to append-only raw_event_audit.
     bad_so = ServiceOrder.create(
         external_order_id="SO-BAD-FK",
         service_point_id="SP-1",
         order_type=ServiceOrderType.MOVE_IN,
         requested_at_utc=now,
-        source_event_id="ig_raw_does_not_exist",
+        source_connection_id="ig_con_does_not_exist",
     ).unwrap()
-    assert (await so_repo.upsert(bad_so)).unwrap_err().code == "INVALID_SOURCE_EVENT_REFERENCE"
+    assert (await so_repo.upsert(bad_so)).unwrap_err().code == "INVALID_SOURCE_CONNECTION_REFERENCE"
 
     so = ServiceOrder.create(
         external_order_id="SO-PG-1",
@@ -407,15 +408,15 @@ async def test_service_order_work_order_repositories_enforce_fk_terminal_guards(
     older_so = replace(completed_so, updated_at_utc=now)
     assert (await so_repo.upsert(older_so)).unwrap_err().code == "STALE_ORDER_UPDATE"
 
-    # Bad WorkOrder FK rejected cleanly
+    # Bad WorkOrder connection FK rejected cleanly
     bad_wo = WorkOrder.create(
         external_work_order_id="WO-BAD-FK",
         service_point_id="SP-PG-1",
         work_type="METER_VERIFY",
         created_at_utc=now,
-        source_event_id="ig_raw_does_not_exist",
+        source_connection_id="ig_con_does_not_exist",
     ).unwrap()
-    assert (await wo_repo.upsert(bad_wo)).unwrap_err().code == "INVALID_SOURCE_EVENT_REFERENCE"
+    assert (await wo_repo.upsert(bad_wo)).unwrap_err().code == "INVALID_SOURCE_CONNECTION_REFERENCE"
 
     wo = WorkOrder.create(
         external_work_order_id="WO-PG-1",

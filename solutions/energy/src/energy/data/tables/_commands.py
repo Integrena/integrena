@@ -17,9 +17,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-import audit.models  # noqa: F401  # Registers raw_event_audit on Base.metadata for Energy FKs
 import connections.models  # noqa: F401  # Registers connections on Base.metadata for Energy FKs
-import delivery_ledger.models  # noqa: F401  # Registers delivery_ledger on Base.metadata for Energy FKs
 from database.base import Base, utc_now
 from seedwork import JsonDict
 
@@ -94,9 +92,7 @@ class DeviceCommandBatchRecord(Base):
     callback_target: Mapped[str | None] = mapped_column(String(1024))
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     temporal_workflow_id: Mapped[str | None] = mapped_column(String(256))
-    raw_event_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("raw_event_audit.id", ondelete="SET NULL"), index=True
-    )
+    raw_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     expires_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     policy_key: Mapped[str] = mapped_column(
         String(64),
@@ -199,12 +195,8 @@ class DeviceCommandRecord(Base):
         JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
     late_callback_json: Mapped[JsonDict | None] = mapped_column(JSONB)
-    hes_delivery_ledger_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("delivery_ledger.id", ondelete="SET NULL"), index=True
-    )
-    mdm_callback_delivery_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("delivery_ledger.id", ondelete="SET NULL"), index=True
-    )
+    hes_delivery_ledger_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    mdm_callback_delivery_id: Mapped[str | None] = mapped_column(String(64), index=True)
     dispatched_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     expires_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     completed_at_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

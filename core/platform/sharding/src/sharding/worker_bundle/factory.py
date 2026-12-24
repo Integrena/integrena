@@ -25,6 +25,11 @@ def build_worker_tenancy_bundle(context: WorkerTenancyContext) -> WorkerTenancyB
     cp_url = settings.control_plane_database_url or settings.database_url
     router = DatabaseRouter(
         control_plane_db_url=cp_url,
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_recycle=settings.db_pool_recycle_seconds,
+        pool_timeout=float(settings.db_pool_timeout_seconds),
+        command_timeout_seconds=float(settings.db_command_timeout_seconds),
         statement_cache_size=settings.db_statement_cache_size,
     )
     topology_repo = SqlAlchemyShardTopologyRepository(

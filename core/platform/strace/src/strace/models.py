@@ -1,10 +1,10 @@
-"""SQLAlchemy 2.0 ORM model for the immutable distributed trace_events ledger."""
+"""SQLAlchemy 2.0 ORM model for the partitioned distributed trace_events ledger."""
 
 from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, text
+from sqlalchemy import DateTime, Index, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -13,9 +13,13 @@ from seedwork import JsonDict
 
 
 class TraceEventRecord(Base):
-    """Immutable distributed business trace ledger table for <2s support lineage."""
+    """Range-partitioned distributed business trace ledger table for <2s support lineage."""
 
     __tablename__ = "trace_events"
+    __table_args__ = (
+        Index("ix_trace_events_id", "id"),
+        {"postgresql_partition_by": "RANGE (created_at_utc)"},
+    )
 
     id: Mapped[str] = mapped_column(String(128), primary_key=True)
     trace_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
@@ -29,6 +33,7 @@ class TraceEventRecord(Base):
     metadata_json: Mapped[JsonDict | None] = mapped_column(JSONB)
     created_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
+        primary_key=True,
         nullable=False,
         default=utc_now,
         server_default=text("now()"),

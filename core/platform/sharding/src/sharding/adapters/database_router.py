@@ -11,7 +11,15 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from database import DatabaseProvider, get_async_engine
+from database import (
+    DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
+    DEFAULT_DB_MAX_OVERFLOW,
+    DEFAULT_DB_POOL_RECYCLE_SECONDS,
+    DEFAULT_DB_POOL_SIZE,
+    DEFAULT_DB_POOL_TIMEOUT_SECONDS,
+    DatabaseProvider,
+    get_async_engine,
+)
 from database.utils import pgbouncer_transaction_connect_args
 from security import scrub_string_value
 from sharding.ports.session_router_port import (
@@ -37,14 +45,20 @@ class DatabaseRouter(
         self,
         *,
         control_plane_db_url: str,
-        pool_size: int = 10,
-        max_overflow: int = 20,
+        pool_size: int = DEFAULT_DB_POOL_SIZE,
+        max_overflow: int = DEFAULT_DB_MAX_OVERFLOW,
+        pool_recycle: int = DEFAULT_DB_POOL_RECYCLE_SECONDS,
+        pool_timeout: float = DEFAULT_DB_POOL_TIMEOUT_SECONDS,
+        command_timeout_seconds: float | None = DEFAULT_DB_COMMAND_TIMEOUT_SECONDS,
         shard_overrides: Mapping[str, str] | None = None,
         statement_cache_size: int | None = 0,
     ) -> None:
         self._control_plane_db_url = control_plane_db_url
         self._pool_size = pool_size
         self._max_overflow = max_overflow
+        self._pool_recycle = pool_recycle
+        self._pool_timeout = pool_timeout
+        self._command_timeout_seconds = command_timeout_seconds
         self._statement_cache_size = statement_cache_size
         self._shard_overrides = {k.strip().lower(): v for k, v in (shard_overrides or {}).items()}
         self._engines: dict[str, AsyncEngine] = {}
@@ -82,9 +96,12 @@ class DatabaseRouter(
             pool_size=self._pool_size,
             max_overflow=self._max_overflow,
             pool_pre_ping=True,
+            pool_recycle=self._pool_recycle,
+            pool_timeout=self._pool_timeout,
             echo=False,
             server_settings=resolved_server_settings,
             statement_cache_size=self._statement_cache_size,
+            command_timeout_seconds=self._command_timeout_seconds,
         )
 
     async def get_engine(self, db_key: str, url: str | None = None) -> AsyncEngine:

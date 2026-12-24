@@ -145,7 +145,12 @@ async def build_worker_dependencies(
     else:
         raw_db_provider = DatabaseProvider.from_url(
             settings.database_url,
+            pool_size=settings.db_pool_size,
+            max_overflow=settings.db_max_overflow,
+            pool_recycle=settings.db_pool_recycle_seconds,
+            pool_timeout=float(settings.db_pool_timeout_seconds),
             statement_cache_size=settings.db_statement_cache_size,
+            command_timeout_seconds=float(settings.db_command_timeout_seconds),
         )
         db_provider = raw_db_provider
         object_storage = base_object_storage

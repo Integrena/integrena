@@ -26,12 +26,15 @@ from sharding.migrations._ddl_primitives import (
     unscope_unique_constraint,
 )
 from sharding.migrations.tenant_overlay_specs import (
+    PLATFORM_0001_OVERLAY_SPECS,
+    PLATFORM_0001_TENANT_TABLES,
+    PLATFORM_0002_OVERLAY_SPECS,
+    PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS,
+    PLATFORM_0002_TENANT_TABLES,
     PLATFORM_COMPOSITE_FK_PARENTS,
     PLATFORM_COMPOSITE_FOREIGN_KEYS,
-    PLATFORM_OVERLAY_SPECS,
     PLATFORM_SCOPED_PARTIAL_INDEXES,
     PLATFORM_SCOPED_UNIQUE_CONSTRAINTS,
-    PLATFORM_TENANT_TABLES,
 )
 
 
@@ -63,8 +66,22 @@ def apply_module_tenant_overlays(
 
 
 def apply_platform_multi_tenant_overlay() -> None:
-    """Apply fail-closed PG RLS, composite uniques, and composite FKs across all 20 tables."""
-    apply_module_tenant_overlays(op.get_bind(), PLATFORM_OVERLAY_SPECS)
+    """Apply fail-closed PG RLS, composite uniques, and composite FKs across platform_0001 tables."""
+    apply_module_tenant_overlays(op.get_bind(), PLATFORM_0001_OVERLAY_SPECS)
+
+
+def apply_platform_workflow_correlations_overlay() -> None:
+    """Apply fail-closed PG RLS and scoped unique constraint to platform_workflow_correlations."""
+    apply_module_tenant_overlays(op.get_bind(), PLATFORM_0002_OVERLAY_SPECS)
+
+
+def revert_platform_workflow_correlations_overlay() -> None:
+    """Revert Multi-Tenant RLS overlay on platform_workflow_correlations back to dedicated schema."""
+    conn = op.get_bind()
+    for uq in reversed(PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS):
+        unscope_unique_constraint(uq.table, uq.constraint_name, uq.columns, connection=conn)
+    for table_name in reversed(PLATFORM_0002_TENANT_TABLES):
+        disable_tenant_rls_on_table(table_name, connection=conn)
 
 
 def revert_platform_multi_tenant_overlay() -> None:
@@ -92,7 +109,7 @@ def revert_platform_multi_tenant_overlay() -> None:
         )
     for uq in reversed(PLATFORM_SCOPED_UNIQUE_CONSTRAINTS):
         unscope_unique_constraint(uq.table, uq.constraint_name, uq.columns, connection=conn)
-    for table_name in reversed(PLATFORM_TENANT_TABLES):
+    for table_name in reversed(PLATFORM_0001_TENANT_TABLES):
         disable_tenant_rls_on_table(table_name, connection=conn)
 
 
@@ -103,7 +120,9 @@ __all__ = [
     "TenantTableOverlaySpec",
     "apply_module_tenant_overlays",
     "apply_platform_multi_tenant_overlay",
+    "apply_platform_workflow_correlations_overlay",
     "disable_tenant_rls_on_table",
     "enable_tenant_rls_on_table",
     "revert_platform_multi_tenant_overlay",
+    "revert_platform_workflow_correlations_overlay",
 ]
