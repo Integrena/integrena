@@ -54,7 +54,7 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
     const result = await repo.getHealthOverview();
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.utilityId).toBe('acme-grid');
+      expect(result.value.cellId).toBe('acme-grid');
       expect(result.value.intervalCompletenessPct).toBe(99.85);
       expect(result.value.rawRows24h).toBe(1000);
     }

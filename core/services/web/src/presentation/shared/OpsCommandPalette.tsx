@@ -20,11 +20,10 @@ import {
   Send,
   ShieldCheck,
   Workflow,
-  Zap,
 } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useOperatorSession } from '../../application';
-import { canViewAuditLog, KnownDataEntityKey } from '../../domain';
+import { canViewAuditLog } from '../../domain';
 import type { CockpitNavigateFn, CockpitNavTarget } from './navigation';
 
 export interface OpsCommandPaletteProps {
@@ -119,9 +118,9 @@ export function OpsCommandPalette({
           </>
         ) : null}
 
-        <CommandGroup heading="Energy Operations Cockpit">
+        <CommandGroup heading="Operations Cockpit">
           <CommandItem
-            value="grid health overview dashboard"
+            value="health overview dashboard"
             onSelect={() => closeAndNavigate({ to: '/' })}
           >
             <Activity aria-hidden="true" className="h-4 w-4" />
@@ -142,55 +141,46 @@ export function OpsCommandPalette({
             <span>Notifications &amp; Alert Rules</span>
           </CommandItem>
           <CommandItem
-            value="data records explorer meters service orders work orders"
+            value="data records explorer entities"
             onSelect={() => closeAndNavigate({ to: '/explorer' })}
           >
             <Database aria-hidden="true" className="h-4 w-4" />
             <span>Data Records Explorer</span>
           </CommandItem>
           <CommandItem
-            value="ami batches ingest manifests"
+            value="batches ingest manifests"
             onSelect={() => closeAndNavigate({ to: '/batches' })}
           >
             <Package aria-hidden="true" className="h-4 w-4" />
-            <span>AMI Ingestion Batches</span>
+            <span>Ingestion Batches</span>
           </CommandItem>
           <CommandItem
-            value="lineage search trace meter diagnosis"
+            value="lineage search trace diagnosis"
             onSelect={() => closeAndNavigate({ to: '/lineage' })}
           >
             <FileSearch aria-hidden="true" className="h-4 w-4" />
             <span>Global Lineage &amp; Audit Search</span>
           </CommandItem>
           <CommandItem
-            value="extraction jobs hes slices"
+            value="extraction jobs slices"
             onSelect={() => closeAndNavigate({ to: '/extractions' })}
           >
             <Layers aria-hidden="true" className="h-4 w-4" />
             <span>Extraction Jobs &amp; Live Slices</span>
           </CommandItem>
           <CommandItem
-            value="quarantine validation ami batches"
+            value="quarantine validation batches"
             onSelect={() => closeAndNavigate({ to: '/quarantine' })}
           >
             <AlertTriangle aria-hidden="true" className="h-4 w-4" />
             <span>Quarantine Workbench</span>
           </CommandItem>
           <CommandItem
-            value="outbound deliveries mdm oms ledger"
+            value="outbound deliveries ledger"
             onSelect={() => closeAndNavigate({ to: '/deliveries' })}
           >
             <Send aria-hidden="true" className="h-4 w-4" />
             <span>Outbound Delivery Ledger</span>
-          </CommandItem>
-          <CommandItem
-            value="meter events outages tamper feeder escalations"
-            onSelect={() =>
-              closeAndNavigate({ to: '/explorer', entityKey: KnownDataEntityKey.METER_EVENTS })
-            }
-          >
-            <Zap aria-hidden="true" className="h-4 w-4" />
-            <span>Meter Events &amp; Escalations</span>
           </CommandItem>
           <CommandItem
             value="connections certificates catalog"
@@ -201,7 +191,7 @@ export function OpsCommandPalette({
           </CommandItem>
           {canAudit ? (
             <CommandItem
-              value="audit log nerc cip security"
+              value="audit log compliance security"
               onSelect={() => closeAndNavigate({ to: '/audit-log' })}
             >
               <ShieldCheck aria-hidden="true" className="h-4 w-4" />

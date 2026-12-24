@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
   canOperateCockpit,
-  KnownDataEntityKey,
   OperatorAuditAction,
   PlatformCapability,
 } from '../domain';
@@ -44,7 +43,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     await user.click(screen.getAllByRole('button', { name: 'Normalized' })[0]!);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.INTERVAL_READINGS,
+      entityKey: 'interval_readings',
       batchId: 'ig_bat_01J9AMI0001',
     });
   });
@@ -61,7 +60,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     await user.click(screen.getByText('M-100'));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer/$entityKey/$recordId',
-      entityKey: KnownDataEntityKey.METER_ASSETS,
+      entityKey: 'meter_assets',
       recordId: 'ig_mtr_01J9MTR0001',
     });
   });
@@ -85,7 +84,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
   it('displays server-masked PII indicators when inspecting Consumers in DataExplorerPage', async () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
-      <DataExplorerPage initialEntityKey={KnownDataEntityKey.CONSUMERS} onNavigate={onNavigate} />,
+      <DataExplorerPage initialEntityKey="consumers" onNavigate={onNavigate} />,
     );
 
     expect(await screen.findByText('ACC-1001')).toBeInTheDocument();
@@ -98,7 +97,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <DataExplorerPage
-        initialEntityKey={KnownDataEntityKey.INTERVAL_READINGS}
+        initialEntityKey="interval_readings"
         onNavigate={onNavigate}
       />,
     );
@@ -116,7 +115,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <RecordDetailPage
-        entityKey={KnownDataEntityKey.CONSUMERS}
+        entityKey="consumers"
         recordId="ACC-1001"
         onNavigate={onNavigate}
       />,
@@ -129,7 +128,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <RecordDetailPage
-        entityKey={KnownDataEntityKey.METER_ASSETS}
+        entityKey="meter_assets"
         recordId="ig_mtr_01J9MTR0001"
         onNavigate={onNavigate}
       />,
@@ -147,7 +146,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <RecordDetailPage
-        entityKey={KnownDataEntityKey.METER_ASSETS}
+        entityKey="meter_assets"
         recordId="ig_mtr_01J9MTR0001"
         onNavigate={onNavigate}
       />,
@@ -167,7 +166,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <RecordDetailPage
-        entityKey={KnownDataEntityKey.METER_EVENTS}
+        entityKey="meter_events"
         recordId="ig_mev_01J9MEV0001"
         onNavigate={onNavigate}
       />,
@@ -184,7 +183,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
     await user.click(screen.getByRole('button', { name: 'Open Feeder FDR-7' }));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
       q: 'FDR-7',
     });
   });
@@ -192,7 +191,7 @@ describe('Canonical Data Explorer & Batches screens', () => {
   it('displays device_commands canonical records cleanly', async () => {
     renderWithCockpit(
       <DataExplorerPage
-        initialEntityKey={KnownDataEntityKey.DEVICE_COMMANDS}
+        initialEntityKey="device_commands"
         onNavigate={vi.fn()}
       />,
     );

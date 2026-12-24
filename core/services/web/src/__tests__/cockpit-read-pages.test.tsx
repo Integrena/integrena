@@ -2,7 +2,7 @@ import { ApiErrorCode } from '@integrena/ui/network';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { KnownDataEntityKey, PlatformCapability } from '../domain';
+import { PlatformCapability } from '../domain';
 import {
   AuditLogPage,
   buildQuarantineCsv,
@@ -90,7 +90,7 @@ describe('Energy Operations Cockpit read screens', () => {
   it('renders Meter Events inside DataExplorerPage and opens RecordDetailPage on row click', async () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
-      <DataExplorerPage initialEntityKey={KnownDataEntityKey.METER_EVENTS} onNavigate={onNavigate} />,
+      <DataExplorerPage initialEntityKey="meter_events" onNavigate={onNavigate} />,
     );
 
     expect(await screen.findByText('HES_LANDIS_GYR-T00001-00001')).toBeInTheDocument();
@@ -98,7 +98,7 @@ describe('Energy Operations Cockpit read screens', () => {
     await user.click(screen.getByText('HES_LANDIS_GYR-T00001-00001'));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer/$entityKey/$recordId',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
       recordId: 'ig_mev_01J9MEV0001',
     });
   });

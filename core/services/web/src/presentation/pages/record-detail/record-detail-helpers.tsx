@@ -3,11 +3,15 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import React from 'react';
 import {
+  type DataEntityCatalogItem,
   type DataEntityRecordDetail,
   type DataRecordGemEntry,
-  KnownDataEntityKey,
 } from '../../../domain';
-import { type CockpitNavigateFn, formatRecordValueNode } from '../../shared';
+import {
+  type CockpitNavigateFn,
+  findEntityKeyByPrimaryKey,
+  formatRecordValueNode,
+} from '../../shared';
 
 export interface ReadOnlyGridEntry {
   readonly key: string;
@@ -60,11 +64,33 @@ export function buildRecordFieldItems(detail: DataEntityRecordDetail): readonly 
   return items;
 }
 
+function openCatalogRecord(
+  onNavigate: CockpitNavigateFn,
+  entityKey: string | undefined,
+  recordId: string,
+): void {
+  onNavigate(
+    entityKey
+      ? { to: '/explorer/$entityKey/$recordId', entityKey, recordId }
+      : { to: '/lineage', q: recordId },
+  );
+}
+
 export function buildCimContextItems(
   detail: DataEntityRecordDetail,
   onNavigate: CockpitNavigateFn,
+  entities?: readonly DataEntityCatalogItem[],
 ): readonly ReadOnlyGridEntry[] {
   const lin = detail.lineage;
+  const assetEntityKey = findEntityKeyByPrimaryKey(entities, 'meter_serial');
+  const servicePointEntityKey = findEntityKeyByPrimaryKey(entities, 'service_point_code');
+  const premiseEntityKey = findEntityKeyByPrimaryKey(entities, 'premise_code');
+  const accountEntityKey = findEntityKeyByPrimaryKey(entities, 'account_number');
+  const eventEntityKey = findEntityKeyByPrimaryKey(entities, 'external_event_id');
+  const isAssetRecord =
+    detail.entityKey === assetEntityKey ||
+    detail.columns.some((col) => col.primary && col.key === 'meter_serial');
+
   const candidates: readonly {
     readonly key: string;
     readonly label: string;
@@ -74,47 +100,26 @@ export function buildCimContextItems(
     {
       key: 'meterSerial',
       label: 'Meter Serial',
-      value:
-        detail.entityKey === KnownDataEntityKey.METER_ASSETS ? null : (lin.meterSerial ?? null),
-      onOpen: (val) =>
-        onNavigate({
-          to: '/explorer/$entityKey/$recordId',
-          entityKey: KnownDataEntityKey.METER_ASSETS,
-          recordId: val,
-        }),
+      value: isAssetRecord ? null : (lin.meterSerial ?? null),
+      onOpen: (val) => openCatalogRecord(onNavigate, assetEntityKey, val),
     },
     {
       key: 'servicePointCode',
       label: 'Service Point',
       value: lin.servicePointCode,
-      onOpen: (val) =>
-        onNavigate({
-          to: '/explorer/$entityKey/$recordId',
-          entityKey: KnownDataEntityKey.SERVICE_POINTS,
-          recordId: val,
-        }),
+      onOpen: (val) => openCatalogRecord(onNavigate, servicePointEntityKey, val),
     },
     {
       key: 'premiseCode',
       label: 'Premise Code',
       value: lin.premiseCode,
-      onOpen: (val) =>
-        onNavigate({
-          to: '/explorer/$entityKey/$recordId',
-          entityKey: KnownDataEntityKey.PREMISES,
-          recordId: val,
-        }),
+      onOpen: (val) => openCatalogRecord(onNavigate, premiseEntityKey, val),
     },
     {
       key: 'accountNumber',
       label: 'Account Number',
       value: lin.accountNumber,
-      onOpen: (val) =>
-        onNavigate({
-          to: '/explorer/$entityKey/$recordId',
-          entityKey: KnownDataEntityKey.CONSUMERS,
-          recordId: val,
-        }),
+      onOpen: (val) => openCatalogRecord(onNavigate, accountEntityKey, val),
     },
     {
       key: 'hesBinding',
@@ -130,7 +135,11 @@ export function buildCimContextItems(
       label: 'Feeder',
       value: lin.feederId,
       onOpen: (val) =>
-        onNavigate({ to: '/explorer', entityKey: KnownDataEntityKey.METER_EVENTS, q: val }),
+        onNavigate(
+          eventEntityKey
+            ? { to: '/explorer', entityKey: eventEntityKey, q: val }
+            : { to: '/explorer', q: val },
+        ),
     },
     { key: 'transformerId', label: 'Transformer', value: lin.transformerId },
   ];

@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { KnownDataEntityKey, PlatformCapability } from '../domain';
+import { PlatformCapability } from '../domain';
 import { WorkflowDetailPage } from '../presentation/pages';
 import { renderWithCockpit } from '../testing';
 
@@ -33,7 +33,7 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     await user.click(screen.getByRole('button', { name: /Inspect/i }));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/explorer/$entityKey/$recordId',
-      entityKey: KnownDataEntityKey.METER_EVENTS,
+      entityKey: 'meter_events',
       recordId: 'ig_mev_001',
     });
   });

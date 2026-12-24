@@ -15,13 +15,8 @@ import {
 import type { ApiProblem } from '@integrena/ui/network';
 import type { ColumnDef, OnChangeFn, PaginationState } from '@tanstack/react-table';
 import { AlertTriangle, Download, RotateCcw } from 'lucide-react';
-import React from 'react';
-import {
-  type BatchManifest,
-  PlatformCapability,
-  QuarantineReasonCode,
-  type QuarantineRow,
-} from '../../../domain';
+import React, { useMemo } from 'react';
+import { type BatchManifest, PlatformCapability, type QuarantineRow } from '../../../domain';
 import { ApiProblemBanner, formatInteger } from '../../shared';
 import { ALL_QUARANTINE_REASONS } from './quarantine-csv';
 
@@ -64,6 +59,18 @@ export function QuarantineRowsCard({
   onExportCsv,
   onOpenReprocess,
 }: QuarantineRowsCardProps): React.JSX.Element {
+  const availableReasonCodes = useMemo(() => {
+    const codes = new Set<string>();
+    for (const row of quarantineRows) {
+      if (row.reasonCode.trim().length > 0) {
+        codes.add(row.reasonCode);
+      }
+    }
+    if (reasonFilter !== ALL_QUARANTINE_REASONS && reasonFilter.trim().length > 0) {
+      codes.add(reasonFilter);
+    }
+    return Array.from(codes).sort();
+  }, [quarantineRows, reasonFilter]);
   return (
     <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 pb-3">
@@ -144,7 +151,7 @@ export function QuarantineRowsCard({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_QUARANTINE_REASONS}>All Reason Codes</SelectItem>
-                {Object.values(QuarantineReasonCode).map((code) => (
+                {availableReasonCodes.map((code) => (
                   <SelectItem key={code} value={code}>
                     {code}
                   </SelectItem>

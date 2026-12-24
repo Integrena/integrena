@@ -1,7 +1,6 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { KnownDataEntityKey } from '../domain';
 import { DataExplorerPage } from '../presentation/pages/DataExplorerPage';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
@@ -12,7 +11,7 @@ describe('DataExplorerPage entity switching isolation', () => {
 
     renderWithCockpit(
       <DataExplorerPage
-        initialEntityKey={KnownDataEntityKey.METER_ASSETS}
+        initialEntityKey="meter_assets"
         onNavigate={vi.fn()}
       />,
       { repository: repo },

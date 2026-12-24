@@ -1,7 +1,7 @@
 import { DataTable, FormSection } from '@integrena/ui';
 import { Link2 } from 'lucide-react';
 import React, { useMemo } from 'react';
-import type { DataEntityRecordDetail } from '../../../domain';
+import type { DataEntityCatalogItem, DataEntityRecordDetail } from '../../../domain';
 import { type CockpitNavigateFn, ReadOnlyFieldGrid } from '../../shared';
 import {
   buildCimContextItems,
@@ -11,14 +11,19 @@ import {
 
 export interface RecordDataTabProps {
   readonly detail: DataEntityRecordDetail;
+  readonly entities?: readonly DataEntityCatalogItem[];
   readonly onNavigate: CockpitNavigateFn;
 }
 
-export function RecordDataTab({ detail, onNavigate }: RecordDataTabProps): React.JSX.Element {
+export function RecordDataTab({
+  detail,
+  entities,
+  onNavigate,
+}: RecordDataTabProps): React.JSX.Element {
   const recordFieldItems = useMemo(() => buildRecordFieldItems(detail), [detail]);
   const cimContextItems = useMemo(
-    () => buildCimContextItems(detail, onNavigate),
-    [detail, onNavigate],
+    () => buildCimContextItems(detail, onNavigate, entities),
+    [detail, onNavigate, entities],
   );
   const gemColumns = useMemo(() => buildGemColumns(), []);
 

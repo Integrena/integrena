@@ -47,7 +47,7 @@ export function CockpitShell({
   children,
 }: CockpitShellProps): React.JSX.Element {
   const {
-    utilityId,
+    cellId,
     orgUnitId,
     availableOrgUnits,
     setOrgUnitId,
@@ -72,7 +72,7 @@ export function CockpitShell({
 
   const sessionFooter = (
     <CockpitSessionFooter
-      utilityId={utilityId}
+      cellId={cellId}
       operatorDisplayName={operatorDisplayName}
       operatorInitial={operatorInitial}
       operatorRoleLabel={operatorRoleLabel}
@@ -89,7 +89,7 @@ export function CockpitShell({
         </div>
 
         <CockpitSidebarNav
-          navAriaLabel="Energy Operations Navigation"
+          navAriaLabel="Operations Navigation"
           navGroups={navGroups}
           activePath={activePath}
           onNavigate={onNavigate}
@@ -111,7 +111,7 @@ export function CockpitShell({
             </SheetDescription>
           </SheetHeader>
           <CockpitSidebarNav
-            navAriaLabel="Mobile Energy Operations Navigation"
+            navAriaLabel="Mobile Operations Navigation"
             navGroups={navGroups}
             activePath={activePath}
             onNavigate={onNavigate}

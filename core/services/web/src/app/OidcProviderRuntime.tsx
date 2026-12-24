@@ -23,13 +23,13 @@ export interface OidcRuntimeConfig {
 
 function OidcSessionBridge({
   apiBaseUrl,
-  utilityId,
+  cellId,
   defaultOrgUnitId,
   audience,
   children,
 }: {
   readonly apiBaseUrl: string;
-  readonly utilityId: string;
+  readonly cellId: string;
   readonly defaultOrgUnitId: string;
   readonly audience?: string;
   readonly children: React.ReactNode;
@@ -115,13 +115,13 @@ function OidcSessionBridge({
       authMode: 'oidc',
       subject: profile.sub,
       email: profile.email ?? null,
-      utilityId,
+      cellId,
       orgUnitId: primaryOrgUnit,
       availableOrgUnits,
       capabilities,
       accessToken: user.access_token,
     };
-  }, [defaultOrgUnitId, user, utilityId]);
+  }, [cellId, defaultOrgUnitId, user]);
 
   // Never unmount the live cockpit during background silent renewal
   if (auth.isLoading && auth.activeNavigator !== 'signinSilent' && !user) {
@@ -162,13 +162,13 @@ function OidcSessionBridge({
 export default function OidcProviderRuntime({
   oidcConfig,
   apiBaseUrl,
-  utilityId = 'utility-cell',
+  cellId = 'integrena-cell',
   defaultOrgUnitId = 'opco_root',
   children,
 }: {
   readonly oidcConfig: OidcRuntimeConfig;
   readonly apiBaseUrl: string;
-  readonly utilityId?: string;
+  readonly cellId?: string;
   readonly defaultOrgUnitId?: string;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
@@ -199,7 +199,7 @@ export default function OidcProviderRuntime({
     >
       <OidcSessionBridge
         apiBaseUrl={apiBaseUrl}
-        utilityId={utilityId}
+        cellId={cellId}
         defaultOrgUnitId={defaultOrgUnitId}
         audience={oidcConfig.audience}
       >

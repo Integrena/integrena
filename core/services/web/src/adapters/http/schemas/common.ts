@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   BatchStatus,
-  CanonicalSyncEntityType,
   DeliveryStatus,
   ExtractionJobStatus,
   ExtractionSliceStatus,
@@ -18,17 +17,7 @@ export const BatchStatusSchema = z.enum([
   BatchStatus.FAILED,
 ]);
 
-export const CanonicalSyncEntityTypeSchema = z.enum([
-  CanonicalSyncEntityType.CONSUMER,
-  CanonicalSyncEntityType.PREMISE,
-  CanonicalSyncEntityType.SERVICE_POINT,
-  CanonicalSyncEntityType.METER_ASSET,
-  CanonicalSyncEntityType.METER_HES_BINDING,
-  CanonicalSyncEntityType.GRID_TOPOLOGY,
-  CanonicalSyncEntityType.SERVICE_ORDER,
-  CanonicalSyncEntityType.WORK_ORDER,
-  CanonicalSyncEntityType.INTERVAL_READINGS,
-]);
+export const CanonicalSyncEntityTypeSchema = z.string().min(1);
 
 export const ExtractionJobStatusSchema = z.enum([
   ExtractionJobStatus.RUNNING,

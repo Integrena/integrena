@@ -112,7 +112,7 @@ export function ActiveConnectionsPanel({
                         </button>
                       </h3>
                       <span className="mt-0.5 block truncate font-mono text-xs text-muted-foreground">
-                        {categoryLabels[conn.category]} · {conn.vendor}
+                        {categoryLabels[conn.category] ?? conn.category} · {conn.vendor}
                       </span>
                     </div>
                   </div>

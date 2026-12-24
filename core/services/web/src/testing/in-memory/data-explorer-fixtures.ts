@@ -1,10 +1,8 @@
 import {
-  CanonicalSyncEntityType,
   type DataEntityCatalogItem,
   DataEntityStorageTier,
-  type EntityColumnDataTypeValue,
   EntityColumnDataType,
-  KnownDataEntityKey,
+  type EntityColumnDataTypeValue,
 } from '../../domain';
 
 function col(
@@ -27,9 +25,9 @@ function col(
 
 export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
   {
-    entityKey: KnownDataEntityKey.METER_ASSETS,
+    entityKey: 'meter_assets',
     label: 'Meter Assets',
-    canonicalEntityType: CanonicalSyncEntityType.METER_ASSET,
+    canonicalEntityType: 'METER_ASSET',
     primaryKey: 'meter_serial',
     storageTier: DataEntityStorageTier.POSTGRES,
     piiProtected: false,
@@ -43,9 +41,9 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
     ],
   },
   {
-    entityKey: KnownDataEntityKey.CONSUMERS,
+    entityKey: 'consumers',
     label: 'Consumers',
-    canonicalEntityType: CanonicalSyncEntityType.CONSUMER,
+    canonicalEntityType: 'CONSUMER',
     primaryKey: 'account_number',
     storageTier: DataEntityStorageTier.POSTGRES,
     piiProtected: true,
@@ -57,9 +55,9 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
     ],
   },
   {
-    entityKey: KnownDataEntityKey.SERVICE_ORDERS,
+    entityKey: 'service_orders',
     label: 'Service Orders',
-    canonicalEntityType: CanonicalSyncEntityType.SERVICE_ORDER,
+    canonicalEntityType: 'SERVICE_ORDER',
     primaryKey: 'external_order_id',
     storageTier: DataEntityStorageTier.POSTGRES,
     piiProtected: false,
@@ -72,7 +70,7 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
     ],
   },
   {
-    entityKey: KnownDataEntityKey.METER_EVENTS,
+    entityKey: 'meter_events',
     label: 'Meter Events',
     canonicalEntityType: 'METER_EVENT',
     primaryKey: 'external_event_id',
@@ -89,7 +87,7 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
     ],
   },
   {
-    entityKey: KnownDataEntityKey.DEVICE_COMMANDS,
+    entityKey: 'device_commands',
     label: 'Device Commands',
     canonicalEntityType: 'DEVICE_COMMAND',
     primaryKey: 'external_command_id',
@@ -109,9 +107,9 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
     ],
   },
   {
-    entityKey: KnownDataEntityKey.INTERVAL_READINGS,
+    entityKey: 'interval_readings',
     label: 'Interval Readings',
-    canonicalEntityType: CanonicalSyncEntityType.INTERVAL_READINGS,
+    canonicalEntityType: 'INTERVAL_READINGS',
     primaryKey: 'meter_serial',
     storageTier: DataEntityStorageTier.LAKEHOUSE_PARQUET,
     piiProtected: false,
@@ -126,7 +124,7 @@ export const SEED_DATA_CATALOG: readonly DataEntityCatalogItem[] = [
 
 export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<string, unknown>>[]> =
   {
-    [KnownDataEntityKey.METER_ASSETS]: [
+    meter_assets: [
       {
         id: 'ig_mtr_01J9MTR0001',
         meter_serial: 'M-100',
@@ -146,7 +144,7 @@ export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<st
         source_connection_id: 'conn_oracle_mdm',
       },
     ],
-    [KnownDataEntityKey.CONSUMERS]: [
+    consumers: [
       {
         id: 'ig_cns_01J9CNS0001',
         account_number: 'ACC-1001',
@@ -155,7 +153,7 @@ export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<st
         source_connection_id: 'ig_con_local_sap_isu',
       },
     ],
-    [KnownDataEntityKey.SERVICE_ORDERS]: [
+    service_orders: [
       {
         id: 'ig_ord_01J9SO0001',
         external_order_id: 'CIS-SO-9001',
@@ -165,7 +163,7 @@ export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<st
         source_connection_id: 'ig_con_local_sap_isu',
       },
     ],
-    [KnownDataEntityKey.METER_EVENTS]: [
+    meter_events: [
       {
         id: 'ig_mev_01J9MEV0001',
         external_event_id: 'HES_LANDIS_GYR-T00001-00001',
@@ -180,7 +178,7 @@ export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<st
         service_point_id: 'SP-100',
       },
     ],
-    [KnownDataEntityKey.DEVICE_COMMANDS]: [
+    device_commands: [
       {
         id: 'dcmd_01J9CMD0001',
         batch_id: 'dbat_01J9BAT0001',
@@ -193,7 +191,7 @@ export const SEED_ENTITY_ROWS_BY_KEY: Record<string, readonly Readonly<Record<st
         outcome_detail: 'HES confirmed disconnect',
       },
     ],
-    [KnownDataEntityKey.INTERVAL_READINGS]: [
+    interval_readings: [
       {
         id: 'ig_bat_01J9AMI0001:M-100:0',
         meter_serial: 'M-100',

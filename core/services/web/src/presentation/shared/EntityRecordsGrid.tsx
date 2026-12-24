@@ -1,23 +1,10 @@
-import {
-  Badge,
-  Button,
-  DataTable,
-  formatLocalTimestamp,
-  formatUtcTimestamp,
-  StatusBadge,
-  StatusTone,
-} from '@integrena/ui';
-import type { ColumnDef, OnChangeFn, PaginationState } from '@tanstack/react-table';
-import { Database, Lock, X } from 'lucide-react';
+import { Button, DataTable } from '@integrena/ui';
+import type { OnChangeFn, PaginationState } from '@tanstack/react-table';
+import { Database, X } from 'lucide-react';
 import React, { useMemo } from 'react';
-import {
-  type DataEntityColumn,
-  DataEntityStorageTier,
-  EntityColumnDataType,
-  KnownDataEntityKey,
-} from '../../domain';
+import { type DataEntityColumn, DataEntityStorageTier } from '../../domain';
+import { buildEntityRecordColumns } from './entity-records-columns';
 import type { CockpitNavigateFn } from './navigation';
-import { mapOpsStatusTone } from './status-mapping';
 
 export interface EntityRecordsGridProps {
   readonly entityKey: string;
@@ -41,107 +28,6 @@ export interface EntityRecordsGridProps {
   readonly onRecordSelect?: (recordId: string, row: Readonly<Record<string, unknown>>) => void;
 }
 
-const STICKY_PK_HEADER_CLASS =
-  'sticky left-0 z-20 bg-muted shadow-[1px_0_0_0_var(--border)]';
-const STICKY_PK_CELL_CLASS =
-  'sticky left-0 z-[1] bg-card group-hover:bg-muted shadow-[1px_0_0_0_var(--border)]';
-
-function EmptyCell(): React.JSX.Element {
-  return <span className="font-mono text-xs text-muted-foreground">—</span>;
-}
-
-function renderCellBySchema(
-  value: unknown,
-  col: DataEntityColumn,
-): React.JSX.Element {
-  if (value === null || value === undefined || value === '') {
-    return <EmptyCell />;
-  }
-
-  if (col.primary) {
-    return (
-      <span className="font-mono text-sm font-semibold text-foreground">
-        {String(value)}
-      </span>
-    );
-  }
-
-  if (col.dataType === EntityColumnDataType.BOOLEAN && typeof value === 'boolean') {
-    return (
-      <StatusBadge
-        label={value ? 'Yes' : 'No'}
-        tone={value ? StatusTone.HEALTHY : StatusTone.NEUTRAL}
-      />
-    );
-  }
-
-  if (col.dataType === EntityColumnDataType.BADGE) {
-    const label = String(value);
-    return <StatusBadge label={label} tone={mapOpsStatusTone(label)} />;
-  }
-
-  if (col.dataType === EntityColumnDataType.ENUM) {
-    return (
-      <Badge variant="outline" className="font-mono text-xs font-normal text-muted-foreground">
-        {String(value)}
-      </Badge>
-    );
-  }
-
-  if (
-    col.dataType === EntityColumnDataType.NUMBER ||
-    col.dataType === EntityColumnDataType.INTEGER
-  ) {
-    const num = typeof value === 'number' ? value : Number(String(value));
-    if (Number.isFinite(num)) {
-      return (
-        <span className="font-mono text-sm tabular-nums text-foreground">
-          {num.toLocaleString(
-            undefined,
-            col.dataType === EntityColumnDataType.INTEGER
-              ? { maximumFractionDigits: 0 }
-              : { maximumFractionDigits: 4 },
-          )}
-        </span>
-      );
-    }
-  }
-
-  if (col.dataType === EntityColumnDataType.TIMESTAMP) {
-    const raw = String(value);
-    return (
-      <span
-        title={formatUtcTimestamp(raw)}
-        className="font-mono text-xs tabular-nums text-foreground"
-      >
-        {formatLocalTimestamp(raw)}
-      </span>
-    );
-  }
-
-  if (typeof value === 'boolean') {
-    return <span className="text-sm text-foreground">{value ? 'Yes' : 'No'}</span>;
-  }
-
-  if (typeof value === 'object') {
-    const raw = JSON.stringify(value);
-    return (
-      <span
-        className="block max-w-56 truncate font-mono text-xs text-muted-foreground"
-        title={raw}
-      >
-        {raw}
-      </span>
-    );
-  }
-
-  return (
-    <span className={col.pii ? 'font-mono text-sm text-foreground' : 'text-sm text-foreground'}>
-      {String(value)}
-    </span>
-  );
-}
-
 export function EntityRecordsGrid({
   entityKey,
   entityLabel,
@@ -163,49 +49,10 @@ export function EntityRecordsGrid({
   onNavigate,
   onRecordSelect,
 }: EntityRecordsGridProps): React.JSX.Element {
-  const tableColumns = useMemo<ColumnDef<Readonly<Record<string, unknown>>>[]>(() => {
-    const visibleSchemaCols = columns.filter((col) => !col.hiddenByDefault);
-    return visibleSchemaCols.map((col, idx) => {
-      const isSticky = col.primary || (idx === 0 && !visibleSchemaCols.some((c) => c.primary));
-      const isRightAligned =
-        col.dataType === EntityColumnDataType.NUMBER ||
-        col.dataType === EntityColumnDataType.INTEGER;
-
-      return {
-        id: col.key,
-        accessorFn: (row) => row[col.key],
-        header: () => (
-          <div className="inline-flex items-center gap-1.5">
-            <span>{col.label}</span>
-            {col.primary ? (
-              <span className="rounded bg-primary/10 px-1.5 py-0.5 font-mono text-xs font-medium text-brand-ink">
-                PK
-              </span>
-            ) : null}
-            {col.pii && piiMasked ? (
-              <Lock
-                role="img"
-                aria-label="Masked protected field"
-                className="h-3 w-3 text-status-warning-fg"
-              />
-            ) : null}
-          </div>
-        ),
-        meta: {
-          ...(isSticky
-            ? {
-                headerClassName: STICKY_PK_HEADER_CLASS,
-                cellClassName: STICKY_PK_CELL_CLASS,
-              }
-            : {}),
-          ...(!isSticky && isRightAligned
-            ? { headerClassName: 'text-right', cellClassName: 'text-right' }
-            : {}),
-        },
-        cell: ({ row }) => renderCellBySchema(row.original[col.key], col),
-      };
-    });
-  }, [columns, piiMasked]);
+  const tableColumns = useMemo(
+    () => buildEntityRecordColumns(columns, piiMasked),
+    [columns, piiMasked],
+  );
 
   const isLakehouseParquet = storageTier === DataEntityStorageTier.LAKEHOUSE_PARQUET;
   const hasBatchChip = Boolean(batchIdFilter && batchIdFilter.trim().length > 0);
@@ -263,10 +110,10 @@ export function EntityRecordsGrid({
         ) : undefined
       }
       onRowClick={(row) => {
-        if (isLakehouseParquet || entityKey === KnownDataEntityKey.INTERVAL_READINGS) {
-          const serial = row['meter_serial'];
-          if (typeof serial === 'string' && serial.trim().length > 0) {
-            onNavigate({ to: '/lineage', q: serial.trim() });
+        if (isLakehouseParquet) {
+          const lookupKey = row[primaryKey] ?? row['id'];
+          if (typeof lookupKey === 'string' && lookupKey.trim().length > 0) {
+            onNavigate({ to: '/lineage', q: lookupKey.trim() });
           }
           return;
         }
