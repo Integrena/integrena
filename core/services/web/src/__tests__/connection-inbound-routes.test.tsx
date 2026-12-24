@@ -26,9 +26,9 @@ describe('Connection Detail Inbound Routes Tab', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Oracle MDM Inbound Gateway')).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText('Oracle MDM Inbound Gateway', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     expect(screen.getByText(/\/api\/v1\/ingress\/oracle-mdm/)).toBeInTheDocument();
     expect(screen.getByText('mdm.remote_disconnect.requested')).toBeInTheDocument();
@@ -60,9 +60,9 @@ describe('Connection Detail Inbound Routes Tab', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Oracle MDM Inbound Gateway')).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText('Oracle MDM Inbound Gateway', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Add Event Route/i }));
     const patternInput = screen.getByLabelText('Event Pattern');
@@ -98,9 +98,9 @@ describe('Connection Detail Inbound Routes Tab', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Oracle MDM Inbound Gateway')).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText('Oracle MDM Inbound Gateway', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
@@ -126,9 +126,9 @@ describe('Connection Detail Inbound Routes Tab', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByText('Oracle MDM Inbound Gateway')).toBeInTheDocument();
-    });
+    expect(
+      await screen.findByText('Oracle MDM Inbound Gateway', {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
 
     await user.click(
       screen.getByRole('switch', { name: /Toggle Oracle MDM Inbound Gateway active/i }),

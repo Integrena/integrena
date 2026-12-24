@@ -8,7 +8,13 @@ updates:
       day: monday
       time: "03:00"
       timezone: UTC
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
+    ignore:
+      - dependency-name: "*"
+        update-types:
+          - version-update:semver-major
     groups:
       github-actions:
         patterns:
@@ -22,6 +28,8 @@ updates:
       day: monday
       time: "03:00"
       timezone: UTC
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     ignore:
       - dependency-name: "*"
@@ -31,9 +39,6 @@ updates:
       python-minor-patch:
         patterns:
           - "*"
-        update-types:
-          - minor
-          - patch
 
   - package-ecosystem: npm
     directory: /
@@ -43,6 +48,8 @@ updates:
       day: monday
       time: "03:00"
       timezone: UTC
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     ignore:
       - dependency-name: "*"
@@ -52,9 +59,6 @@ updates:
       web-minor-patch:
         patterns:
           - "*"
-        update-types:
-          - minor
-          - patch
 
   - package-ecosystem: docker
     directory: /docker
@@ -64,6 +68,8 @@ updates:
       day: monday
       time: "03:00"
       timezone: UTC
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 2
     ignore:
       - dependency-name: python
