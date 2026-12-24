@@ -13,6 +13,7 @@ from audit import RawEventAudit
 from connections import ConnectionRepositoryPort, PipelineGraphSpec
 from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry
+from policies.ports import PolicyRepositoryPort
 from runtime.entity_specs import PiiVisibilityMode
 from seedwork import DomainError, JsonDict, JsonValue, OpsPage, Result
 from storage.ports import ObjectStoragePort
@@ -289,6 +290,7 @@ class ModuleProviderContext:
     replay_dispatcher: ReplayWorkflowDispatcherPort | None = None
     ingress_dispatcher: IngressTemporalDispatcherPort | None = None
     delivery_workflow_id_resolver: DeliveryWorkflowIdResolverPort | None = None
+    policy_repo: PolicyRepositoryPort | None = None
 
 
 @dataclass(frozen=True)

@@ -760,6 +760,10 @@ depends_on = [
 ]
 
 [[modules]]
+path = "http_client.json_fetch"
+depends_on = ["seedwork", "http_client.ports", "http_client.response_parsing"]
+
+[[modules]]
 path = "http_client"
 depends_on = [
     "security",
@@ -769,6 +773,7 @@ depends_on = [
     "http_client.error_classifier",
     "http_client.circuit_breaker",
     "http_client.response_parsing",
+    "http_client.json_fetch",
     "http_client.oauth2",
     "http_client.rest",
     "http_client.soap",
@@ -1054,6 +1059,7 @@ depends_on = [
     "connections",
     "database",
     "delivery_ledger",
+    "policies.ports",
     "storage.ports",
     "temporal.tenancy_contracts",
     "runtime.entity_specs",
@@ -1512,6 +1518,14 @@ path = "connectors.apps.zonos.parsers"
 depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser"]
 
 [[modules]]
+path = "connectors.apps.zonos.entities.profiles"
+depends_on = [
+    "seedwork",
+    "http_client",
+    "http_client.response_parsing",
+]
+
+[[modules]]
 path = "connectors.apps.zonos.entities"
 depends_on = [
     "seedwork",
@@ -1520,6 +1534,7 @@ depends_on = [
     "http_client.response_parsing",
     "connectors.runtime.hes_rest",
     "connectors.runtime.outbound",
+    "connectors.apps.zonos.entities.profiles",
 ]
 
 [[modules]]
@@ -1682,6 +1697,14 @@ path = "energy.domain.entity_specs_ops"
 depends_on = ["runtime.entity_specs", "energy.domain.models"]
 
 [[modules]]
+path = "energy.domain.entity_specs_profile"
+depends_on = [
+    "runtime.entity_specs",
+    "energy.domain.entity_specs_ops",
+    "energy.domain.models",
+]
+
+[[modules]]
 path = "energy.domain.entity_specs"
 depends_on = [
     "runtime.entity_specs",
@@ -1724,6 +1747,14 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.mappers.zonos"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.mappers.mdms_profile_kafka"
+depends_on = ["seedwork", "energy.domain.models", "energy.domain.rules"]
+
+[[modules]]
 path = "energy.mappers"
 depends_on = []
 
@@ -1742,6 +1773,7 @@ depends_on = [
 path = "energy.data.repositories"
 depends_on = [
     "seedwork",
+    "security",
     "database",
     "policies",
     "energy.domain.models",
@@ -1769,6 +1801,7 @@ depends_on = [
     "connections",
     "delivery_ledger",
     "entity_map",
+    "policies.ports",
     "replay",
     "runtime.entity_specs",
     "runtime.read_model_contracts",
@@ -2275,6 +2308,79 @@ depends_on = [
 path = "energy.use_cases.obis_catalog"
 depends_on = []
 
+# Slice: profile_read
+[[modules]]
+path = "energy.use_cases.profile_read.contracts"
+depends_on = ["energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.profile_read.ports"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.profile_read.workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.registry",
+    "energy.use_cases.profile_read.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read.commands"
+depends_on = [
+    "seedwork",
+    "http_api",
+    "energy.domain.models",
+    "energy.domain.rules",
+    "energy.use_cases.profile_read.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read.routes"
+depends_on = [
+    "seedwork",
+    "security",
+    "authz",
+    "http_api",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.domain.rules",
+    "energy.data.read_models",
+    "energy.use_cases.profile_read.commands",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read.slice"
+depends_on = [
+    "runtime",
+    "runtime.entity_specs",
+    "temporal.contracts",
+    "energy.domain.entity_specs_profile",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.use_cases.profile_read.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read"
+depends_on = [
+    "seedwork",
+    "security",
+    "connections",
+    "http_client",
+    "runtime.worker",
+    "temporal.registry",
+    "connectors.apps.zonos.entities.profiles",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.domain.rules",
+    "energy.data.repositories",
+    "energy.mappers.mdms_profile_kafka",
+    "energy.mappers.zonos",
+    "energy.use_cases.profile_read.contracts",
+    "energy.use_cases.profile_read.ports",
+]
+
 [[modules]]
 path = "energy.use_cases"
 depends_on = []
@@ -2292,6 +2398,7 @@ depends_on = [
     "energy.mappers.registry",
     "energy.use_cases.obis_catalog.slice",
     "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.profile_read.slice",
     "energy.use_cases.remote_disconnection.contracts",
 ]
 

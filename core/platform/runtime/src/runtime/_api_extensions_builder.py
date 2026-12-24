@@ -120,6 +120,7 @@ def build_declarative_extensions_factory(
                     replay_dispatcher=ctx.replay_dispatcher,
                     ingress_dispatcher=ctx.ingress_dispatcher,
                     delivery_workflow_id_resolver=delivery_resolver,
+                    policy_repo=ctx.policy_repo,
                 )
             )
             if not isinstance(raw_providers, ModuleReadModelProviders):

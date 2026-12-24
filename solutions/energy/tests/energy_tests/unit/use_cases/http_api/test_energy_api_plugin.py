@@ -25,7 +25,7 @@ def test_energy_module_manifest_loads_via_entry_point() -> None:
     )
     assert len(manifest.api_routers) == expected_router_count
     assert manifest.api_providers_factory is not None
-    assert len(manifest.entity_table_specs) == 12
+    assert len(manifest.entity_table_specs) == 13
     assert len(manifest.orphan_check_rules) == 5
     assert len(manifest.workflow_classes) >= 1
     assert len(manifest.activity_registrations) >= 1
@@ -47,7 +47,11 @@ def test_energy_module_manifest_composes_full_api_catalog() -> None:
     catalog = compose_api_module_catalog((build_module(),))
     assert catalog.module_names == ("energy",)
     assert len(catalog.connector_catalog) == len(build_builtin_manifest_registry().list_manifests())
-    assert len(catalog.workflow_catalog) == len(ENERGY_WORKFLOW_CATALOG)
+    manifest = build_module()
+    expected_workflow_count = len(ENERGY_WORKFLOW_CATALOG) + sum(
+        len(s.workflows) for s in manifest.use_case_slices
+    )
+    assert len(catalog.workflow_catalog) == expected_workflow_count
     assert "energy.OutageBatchWorkflow" in catalog.non_pii_workflow_types
     assert "energy.RemoteDisconnectBatchWorkflow" not in catalog.non_pii_workflow_types
     assert "energy.RemoteDisconnectBatchWorkflow" in catalog.webhook_command_workflows

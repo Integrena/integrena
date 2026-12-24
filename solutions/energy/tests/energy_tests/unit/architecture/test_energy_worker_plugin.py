@@ -38,7 +38,10 @@ def test_energy_worker_module_loads_declaratively_via_entry_point() -> None:
     worker_mod = loaded_workers[0]
     assert isinstance(worker_mod, WorkerModuleSpec)
     assert worker_mod.name == "energy"
-    assert len(worker_mod.workflow_classes) == len(ENERGY_WORKFLOW_CLASSES)
+    expected_workflow_count = len(ENERGY_WORKFLOW_CLASSES) + sum(
+        len(s.workflow_classes) for s in manifest.use_case_slices
+    )
+    assert len(worker_mod.workflow_classes) == expected_workflow_count
     assert len(manifest.passthrough_modules) >= 1
     catalog = WorkflowCatalog.from_workflows(worker_mod.workflow_classes)
     triggers = validate_stream_triggers_against_catalog((manifest,), catalog)

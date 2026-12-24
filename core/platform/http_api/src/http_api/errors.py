@@ -33,9 +33,20 @@ _CATEGORY_TO_HTTP_STATUS: Mapping[ErrorCategory, int] = MappingProxyType(
 )
 
 
+def http_status_for_error_category(
+    category: ErrorCategory,
+    *,
+    validation_status: int = 422,
+) -> int:
+    """Resolve the canonical HTTP status code for a ``DomainError.category``."""
+    if category is ErrorCategory.VALIDATION:
+        return validation_status
+    return _CATEGORY_TO_HTTP_STATUS[category]
+
+
 def raise_http_for_domain_error(err: DomainError) -> NoReturn:
     """Translate a typed DomainError into an RFC-style FastAPI HTTPException in O(1)."""
-    status_code = _CATEGORY_TO_HTTP_STATUS[err.category]
+    status_code = http_status_for_error_category(err.category)
     headers: dict[str, str] = {}
     if status_code == 401:
         headers["WWW-Authenticate"] = "Bearer"

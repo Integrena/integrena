@@ -43,6 +43,7 @@ def test_energy_entity_explorer_key_resolves_for_exposed_entities() -> None:
         EnergyEntity.DEVICE_COMMAND: "device_commands",
         EnergyEntity.INTERVAL_READINGS: "interval_readings",
         EnergyEntity.OBIS_CODE: "obis_codes",
+        EnergyEntity.PROFILE_READ_COMMAND: "profile_read_commands",
     }
     for entity, key in expected.items():
         assert entity.explorer_key == key

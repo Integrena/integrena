@@ -185,6 +185,7 @@ class StubIngressDispatcher(IngressTemporalDispatcherPort):
     """Typed in-memory IngressTemporalDispatcherPort fake."""
 
     def __init__(self, *, signal_delivered: bool = True) -> None:
+        self.started: list[tuple[str, str, JsonDict, str | None]] = []
         self.signals: list[tuple[str, str, JsonDict]] = []
         self.signal_delivered = signal_delivered
 
@@ -196,7 +197,7 @@ class StubIngressDispatcher(IngressTemporalDispatcherPort):
         payload: JsonDict,
         task_queue: str | None = None,
     ) -> Result[str, DomainError]:
-        _ = (workflow_type, payload, task_queue)
+        self.started.append((workflow_type, workflow_id, payload, task_queue))
         return Result.ok(workflow_id)
 
     async def signal_command_workflow(

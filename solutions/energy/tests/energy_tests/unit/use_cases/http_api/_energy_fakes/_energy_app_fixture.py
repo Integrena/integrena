@@ -35,6 +35,7 @@ from energy.domain.models import (
     EnergyEntity,
     ObisCatalogProviderPort,
     ObisCatalogRepositoryPort,
+    ProfileReadRepositoryPort,
 )
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.vee.ports import SilverReadingsQueryPort
@@ -50,6 +51,7 @@ from http_api import (
     RuleBasedWorkflowPresentationResolver,
 )
 from http_api.routers import MODULE_EXTENSION_ROUTERS
+from policies.ports import PolicyRepositoryPort
 from runtime.api import compose_api_module_catalog, resolve_api_modules
 from storage import ObjectStoragePort
 
@@ -133,6 +135,8 @@ def build_energy_test_app(
     device_command_repo: DeviceCommandRepositoryPort | None = None,
     obis_catalog_repo: ObisCatalogRepositoryPort | None = None,
     obis_catalog_provider: ObisCatalogProviderPort | None = None,
+    profile_read_repo: ProfileReadRepositoryPort | None = None,
+    policy_repo: PolicyRepositoryPort | None = None,
     settings: RuntimeSettings | None = None,
 ) -> FastAPI:
     """Mount Energy API module routers onto a standalone FastAPI instance."""
@@ -150,6 +154,8 @@ def build_energy_test_app(
         device_command_repo=device_command_repo,
         obis_catalog_repo=obis_catalog_repo,
         obis_catalog_provider=obis_catalog_provider,
+        profile_read_repo=profile_read_repo,
+        policy_repo=policy_repo,
     )
     delivery_resolver = RuleBasedDeliveryWorkflowIdResolver(ENERGY_DELIVERY_WORKFLOW_ID_RULES)
     entity_catalog_provider = (

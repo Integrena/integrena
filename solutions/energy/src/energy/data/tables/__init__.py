@@ -26,6 +26,10 @@ from energy.data.tables._orders_grid import (
     UtilityCalendarEventRecord,
     WorkOrderRecord,
 )
+from energy.data.tables._profile_reads import (
+    ProfileReadBatchRecord,
+    ProfileReadCommandRecord,
+)
 
 
 def register_tables() -> None:
@@ -45,6 +49,8 @@ __all__ = [
     "MeterHesBindingRecord",
     "ObisCodeDefinitionRecord",
     "PremiseRecord",
+    "ProfileReadBatchRecord",
+    "ProfileReadCommandRecord",
     "ServiceOrderRecord",
     "ServicePointRecord",
     "UtilityCalendarEventRecord",
