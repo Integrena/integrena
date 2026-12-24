@@ -1,7 +1,7 @@
 # 03 — High-Volume AMI Columnar Engine, DST Normalization & Pre-VEE Quarantine
 
 **Parent Plan:** [master-architecture-plan.md](./master-architecture-plan.md)  
-**Packages:** `solutions/energy/ami` (`energy_ami` — 100% source- & sink-agnostic Polars + PyArrow engine, coalescer, and hexagonal AMI ports) + `platform/storage` (`storage` — pure `ObjectStoragePort`, native PyArrow C++ `StorageCodec`, `ClaimCheckRouter`, and `storage.adapters` `obstore`/POSIX adapters) + `solutions/energy/connectors` (`energy_connectors` — concrete vendor parsers, Parquet/PyIceberg/ClickHouse sinks, and read-only DuckDB query adapter)  
+**Packages:** `solutions/energy` (`energy.domain.vee` — 100% source- & sink-agnostic Polars + PyArrow engine, coalescer, and hexagonal AMI ports; `energy.mappers.parsers` — concrete vendor parsers; `energy.data.lakehouse` — PyArrow Silver/Quarantine Parquet readers) + `core/platform/storage` (`storage` — pure `ObjectStoragePort`, native PyArrow C++ `StorageCodec`, bomb-safe `parquet_reader`, `ClaimCheckRouter`, and `storage.adapters` `obstore`/POSIX adapters)  
 **Scale Target:** 10M Smart Meters × 96 15-min Intervals = **~960M–1B Rows/Day** with Bounded Worker Memory (<2 GB RAM per worker)
 
 ---
@@ -11,7 +11,7 @@
 At utility scale, a single morning SFTP drop from Landis+Gyr or Itron can contain **10M–50M interval readings (500 MB–2 GB XML/CSV)**.
 
 * **Prohibited:** Loading entire XML trees into Python `dict` lists, iterating row-by-row in Python `for` loops, or running per-row PostgreSQL `INSERT`s.
-* **Mandated:** **Streaming S3 → Rust-backed Vectorized Compute (Polars / PyArrow / DuckDB) → Partitioned S3 Silver Parquet + Quarantine Parquet**, recording only **1 summary `BatchManifest` row** in PostgreSQL per batch.
+* **Mandated:** **Streaming S3 → Rust-backed Vectorized Compute (Polars / PyArrow) → Partitioned S3 Silver Parquet + Quarantine Parquet**, recording only **1 summary `BatchManifest` row** in PostgreSQL per batch.
 
 ---
 
@@ -163,7 +163,7 @@ class SilverReadingsQueryPort(Protocol):
 | Adapter (`energy_connectors.sinks`) | When to Plug In | How It Integrates |
 | :--- | :--- | :--- |
 | **`ParquetSilverSink`** | Local/lightweight cells & Quarantine companion sink | Writes partitioned ZSTD Parquet objects via `ObjectStoragePort`. |
-| **`IcebergRestSilverSink` (Default)** | Every utility (cheap ACID 7-year Silver lakehouse on S3/MinIO via **Iceberg REST Catalog / Polaris**) | `pyiceberg` ACID `Table.append` with `integrena.batch_id` snapshot idempotency + daily Temporal compaction (`rewrite_data_files`) & snapshot expiry. Queried by **`DuckDbSilverQueryAdapter`** in `apps/api`. |
+| **`IcebergRestSilverSink` (Default)** | Every utility (cheap ACID 7-year Silver lakehouse on S3/MinIO via **Iceberg REST Catalog / Polaris**) | `pyiceberg` ACID `Table.append` with `integrena.batch_id` snapshot idempotency + daily Temporal compaction (`rewrite_data_files`) & snapshot expiry. Bounded operational previews served by **`ParquetSilverQueryAdapter`** (`pyarrow` / `storage.parquet_reader`) in `energy.data.lakehouse`. |
 | **`ClickHouseSilverSink` (Optional Swap / Dual-Sink)** | Utilities needing **sub-50ms interactive time-series serving** (live Customer Portal usage graphs, instant multi-year meter drill-downs, real-time feeder rollups) | Streams chunked Arrow IPC directly via `ArrowStreamTransportPort` (`ClickHouseHttpAdapter` with `insert_deduplication_token`) into `ReplacingMergeTree(revision)`! |
 | **`CompositeSilverSink` (Recommended for Large IOUs)** | Best of both worlds | Writes Silver once to **S3 Iceberg** (cheap 7-year regulatory archive & Spark/Snowflake interop) **and** streams hot 13–24 month retention to **ClickHouse**, with automatic Parquet-only compensating rollback on partial failure. |
 

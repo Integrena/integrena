@@ -59,7 +59,7 @@ Extend `.agents/` so every coding assistant receives consistent, actionable inst
    - **Free-form Temporal Modeling:** How to author `@workflow_tier` Temporal workflows and `@activity_tier` activities for:
      - Transactional app-to-app syncs (webhooks, scheduled pulls, initial cursor-based backfills).
      - Command-driven scatter/gather flows (parent + child workflows with bounded history).
-     - High-volume data pipelines (`solutions/energy/ami` Polars/DuckDB via Claim-Check Parquet URIs).
+     - High-volume data pipelines (`energy.domain.vee` Polars/PyArrow via Claim-Check Parquet URIs).
      - High-burst telemetry (`@stream_trigger` declarative micro-batch workflows routed to `critical` workers via `apps/worker`).
    - **DTO & Contract Conventions:** When to add `@dataclass(frozen=True)` contracts in `contracts/` vs. reusing platform `StreamBatchWorkflowInput` / `StreamBatchWorkflowOutcome`.
    - **Execution Lane Selection:** Explicit guidance on assigning `CRITICAL`, `DEFAULT`, `BATCH`, and `egress.<slug>` queues.

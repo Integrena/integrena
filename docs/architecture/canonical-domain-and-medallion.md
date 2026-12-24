@@ -18,7 +18,7 @@ Integrena applies the **Medallion Architecture (Bronze → Silver → Gold)** ta
 ### Why Apache Iceberg (Not Plain S3 Parquet) Is Mandatory for Silver
 1. **Revisions & Overlapping Drops:** HES systems (e.g., ZONOS `revision: 0 → 1`, estimated → validated billing profiles) routinely resend updated values for prior timestamps. Iceberg provides ACID commits, deterministic cross-batch deduplication (`ORDER BY revision DESC, quality_precedence DESC`), and snapshot time-travel for regulatory billing audits.
 2. **Compaction & Zero Small-File Collapse:** Daily Temporal maintenance jobs run Iceberg `rewrite_data_files` + `expire_snapshots`, preventing 100,000+ small files from degrading query latency.
-3. **Zero Engine Lock-In (ClickHouse / Spark / Snowflake Ready):** Polars writes Arrow RecordBatches through `SilverReadingsSinkPort`. Utilities can run Iceberg + DuckDB by default, plug in **ClickHouse** (`ClickHouseSilverAdapter`) for sub-50ms customer/ops time-series queries, or point Spark/Snowflake/Databricks at the exact same Iceberg catalog with zero rewrite.
+3. **Zero Engine Lock-In (ClickHouse / Spark / Snowflake Ready):** Polars writes Arrow RecordBatches through `SilverReadingsSinkPort`. Utilities run Iceberg + PyArrow bounded previews by default, plug in **ClickHouse** (`ClickHouseSilverSink` / NOVA analytics) for sub-50ms time-series analytics, or point Spark/Snowflake/Databricks at the exact same Iceberg catalog with zero rewrite.
 
 ---
 

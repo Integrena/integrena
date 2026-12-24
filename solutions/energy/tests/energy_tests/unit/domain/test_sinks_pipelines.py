@@ -1,4 +1,4 @@
-"""Unit tests for lakehouse/OLAP sinks, DuckDB query adapter, and crash-safe AMI pipelines."""
+"""Unit tests for lakehouse/OLAP sinks and crash-safe AMI pipelines."""
 
 from __future__ import annotations
 
@@ -35,8 +35,6 @@ from energy.domain.vee.pipeline import (
 )
 from energy.domain.vee.ports import (
     BatchIngestContext,
-    QuarantineQueryFilter,
-    SilverQueryFilter,
 )
 from energy.domain.vee.registry import VendorParserRegistry
 from energy.domain.vee.schemas import (
@@ -46,7 +44,6 @@ from energy.domain.vee.schemas import (
 from energy.domain.vee.sinks import (
     ClickHouseSilverSink,
     CompositeSilverSink,
-    DuckDbSilverQueryAdapter,
     IcebergRestConfig,
     IcebergRestSilverSink,
     ParquetSilverSink,
@@ -484,157 +481,6 @@ async def test_clickhouse_sink_validates_table_name_rejects_missing_quarantine_s
     res = await sink.write_quarantine(pa.table({"row_index": [0]}), ctx)
     assert res.is_err
     assert res.unwrap_err().code == "QUARANTINE_STORAGE_UNCONFIGURED"
-
-
-@pytest.mark.unit
-async def test_duckdb_query_adapter_reads_compressed_zstd_gzip_snippets() -> None:
-    storage = ObstoreObjectStorage.in_memory()
-    bronze_uri = (
-        await storage.put_partitioned(
-            layer=StorageLayer.BRONZE,
-            stream_name="zonos",
-            batch_id="ig_bat_zst_snip",
-            data=_zonos_sample_bytes(),
-            extension="json",
-            compression=CompressionCodec.ZSTD,
-        )
-    ).unwrap()
-    coordinator = ProcessBronzeBatchCoordinator(
-        storage=storage,
-        parser_registry=default_vendor_parser_registry(),
-        pre_vee_engine=PolarsPreVeeEngine(),
-        silver_sink=ParquetSilverSink(storage),
-        manifest_repo=_InMemoryManifestRepo(),
-    )
-    ctx = BatchIngestContext(
-        batch_id="ig_bat_zst_snip",
-        hes_vendor="zonos",
-        hes_endpoint_key="zonos_main",
-        source_filename="zonos.json.zst",
-        default_profile_type=ProfileType.MONTHLY_BILLING,
-    )
-    outcome = (
-        await coordinator.execute(
-            ProcessBronzeBatchCommand(
-                bronze_uri=bronze_uri,
-                context=ctx,
-                meter_assets=[_asset("MTR-KNOWN")],
-            )
-        )
-    ).unwrap()
-
-    adapter = DuckDbSilverQueryAdapter(storage)
-    assert outcome.manifest.silver_uri is not None
-    assert outcome.manifest.quarantine_uri is not None
-
-    silver_rows = (
-        await adapter.query_silver(
-            (outcome.manifest.silver_uri,),
-            SilverQueryFilter(
-                meter_serial="MTR-KNOWN",
-                obis_code="1-0:1.6.0*255",
-                source_batch_id="ig_bat_zst_snip",
-                measured_from_utc=datetime(2026, 10, 1, tzinfo=UTC),
-                measured_to_utc=datetime(2026, 10, 31, tzinfo=UTC),
-            ),
-        )
-    ).unwrap()
-    assert silver_rows.num_rows == 1
-    assert silver_rows.to_pylist()[0]["value"] == Decimal("6.250000")
-
-    q_rows = (
-        await adapter.query_quarantine(
-            (outcome.manifest.quarantine_uri,),
-            QuarantineQueryFilter(reason_code=QuarantineReasonCode.UNKNOWN_METER_ASSET.value),
-        )
-    ).unwrap()
-    q_row = q_rows.to_pylist()[0]
-
-    snippet = (
-        await adapter.fetch_raw_bronze_snippet(
-            bronze_uri=str(q_row["bronze_uri"]),
-            raw_byte_offset=int(q_row["raw_byte_offset"]),
-            raw_byte_length=int(q_row["raw_byte_length"]),
-        )
-    ).unwrap()
-    assert json.loads(snippet)["tags"]["meterSerial"] == "MTR-MISSING"
-
-    gz_uri = (
-        await storage.put_partitioned(
-            layer=StorageLayer.BRONZE,
-            stream_name="zonos",
-            batch_id="ig_bat_gz_snip",
-            data=b'{"meter":"MTR-GZ"}',
-            extension="json",
-            compression=CompressionCodec.GZIP,
-        )
-    ).unwrap()
-    gz_snippet = (
-        await adapter.fetch_raw_bronze_snippet(
-            bronze_uri=gz_uri,
-            raw_byte_offset=0,
-            raw_byte_length=18,
-        )
-    ).unwrap()
-    assert gz_snippet == '{"meter":"MTR-GZ"}'
-
-
-@pytest.mark.unit
-async def test_duckdb_query_adapter_enforces_naive_timestamp_cumulative_byte_budget() -> None:
-    storage = ObstoreObjectStorage.in_memory()
-    adapter = DuckDbSilverQueryAdapter(storage, max_total_decoded_bytes=4096)
-
-    assert (await adapter.query_silver((), SilverQueryFilter())).unwrap().num_rows == 0
-    naive_res = await adapter.query_silver(
-        ("silver/any.parquet",),
-        SilverQueryFilter(measured_from_utc=datetime(2026, 10, 1, 0, 0)),
-    )
-    assert naive_res.is_err
-    assert naive_res.unwrap_err().code == "NAIVE_TIMESTAMP"
-
-    assert (
-        await adapter.query_silver(("silver/missing.parquet",), SilverQueryFilter())
-    ).unwrap_err().code == "PARQUET_OBJECT_NOT_FOUND"
-
-    # Two small Parquet files whose combined uncompressed nbytes exceed 4096 bytes
-    big_chunk = pa.table({"meter_serial": ["MTR-" + ("A" * 100) for _ in range(30)]})
-    pq_bytes = table_to_parquet_bytes(big_chunk)
-    u1 = (await storage.put_bytes("silver/p1.parquet", pq_bytes)).unwrap()
-    u2 = (await storage.put_bytes("silver/p2.parquet", pq_bytes)).unwrap()
-    budget_err = await adapter.query_silver((u1, u2), SilverQueryFilter())
-    assert budget_err.is_err
-    assert budget_err.unwrap_err().code == "PARQUET_BOMB_DETECTED"
-
-
-@pytest.mark.unit
-async def test_duckdb_query_adapter_reads_uncompressed_snippet_with_error_guards() -> None:
-    storage = ObstoreObjectStorage.in_memory()
-    adapter = DuckDbSilverQueryAdapter(storage)
-
-    assert (
-        await adapter.fetch_raw_bronze_snippet(
-            bronze_uri="bronze/missing.json",
-            raw_byte_offset=-1,
-            raw_byte_length=10,
-        )
-    ).unwrap_err().code == "INVALID_BYTE_RANGE"
-    assert (
-        await adapter.fetch_raw_bronze_snippet(
-            bronze_uri="bronze/missing.json",
-            raw_byte_offset=0,
-            raw_byte_length=10,
-        )
-    ).unwrap_err().code == "BRONZE_OBJECT_NOT_FOUND"
-
-    uri = (await storage.put_bytes("bronze/raw.json", b'{"a":1,"b":2}')).unwrap()
-    snippet = (
-        await adapter.fetch_raw_bronze_snippet(
-            bronze_uri=uri,
-            raw_byte_offset=0,
-            raw_byte_length=13,
-        )
-    ).unwrap()
-    assert snippet == '{"a":1,"b":2}'
 
 
 @pytest.mark.unit
