@@ -32,7 +32,6 @@ from database.interceptors import (
     extract_postgres_error_metadata,
     intercept_db_errors,
 )
-from database.maintenance import DatabaseMaintenanceReport, run_database_maintenance
 from database.partitioning import (
     DEFAULT_PARTITIONED_TABLES,
     PartitionedTableSpec,
@@ -97,7 +96,6 @@ __all__ = [
     "BulkScalarValue",
     "DatabaseConfigurationError",
     "DatabaseError",
-    "DatabaseMaintenanceReport",
     "DatabaseProvider",
     "DuplicateEntityError",
     "ForeignKeyViolationError",
@@ -135,7 +133,6 @@ __all__ = [
     "normalize_to_standard_postgres",
     "pgbouncer_transaction_connect_args",
     "rewrite_dsn_to_test_db",
-    "run_database_maintenance",
     "run_db_read",
     "run_db_write_result",
     "utc_now",

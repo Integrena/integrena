@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import contextlib
+import subprocess
+import sys
 from collections.abc import AsyncIterator, Mapping
 from datetime import UTC, datetime
 
@@ -15,11 +17,11 @@ from database import (
     AsyncSqlExecutorPort,
     DatabaseConfigurationError,
     build_attach_no_truncate_trigger_sql,
-    run_database_maintenance,
 )
 from database.maintenance import (
     build_maintenance_provider_from_env,
     parse_maintenance_engine_options,
+    run_database_maintenance,
 )
 
 
@@ -154,3 +156,21 @@ def test_parse_maintenance_engine_options_rejects_invalid_env_values(
     env.update(env_overrides)
     with pytest.raises(DatabaseConfigurationError):
         parse_maintenance_engine_options(env)
+
+
+@pytest.mark.unit
+def test_database_package_import_does_not_eagerly_load_maintenance_cli() -> None:
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error::RuntimeWarning",
+            "-c",
+            "import sys, database; assert 'database.maintenance' not in sys.modules",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    assert proc.returncode == 0, proc.stderr
