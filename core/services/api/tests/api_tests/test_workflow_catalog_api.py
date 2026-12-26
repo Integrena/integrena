@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
@@ -26,7 +27,8 @@ from temporal import (
     WorkflowScheduleSummary,
 )
 
-from .test_workflows_api_reads import StubWorkflowOps, _build_rich_workflow_client
+from ._workflow_test_fakes import StubWorkflowOps
+from .test_workflows_api_reads import _build_rich_workflow_client
 
 
 @pytest.mark.unit
@@ -147,7 +149,7 @@ async def test_workflow_catalog_matches_hyphenated_scheduled_sync_runs() -> None
             *,
             status: WorkflowExecutionStatus | None = None,
             workflow_type: str | None = None,
-            workflow_types: tuple[str, ...] | None = None,
+            workflow_types: Sequence[str] | None = None,
             task_queue: str | None = None,
             workflow_id_prefix: str | None = None,
             page_size: int = 25,
