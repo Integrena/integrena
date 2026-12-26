@@ -84,7 +84,7 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
             {
               workflow_type: 'energy.OutageBatchWorkflow',
               display_name: 'Real-Time Outage Detection & OMS Delivery',
-              category: 'BUSINESS',
+              tags: ['outage'],
               trigger_kind: 'STREAM',
               task_queue: 'critical',
               description: 'Processes Last-Gasp outages.',

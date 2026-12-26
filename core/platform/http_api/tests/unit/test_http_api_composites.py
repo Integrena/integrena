@@ -20,7 +20,7 @@ from http_api import (
     WorkflowRunPresentation,
 )
 from seedwork import DomainError, JsonDict, Result, TransientError
-from temporal import WorkflowCategory, WorkflowExecutionStatus, WorkflowExecutionSummary
+from temporal import WorkflowExecutionStatus, WorkflowExecutionSummary
 
 
 class _StubCommandResolver:
@@ -245,7 +245,7 @@ def test_composite_presentation_resolver_returns_first_match() -> None:
         history_length=0,
     )
     expected = WorkflowRunPresentation(
-        category=WorkflowCategory.BUSINESS,
+        tags=("outage",),
         trigger_label="Stream",
         target_summary="topic-a",
     )

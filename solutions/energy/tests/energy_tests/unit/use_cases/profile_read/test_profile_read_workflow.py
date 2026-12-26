@@ -23,7 +23,7 @@ from energy.domain.models import (
 from energy.use_cases.profile_read.activities import ProfileReadActivities
 from energy.use_cases.profile_read.contracts import (
     ACTIVITY_EXECUTE_PROFILE_CHUNK,
-    PROFILE_READ_WORKFLOW_NAME,
+    PROFILE_READ_WORKFLOW_BY_USE_CASE,
     UNBOUND_VENDOR_BUCKET,
     ExecuteProfileChunkInput,
     FinalizeProfileBatchInput,
@@ -127,8 +127,22 @@ def _seed_batch(repo: InMemoryProfileReadRepo) -> tuple[ProfileReadBatch, tuple[
 @pytest.mark.unit
 def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
     assert PROFILE_READ_SLICE.name == "profile_read"
-    assert PROFILE_READ_SLICE.workflows[0].workflow_type == PROFILE_READ_WORKFLOW_NAME
-    assert PROFILE_READ_SLICE.workflows[0].contains_pii is False
+    assert len(PROFILE_READ_SLICE.workflows) == 8
+    assert len(PROFILE_READ_SLICE.workflow_classes) == 8
+    assert {w.workflow_type for w in PROFILE_READ_SLICE.workflows} == set(
+        PROFILE_READ_WORKFLOW_BY_USE_CASE.values()
+    )
+    for wf in PROFILE_READ_SLICE.workflows:
+        assert wf.contains_pii is False
+        assert wf.is_system is False
+        assert wf.entity_keys == ("profile_read_batches", "profile_read_commands")
+        filter_pairs = {(f.entity_key, f.param) for f in wf.entity_filters}
+        assert filter_pairs == {
+            ("profile_read_batches", "profile_name"),
+            ("profile_read_batches", "command_to"),
+            ("profile_read_commands", "profile_name"),
+            ("profile_read_commands", "command_to"),
+        }
     assert tuple(spec.canonical_entity_type for spec in PROFILE_READ_SLICE.entity_table_specs) == (
         EnergyEntity.PROFILE_READ_BATCH.value,
         EnergyEntity.PROFILE_READ_COMMAND.value,

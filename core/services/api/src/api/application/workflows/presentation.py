@@ -1,21 +1,21 @@
-"""Zero-N+1 WorkflowPresentationResolver & ListWorkflowCatalogUseCase."""
+"""Zero-N+1 WorkflowPresentationResolver and tag lookup helpers."""
 
 from __future__ import annotations
 
-import asyncio
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import datetime
 
-from api.ports import WorkflowOperationsPort
-from connections import ConnectionEntityConfig, ConnectionsIdPrefix, ConnectionSpec
+from connections import (
+    SYNC_SCHEDULE_ID_PREFIX,
+    SYNC_WORKFLOW_ID_PREFIX,
+    ConnectionEntityConfig,
+    ConnectionsIdPrefix,
+    ConnectionSpec,
+)
 from http_api import WorkflowRunPresentationResolverPort, strip_tenant_workflow_prefix
-from seedwork import DomainError, Result
 from temporal import (
     WorkflowCatalogEntryDto,
-    WorkflowCategory,
-    WorkflowExecutionStatus,
     WorkflowExecutionSummary,
     WorkflowScheduleSummary,
     WorkflowTriggerKind,
@@ -23,10 +23,10 @@ from temporal import (
 
 _CAMEL_BOUNDARY_RE = re.compile(r"(?<!^)(?=[A-Z])")
 _SYNC_SCHED_ID_RE = re.compile(
-    rf"^sync-sched-({ConnectionsIdPrefix.CONNECTION.value}_[a-zA-Z0-9_]+)-({ConnectionsIdPrefix.CONNECTION_ENTITY.value}_[a-zA-Z0-9_]+)$"
+    rf"^{re.escape(SYNC_SCHEDULE_ID_PREFIX)}({ConnectionsIdPrefix.CONNECTION.value}_[a-zA-Z0-9_]+)-({ConnectionsIdPrefix.CONNECTION_ENTITY.value}_[a-zA-Z0-9_]+)$"
 )
 _SYNC_WF_ID_RE = re.compile(
-    rf"^sync:({ConnectionsIdPrefix.CONNECTION.value}_[a-zA-Z0-9_]+):({ConnectionsIdPrefix.CONNECTION_ENTITY.value}_[a-zA-Z0-9_]+)(?:[:\-](.+))?$"
+    rf"^{re.escape(SYNC_WORKFLOW_ID_PREFIX)}({ConnectionsIdPrefix.CONNECTION.value}_[a-zA-Z0-9_]+):({ConnectionsIdPrefix.CONNECTION_ENTITY.value}_[a-zA-Z0-9_]+)(?:[:\-](.+))?$"
 )
 
 
@@ -40,7 +40,8 @@ def _humanize_workflow_type(workflow_type: str) -> str:
     return spaced or workflow_type
 
 
-def _format_entity_label(raw_name: str) -> str:
+def format_entity_label(raw_name: str) -> str:
+    """Format a connection source entity name for operator display."""
     clean = raw_name.strip()
     if not clean:
         return "Entity"
@@ -68,24 +69,9 @@ class ResolvedWorkflowPresentation:
     """Operator-friendly display metadata derived for one workflow run or schedule."""
 
     display_name: str
-    category: WorkflowCategory
+    tags: tuple[str, ...]
     trigger_label: str
     target_summary: str | None = None
-
-
-@dataclass(frozen=True)
-class WorkflowCatalogItemDto:
-    """Workflow catalog entry enriched with the latest observed run status."""
-
-    workflow_type: str
-    display_name: str
-    category: WorkflowCategory
-    trigger_kind: WorkflowTriggerKind
-    task_queue: str
-    description: str
-    latest_run_id: str | None = None
-    latest_run_status: WorkflowExecutionStatus | None = None
-    latest_run_started_at_utc: datetime | None = None
 
 
 class WorkflowPresentationResolver:
@@ -115,15 +101,15 @@ class WorkflowPresentationResolver:
         conn = self._connections_by_id.get(connection_id) if connection_id else None
         ent = self._entities_by_id.get(entity_id) if entity_id else None
         if conn is not None and ent is not None:
-            ent_label = _format_entity_label(ent.source_entity_name)
+            ent_label = format_entity_label(ent.source_entity_name)
             return (
                 f"{conn.name} → {ent_label}",
-                f"{conn.vendor} · {_format_entity_label(ent.canonical_entity_type)}",
+                f"{conn.vendor} · {format_entity_label(ent.canonical_entity_type)}",
             )
         if conn is not None:
             return (f"{conn.name} Sync", conn.vendor)
         if ent is not None:
-            return (f"Connection Sync · {_format_entity_label(ent.source_entity_name)}", None)
+            return (f"Connection Sync · {format_entity_label(ent.source_entity_name)}", None)
         return (None, None)
 
     def resolve_run(self, summary: WorkflowExecutionSummary) -> ResolvedWorkflowPresentation:
@@ -133,7 +119,7 @@ class WorkflowPresentationResolver:
             if defn is not None
             else _humanize_workflow_type(summary.workflow_type)
         )
-        category = defn.category if defn is not None else WorkflowCategory.SYSTEM
+        tags = defn.tags if defn is not None else ()
         trigger_label = _trigger_label_for_kind(defn.trigger_kind) if defn is not None else "Event"
         wf_id = strip_tenant_workflow_prefix(summary.workflow_id)
 
@@ -148,7 +134,7 @@ class WorkflowPresentationResolver:
             )
             return ResolvedWorkflowPresentation(
                 display_name=resolved_name or base_name,
-                category=WorkflowCategory.CONNECTION_SYNC,
+                tags=tags,
                 trigger_label=trigger_label,
                 target_summary=resolved_target or "Connection Entity Sync",
             )
@@ -163,7 +149,7 @@ class WorkflowPresentationResolver:
             if plugin_pres is not None:
                 return ResolvedWorkflowPresentation(
                     display_name=plugin_pres.display_name or base_name,
-                    category=plugin_pres.category or category,
+                    tags=plugin_pres.tags if plugin_pres.tags is not None else tags,
                     trigger_label=plugin_pres.trigger_label or trigger_label,
                     target_summary=plugin_pres.target_summary,
                 )
@@ -174,7 +160,7 @@ class WorkflowPresentationResolver:
             short_hash = parts[2][:10] if len(parts) == 3 and parts[2].strip() else ""
             return ResolvedWorkflowPresentation(
                 display_name=base_name,
-                category=category,
+                tags=tags,
                 trigger_label="Webhook",
                 target_summary=(
                     f"{endpoint_slug} · Batch {short_hash}" if short_hash else endpoint_slug
@@ -184,14 +170,14 @@ class WorkflowPresentationResolver:
         if wf_id.startswith(("replay:", "wf-replay-")):
             return ResolvedWorkflowPresentation(
                 display_name=base_name,
-                category=WorkflowCategory.SYSTEM,
+                tags=tags or ("replay",),
                 trigger_label="Manual (Audited)",
                 target_summary=wf_id,
             )
 
         return ResolvedWorkflowPresentation(
             display_name=base_name,
-            category=category,
+            tags=tags,
             trigger_label=trigger_label,
             target_summary=None,
         )
@@ -203,7 +189,7 @@ class WorkflowPresentationResolver:
             if defn is not None
             else _humanize_workflow_type(schedule.workflow_type)
         )
-        category = defn.category if defn is not None else WorkflowCategory.SYSTEM
+        tags = defn.tags if defn is not None else ()
         raw_sched_id = schedule.schedule_id.strip()
         sched_id = strip_tenant_workflow_prefix(raw_sched_id)
 
@@ -216,7 +202,7 @@ class WorkflowPresentationResolver:
             )
             return ResolvedWorkflowPresentation(
                 display_name=resolved_name or base_name,
-                category=WorkflowCategory.CONNECTION_SYNC,
+                tags=tags,
                 trigger_label="Scheduled",
                 target_summary=resolved_target,
             )
@@ -228,81 +214,38 @@ class WorkflowPresentationResolver:
             )
             return ResolvedWorkflowPresentation(
                 display_name=resolved_name or base_name,
-                category=WorkflowCategory.CONNECTION_SYNC,
+                tags=tags,
                 trigger_label="Scheduled",
                 target_summary=resolved_target,
             )
 
         if sched_id.startswith("sched:"):
             parts = [p for p in sched_id.split(":")[1:] if p]
-            label = " → ".join(_format_entity_label(p.replace("-", "_")) for p in parts)
+            label = " → ".join(format_entity_label(p.replace("-", "_")) for p in parts)
             return ResolvedWorkflowPresentation(
                 display_name=label or base_name,
-                category=category,
+                tags=tags,
                 trigger_label="Scheduled",
                 target_summary=base_name,
             )
 
         return ResolvedWorkflowPresentation(
             display_name=base_name,
-            category=category,
+            tags=tags,
             trigger_label="Scheduled",
             target_summary=schedule.notes,
         )
 
 
-class ListWorkflowCatalogUseCase:
-    """Return all registered cell workflows enriched with their most recent execution status."""
-
-    def __init__(
-        self,
-        *,
-        workflow_ops: WorkflowOperationsPort,
-        catalog: Sequence[WorkflowCatalogEntryDto] = (),
-    ) -> None:
-        self._workflow_ops = workflow_ops
-        self._catalog: tuple[WorkflowCatalogEntryDto, ...] = tuple(catalog)
-
-    async def execute(self) -> Result[tuple[WorkflowCatalogItemDto, ...], DomainError]:
-        if not self._catalog:
-            return Result.ok(())
-        per_type_results = await asyncio.gather(
-            *(
-                self._workflow_ops.list_workflows(
-                    workflow_type=defn.workflow_type,
-                    page_size=1,
-                )
-                for defn in self._catalog
-            )
-        )
-        entries: list[WorkflowCatalogItemDto] = []
-        for defn, res in zip(self._catalog, per_type_results, strict=True):
-            if res.is_err:
-                return Result.fail(res.unwrap_err())
-            page = res.unwrap()
-            latest = page.items[0] if page.items else None
-            entries.append(
-                WorkflowCatalogItemDto(
-                    workflow_type=defn.workflow_type,
-                    display_name=defn.display_name,
-                    category=defn.category,
-                    trigger_kind=defn.trigger_kind,
-                    task_queue=defn.task_queue,
-                    description=defn.description,
-                    latest_run_id=latest.workflow_id if latest is not None else None,
-                    latest_run_status=latest.status if latest is not None else None,
-                    latest_run_started_at_utc=(
-                        latest.start_time_utc if latest is not None else None
-                    ),
-                )
-            )
-        return Result.ok(tuple(entries))
-
-
-def workflow_types_for_category(
-    category: WorkflowCategory,
+def workflow_types_for_tag(
+    tag: str,
     *,
     catalog: Sequence[WorkflowCatalogEntryDto] = (),
 ) -> tuple[str, ...]:
-    """Return all registered Temporal workflow types belonging to one operator category."""
-    return tuple(d.workflow_type for d in catalog if d.category is category)
+    """Return all registered Temporal workflow types carrying the given solution-defined tag."""
+    normalized = tag.strip().lower()
+    if not normalized:
+        return ()
+    return tuple(
+        d.workflow_type for d in catalog if any(t.strip().lower() == normalized for t in d.tags)
+    )

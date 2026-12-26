@@ -29,7 +29,7 @@ import type {
   WebhookDispatchModeValue,
   WebhookPayloadSemanticValue,
   WebhookVerificationStrategyValue,
-  WorkflowCategoryValue,
+  WorkflowBulkViewKindValue,
   WorkflowExecutionStatusValue,
   WorkflowTriggerKindValue,
 } from './enums';
@@ -590,7 +590,7 @@ export interface WorkflowExecutionSummary {
   readonly runId: string;
   readonly workflowType: string;
   readonly displayName?: string;
-  readonly category?: WorkflowCategoryValue;
+  readonly tags: readonly string[];
   readonly triggerLabel?: string;
   readonly targetSummary?: string | null;
   readonly status: WorkflowExecutionStatusValue;
@@ -604,10 +604,20 @@ export interface WorkflowExecutionSummary {
 export interface WorkflowCatalogItem {
   readonly workflowType: string;
   readonly displayName: string;
-  readonly category: WorkflowCategoryValue;
+  readonly tags: readonly string[];
   readonly triggerKind: WorkflowTriggerKindValue;
   readonly taskQueue: string;
   readonly description: string;
+  readonly entityKeys: readonly string[];
+  readonly entityFilters: Readonly<Record<string, Readonly<Record<string, string>>>>;
+  readonly bulkView: WorkflowBulkViewKindValue | null;
+  readonly isSystem: boolean;
+  readonly connectionId: string | null;
+  readonly connectionEntityId: string | null;
+  readonly workflowIdPrefix: string | null;
+  readonly scheduleId: string | null;
+  readonly activeScheduleCount: number;
+  readonly nextScheduledRunUtc: string | null;
   readonly latestRunId: string | null;
   readonly latestRunStatus: WorkflowExecutionStatusValue | null;
   readonly latestRunStartedAtUtc: string | null;
@@ -655,7 +665,7 @@ export interface WorkflowScheduleSummary {
   readonly scheduleId: string;
   readonly workflowType: string;
   readonly displayName?: string;
-  readonly category?: WorkflowCategoryValue;
+  readonly tags: readonly string[];
   readonly targetSummary?: string | null;
   readonly paused: boolean;
   readonly notes: string | null;

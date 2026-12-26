@@ -116,6 +116,22 @@ PROFILE_READ_COMMANDS_SPEC = EntityTableSpec(
             column_name="hes_vendor",
             normalize=FilterNormalization.LOWER,
         ),
+        EntityFilterColumnSpec(
+            param_name=ProfileReadBatchFilterParam.PROFILE_NAME.value,
+            column_name="profile_name",
+            normalize=FilterNormalization.UPPER,
+            related_table="profile_read_batches",
+            related_source_column="batch_id",
+            related_join_column="id",
+        ),
+        EntityFilterColumnSpec(
+            param_name=ProfileReadBatchFilterParam.COMMAND_TO.value,
+            column_name="command_to",
+            normalize=FilterNormalization.STRIP,
+            related_table="profile_read_batches",
+            related_source_column="batch_id",
+            related_join_column="id",
+        ),
     ),
     order_by=(
         EntitySortKeySpec("updated_at_utc", descending=True),

@@ -1,35 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import {
-  getCategoryBadgeClass,
-  resolveCategoryTone,
-  resolveWorkflowCategoryChip,
-} from '../presentation/shared/category-badge';
+import { getCategoryBadgeClass, resolveCategoryTone } from '../presentation/shared/category-badge';
 
 describe('category-badge', () => {
-  it('maps core workflow categories to distinct semantic pastel tones and short codes', () => {
-    const sync = resolveWorkflowCategoryChip('CONNECTION_SYNC');
-    const business = resolveWorkflowCategoryChip('BUSINESS');
-    const system = resolveWorkflowCategoryChip('SYSTEM');
-    const command = resolveWorkflowCategoryChip('COMMAND');
-    const ingestion = resolveWorkflowCategoryChip('INGESTION');
-
-    expect(sync.code).toBe('SYNC');
-    expect(business.code).toBe('BIZ');
-    expect(system.code).toBe('SYS');
-    expect(command.code).toBe('CMD');
-    expect(ingestion.code).toBe('ING');
-
-    const distinctClasses = new Set([
-      sync.className,
-      business.className,
-      system.className,
-      command.className,
-      ingestion.className,
-    ]);
-    expect(distinctClasses.size).toBe(5);
-  });
-
-  it('assigns distinct non-neutral pastel tones across arbitrary enum category labels', () => {
+  it('assigns deterministic pastel tones across semantic and arbitrary labels', () => {
+    expect(resolveCategoryTone('SYNC')).toBe('indigo');
+    expect(resolveCategoryTone('INGESTION')).toBe('sky');
+    expect(resolveCategoryTone('COMMAND')).toBe('amber');
+    expect(resolveCategoryTone('REPLAY')).toBe('teal');
     expect(resolveCategoryTone('ENERGY')).toBe(resolveCategoryTone('energy'));
     expect(getCategoryBadgeClass('VOLTAGE')).toContain('border-');
     expect(resolveCategoryTone('RESIDENTIAL')).not.toBe('slate');

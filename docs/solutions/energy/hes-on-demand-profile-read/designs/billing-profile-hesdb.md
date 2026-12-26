@@ -38,7 +38,7 @@ flowchart LR
     Caller["MDMS / SOA Caller"] -->|"POST /api/v1/cmd/bulk/profile/async"| Route["energy.use_cases.profile_read.routes<br/>(Raw JSON -> MDMS 400/202 Envelope)"]
     Route -->|"AuthZ (OIDC + Local PDP: OPS_OPERATOR)"| AuthZ["core/platform/authz"]
     Route -->|"1. Validate & Atomic Persist (before 202)"| PG[("PostgreSQL 16<br/>raw_event_audit,<br/>profile_read_batches,<br/>profile_read_commands")]
-    Route -->|"2. Start Workflow (batch_id < 500 B)"| WF["ProfileReadBatchWorkflow<br/>(Temporal @workflow.defn, DEFAULT)"]
+    Route -->|"2. Start Workflow (batch_id < 500 B)"| WF["BillingHesdbProfileReadWorkflow<br/>(Temporal @workflow.defn, DEFAULT)"]
 
     WF -->|"3. Load keyset chunk (250 devices)<br/>@activity_tier(DEFAULT)"| ActLoad["load_due_chunk"]
     ActLoad -->|"4. Single batch lookup (IN clause)"| Master[("Master Data & Config<br/>meter_assets, meter_hes_bindings,<br/>obis_code_definitions, connections, policies")]
@@ -122,7 +122,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant WF as ProfileReadBatchWorkflow
+    participant WF as BillingHesdbProfileReadWorkflow
     participant Load as load_due_chunk [DEFAULT]
     participant Exec as execute_hesdb_chunk [EGRESS]
     participant PG as PostgreSQL 16
@@ -370,7 +370,7 @@ erDiagram
   - `EnergyIdPrefix`: `PROFILE_READ_BATCH = "ig_prb"`, `PROFILE_READ_COMMAND = "ig_prc"`
   - `EnergyEntity` (`<= 32` chars): `PROFILE_READ_COMMAND` (`.explorer_key == "profile_read_commands"`, paired with `entity_id` and `contains_pii=False` on delivery ledger entries, and `PROFILE_READ_COMMANDS_SPEC` with `connection_scoped=False`)
   - `ENERGY_PASSTHROUGH_MODULES`: add `"energy.use_cases.profile_read.contracts"`
-  - `ENERGY_WORKFLOW_CATALOG`, `ENERGY_DELIVERY_WORKFLOW_ID_RULES`, `ENERGY_WORKFLOW_PRESENTATION_RULES`: register `energy.ProfileReadBatchWorkflow` and `profile-read:` prefix
+  - `ENERGY_WORKFLOW_CATALOG`, `ENERGY_DELIVERY_WORKFLOW_ID_RULES`, `ENERGY_WORKFLOW_PRESENTATION_RULES`: register `energy.BillingHesdbProfileReadWorkflow` and `profile-read:` prefix
   - `EnergyApiState`: add `profile_read_repo`
 
 ---
@@ -401,7 +401,7 @@ flowchart LR
 | **Root 3 (`data`)** | `solutions/energy/src/energy/data/repositories/profile_read_repository.py` | ~300 | Idempotent batch create + 1K chunk inserts, stale-lease reclaim, keyset due-chunk loader, expiry transitions, terminal updates |
 | **Root 3 (`data`)** | `solutions/energy/src/energy/data/migrations/0003_energy_profile_reads.py` | ~130 | Alembic migration (`revision="energy_0003"`, `down_revision="energy_0002"`) & indexes |
 | **Root 3 (`use_cases`)** | `solutions/energy/src/energy/use_cases/profile_read/{__init__.py,contracts.py,ports.py}` | ~160 | 0-byte `__init__.py`; Temporal-sandbox-safe DTOs; `HesProfileReaderPort` + outbound Kafka publisher port |
-| **Root 3 (`use_cases`)** | `solutions/energy/src/energy/use_cases/profile_read/workflow.py` | ~230 | `ProfileReadBatchWorkflow` (`workflow.sleep`, chunk dispatch onto `egress.<vendor>`, `continue_as_new`) |
+| **Root 3 (`use_cases`)** | `solutions/energy/src/energy/use_cases/profile_read/workflow.py` | ~230 | `BillingHesdbProfileReadWorkflow` (`workflow.sleep`, chunk dispatch onto `egress.<vendor>`, `continue_as_new`) |
 | **Root 3 (`use_cases`)** | `solutions/energy/src/energy/use_cases/profile_read/activities.py` | ~300 | `@activity_tier(DEFAULT)`: `load_due_chunk`, `publish_expired_outcomes`, `finalize_batch`; `@activity_tier(EGRESS)`: `execute_hesdb_chunk` |
 | **Root 3 (`use_cases`)** | `solutions/energy/src/energy/use_cases/profile_read/{commands.py,routes.py,wiring.py}` | ~210 each | `SubmitBulkProfileReadUseCase`, raw-JSON `POST /api/v1/cmd/bulk/profile/async` (MDMS 400/202/409/413/503 envelope), `GET /api/v1/profile-reads/{batch_id}`, OCP `MappingProxyType[str, HesProfileReaderPort]` wiring in `build_activities(RuntimeContext)` |
 | **Root 3 (`manifest`)** | `solutions/energy/src/energy/manifest.py` | ~265 | Declarative registration (workflow, activities, routes, policy, passthrough, `EntityTableSpec`, delivery workflow rules) |

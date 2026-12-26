@@ -62,7 +62,6 @@ import type {
   WebhookEventRoute,
   WorkflowActionResult,
   WorkflowCatalogItem,
-  WorkflowCategoryValue,
   WorkflowExecutionDetail,
   WorkflowExecutionPage,
   WorkflowExecutionStatusValue,
@@ -120,6 +119,7 @@ export interface ListEntityRecordsParams {
   readonly status?: string;
   readonly batchId?: string;
   readonly obisCode?: string;
+  readonly extraFilters?: Readonly<Record<string, string>>;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -131,6 +131,7 @@ export interface ListConnectionEntityRecordsParams {
   readonly status?: string;
   readonly batchId?: string;
   readonly obisCode?: string;
+  readonly extraFilters?: Readonly<Record<string, string>>;
   readonly limit?: number;
   readonly offset?: number;
 }
@@ -392,7 +393,7 @@ export interface ListCalendarEventsParams {
 
 export interface ListWorkflowsParams {
   readonly status?: WorkflowExecutionStatusValue;
-  readonly category?: WorkflowCategoryValue;
+  readonly tag?: string;
   readonly workflowType?: string;
   readonly taskQueue?: string;
   readonly workflowIdPrefix?: string;
@@ -401,6 +402,8 @@ export interface ListWorkflowsParams {
 }
 
 export interface ListSchedulesParams {
+  readonly workflowType?: string;
+  readonly scheduleId?: string;
   readonly pageSize?: number;
   readonly nextPageToken?: string;
 }

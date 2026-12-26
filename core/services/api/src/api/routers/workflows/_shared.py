@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import datetime
 from typing import NoReturn
 
@@ -10,21 +9,18 @@ import structlog
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, field_validator
 
-from api.application.workflows import (
-    WorkflowPresentationResolver,
-    workflow_types_for_category,
-)
+from api.application.workflows import WorkflowPresentationResolver
 from api.ports import ApiRuntime, WorkflowOperationsPort, resolve_module_catalog
+from connections import SYNC_SCHEDULE_ID_PREFIX, SYNC_WORKFLOW_ID_PREFIX
 from http_api import (
     RecordLineageDeliveryResponse,
     RecordRawEventLineageResponse,
     raise_http_for_domain_error,
     strip_tenant_workflow_prefix,
 )
+from runtime.catalog import ApiModuleCatalog
 from seedwork import TransientError
 from temporal import (
-    WorkflowCatalogEntryDto,
-    WorkflowCategory,
     WorkflowExecutionSummary,
     WorkflowScheduleSummary,
 )
@@ -65,7 +61,7 @@ class WorkflowSummaryResponse(BaseModel):
     run_id: str
     workflow_type: str
     display_name: str
-    category: str
+    tags: list[str] = Field(default_factory=list)
     trigger_label: str
     target_summary: str | None = None
     status: str
@@ -84,10 +80,20 @@ class WorkflowListResponse(BaseModel):
 class WorkflowCatalogItemResponse(BaseModel):
     workflow_type: str
     display_name: str
-    category: str
+    tags: list[str] = Field(default_factory=list)
     trigger_kind: str
     task_queue: str
     description: str
+    entity_keys: list[str] = Field(default_factory=list)
+    entity_filters: dict[str, dict[str, str]] = Field(default_factory=dict)
+    bulk_view: str | None = None
+    is_system: bool = False
+    connection_id: str | None = None
+    connection_entity_id: str | None = None
+    workflow_id_prefix: str | None = None
+    schedule_id: str | None = None
+    active_schedule_count: int = 0
+    next_scheduled_run_utc: datetime | None = None
     latest_run_id: str | None = None
     latest_run_status: str | None = None
     latest_run_started_at_utc: datetime | None = None
@@ -134,7 +140,7 @@ class ScheduleSummaryResponse(BaseModel):
     schedule_id: str
     workflow_type: str
     display_name: str
-    category: str
+    tags: list[str] = Field(default_factory=list)
     target_summary: str | None = None
     paused: bool
     notes: str | None
@@ -186,12 +192,10 @@ async def build_presentation_resolver(
     )
 
 
-def sync_workflow_types(
-    workflow_catalog: Sequence[WorkflowCatalogEntryDto],
-) -> frozenset[str]:
-    return frozenset(
-        workflow_types_for_category(WorkflowCategory.CONNECTION_SYNC, catalog=workflow_catalog)
-    )
+def sync_workflow_types(bundle: ApiModuleCatalog) -> frozenset[str]:
+    if bundle.default_connection_sync_workflow_name:
+        return frozenset({bundle.default_connection_sync_workflow_name})
+    return frozenset()
 
 
 def needs_sync_lookup_for_workflows(
@@ -200,7 +204,7 @@ def needs_sync_lookup_for_workflows(
     sync_workflow_types_set: frozenset[str] = frozenset(),
 ) -> bool:
     return any(
-        strip_tenant_workflow_prefix(item.workflow_id).startswith("sync:")
+        strip_tenant_workflow_prefix(item.workflow_id).startswith(SYNC_WORKFLOW_ID_PREFIX)
         or item.workflow_type in sync_workflow_types_set
         for item in items
     )
@@ -212,7 +216,7 @@ def needs_sync_lookup_for_schedules(
     sync_workflow_types_set: frozenset[str] = frozenset(),
 ) -> bool:
     return any(
-        strip_tenant_workflow_prefix(item.schedule_id).startswith("sync-sched-")
+        strip_tenant_workflow_prefix(item.schedule_id).startswith(SYNC_SCHEDULE_ID_PREFIX)
         or item.workflow_type in sync_workflow_types_set
         for item in items
     )

@@ -70,7 +70,7 @@ class RuleBasedWorkflowPresentationResolver(WorkflowRunPresentationResolverPort)
                 else:
                     target_summary = suffix or None
             return WorkflowRunPresentation(
-                category=rule.category,
+                tags=rule.tags,
                 trigger_label=rule.trigger_label,
                 target_summary=target_summary,
             )

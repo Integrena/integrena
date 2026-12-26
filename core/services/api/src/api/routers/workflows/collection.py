@@ -10,6 +10,7 @@ from api.application.workflows import (
     ListWorkflowCatalogUseCase,
     ListWorkflowsQuery,
     ListWorkflowsUseCase,
+    workflow_types_for_tag,
 )
 from api.ports import AuthenticatedOperator, resolve_module_catalog
 from api.routers.workflows._shared import (
@@ -24,10 +25,20 @@ from api.routers.workflows._shared import (
 )
 from api.runtime import get_api_runtime
 from authz import PlatformCapability
+from connections import ConnectionEntityConfig, ConnectionSpec
 from http_api import RequireCapability, raise_http_for_domain_error
-from temporal import WorkflowCategory, WorkflowExecutionStatus
+from temporal import WorkflowEntityFilterDto, WorkflowExecutionStatus
 
 router = APIRouter(prefix="/api/v1/workflows", tags=["workflows"])
+
+
+def _serialize_entity_filters(
+    filters: tuple[WorkflowEntityFilterDto, ...],
+) -> dict[str, dict[str, str]]:
+    grouped: dict[str, dict[str, str]] = {}
+    for entry in filters:
+        grouped.setdefault(entry.entity_key, {})[entry.param] = entry.value
+    return grouped
 
 
 @router.get("/catalog", response_model=WorkflowCatalogListResponse)
@@ -40,9 +51,18 @@ async def list_workflow_catalog(
 ) -> WorkflowCatalogListResponse:
     runtime = get_api_runtime(request)
     bundle = resolve_module_catalog(runtime)
+    connections: tuple[ConnectionSpec, ...] = ()
+    entities: tuple[ConnectionEntityConfig, ...] = ()
+    if runtime.connection_repo is not None:
+        connections = tuple(await runtime.connection_repo.list_connections())
+        entities = tuple(await runtime.connection_repo.list_all_entities())
     use_case = ListWorkflowCatalogUseCase(
         workflow_ops=require_workflow_ops(runtime),
         catalog=bundle.workflow_catalog,
+        default_connection_sync_workflow_name=bundle.default_connection_sync_workflow_name,
+        connections=connections,
+        entities=entities,
+        entity_definitions=bundle.entities,
     )
     res = await use_case.execute()
     if res.is_err:
@@ -52,10 +72,20 @@ async def list_workflow_catalog(
             WorkflowCatalogItemResponse(
                 workflow_type=item.workflow_type,
                 display_name=item.display_name,
-                category=item.category.value,
+                tags=list(item.tags),
                 trigger_kind=item.trigger_kind.value,
                 task_queue=item.task_queue,
                 description=item.description,
+                entity_keys=list(item.entity_keys),
+                entity_filters=_serialize_entity_filters(item.entity_filters),
+                bulk_view=item.bulk_view.value if item.bulk_view is not None else None,
+                is_system=item.is_system,
+                connection_id=item.connection_id,
+                connection_entity_id=item.connection_entity_id,
+                workflow_id_prefix=item.workflow_id_prefix,
+                schedule_id=item.schedule_id,
+                active_schedule_count=item.active_schedule_count,
+                next_scheduled_run_utc=item.next_scheduled_run_utc,
                 latest_run_id=item.latest_run_id,
                 latest_run_status=(
                     item.latest_run_status.value if item.latest_run_status is not None else None
@@ -75,7 +105,7 @@ async def list_workflows(
         Depends(RequireCapability(PlatformCapability.OPS_VIEWER, resource_type="workflows")),
     ],
     status: WorkflowExecutionStatus | None = None,
-    category: WorkflowCategory | None = None,
+    tag: str | None = Query(default=None, max_length=64),
     workflow_type: str | None = Query(default=None, max_length=128),
     task_queue: str | None = Query(default=None, max_length=128),
     workflow_id_prefix: str | None = Query(default=None, max_length=128),
@@ -87,21 +117,19 @@ async def list_workflows(
     workflow_ops = require_workflow_ops(runtime)
     use_case = ListWorkflowsUseCase(workflow_ops=workflow_ops)
 
-    cat_types = (
-        workflow_types_for_cat
-        if category is not None
-        and workflow_type is None
-        and (workflow_types_for_cat := _workflow_types_for_cat(bundle.workflow_catalog, category))
-        is not None
+    normalized_tag = tag.strip().lower() if tag and tag.strip() else None
+    tag_types = (
+        workflow_types_for_tag(normalized_tag, catalog=bundle.workflow_catalog)
+        if normalized_tag is not None and workflow_type is None
         else None
     )
-    if cat_types is not None and not cat_types:
+    if tag_types is not None and not tag_types:
         return WorkflowListResponse(items=[], next_page_token=None)
     res = await use_case.execute(
         ListWorkflowsQuery(
             status=status,
             workflow_type=workflow_type,
-            workflow_types=cat_types,
+            workflow_types=tag_types,
             task_queue=task_queue,
             workflow_id_prefix=workflow_id_prefix,
             page_size=page_size,
@@ -112,7 +140,7 @@ async def list_workflows(
         raise_http_for_domain_error(res.unwrap_err())
     page = res.unwrap()
     raw_items = page.items
-    sync_types = sync_workflow_types(bundle.workflow_catalog)
+    sync_types = sync_workflow_types(bundle)
     resolver = await build_presentation_resolver(
         runtime,
         needs_connection_lookup=needs_sync_lookup_for_workflows(
@@ -124,7 +152,9 @@ async def list_workflows(
     enriched: list[WorkflowSummaryResponse] = []
     for item in raw_items:
         pres = resolver.resolve_run(item)
-        if category is not None and pres.category is not category:
+        if normalized_tag is not None and not any(
+            t.strip().lower() == normalized_tag for t in pres.tags
+        ):
             continue
         enriched.append(
             WorkflowSummaryResponse(
@@ -132,7 +162,7 @@ async def list_workflows(
                 run_id=item.run_id,
                 workflow_type=item.workflow_type,
                 display_name=pres.display_name,
-                category=pres.category.value,
+                tags=list(pres.tags),
                 trigger_label=pres.trigger_label,
                 target_summary=pres.target_summary,
                 status=item.status.value,
@@ -147,18 +177,3 @@ async def list_workflows(
         items=enriched,
         next_page_token=page.next_page_token,
     )
-
-
-def _workflow_types_for_cat(
-    workflow_catalog: object,
-    category: WorkflowCategory,
-) -> tuple[str, ...]:
-    from collections.abc import Sequence
-
-    from api.application.workflows import workflow_types_for_category
-    from temporal import WorkflowCatalogEntryDto
-
-    if isinstance(workflow_catalog, Sequence):
-        typed_catalog: Sequence[WorkflowCatalogEntryDto] = workflow_catalog
-        return workflow_types_for_category(category, catalog=typed_catalog)
-    return ()

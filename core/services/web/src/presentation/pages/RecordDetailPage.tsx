@@ -2,7 +2,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
   PageHeader,
   Skeleton,
   StatusBadge,
@@ -11,7 +10,7 @@ import {
   TabsList,
   TabsTrigger,
 } from '@integrena/ui';
-import { ArrowUpRight, Lock, RefreshCw } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   useConnectionEntityRecordDetail,
@@ -29,6 +28,7 @@ import {
   ReplaySheet,
 } from '../shared';
 import { RecordDataTab } from './record-detail/RecordDataTab';
+import { RecordDetailHeaderActions } from './record-detail/RecordDetailHeaderActions';
 import {
   resolveRecordDisplayTitle,
   resolveRecordFallbackMeta,
@@ -118,39 +118,13 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
               }
         }
         actions={
-          <>
-            {linkedWorkflowId ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                onClick={() =>
-                  onNavigate({
-                    to: '/workflows/$workflowId',
-                    workflowId: linkedWorkflowId,
-                  })
-                }
-              >
-                <span>Open Batch Pipeline</span>
-                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={detailQuery.isFetching}
-              onClick={() => void detailQuery.refetch()}
-              className="gap-1.5"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={`h-3.5 w-3.5 ${detailQuery.isFetching ? 'animate-spin' : ''}`}
-              />
-              <span>Refresh</span>
-            </Button>
-          </>
+          <RecordDetailHeaderActions
+            workflowType={workflowDetailQuery.data?.summary.workflowType ?? null}
+            linkedWorkflowId={linkedWorkflowId}
+            isFetching={detailQuery.isFetching}
+            onRefresh={() => void detailQuery.refetch()}
+            onNavigate={onNavigate}
+          />
         }
       />
 

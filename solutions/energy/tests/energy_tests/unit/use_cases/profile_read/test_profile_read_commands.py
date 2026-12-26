@@ -16,7 +16,10 @@ from energy.use_cases.profile_read.commands import (
     ListProfileReadBatchesUseCase,
     SubmitBulkProfileReadUseCase,
 )
-from energy.use_cases.profile_read.contracts import PROFILE_READ_WORKFLOW_NAME
+from energy.use_cases.profile_read.contracts import (
+    WORKFLOW_BILLING_HESDB,
+    WORKFLOW_DAILY_LOAD_HESDB,
+)
 
 from ..http_api._energy_fakes._energy_adapters import StubIngressDispatcher
 from ._fakes import T0_UTC, InMemoryProfileReadRepo, sample_valid_request_body
@@ -40,8 +43,20 @@ async def test_submit_bulk_profile_read_persists_batch_starts_workflow() -> None
     assert ack.ack_timestamp_local == "2026-10-15T10:00:00"
     assert ack.batch.total_devices == 1
     assert len(dispatcher.started) == 1
-    assert dispatcher.started[0][0] == PROFILE_READ_WORKFLOW_NAME
+    assert dispatcher.started[0][0] == WORKFLOW_DAILY_LOAD_HESDB
     assert dispatcher.started[0][1] == ack.batch.temporal_workflow_id
+
+    billing_res = await uc.execute(
+        sample_valid_request_body(
+            requestId="REQ-BILL-HESDB",
+            profileName="BILLING_PROFILE",
+            commandTo="HESDB",
+            startDate="2026-10-01T00:00:00",
+            endDate="2026-10-10T00:00:00",
+        )
+    )
+    assert billing_res.is_ok
+    assert dispatcher.started[1][0] == WORKFLOW_BILLING_HESDB
 
 
 @pytest.mark.unit

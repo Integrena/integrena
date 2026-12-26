@@ -17,7 +17,6 @@ import {
   type CockpitNavigateFn,
   formatDurationCompact,
   mapOpsStatusTone,
-  resolveWorkflowCategoryChip,
 } from '../../shared';
 
 export interface RecentActivitySectionProps {
@@ -54,24 +53,16 @@ export function RecentActivitySection({
         cell: ({ row }) => {
           const run = row.original;
           const primaryName = run.displayName ?? run.workflowType;
-          const chip = resolveWorkflowCategoryChip(run.category);
           return (
-            <div className="flex min-w-0 max-w-md items-center gap-3">
-              <span
-                className={`inline-flex h-6 min-w-11 shrink-0 items-center justify-center rounded-md border px-2 font-mono text-[0.6875rem] font-semibold ${chip.className}`}
+            <div className="min-w-0 max-w-md space-y-0.5">
+              <div
+                title={`${primaryName} (${run.workflowType})`}
+                className="truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
               >
-                {chip.code}
-              </span>
-              <div className="min-w-0 space-y-0.5">
-                <div
-                  title={`${primaryName} (${run.workflowType})`}
-                  className="truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
-                >
-                  {primaryName}
-                </div>
-                <div title={run.workflowId} className="truncate text-xs text-muted-foreground">
-                  {run.targetSummary ?? run.workflowId}
-                </div>
+                {primaryName}
+              </div>
+              <div title={run.workflowId} className="truncate text-xs text-muted-foreground">
+                {run.targetSummary ?? run.workflowId}
               </div>
             </div>
           );

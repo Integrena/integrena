@@ -8,7 +8,7 @@ from temporalio.exceptions import WorkflowAlreadyStartedError
 from temporalio.service import RPCError, RPCStatusCode
 
 from api.adapters._temporal_ops_support import TemporalOpsRuntime
-from connections import ConnectionsIdPrefix, SyncTriggerType
+from connections import ConnectionsIdPrefix, SyncTriggerType, sync_workflow_id_prefix_for
 from replay import REPLAY_ID_PREFIX
 from security import scrub_string_value
 from seedwork import DomainError, JsonDict, Result, TransientError, generate_id
@@ -115,7 +115,9 @@ async def upsert_entity_sync_schedule(
     sched_res = runtime.scope_schedule_id(schedule_id)
     if sched_res.is_err:
         return Result.fail(sched_res.unwrap_err())
-    wf_prefix_res = runtime.scope_workflow_id(f"sync:{connection_id}:{connection_entity_id}")
+    wf_prefix_res = runtime.scope_workflow_id(
+        sync_workflow_id_prefix_for(connection_id, connection_entity_id)
+    )
     if wf_prefix_res.is_err:
         return Result.fail(wf_prefix_res.unwrap_err())
     client_res = await runtime.ensure_client()
@@ -187,7 +189,8 @@ async def dispatch_entity_sync_workflow(
     if client_res.is_err:
         return Result.fail(client_res.unwrap_err())
     raw_wf_id = (
-        f"sync:{connection_id}:{connection_entity_id}:{generate_id(ConnectionsIdPrefix.SYNC_RUN)}"
+        f"{sync_workflow_id_prefix_for(connection_id, connection_entity_id)}"
+        f":{generate_id(ConnectionsIdPrefix.SYNC_RUN)}"
     )
     wf_id_res = runtime.scope_workflow_id(raw_wf_id)
     if wf_id_res.is_err:

@@ -16,7 +16,7 @@ from runtime.read_model_contracts import (
     WorkflowPipelineEnricherPort as WorkflowPipelineEnricherPort,
 )
 from seedwork import DomainError, JsonDict, Result
-from temporal import WorkflowCategory, WorkflowExecutionSummary
+from temporal import WorkflowExecutionSummary
 
 
 @dataclass(frozen=True)
@@ -57,7 +57,7 @@ class WorkflowRunPresentation:
     """Optional vertical override for operator-facing workflow run presentation fields."""
 
     display_name: str | None = None
-    category: WorkflowCategory | None = None
+    tags: tuple[str, ...] | None = None
     trigger_label: str | None = None
     target_summary: str | None = None
 

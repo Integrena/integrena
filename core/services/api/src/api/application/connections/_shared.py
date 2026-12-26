@@ -18,6 +18,8 @@ from connections import (
     ConnectionSpec,
     PlatformConnectionCategory,
     ResolvedConnectionAuth,
+    schedule_id_for,
+    sync_workflow_id_prefix_for,
 )
 from http_api import append_operator_audit, require_aware_now, utc_now
 from http_client import HttpAuthExpiredError, OAuth2TokenManagerPort
@@ -46,10 +48,6 @@ def store_unavailable() -> DomainError:
         message="Connections persistence store is not configured on this API runtime.",
         remediation_hint="Wire ConnectionRepositoryPort on ApiRuntime before serving requests.",
     )
-
-
-def schedule_id_for(connection_id: str, entity_id: str) -> str:
-    return f"sync-sched-{connection_id}-{entity_id}"
 
 
 def match_health(
@@ -174,6 +172,7 @@ __all__ = [
     "run_with_oauth2_retry",
     "schedule_id_for",
     "store_unavailable",
+    "sync_workflow_id_prefix_for",
     "translate_outbound_error",
     "utc_now",
 ]

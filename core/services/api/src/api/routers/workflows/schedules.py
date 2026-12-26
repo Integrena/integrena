@@ -41,19 +41,26 @@ async def list_schedules(
         AuthenticatedOperator,
         Depends(RequireCapability(PlatformCapability.OPS_VIEWER, resource_type="schedules")),
     ],
+    workflow_type: str | None = Query(default=None, max_length=128),
+    schedule_id: str | None = Query(default=None, max_length=256),
     page_size: int = Query(default=25, ge=1, le=100),
     next_page_token: str | None = Query(default=None, max_length=4096),
 ) -> ScheduleListResponse:
     runtime = get_api_runtime(request)
     use_case = ListSchedulesUseCase(workflow_ops=require_workflow_ops(runtime))
     res = await use_case.execute(
-        ListSchedulesQuery(page_size=page_size, next_page_token=next_page_token)
+        ListSchedulesQuery(
+            workflow_type=workflow_type,
+            schedule_id=schedule_id,
+            page_size=page_size,
+            next_page_token=next_page_token,
+        )
     )
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     page = res.unwrap()
     bundle = resolve_module_catalog(runtime)
-    sync_types = sync_workflow_types(bundle.workflow_catalog)
+    sync_types = sync_workflow_types(bundle)
     resolver = await build_presentation_resolver(
         runtime,
         needs_connection_lookup=needs_sync_lookup_for_schedules(
@@ -67,7 +74,7 @@ async def list_schedules(
                 schedule_id=item.schedule_id,
                 workflow_type=item.workflow_type,
                 display_name=(pres := resolver.resolve_schedule(item)).display_name,
-                category=pres.category.value,
+                tags=list(pres.tags),
                 target_summary=pres.target_summary,
                 paused=item.paused,
                 notes=item.notes,

@@ -4,22 +4,23 @@ import {
   type FacetedFilterOption,
 } from '@integrena/ui';
 import { Workflow } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useDebouncedValue, useOperatorSession, useWorkflows } from '../../../application';
 import { type WorkflowCatalogItem, WorkflowExecutionStatus } from '../../../domain';
 import { ApiProblemBanner, type CockpitNavigateFn, CursorPaginationBar } from '../../shared';
 import {
   ALL_WORKFLOW_FILTER,
-  CATEGORY_FILTER_OPTIONS,
-  parseWorkflowCategoryFilter,
+  collectWorkflowTagOptions,
   parseWorkflowStatusFilter,
+  workflowHasTag,
 } from './workflow-helpers';
 import { buildWorkflowRunColumns, getWorkflowRunRowClassName } from './workflow-run-columns';
 
 export interface WorkflowRunsTabProps {
   readonly catalogItems: readonly WorkflowCatalogItem[];
   readonly autoRefresh: boolean;
-  readonly selectedWorkflowJump: { readonly workflowType: string; readonly nonce: number } | null;
+  readonly fixedWorkflowType?: string;
+  readonly fixedWorkflowIdPrefix?: string;
   readonly onNavigate: CockpitNavigateFn;
 }
 
@@ -38,10 +39,6 @@ const QUEUE_FACET_OPTIONS: readonly FacetedFilterOption[] = [
   { value: 'batch', label: 'batch' },
 ];
 
-const CATEGORY_FACET_OPTIONS: readonly FacetedFilterOption[] = CATEGORY_FILTER_OPTIONS.filter(
-  (opt) => opt.value !== ALL_WORKFLOW_FILTER,
-).map((opt) => ({ value: opt.value, label: opt.label }));
-
 function singleSelectFromSet(next: Set<string>, current: string): string {
   if (next.size === 0) return ALL_WORKFLOW_FILTER;
   for (const val of next) {
@@ -53,25 +50,38 @@ function singleSelectFromSet(next: Set<string>, current: string): string {
 export function WorkflowRunsTab({
   catalogItems,
   autoRefresh,
-  selectedWorkflowJump,
+  fixedWorkflowType,
+  fixedWorkflowIdPrefix,
   onNavigate,
 }: WorkflowRunsTabProps): React.JSX.Element {
   const { orgUnitId, subject } = useOperatorSession();
 
-  const [categoryFilter, setCategoryFilter] = useState<string>(ALL_WORKFLOW_FILTER);
+  const [tagFilter, setTagFilter] = useState<string>(ALL_WORKFLOW_FILTER);
   const [statusFilter, setStatusFilter] = useState<string>(ALL_WORKFLOW_FILTER);
   const [queueFilter, setQueueFilter] = useState<string>(ALL_WORKFLOW_FILTER);
   const [workflowTypeFilter, setWorkflowTypeFilter] = useState<string>(ALL_WORKFLOW_FILTER);
   const [searchPrefix, setSearchPrefix] = useState<string>('');
 
-  useEffect(() => {
-    if (!selectedWorkflowJump) return;
-    setCategoryFilter(ALL_WORKFLOW_FILTER);
-    setWorkflowTypeFilter(selectedWorkflowJump.workflowType);
-  }, [selectedWorkflowJump]);
+  const effectiveWorkflowType =
+    fixedWorkflowType ??
+    (workflowTypeFilter === ALL_WORKFLOW_FILTER ? undefined : workflowTypeFilter);
+  const effectiveTag = fixedWorkflowType
+    ? undefined
+    : tagFilter === ALL_WORKFLOW_FILTER
+      ? undefined
+      : tagFilter;
 
   const debouncedPrefix = useDebouncedValue(searchPrefix.trim(), 300);
-  const runScopeKey = `${orgUnitId}::${subject}::${categoryFilter}::${statusFilter}::${queueFilter}::${workflowTypeFilter}::${debouncedPrefix}`;
+  const effectivePrefix = fixedWorkflowIdPrefix
+    ? debouncedPrefix
+      ? debouncedPrefix.startsWith(fixedWorkflowIdPrefix)
+        ? debouncedPrefix
+        : debouncedPrefix.startsWith(':') || debouncedPrefix.startsWith('-')
+          ? `${fixedWorkflowIdPrefix}${debouncedPrefix}`
+          : `${fixedWorkflowIdPrefix}:${debouncedPrefix}`
+      : fixedWorkflowIdPrefix
+    : debouncedPrefix || undefined;
+  const runScopeKey = `${orgUnitId}::${subject}::${effectiveTag ?? ''}::${statusFilter}::${queueFilter}::${effectiveWorkflowType ?? ''}::${effectivePrefix ?? ''}`;
   const [runPagination, setRunPagination] = useState<{
     readonly scopeKey: string;
     readonly stack: readonly (string | undefined)[];
@@ -82,10 +92,10 @@ export function WorkflowRunsTab({
   const workflowsQuery = useWorkflows(
     {
       status: parseWorkflowStatusFilter(statusFilter),
-      category: parseWorkflowCategoryFilter(categoryFilter),
+      tag: effectiveTag,
       taskQueue: queueFilter === ALL_WORKFLOW_FILTER ? undefined : queueFilter,
-      workflowType: workflowTypeFilter === ALL_WORKFLOW_FILTER ? undefined : workflowTypeFilter,
-      workflowIdPrefix: debouncedPrefix || undefined,
+      workflowType: effectiveWorkflowType,
+      workflowIdPrefix: effectivePrefix,
       pageSize: 25,
       nextPageToken: runTokenStack[runTokenStack.length - 1],
     },
@@ -95,41 +105,45 @@ export function WorkflowRunsTab({
   const runs = workflowsQuery.data?.items ?? [];
   const nextRunToken = workflowsQuery.data?.nextPageToken ?? null;
 
+  const tagFacetOptions = useMemo<readonly FacetedFilterOption[]>(
+    () => collectWorkflowTagOptions(catalogItems),
+    [catalogItems],
+  );
+
   const workflowFacetOptions = useMemo<readonly FacetedFilterOption[]>(() => {
-    const activeCat = parseWorkflowCategoryFilter(categoryFilter);
-    const items = activeCat
-      ? catalogItems.filter((item) => item.category === activeCat)
-      : catalogItems;
+    const items =
+      tagFilter !== ALL_WORKFLOW_FILTER
+        ? catalogItems.filter((item) => workflowHasTag(item.tags, tagFilter))
+        : catalogItems;
     return items.map((item) => ({
       value: item.workflowType,
       label: item.displayName,
       sublabel: item.taskQueue,
     }));
-  }, [catalogItems, categoryFilter]);
+  }, [catalogItems, tagFilter]);
 
   const hasRunFilters =
-    categoryFilter !== ALL_WORKFLOW_FILTER ||
+    (!fixedWorkflowType && tagFilter !== ALL_WORKFLOW_FILTER) ||
     statusFilter !== ALL_WORKFLOW_FILTER ||
     queueFilter !== ALL_WORKFLOW_FILTER ||
-    workflowTypeFilter !== ALL_WORKFLOW_FILTER ||
+    (!fixedWorkflowType && workflowTypeFilter !== ALL_WORKFLOW_FILTER) ||
     searchPrefix.trim().length > 0;
 
   const runColumns = useMemo(() => buildWorkflowRunColumns(), []);
 
-  const handleCategoryChange = (next: Set<string>): void => {
-    const nextCategory = singleSelectFromSet(next, categoryFilter);
-    setCategoryFilter(nextCategory);
-    if (nextCategory !== ALL_WORKFLOW_FILTER) {
-      const parsedCat = parseWorkflowCategoryFilter(nextCategory);
+  const handleTagChange = (next: Set<string>): void => {
+    const nextTag = singleSelectFromSet(next, tagFilter);
+    setTagFilter(nextTag);
+    if (nextTag !== ALL_WORKFLOW_FILTER) {
       const matchesCurrent = catalogItems.some(
-        (item) => item.workflowType === workflowTypeFilter && item.category === parsedCat,
+        (item) => item.workflowType === workflowTypeFilter && workflowHasTag(item.tags, nextTag),
       );
       if (!matchesCurrent) setWorkflowTypeFilter(ALL_WORKFLOW_FILTER);
     }
   };
 
   const clearRunFilters = (): void => {
-    setCategoryFilter(ALL_WORKFLOW_FILTER);
+    setTagFilter(ALL_WORKFLOW_FILTER);
     setStatusFilter(ALL_WORKFLOW_FILTER);
     setQueueFilter(ALL_WORKFLOW_FILTER);
     setWorkflowTypeFilter(ALL_WORKFLOW_FILTER);
@@ -165,14 +179,6 @@ export function WorkflowRunsTab({
         filterSlot={
           <div className="flex flex-wrap items-center gap-2">
             <DataTableFacetedFilter
-              title="Category"
-              options={CATEGORY_FACET_OPTIONS}
-              selectedValues={
-                categoryFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([categoryFilter])
-              }
-              onChange={handleCategoryChange}
-            />
-            <DataTableFacetedFilter
               title="Status"
               options={STATUS_FACET_OPTIONS}
               selectedValues={
@@ -180,18 +186,30 @@ export function WorkflowRunsTab({
               }
               onChange={(next) => setStatusFilter(singleSelectFromSet(next, statusFilter))}
             />
-            <DataTableFacetedFilter
-              title="Workflow"
-              options={workflowFacetOptions}
-              selectedValues={
-                workflowTypeFilter === ALL_WORKFLOW_FILTER
-                  ? new Set()
-                  : new Set([workflowTypeFilter])
-              }
-              onChange={(next) =>
-                setWorkflowTypeFilter(singleSelectFromSet(next, workflowTypeFilter))
-              }
-            />
+            {!fixedWorkflowType ? (
+              <DataTableFacetedFilter
+                title="Workflow"
+                options={workflowFacetOptions}
+                selectedValues={
+                  workflowTypeFilter === ALL_WORKFLOW_FILTER
+                    ? new Set()
+                    : new Set([workflowTypeFilter])
+                }
+                onChange={(next) =>
+                  setWorkflowTypeFilter(singleSelectFromSet(next, workflowTypeFilter))
+                }
+              />
+            ) : null}
+            {!fixedWorkflowType && tagFacetOptions.length > 0 ? (
+              <DataTableFacetedFilter
+                title="Tag"
+                options={tagFacetOptions}
+                selectedValues={
+                  tagFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([tagFilter])
+                }
+                onChange={handleTagChange}
+              />
+            ) : null}
             <DataTableFacetedFilter
               title="Queue"
               options={QUEUE_FACET_OPTIONS}
@@ -204,7 +222,7 @@ export function WorkflowRunsTab({
         }
         emptyIcon={<Workflow aria-hidden="true" className="h-6 w-6" />}
         emptyTitle="No workflow runs"
-        emptyDescription="Execution runs will appear here as connections sync or operational workflows trigger."
+        emptyDescription="Execution runs will appear here as workflows trigger."
         noMatchesTitle="No workflow runs matched."
       />
 

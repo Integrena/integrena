@@ -148,7 +148,7 @@ def _build_rich_workflow_client() -> TestClient:
             page_size: int = 25,
             next_page_token: str | None = None,
         ) -> Result[WorkflowExecutionPage, DomainError]:
-            _ = (status, task_queue, workflow_id_prefix, page_size, next_page_token)
+            _ = (status, task_queue, page_size, next_page_token)
             all_items = (
                 WorkflowExecutionSummary(
                     workflow_id=f"sync:{conn.id}:{ent.id}:ig_run_0001",
@@ -186,24 +186,42 @@ def _build_rich_workflow_client() -> TestClient:
                 for i in all_items
                 if (workflow_type is None or i.workflow_type == workflow_type)
                 and (allowed_types is None or i.workflow_type in allowed_types)
+                and (workflow_id_prefix is None or i.workflow_id.startswith(workflow_id_prefix))
             )
             return Result.ok(WorkflowExecutionPage(items=filtered, next_page_token=None))
 
         async def list_schedules(
             self, *, page_size: int = 25, next_page_token: str | None = None
         ) -> Result[WorkflowSchedulePage, DomainError]:
-            _ = (page_size, next_page_token)
+            _ = page_size
+            if next_page_token is None:
+                return Result.ok(
+                    WorkflowSchedulePage(
+                        items=(
+                            WorkflowScheduleSummary(
+                                schedule_id=sched_id,
+                                workflow_type="energy.ConnectionEntitySyncWorkflow",
+                                paused=False,
+                                notes=None,
+                                cadence_label="Every 15m",
+                                next_action_utc=now,
+                                recent_action_count=4,
+                            ),
+                        ),
+                        next_page_token="page-2",
+                    )
+                )
             return Result.ok(
                 WorkflowSchedulePage(
                     items=(
                         WorkflowScheduleSummary(
-                            schedule_id=sched_id,
-                            workflow_type="energy.ConnectionEntitySyncWorkflow",
+                            schedule_id="sched-outage-sweep-5m",
+                            workflow_type="energy.OutageEscalationSweepWorkflow",
                             paused=False,
                             notes=None,
-                            cadence_label="Every 15m",
+                            cadence_label="Every 5m",
                             next_action_utc=now,
-                            recent_action_count=4,
+                            recent_action_count=10,
                         ),
                     ),
                     next_page_token=None,
@@ -271,40 +289,28 @@ def test_workflow_detail_redacts_non_allowlisted_workflow_payloads() -> None:
 
 
 @pytest.mark.unit
-def test_workflow_catalog_maps_display_names_from_latest_runs() -> None:
-    client = _build_rich_workflow_client()
-    catalog = client.get("/api/v1/workflows/catalog", headers={"Authorization": "Bearer tok"})
-    assert catalog.status_code == 200
-    catalog_by_type = {item["workflow_type"]: item for item in catalog.json()["items"]}
-    assert catalog_by_type["energy.OutageBatchWorkflow"]["display_name"] == (
-        "Real-Time Outage Processing"
-    )
-    assert catalog_by_type["energy.OutageBatchWorkflow"]["latest_run_status"] == "COMPLETED"
-
-
-@pytest.mark.unit
 def test_workflow_list_enriches_connection_sync_display_names() -> None:
     client = _build_rich_workflow_client()
     runs = client.get("/api/v1/workflows", headers={"Authorization": "Bearer tok"})
     assert runs.status_code == 200
     items = runs.json()["items"]
     assert items[0]["display_name"] == "SAP IS-U → Consumer"
-    assert items[0]["category"] == "CONNECTION_SYNC"
+    assert items[0]["tags"] == ["master-data"]
     assert items[0]["trigger_label"] == "Manual"
-    assert items[1]["display_name"] == "Real-Time Outage Processing"
-    assert items[1]["category"] == "BUSINESS"
+    assert items[1]["display_name"] == "Real-Time Outage Detection (HES → OMS)"
+    assert items[1]["tags"] == ["outage"]
     assert items[1]["trigger_label"] == "Stream"
 
 
 @pytest.mark.unit
-def test_workflow_list_filters_by_business_category() -> None:
+def test_workflow_list_filters_by_solution_tag() -> None:
     client = _build_rich_workflow_client()
-    business_only = client.get(
-        "/api/v1/workflows?category=BUSINESS",
+    outage_only = client.get(
+        "/api/v1/workflows?tag=outage",
         headers={"Authorization": "Bearer tok"},
     )
-    assert business_only.status_code == 200
-    assert [i["workflow_type"] for i in business_only.json()["items"]] == [
+    assert outage_only.status_code == 200
+    assert [i["workflow_type"] for i in outage_only.json()["items"]] == [
         "energy.OutageBatchWorkflow"
     ]
 
@@ -315,4 +321,4 @@ def test_workflow_schedules_enrich_connection_sync_metadata() -> None:
     schedules = client.get("/api/v1/workflows/schedules", headers={"Authorization": "Bearer tok"})
     assert schedules.status_code == 200
     assert schedules.json()["items"][0]["display_name"] == "SAP IS-U → Consumer"
-    assert schedules.json()["items"][0]["category"] == "CONNECTION_SYNC"
+    assert schedules.json()["items"][0]["tags"] == ["master-data"]

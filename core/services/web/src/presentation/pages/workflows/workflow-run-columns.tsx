@@ -8,12 +8,7 @@ import {
 import type { ColumnDef } from '@tanstack/react-table';
 import { CalendarClock, ChevronRight, Play, Zap } from 'lucide-react';
 import { type WorkflowExecutionSummary, WorkflowExecutionStatus } from '../../../domain';
-import {
-  formatDurationCompact,
-  mapOpsStatusTone,
-  resolveWorkflowCategoryChip,
-} from '../../shared';
-import { formatCategoryLabel } from './workflow-helpers';
+import { formatDurationCompact, getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
 
 export function getWorkflowRunRowClassName(run: WorkflowExecutionSummary): string | undefined {
   if (
@@ -37,39 +32,42 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
       cell: ({ row }) => {
         const run = row.original;
         const primaryName = run.displayName ?? run.workflowType;
-        const chip = resolveWorkflowCategoryChip(run.category);
         return (
-          <div className="flex min-w-0 max-w-96 items-center gap-3">
-            <span
-              className={`inline-flex h-6 min-w-11 shrink-0 items-center justify-center rounded-md border px-2 font-mono text-[0.6875rem] font-semibold ${chip.className}`}
+          <div className="min-w-0 max-w-96 space-y-0.5">
+            <div
+              title={`${primaryName} (${run.workflowType})`}
+              className="truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
             >
-              {chip.code}
-            </span>
-            <div className="min-w-0 space-y-0.5">
-              <div
-                title={`${primaryName} (${run.workflowType})`}
-                className="truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
-              >
-                {primaryName}
-              </div>
-              {run.targetSummary ? (
-                <div title={run.workflowId} className="truncate text-xs text-muted-foreground">
-                  {run.targetSummary}
-                </div>
-              ) : null}
+              {primaryName}
             </div>
+            {run.targetSummary ? (
+              <div title={run.workflowId} className="truncate text-xs text-muted-foreground">
+                {run.targetSummary}
+              </div>
+            ) : null}
           </div>
         );
       },
     },
     {
-      accessorKey: 'category',
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Category & Queue" />,
+      accessorKey: 'tags',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Tags & Queue" />,
       cell: ({ row }) => (
-        <div className="min-w-0 space-y-0.5 whitespace-nowrap">
-          <div className="text-sm font-medium text-foreground">
-            {formatCategoryLabel(row.original.category)}
-          </div>
+        <div className="min-w-0 space-y-1 whitespace-nowrap">
+          {row.original.tags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {row.original.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )}
           <div className="font-mono text-xs text-muted-foreground">{row.original.taskQueue}</div>
         </div>
       ),

@@ -89,6 +89,16 @@ export function useCockpitNavigate(): CockpitNavigateFn {
         case '/workflows':
           void navigate({ to: '/workflows' });
           return;
+        case '/workflows/definitions/$workflowType':
+          void navigate({
+            to: '/workflows/definitions/$workflowType',
+            params: { workflowType: target.workflowType },
+            search: {
+              ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+              ...(target.entityId ? { entityId: target.entityId } : {}),
+            },
+          });
+          return;
         case '/workflows/$workflowId':
           void navigate({
             to: '/workflows/$workflowId',

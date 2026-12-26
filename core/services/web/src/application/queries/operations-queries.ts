@@ -41,10 +41,12 @@ export function usePipelines(): PlatformResultQueryView<readonly PipelineSummary
 
 export function useBatches(
   params?: ListBatchesParams,
+  options?: { readonly enabled?: boolean },
 ): PlatformResultQueryView<OpsPage<BatchManifest>> {
   return useScopedResultQuery({
     queryKey: (orgUnitId, subject) => opsQueryKeys.batches(orgUnitId, subject, params),
     queryFn: (repo, signal) => repo.listBatches(params, signal),
+    enabled: options?.enabled,
     staleMs: 15_000,
     keepPrevious: true,
   });
@@ -93,10 +95,12 @@ export function useBatchQuarantine(
 
 export function useExtractions(
   params?: ListExtractionsParams,
+  options?: { readonly enabled?: boolean },
 ): PlatformResultQueryView<OpsPage<ExtractionJob>> {
   return useScopedResultQuery({
     queryKey: (orgUnitId, subject) => opsQueryKeys.extractions(orgUnitId, subject, params),
     queryFn: (repo, signal) => repo.listExtractions(params, signal),
+    enabled: options?.enabled,
     staleMs: 10_000,
     keepPrevious: true,
   });

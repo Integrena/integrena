@@ -74,9 +74,19 @@ from connections.resolver import (
     find_active_connection,
     resolve_active_connection,
 )
+from connections.sync_ids import (
+    CONNECTION_SYNC_TAG,
+    SYNC_SCHEDULE_ID_PREFIX,
+    SYNC_WORKFLOW_ID_PREFIX,
+    schedule_id_for,
+    sync_workflow_id_prefix_for,
+)
 
 __all__ = [
+    "CONNECTION_SYNC_TAG",
     "PLATFORM_CONNECTOR_CATALOG",
+    "SYNC_SCHEDULE_ID_PREFIX",
+    "SYNC_WORKFLOW_ID_PREFIX",
     "BrokerSaslMechanism",
     "ConnectionAuthType",
     "ConnectionEntityConfig",
@@ -131,7 +141,9 @@ __all__ = [
     "resolve_active_connection",
     "resolve_broker_connection_auth",
     "resolve_connection_auth",
+    "schedule_id_for",
     "sync_run_to_domain",
     "sync_run_to_record",
+    "sync_workflow_id_prefix_for",
     "validate_connection_endpoint_format",
 ]

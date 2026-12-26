@@ -1,69 +1,27 @@
 import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
-import {
-  type WorkflowActionResult,
-  type WorkflowCatalogItem,
-  WorkflowCategory,
-  type WorkflowExecutionDetail,
-  type WorkflowExecutionPage,
-  type WorkflowExecutionSummary,
-  type WorkflowSchedulePage,
-  type WorkflowScheduleSummary,
-  WorkflowTriggerKind,
+import type {
+  WorkflowActionResult,
+  WorkflowCatalogItem,
+  WorkflowExecutionDetail,
+  WorkflowExecutionPage,
+  WorkflowExecutionSummary,
+  WorkflowSchedulePage,
+  WorkflowScheduleSummary,
 } from '../../domain';
-import type { ListWorkflowsParams } from '../../ports';
+import type { ListSchedulesParams, ListWorkflowsParams } from '../../ports';
 import { SEED_DELIVERIES } from '../seed-fixtures';
 import type { InMemoryRepoContext } from './context';
+import {
+  SEED_WORKFLOW_CATALOG,
+  SEED_WORKFLOW_EXECUTIONS,
+  SEED_WORKFLOW_SCHEDULES,
+} from './workflows-fixtures';
 
 export class InMemoryWorkflowsStore {
   private readonly ctx: InMemoryRepoContext;
 
-  private workflowsData: WorkflowExecutionSummary[] = [
-    {
-      workflowId: 'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
-      runId: 'run-wf-001',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
-      displayName: 'SAP IS-U → Meter Assets',
-      category: WorkflowCategory.CONNECTION_SYNC,
-      triggerLabel: 'Scheduled',
-      targetSummary: 'sap_isu · Meter Asset',
-      status: 'COMPLETED',
-      taskQueue: 'default',
-      startTimeUtc: '2026-12-11T06:00:00Z',
-      closeTimeUtc: '2026-12-11T06:00:04Z',
-      executionDurationMs: 4120,
-      historyLength: 14,
-    },
-    {
-      workflowId: 'outage-esc:FDR-NORTH-12',
-      runId: 'run-wf-002',
-      workflowType: 'energy.OutageEscalationSweepWorkflow',
-      displayName: 'Outage Escalation Sweep',
-      category: WorkflowCategory.BUSINESS,
-      triggerLabel: 'Scheduled',
-      targetSummary: 'Feeder FDR-NORTH-12',
-      status: 'RUNNING',
-      taskQueue: 'critical',
-      startTimeUtc: '2026-12-11T06:30:00Z',
-      closeTimeUtc: null,
-      executionDurationMs: null,
-      historyLength: 18,
-    },
-  ];
-
-  private schedulesData: WorkflowScheduleSummary[] = [
-    {
-      scheduleId: 'sched:sap-isu:meter-assets',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
-      displayName: 'SAP IS-U → Meter Assets',
-      category: WorkflowCategory.CONNECTION_SYNC,
-      targetSummary: 'sap_isu · Meter Asset',
-      paused: false,
-      notes: null,
-      cadenceLabel: 'Every 15m',
-      nextActionUtc: '2026-12-11T07:45:00Z',
-      recentActionCount: 12,
-    },
-  ];
+  private workflowsData: WorkflowExecutionSummary[] = [...SEED_WORKFLOW_EXECUTIONS];
+  private schedulesData: WorkflowScheduleSummary[] = [...SEED_WORKFLOW_SCHEDULES];
 
   constructor(ctx: InMemoryRepoContext) {
     this.ctx = ctx;
@@ -72,42 +30,7 @@ export class InMemoryWorkflowsStore {
   public async listWorkflowCatalog(): Promise<Result<readonly WorkflowCatalogItem[], ApiProblem>> {
     const forced = this.ctx.consumeForcedError<readonly WorkflowCatalogItem[]>();
     if (forced) return forced;
-    return ok([
-      {
-        workflowType: 'energy.OutageBatchWorkflow',
-        displayName: 'Real-Time Outage Processing',
-        category: WorkflowCategory.BUSINESS,
-        triggerKind: WorkflowTriggerKind.STREAM,
-        taskQueue: 'critical',
-        description:
-          'Ingests HES outage telemetry micro-batches, enriches topology, and delivers clustered alerts to OMS.',
-        latestRunId: null,
-        latestRunStatus: null,
-        latestRunStartedAtUtc: null,
-      },
-      {
-        workflowType: 'energy.OutageEscalationSweepWorkflow',
-        displayName: 'Outage Escalation Sweep',
-        category: WorkflowCategory.BUSINESS,
-        triggerKind: WorkflowTriggerKind.SCHEDULED,
-        taskQueue: 'critical',
-        description: 'Sweeps overdue open outages and escalates unresolved feeder incidents.',
-        latestRunId: 'outage-esc:FDR-NORTH-12',
-        latestRunStatus: 'RUNNING',
-        latestRunStartedAtUtc: '2026-12-11T06:30:00Z',
-      },
-      {
-        workflowType: 'energy.ConnectionEntitySyncWorkflow',
-        displayName: 'Connection Entity Sync',
-        category: WorkflowCategory.CONNECTION_SYNC,
-        triggerKind: WorkflowTriggerKind.SCHEDULED,
-        taskQueue: 'default',
-        description: 'Syncs canonical entities from configured utility connections.',
-        latestRunId: 'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
-        latestRunStatus: 'COMPLETED',
-        latestRunStartedAtUtc: '2026-12-11T06:00:00Z',
-      },
-    ]);
+    return ok(SEED_WORKFLOW_CATALOG);
   }
 
   public async listWorkflows(
@@ -117,7 +40,10 @@ export class InMemoryWorkflowsStore {
     if (forced) return forced;
     let items = [...this.workflowsData];
     if (params?.status) items = items.filter((w) => w.status === params.status);
-    if (params?.category) items = items.filter((w) => w.category === params.category);
+    if (params?.tag) {
+      const normalized = params.tag.trim().toLowerCase();
+      items = items.filter((w) => w.tags.some((t) => t.trim().toLowerCase() === normalized));
+    }
     if (params?.taskQueue) items = items.filter((w) => w.taskQueue === params.taskQueue);
     if (params?.workflowType) items = items.filter((w) => w.workflowType === params.workflowType);
     if (params?.workflowIdPrefix) {
@@ -162,6 +88,7 @@ export class InMemoryWorkflowsStore {
       ],
       historyTruncated: false,
       totalHistoryLength: found.historyLength,
+      traceId: 'ig_trc_wf_001',
       correlationId: found.workflowId,
       rawEvent: {
         id: 'ig_raw_wf_001',
@@ -171,6 +98,7 @@ export class InMemoryWorkflowsStore {
         payloadSha256: 'a'.repeat(64),
         payloadBytes: 512,
         bronzeUri: null,
+        traceId: 'ig_trc_wf_001',
         correlationId: found.workflowId,
         httpStatusCode: 200,
         requestPayloadJson: {
@@ -245,10 +173,19 @@ export class InMemoryWorkflowsStore {
     return ok({ status: 'TERMINATED', resourceId: workflowId, auditLogId: 'ig_aud_term' });
   }
 
-  public async listWorkflowSchedules(): Promise<Result<WorkflowSchedulePage, ApiProblem>> {
+  public async listWorkflowSchedules(
+    params?: ListSchedulesParams,
+  ): Promise<Result<WorkflowSchedulePage, ApiProblem>> {
     const forced = this.ctx.consumeForcedError<WorkflowSchedulePage>();
     if (forced) return forced;
-    return ok({ items: [...this.schedulesData], nextPageToken: null });
+    let items = [...this.schedulesData];
+    if (params?.workflowType) {
+      items = items.filter((s) => s.workflowType === params.workflowType);
+    }
+    if (params?.scheduleId) {
+      items = items.filter((s) => s.scheduleId === params.scheduleId);
+    }
+    return ok({ items, nextPageToken: null });
   }
 
   public async pauseSchedule(
