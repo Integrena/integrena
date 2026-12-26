@@ -120,7 +120,10 @@ async def test_sqlalchemy_generic_entity_store_queries_pg(
             )
         ).unwrap()
         assert detail.data["meter_serial"] == seed.meter_serial
-        assert detail.lineage["meter_serial"] == seed.meter_serial
+        context_items = detail.lineage["context_items"]
+        assert isinstance(context_items, list)
+        context_by_key = {item["key"]: item for item in context_items if isinstance(item, dict)}
+        assert context_by_key["service_point_code"]["value"] == seed.sp_id
 
         orphans = (await svc.get_orphan_quality_report()).unwrap()
         assert len(orphans.checks) == 5

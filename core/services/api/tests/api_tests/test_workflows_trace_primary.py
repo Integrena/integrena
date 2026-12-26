@@ -11,9 +11,9 @@ from api.main import create_app
 from api.ports import ApiRuntime
 from authz import PlatformCapability
 from config import RuntimeSettings
-from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus
+from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
 from http_api import WorkflowPipelineContext
-from seedwork import ConnectionProtocol, DomainError, NotFoundError, Result, TransientError
+from seedwork import DomainError, NotFoundError, Result, TransientError
 from temporal import WorkflowExecutionDetail
 
 from ._workflow_test_fakes import StubAuthzRuntime, StubOpsStore, StubWorkflowOps
@@ -39,7 +39,7 @@ def _durable_trace_context() -> WorkflowPipelineContext:
         id="ig_dlv_trace_001",
         idempotency_key="idem:trace:001",
         target_system="downstream_app",
-        transport=ConnectionProtocol.REST,
+        transport=DeliveryTransport.REST,
         entity_type="BATCH",
         entity_id="ig_bat_001",
         contains_pii=False,
