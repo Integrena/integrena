@@ -205,12 +205,10 @@ class RuntimeSettings:
             local_default="localhost:7233",
             is_local=is_local,
         )
-        kafka_bootstrap_servers = require_env(
-            env_map,
-            "INTEGRENA_KAFKA_BOOTSTRAP_SERVERS",
-            local_default="localhost:19092",
-            is_local=is_local,
-        )
+        if "INTEGRENA_KAFKA_BOOTSTRAP_SERVERS" in env_map:
+            kafka_bootstrap_servers = env_map["INTEGRENA_KAFKA_BOOTSTRAP_SERVERS"].strip()
+        else:
+            kafka_bootstrap_servers = "localhost:19092" if is_local else ""
         object_store_endpoint = require_env(
             env_map,
             "INTEGRENA_OBJECT_STORE_ENDPOINT",

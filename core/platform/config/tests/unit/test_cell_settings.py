@@ -203,3 +203,30 @@ def test_runtime_settings_rejects_invalid_db_max_overflow() -> None:
         RuntimeSettings.from_env({"INTEGRENA_ENV": "local", "INTEGRENA_DB_MAX_OVERFLOW": "-1"})
     with pytest.raises(ValueError, match="INTEGRENA_DB_MAX_OVERFLOW"):
         RuntimeSettings.from_env({"INTEGRENA_ENV": "local", "INTEGRENA_DB_MAX_OVERFLOW": "abc"})
+
+
+@pytest.mark.unit
+def test_runtime_settings_allows_omitted_kafka_bootstrap_servers_in_prod() -> None:
+    settings = RuntimeSettings.from_env(
+        {
+            "INTEGRENA_ENV": "prod",
+            "INTEGRENA_INSTANCE_ID": "rural-coop-t0",
+            "INTEGRENA_DATABASE_URL": "postgresql+asyncpg://app@pg.internal:5432/integrena",
+            "INTEGRENA_TEMPORAL_ADDRESS": "temporal.internal:7233",
+            "INTEGRENA_OBJECT_STORE_ENDPOINT": "https://storage.internal:9000",
+            "INTEGRENA_OBJECT_STORE_BUCKET": "coop-integrena-prod",
+            "INTEGRENA_OIDC_ISSUER_URL": "https://id.example.com",
+            "INTEGRENA_OIDC_JWKS_URI": "https://id.example.com/.well-known/jwks.json",
+            "INTEGRENA_OIDC_AUDIENCE": "integrena-api",
+            "INTEGRENA_SECRETS_DIR": "/var/run/integrena/secrets",
+        }
+    )
+    assert settings.kafka_bootstrap_servers == ""
+
+
+@pytest.mark.unit
+def test_runtime_settings_respects_explicit_empty_kafka_bootstrap_servers_in_local() -> None:
+    settings = RuntimeSettings.from_env(
+        {"INTEGRENA_ENV": "local", "INTEGRENA_KAFKA_BOOTSTRAP_SERVERS": ""}
+    )
+    assert settings.kafka_bootstrap_servers == ""

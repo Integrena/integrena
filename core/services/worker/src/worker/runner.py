@@ -28,6 +28,7 @@ from worker.cli import (
     WorkerTierOption,
     parse_worker_cli_args,
 )
+from worker.config_validation import validate_stream_worker_startup_config
 from worker.dependencies import (
     build_kafka_security_config,
     validate_worker_startup_config,
@@ -90,7 +91,7 @@ def main(
             else "stream-all"
         )
         if options.check_config:
-            validate_worker_startup_config(
+            validate_stream_worker_startup_config(
                 settings,
                 environ=environ,
                 worker_modules=resolved_modules,
