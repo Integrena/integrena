@@ -414,9 +414,9 @@ To test **Billing Profile — HESDB Read** end-to-end inside local `kind-integre
 
 ```mermaid
 flowchart LR
-    subgraph SimNS["Namespace: integrena-simulators (Local-Only Overlay)"]
+    subgraph SimNS["Namespace: integrena-gridtwin (Local-Only Overlay)"]
         Verifier["mdms-profile-verifier"]
-        ZonosSim["integrena-simulators:9100<br/>POST /api/dbread/profiles/read<br/>(emits sample-db-read-profiles.json shape)"]
+        ZonosSim["integrena-gridtwin:9100<br/>POST /api/dbread/profiles/read<br/>(emits sample-db-read-profiles.json shape)"]
     end
     subgraph CellNS["Namespace: integrena-cell (Production Chart)"]
         API["integrena-api"]
@@ -449,7 +449,7 @@ flowchart LR
    - HTTP contract tests for `202` accepted, `202` idempotent replay (including recovery after simulated Temporal `503` on attempt 1), `400` MDMS envelope on malformed JSON & validation errors (verifying zero FastAPI `422` leak), `401`/`403` fail-closed AuthZ, `409` conflicting duplicate `requestId`, `413` bulk cap, and `503` unwired store.
 3. **Layer 3 (Temporal Time-Skipping & Replayer Determinism):**
    - `WorkflowEnvironment.start_time_skipping()` testing: immediate `SUCCESS`, `FAIL_ONCE_THEN_OK` (15-min virtual sleep retry), retry exhaustion (`FAILED`), hard expiry (`EXPIRED`), stale `DISPATCHING` lease reclaim, and `continue_as_new`.
-   - Archived golden history in `simulators/fixtures/temporal_histories/` passing `simulators.replay_gate.cli`.
+   - Archived golden history in `apps/gridtwin/tests/fixtures/temporal_histories/` passing `gridtwin.replay_gate.cli`.
 4. **Layer 4 (PostgreSQL 16 `SAVEPOINT` Integration):**
    - Atomic `UNIQUE (source_system, request_id)` replay & `409` conflict, 1,000-row chunked inserts, O(log N) keyset due-chunk & stale-lease reclaim queries, `DeliveryExecutionRequest` JSON-array + `JsonDict` audit wrapper persistence, and `SqlAlchemyGenericEntityStore` listing (`connection_scoped=False`).
 5. **Layer 5 (Live Local `kind` K8s E2E):**

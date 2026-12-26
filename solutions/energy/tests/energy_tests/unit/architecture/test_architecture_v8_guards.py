@@ -95,6 +95,7 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         _REPO_ROOT / "core" / "control-plane" / "tests",
         _REPO_ROOT / "core" / "platform" / "correlation" / "tests",
         _REPO_ROOT / "apps" / "sample_saas" / "tests",
+        _REPO_ROOT / "apps" / "gridtwin" / "tests",
         _REPO_ROOT / "connectors" / "tests",
         _REPO_ROOT / "core" / "services" / "api" / "tests",
         _REPO_ROOT / "core" / "services" / "worker" / "tests",
@@ -163,6 +164,8 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         _REPO_ROOT / "core" / "control-plane" / "tests",
         _REPO_ROOT / "apps" / "sample_saas" / "src",
         _REPO_ROOT / "apps" / "sample_saas" / "tests",
+        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "domain",
+        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "world",
         _REPO_ROOT / "core" / "services" / "api" / "tests" / "api_tests",
         _REPO_ROOT / "core" / "services" / "worker" / "src",
         _REPO_ROOT / "core" / "services" / "worker" / "tests",
@@ -234,7 +237,7 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
 @pytest.mark.unit
 def test_repository_tests_forbid_conjoined_names() -> None:
     violations: list[str] = []
-    for root_name in ("core", "solutions", "apps", "simulators", "scripts"):
+    for root_name in ("core", "solutions", "apps", "scripts"):
         root_dir = _REPO_ROOT / root_name
         if not root_dir.is_dir():
             continue
@@ -257,12 +260,17 @@ def test_repository_tests_forbid_conjoined_names() -> None:
 @pytest.mark.unit
 def test_solutions_use_only_business_notify_function() -> None:
     violations: list[str] = []
+    replay_gate_root = _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "replay_gate"
     for root_name in ("solutions", "apps"):
         root_dir = _REPO_ROOT / root_name
         if not root_dir.is_dir():
             continue
         for py_file in sorted(root_dir.rglob("*.py")):
-            if "__pycache__" in py_file.parts or "tests" in py_file.parts:
+            if (
+                "__pycache__" in py_file.parts
+                or "tests" in py_file.parts
+                or py_file.is_relative_to(replay_gate_root)
+            ):
                 continue
             rel = py_file.relative_to(_REPO_ROOT)
             tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))

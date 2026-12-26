@@ -342,9 +342,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph SimNS["Namespace: integrena-simulators (Local-Only Overlay)"]
+    subgraph SimNS["Namespace: integrena-gridtwin (Local-Only Overlay)"]
         Verifier["mdms-profile-verifier"]
-        ZonosSim["integrena-simulators:9100<br/>POST /api/meter/profiles/read"]
+        ZonosSim["integrena-gridtwin:9100<br/>POST /api/meter/profiles/read"]
     end
     subgraph CellNS["Namespace: integrena-cell (Production Chart)"]
         API["integrena-api"]
@@ -370,7 +370,7 @@ flowchart LR
 ### 5-Layer Verification Scenarios
 1. **L1 Pure Unit (`>= 90%` domain):** `(BILLING_PROFILE, Meter)` window validation (`startDate < endDate`), all 5 retry/expiry rules, `METER_NOT_REACHABLE` / `METER_RESPONSE_TIMEOUT` retryability, `OBIS` dotted normalization.
 2. **L2 Contract & Golden:** `responseFrom == "Meter"`, multi-cycle `profileData` with independent MD `capturedDateTime` (`1.0.1.6.0.255` / `1.0.9.6.0.255`), HTTP `202` (including post-`503` replay recovery)/`400` MDMS envelope/`401`/`403`/`409`/`413`/`503`.
-3. **L3 Temporal Time-Skipping & Replayer:** Virtual sleep retry after `METER_NOT_REACHABLE`, stale `DISPATCHING` lease reclaim, hard-deadline `EXPIRED` with stale-response suppression, and archived golden history verified by `simulators.replay_gate.cli`.
+3. **L3 Temporal Time-Skipping & Replayer:** Virtual sleep retry after `METER_NOT_REACHABLE`, stale `DISPATCHING` lease reclaim, hard-deadline `EXPIRED` with stale-response suppression, and archived golden history verified by `gridtwin.replay_gate.cli`.
 4. **L4 PG16 `SAVEPOINT` Integration:** Atomic replay/`409`, 1K chunked inserts, keyset chunk fetch & lease reclaim, `DeliveryExecutionRequest` JSON-array + `JsonDict` audit wrapper, and Data Explorer listing (`connection_scoped=False`).
 5. **L5 Live `kind-integrena-local` E2E:** Bulk request across chaos devices (`OK`, `FAIL_ONCE_THEN_OK`, `UNREACHABLE`, `TIMEOUT`, `PARTIAL_DATA`, `DEVICE_NOT_FOUND`, `EXPIRED`) verifying `requested == terminal_received`, `responseFrom == "Meter"`, zero duplicates, Bronze WORM artifacts, and OpenObserve traces.
 

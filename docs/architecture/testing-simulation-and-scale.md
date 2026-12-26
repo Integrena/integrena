@@ -13,7 +13,7 @@
 | **Layer 2: Golden-File Parser Contract Tests** | `pytest` + Polars/PyArrow against real sanitized vendor payloads | <5 sec | Exact parsing & Quarantine behavior on real Landis+Gyr CMEP, Itron MultiSpeak XML, **ZONOS DLMS/OBIS JSON** (`ZONOS_sample_DBReadfor_Profiles.json`), Siemens EnergyIP XML/NDJSON, malformed UTF-8, and duplicate/revised records. |
 | **Layer 3: Temporal Workflow Time-Skipping & Replay Tests** | `WorkflowEnvironment.start_time_skipping()` + `temporalio.worker.Replayer` | <5 sec | Tests **6-hour MDM extract SLA timeouts**, per-HES Child Workflows, out-of-order async signals, live `@workflow.query` progress, AND **NonDeterminism regression checks** against exported production histories in CI. |
 | **Layer 4: Narrow Integration Tests** | Real local PostgreSQL 16 (nested `SAVEPOINT` rollbacks) + Redpanda + MinIO S3 + Polaris Iceberg REST (and optional ClickHouse container) | <30 sec | SQLAlchemy explicit mappers, SCD-2 meter-swap joins, `ck_batch_zero_loss` DB constraint, `delivery_ledger` two-phase idempotency, Iceberg/ClickHouse `SilverReadingsSinkPort` contract parity, FastAPI OIDC/RBAC fail-closed `503`. |
-| **Layer 5: Scale, Soak & Outage-Burst Chaos Verification** | `simulators/` (`outage_burst_bench`) + `utility-reference-sandbox` on a Kubernetes Utility Cell | 15–30 min (release gate) | Proves 10M-meter / 1B-interval throughput, bounded worker RAM (<2 GB), zero data loss on worker `SIGKILL`, and **<5s Outage Burst SLA during simultaneous 50M-row billing backfill**. |
+| **Layer 5: Scale, Soak & Outage-Burst Chaos Verification** | `apps/gridtwin/` (`outage_burst_bench`) + `utility-reference-sandbox` on a Kubernetes Utility Cell | 15–30 min (release gate) | Proves 10M-meter / 1B-interval throughput, bounded worker RAM (<2 GB), zero data loss on worker `SIGKILL`, and **<5s Outage Burst SLA during simultaneous 50M-row billing backfill**. |
 
 ---
 
@@ -36,7 +36,7 @@ Every core release (`integrena`) MUST pass these exact automated test cases:
 
 ---
 
-## 3. Built-In Utility Simulator Suite (`simulators/`)
+## 3. Built-In Utility Simulator Suite (`apps/gridtwin/`)
 
 Included inside `integrena` so engineers and CI never depend on live utility networks:
 
@@ -52,12 +52,12 @@ Included inside `integrena` so engineers and CI never depend on live utility net
 
 ### Python (`integrena` & `utility-<customer>`)
 1. `uv run ruff check .` & `uv run ruff format --check .` (zero warnings, zero file-level `# ruff: noqa`)
-2. `uv run mypy platform solutions apps simulators scripts migrations` (`--strict`, zero `# type: ignore`, zero `typing.Any`)
-3. `uv run tach check` (strict 29-package 2-layer DAG + AST cross-package DAG, pure-domain, Option B engine purity, cloud-agnostic, and no-logging guards)
-4. `semgrep --config=.semgrep/integrena-rules.yml --error platform solutions apps simulators scripts migrations` (enterprise static security & architecture analysis)
+2. `uv run mypy core connectors solutions apps scripts migrations` (`--strict`, zero `# type: ignore`, zero `typing.Any`)
+3. `uv run tach check` (strict 3-root Option A DAG + AST cross-package DAG, pure-domain, cloud-agnostic, and no-logging guards)
+4. `semgrep --config=.semgrep/integrena-rules.yml --error core connectors solutions apps scripts migrations` (enterprise static security & architecture analysis)
 5. `pytest -W error::ResourceWarning` Pyramid Markers (`unit`, `narrow_integration`, `integration`, `e2e`) with **Enforced Per-Package Coverage Thresholds (`scripts/check_coverage.py`)**:
-   * **Pure Business Logic (`platform/seedwork`, `platform/authz/domain`, `solutions/energy/canonical`):** **≥ 90%**
-   * **All Other Core Packages (`platform/*`, `solutions/energy/{store,ami,connectors,workflows}`, `apps/{api,worker}`, `simulators`):** **≥ 80%**
+   * **Pure Business Logic (`core/platform/seedwork`, `core/platform/authz/domain`, `solutions/energy/domain/models`, `apps/gridtwin/src/gridtwin/domain`):** **≥ 90%**
+   * **All Other Core & App Packages (`core/platform/*`, `solutions/energy/*`, `core/services/{api,worker}`, `apps/gridtwin`):** **≥ 80%**
    * **Utility Customer Repos (`utility-<customer>`):** **≥ 85%**
 6. **OCI Docker Build + Trivy CRITICAL CVE Scan** (`Dockerfile.runtime`, `Dockerfile.api`, `utility-<customer>/Dockerfile`) + **Trivy K8s Misconfiguration Scan** (`infra`).
 

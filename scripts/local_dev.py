@@ -1067,7 +1067,7 @@ def format_ready_summary(env_vars: Mapping[str, str] | None = None) -> str:
             "",
             f"  Cockpit Web UI:         {web_url}",
             f"  Operations API Docs:    {api_url}/docs",
-            "  Utility Simulators:     http://127.0.0.1:9100",
+            "  GridTwin Virtual Utility: http://127.0.0.1:9100",
             "  RustFS Console:         http://localhost:9001  (rustfsadmin / rustfsadmin)",
             f"  Keycloak OIDC (Local):  {oidc_url}  (admin / admin_local)",
             f"  OpenObserve (:obs):     {oo_url}  (root@integrena.local / integrena_local)",

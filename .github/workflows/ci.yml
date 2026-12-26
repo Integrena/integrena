@@ -71,7 +71,6 @@ jobs:
               - 'core/services/api/**'
               - 'core/services/worker/**'
               - 'solutions/**'
-              - 'simulators/**'
               - 'migrations/**'
               - 'scripts/**'
               - 'apps/**'
@@ -86,7 +85,7 @@ jobs:
               - 'core/services/web/**'
               - 'core/services/api/package.json'
               - 'core/services/worker/package.json'
-              - 'simulators/package.json'
+              - 'apps/gridtwin/package.json'
             docker_runtime:
               - 'docker/Dockerfile.runtime'
               - '.dockerignore'
@@ -100,7 +99,7 @@ jobs:
               - 'migrations/**'
               - 'apps/sample_saas/pyproject.toml'
               - 'core/services/api/pyproject.toml'
-              - 'simulators/pyproject.toml'
+              - 'apps/gridtwin/pyproject.toml'
             docker_api:
               - 'docker/Dockerfile.api'
               - '.dockerignore'
@@ -254,13 +253,13 @@ jobs:
           uv run ruff format --check .
 
       - name: Strict Type Check (mypy)
-        run: uv run mypy core connectors solutions simulators scripts migrations
+        run: uv run mypy core connectors solutions apps scripts migrations
 
       - name: Architecture Boundary Check (tach)
         run: uv run tach check
 
       - name: Enterprise & Cloud-Agnostic Static Analysis (Semgrep)
-        run: uv run --with "semgrep==${SEMGREP_VERSION}" semgrep --metrics=off --config=.semgrep/integrena-rules.yml --error core connectors solutions simulators scripts migrations
+        run: uv run --with "semgrep==${SEMGREP_VERSION}" semgrep --metrics=off --config=.semgrep/integrena-rules.yml --error core connectors solutions apps scripts migrations
 
   test-pyramid:
     name: Unit + Postgres Narrow Integration & Coverage Gate (>=90% Domain / >=80% Packages)
@@ -312,7 +311,7 @@ jobs:
           uv run python scripts/check_coverage.py
 
       - name: Temporal Replay Non-Determinism CI Gate (Golden Histories)
-        run: uv run python -m simulators.replay_gate.cli --history-dir simulators/fixtures/temporal_histories --require-all-workflows
+        run: uv run python -m gridtwin.replay_gate.cli --history-dir apps/gridtwin/tests/fixtures/temporal_histories --require-all-workflows
 
   web-quality:
     name: Lint, Typecheck, Test & Build (@integrena/ui + @integrena/web)

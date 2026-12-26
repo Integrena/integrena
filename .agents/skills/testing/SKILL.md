@@ -17,12 +17,12 @@ All global laws in `.agents/AGENTS.md` apply automatically. Tests are first-clas
    - Validate HTTP/Zod wire schemas, FastAPI OpenAPI route-surface parity (`(method, path, tags, operationId)`), static-before-parameterized route precedence, and fail-closed platform-only API/Worker boot contracts (`INTEGRENA_ENABLED_MODULES=''`).
 3. **Layer 3 — Temporal Time-Skipping & `Replayer` Determinism Gates:**
    - Use `WorkflowEnvironment.start_time_skipping()` to test multi-hour SLA timeouts, continue-as-new, cancellation, and per-HES Child Workflows in milliseconds.
-   - Run `simulators.replay_gate.cli` (`temporalio.worker.Replayer`) against all archived workflow histories in CI to guarantee zero `NonDeterminismError` regressions.
+   - Run `gridtwin.replay_gate.cli` (`temporalio.worker.Replayer`) against all archived workflow histories in CI to guarantee zero `NonDeterminismError` regressions.
 4. **Layer 4 — Narrow Integration Tests (Real Local PostgreSQL + Nested `SAVEPOINT`s):**
    - Test SQLAlchemy repositories, CQRS query ports, and end-to-end API/store flows against real local PostgreSQL 16 inside nested `SAVEPOINT` rollbacks (`connection.begin_nested()` / `join_transaction_mode="create_savepoint"`), Redpanda, RustFS, Polaris Iceberg REST, and optional ClickHouse.
    - Zero physical writes left behind, zero `DELETE` cleanup workarounds, and zero dependence on global `seed.py` state — every fixture is self-contained.
 5. **Layer 5 — Scale, Outage Burst & Frontend Behavior Verification:**
-   - Run `simulators/outage_burst_bench` proving 10M-meter / 1B-interval throughput (`< 2 GB` RAM/pod) and `< 5s` Outage Burst SLA during simultaneous historical backfill.
+   - Run `apps/gridtwin/src/gridtwin/benchmarks` proving 10M-meter / 1B-interval throughput (`< 2 GB` RAM/pod) and `< 5s` Outage Burst SLA during simultaneous historical backfill.
    - Test React UI user-visible flows, form validation, error states, and capability gating in `vitest` using Testing Library accessible queries (`getByRole`, `getByLabelText`) — never brittle CSS selectors.
 
 ## Strict Test Architecture & Anti-GOD-Test Rules

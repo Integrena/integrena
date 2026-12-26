@@ -11,7 +11,7 @@ COPY core/services/web/package.json ./core/services/web/package.json
 # Manifest-only copies for pnpm frozen-lockfile workspace resolution (discarded before nginx runtime stage).
 COPY core/services/api/package.json ./core/services/api/package.json
 COPY core/services/worker/package.json ./core/services/worker/package.json
-COPY simulators/package.json ./simulators/package.json
+COPY apps/gridtwin/package.json ./apps/gridtwin/package.json
 
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/root/.local/share/pnpm/store

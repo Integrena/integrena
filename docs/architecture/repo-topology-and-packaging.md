@@ -65,10 +65,10 @@ integrena/
 ├── migrations/                      # Repo-root Utility Cell Alembic Composition Root
 ├── scripts/
 │   └── check_coverage.py            # Per-package branch+statement coverage gate (>=90% domain, >=80% all others)
-├── simulators/                      # Landis/Itron/ZONOS/Siemens/CIS/GIS/EAM/MDM/SAP/OMS simulators & 500K outage burst bench
+├── apps/gridtwin/                      # Landis/Itron/ZONOS/Siemens/CIS/GIS/EAM/MDM/SAP/OMS simulators & 500K outage burst bench
 ├── docker/
 │   ├── Dockerfile.runtime           # Base Python 3.13 OCI image for utility workers & migrator
-│   ├── Dockerfile.api               # Pre-built pure HTTP Energy Ops API image (excludes workflows/worker/pubsub/sftp/simulators)
+│   ├── Dockerfile.api               # Pre-built pure HTTP Energy Ops API image (excludes workflows/worker/pubsub/sftp/gridtwin)
 │   ├── Dockerfile.web               # Pre-built Nginx/Static Energy Ops UI image
 │   └── docker-compose.local.yml     # Postgres 16 + Temporal + Redpanda + RustFS + Polaris + ClickHouse + OpenObserve
 ├── pyproject.toml                   # uv workspace root (29 Python members) + ruff + mypy --strict + pytest

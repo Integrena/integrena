@@ -38,7 +38,7 @@ source_roots = [
     "core/services/api/src",
     "core/services/worker/src",
     "apps/sample_saas/src",
-    "simulators/src",
+    "apps/gridtwin/src",
 ]
 
 # =============================================================================
@@ -2510,7 +2510,19 @@ depends_on = [
 # =============================================================================
 
 [[modules]]
-path = "simulators.common"
+path = "gridtwin.domain"
+depends_on = ["seedwork", "energy.domain.models"]
+
+[[modules]]
+path = "gridtwin.chaos"
+depends_on = ["seedwork", "gridtwin.domain"]
+
+[[modules]]
+path = "gridtwin.world"
+depends_on = ["seedwork", "gridtwin.domain"]
+
+[[modules]]
+path = "gridtwin.systems.common"
 depends_on = [
     "seedwork",
     "security",
@@ -2518,10 +2530,13 @@ depends_on = [
     "http_client.retry",
     "connectors.runtime.outbound",
     "energy.domain.models",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
 ]
 
 [[modules]]
-path = "simulators.hes"
+path = "gridtwin.systems.hes"
 depends_on = [
     "seedwork",
     "storage",
@@ -2536,23 +2551,45 @@ depends_on = [
     "energy.use_cases.bulk_ami_extract.contracts",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.remote_disconnection.contracts",
-    "simulators.common",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
 ]
 
 [[modules]]
-path = "simulators.cis"
-depends_on = ["seedwork", "energy.domain.models", "simulators.common"]
+path = "gridtwin.systems.cis"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+]
 
 [[modules]]
-path = "simulators.gis"
-depends_on = ["seedwork", "simulators.common"]
+path = "gridtwin.systems.gis"
+depends_on = [
+    "seedwork",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+]
 
 [[modules]]
-path = "simulators.eam"
-depends_on = ["seedwork", "simulators.common"]
+path = "gridtwin.systems.eam"
+depends_on = [
+    "seedwork",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+]
 
 [[modules]]
-path = "simulators.mdm"
+path = "gridtwin.systems.mdm"
 depends_on = [
     "seedwork",
     "storage",
@@ -2563,15 +2600,37 @@ depends_on = [
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
-    "simulators.common",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
 ]
 
 [[modules]]
-path = "simulators.oms"
-depends_on = ["seedwork", "energy.domain.models", "simulators.common"]
+path = "gridtwin.systems.oms"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+]
 
 [[modules]]
-path = "simulators.control"
+path = "gridtwin.systems"
+depends_on = [
+    "gridtwin.systems.common",
+    "gridtwin.systems.hes",
+    "gridtwin.systems.cis",
+    "gridtwin.systems.gis",
+    "gridtwin.systems.eam",
+    "gridtwin.systems.mdm",
+    "gridtwin.systems.oms",
+]
+
+[[modules]]
+path = "gridtwin.control"
 depends_on = [
     "seedwork",
     "storage",
@@ -2580,17 +2639,20 @@ depends_on = [
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
-    "simulators.common",
-    "simulators.hes",
-    "simulators.cis",
-    "simulators.gis",
-    "simulators.eam",
-    "simulators.mdm",
-    "simulators.oms",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+    "gridtwin.systems.hes",
+    "gridtwin.systems.cis",
+    "gridtwin.systems.gis",
+    "gridtwin.systems.eam",
+    "gridtwin.systems.mdm",
+    "gridtwin.systems.oms",
 ]
 
 [[modules]]
-path = "simulators.replay_gate"
+path = "gridtwin.replay_gate"
 depends_on = [
     "seedwork",
     "runtime.worker",
@@ -2608,7 +2670,7 @@ depends_on = [
 ]
 
 [[modules]]
-path = "simulators.outage_burst_bench"
+path = "gridtwin.benchmarks"
 depends_on = [
     "seedwork",
     "delivery_ledger",
@@ -2628,13 +2690,16 @@ depends_on = [
     "energy.use_cases.outage_detection",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.outage_detection.ports",
-    "simulators.common",
-    "simulators.hes",
-    "simulators.oms",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems.common",
+    "gridtwin.systems.hes",
+    "gridtwin.systems.oms",
 ]
 
 [[modules]]
-path = "simulators"
+path = "gridtwin"
 depends_on = [
     "config",
     "storage",
@@ -2644,14 +2709,18 @@ depends_on = [
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
     "energy.mappers.parsers",
-    "simulators.common",
-    "simulators.hes",
-    "simulators.cis",
-    "simulators.gis",
-    "simulators.eam",
-    "simulators.mdm",
-    "simulators.oms",
-    "simulators.control",
-    "simulators.replay_gate",
-    "simulators.outage_burst_bench",
+    "gridtwin.domain",
+    "gridtwin.chaos",
+    "gridtwin.world",
+    "gridtwin.systems",
+    "gridtwin.systems.common",
+    "gridtwin.systems.hes",
+    "gridtwin.systems.cis",
+    "gridtwin.systems.gis",
+    "gridtwin.systems.eam",
+    "gridtwin.systems.mdm",
+    "gridtwin.systems.oms",
+    "gridtwin.control",
+    "gridtwin.replay_gate",
+    "gridtwin.benchmarks",
 ]

@@ -36,7 +36,7 @@ _FORBIDDEN_API_TOP_LEVEL_IMPORTS: frozenset[str] = frozenset(
         "pubsub",
         "sftp",
         "olap",
-        "simulators",
+        "gridtwin",
         "alembic",
     }
 )
@@ -48,7 +48,7 @@ _FORBIDDEN_CONNECTORS_TOP_LEVEL_IMPORTS: frozenset[str] = frozenset(
         "temporal",
         "pubsub",
         "sftp",
-        "simulators",
+        "gridtwin",
     }
 )
 _STDLIB_NAMES: frozenset[str] = frozenset(sys.stdlib_module_names) | {"__future__"}
