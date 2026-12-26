@@ -46,7 +46,47 @@ async def calendar_db_session() -> AsyncIterator[AsyncSession]:
 
 
 @pytest.mark.narrow_integration
-async def test_sqlalchemy_calendar_repository_crud_and_filters_pg(
+async def test_sqlalchemy_calendar_repository_crud_lifecycle_pg(
+    calendar_db_session: AsyncSession,
+) -> None:
+    repo = SqlAlchemyCalendarRepository(calendar_db_session)
+    now = datetime(2026, 7, 1, 10, 0, tzinfo=UTC)
+
+    created = OperationalCalendarEvent.create(
+        event_date=date(2026, 12, 25),
+        kind=CalendarEventKind.PUBLIC_HOLIDAY,
+        name="Winter Holiday PG Test",
+        scope_key="ZONE-A-TEST",
+        now_utc=now,
+    ).unwrap()
+    saved = (await repo.save(created)).unwrap()
+    assert saved.id == created.id
+
+    fetched = await repo.get_by_id(f"  {saved.id}  ")
+    assert fetched is not None
+    assert fetched.name == "Winter Holiday PG Test"
+    assert await repo.get_by_id("ig_cal_nonexistent_pg") is None
+
+    updated_event = replace(
+        saved,
+        name="Winter Holiday Extended",
+        kind=CalendarEventKind.OPERATIONAL_BLACKOUT,
+        event_date=date(2026, 12, 29),
+        is_active=False,
+    )
+    persisted_update = (await repo.save(updated_event)).unwrap()
+    assert persisted_update.name == "Winter Holiday Extended"
+    assert persisted_update.kind is CalendarEventKind.OPERATIONAL_BLACKOUT
+    assert persisted_update.event_date == date(2026, 12, 29)
+    assert persisted_update.is_active is False
+
+    assert (await repo.delete(saved.id)).unwrap() is True
+    assert await repo.get_by_id(saved.id) is None
+    assert (await repo.delete(saved.id)).unwrap() is False
+
+
+@pytest.mark.narrow_integration
+async def test_sqlalchemy_calendar_repository_query_filters_pg(
     calendar_db_session: AsyncSession,
 ) -> None:
     repo = SqlAlchemyCalendarRepository(calendar_db_session)
@@ -55,39 +95,33 @@ async def test_sqlalchemy_calendar_repository_crud_and_filters_pg(
     org_holiday = OperationalCalendarEvent.create(
         event_date=date(2026, 12, 25),
         kind=CalendarEventKind.PUBLIC_HOLIDAY,
-        name="Winter Holiday PG Test",
+        name="Winter Holiday Filter Test",
         now_utc=now,
     ).unwrap()
     zone_a = OperationalCalendarEvent.create(
         event_date=date(2026, 12, 26),
         kind=CalendarEventKind.EMERGENCY_MORATORIUM,
-        name="Zone A Moratorium PG Test",
+        name="Zone A Moratorium Filter Test",
         scope_key="ZONE-A-TEST",
         now_utc=now,
     ).unwrap()
     zone_b = OperationalCalendarEvent.create(
         event_date=date(2026, 12, 27),
         kind=CalendarEventKind.OPERATIONAL_BLACKOUT,
-        name="Zone B Blackout PG Test",
+        name="Zone B Blackout Filter Test",
         scope_key="ZONE-B-TEST",
         now_utc=now,
     ).unwrap()
     inactive_event = OperationalCalendarEvent.create(
         event_date=date(2026, 12, 28),
         kind=CalendarEventKind.OBSERVANCE,
-        name="Inactive Observance PG Test",
+        name="Inactive Observance Filter Test",
         is_active=False,
         now_utc=now,
     ).unwrap()
 
     for ev in (org_holiday, zone_a, zone_b, inactive_event):
-        saved = (await repo.save(ev)).unwrap()
-        assert saved.id == ev.id
-
-    fetched = await repo.get_by_id(f"  {org_holiday.id}  ")
-    assert fetched is not None
-    assert fetched.name == "Winter Holiday PG Test"
-    assert await repo.get_by_id("ig_cal_nonexistent_pg") is None
+        (await repo.save(ev)).unwrap()
 
     active_range = await repo.list_events(
         start_date=date(2026, 12, 25),
@@ -122,23 +156,6 @@ async def test_sqlalchemy_calendar_repository_crud_and_filters_pg(
         offset=1,
     )
     assert len(paged) == 1
-
-    updated_event = replace(
-        zone_a,
-        name="Zone A Moratorium Extended",
-        kind=CalendarEventKind.OPERATIONAL_BLACKOUT,
-        event_date=date(2026, 12, 29),
-        is_active=False,
-    )
-    persisted_update = (await repo.save(updated_event)).unwrap()
-    assert persisted_update.name == "Zone A Moratorium Extended"
-    assert persisted_update.kind is CalendarEventKind.OPERATIONAL_BLACKOUT
-    assert persisted_update.event_date == date(2026, 12, 29)
-    assert persisted_update.is_active is False
-
-    assert (await repo.delete(org_holiday.id)).unwrap() is True
-    assert await repo.get_by_id(org_holiday.id) is None
-    assert (await repo.delete(org_holiday.id)).unwrap() is False
 
 
 @pytest.mark.narrow_integration

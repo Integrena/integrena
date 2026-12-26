@@ -45,7 +45,7 @@ def test_create_operational_calendar_event_rejects_blank_name() -> None:
 
 
 @pytest.mark.unit
-def test_create_operational_calendar_event_rejects_oversized_fields_and_naive_timestamp() -> None:
+def test_create_operational_calendar_event_rejects_oversized_name() -> None:
     too_long_name = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 4),
         kind=CalendarEventKind.PUBLIC_HOLIDAY,
@@ -54,6 +54,9 @@ def test_create_operational_calendar_event_rejects_oversized_fields_and_naive_ti
     assert too_long_name.is_err
     assert too_long_name.unwrap_err().code == "INVALID_CALENDAR_EVENT_NAME"
 
+
+@pytest.mark.unit
+def test_create_operational_calendar_event_rejects_oversized_scope_key() -> None:
     too_long_scope = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 4),
         kind=CalendarEventKind.OPERATIONAL_BLACKOUT,
@@ -63,6 +66,9 @@ def test_create_operational_calendar_event_rejects_oversized_fields_and_naive_ti
     assert too_long_scope.is_err
     assert too_long_scope.unwrap_err().code == "INVALID_CALENDAR_SCOPE_KEY"
 
+
+@pytest.mark.unit
+def test_create_operational_calendar_event_rejects_naive_timestamp() -> None:
     naive_ts = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 4),
         kind=CalendarEventKind.OBSERVANCE,
@@ -72,6 +78,9 @@ def test_create_operational_calendar_event_rejects_oversized_fields_and_naive_ti
     assert naive_ts.is_err
     assert naive_ts.unwrap_err().code == "NAIVE_TIMESTAMP"
 
+
+@pytest.mark.unit
+def test_create_operational_calendar_event_preserves_explicit_event_id() -> None:
     explicit_id = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 4),
         kind=CalendarEventKind.OBSERVANCE,
