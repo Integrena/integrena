@@ -327,9 +327,9 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    subgraph SimNS["Namespace: integrena-simulators (Local-Only Overlay)"]
+    subgraph SimNS["Namespace: integrena-gridtwin (Local-Only Overlay)"]
         Verifier["mdms-profile-verifier"]
-        ZonosSim["integrena-simulators:9100<br/>POST /api/dbread/profiles/read"]
+        ZonosSim["integrena-gridtwin:9100<br/>POST /api/dbread/profiles/read"]
     end
     subgraph CellNS["Namespace: integrena-cell (Production Chart)"]
         API["integrena-api"]

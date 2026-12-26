@@ -30,7 +30,7 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 - **Cloud-Agnostic Purity:** Reject any `boto3`, `botocore`, `azure-*`, `google-cloud-*`, or cloud-discovery APIs. Verify K8s `..data` atomic symlink handling in secret loaders.
 - **Strict 3-Root Option A Boundaries:**
   - `core/platform/*` & `core/services/*`: **zero** `solutions/*` imports in `src/` and `tests/`.
-  - `connectors/`: **zero** canonical domain models, **zero** `solutions/*`/`api`/`worker`/`simulators` imports; `manifest.py` files MUST have **zero** heavy SDKs (`httpx`, `lxml`, `polars`, `confluent_kafka`) and **zero** `connectors.runtime` imports.
+  - `connectors/`: **zero** canonical domain models, **zero** `solutions/*`/`api`/`worker`/`gridtwin` imports; `manifest.py` files MUST have **zero** heavy SDKs (`httpx`, `lxml`, `polars`, `confluent_kafka`) and **zero** `connectors.runtime` imports.
   - `solutions/energy/`: `energy.domain.models` has **zero** third-party deps; `solutions/` has **zero** `confluent_kafka`/`httpx` imports and **zero** `SQLAlchemyError` outside `data/`; `core/services/api` and `docker/Dockerfile.api` have **zero** `duckdb`, `pyiceberg`, `pubsub`, `sftp`, `connectors.runtime`, or worker wiring; `core/services/worker` has **zero** static `energy` imports or `fastapi`/`http_api` imports.
 
 ### Criterion 3 — Zero Dual Architecture & Top-Down Execution Path Tracing (CRITICAL)
@@ -87,4 +87,4 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 
 ### 5-Layer Hexagonal Testing Pyramid Rigor (MAJOR)
 - Reject mocked pure domain/helper logic, missing golden-file parser contracts, broken Temporal determinism / missing `Replayer` verification, live-DB tests lacking nested `SAVEPOINT` rollbacks or relying on global seed state, `MagicMock`/`AsyncMock`/`unittest.mock.patch`/`monkeypatch`, conjoined `_and_` test function names, hollow mock call-count assertions, production code branching on `env == "test"`, and god test files (`> 350` LOC or mixed concerns).
-- Confirm all gates pass: `ruff format --check`, `ruff check`, `mypy core connectors solutions simulators scripts migrations`, `tach check`, `uv lock --check --offline`, `scripts/ci/check_docs.py`, Temporal replay gate, `pytest -p no:tach -W error::ResourceWarning --cov`, `scripts/check_coverage.py`, and frontend `oxlint`/`tsc`/`vitest`/`build`.
+- Confirm all gates pass: `ruff format --check`, `ruff check`, `mypy core connectors solutions apps scripts migrations`, `tach check`, `uv lock --check --offline`, `scripts/ci/check_docs.py`, Temporal replay gate, `pytest -p no:tach -W error::ResourceWarning --cov`, `scripts/check_coverage.py`, and frontend `oxlint`/`tsc`/`vitest`/`build`.

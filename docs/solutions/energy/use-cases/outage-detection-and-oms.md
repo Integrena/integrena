@@ -115,8 +115,8 @@ Integrena resolves its downstream OMS destination dynamically from the active **
 Start from clean simulator counters so reconciliation counts match only this test run:
 
 ```bash
-uv run python -m simulators.control.cli reset
-uv run python -m simulators.control.cli status
+uv run python -m gridtwin.control.cli reset
+uv run python -m gridtwin.control.cli status
 ```
 
 Confirm `oms_core` shows `oms_outages_received: 0` and `hes_landis_gyr` shows `outages_emitted: 0`.
@@ -128,8 +128,8 @@ Confirm `oms_core` shows `oms_outages_received: 0` and `hes_landis_gyr` shows `o
 Switch `hes_landis_gyr` to `CRITICAL` load (high-volume Last-Gasp outage burst) and fire one deterministic tick:
 
 ```bash
-uv run python -m simulators.control.cli set hes_landis_gyr --load CRITICAL --health HEALTHY
-uv run python -m simulators.control.cli tick hes_landis_gyr
+uv run python -m gridtwin.control.cli set hes_landis_gyr --load CRITICAL --health HEALTHY
+uv run python -m gridtwin.control.cli tick hes_landis_gyr
 ```
 
 ---
@@ -161,7 +161,7 @@ uv run python -m simulators.control.cli tick hes_landis_gyr
 Run the simulator reconciliation check:
 
 ```bash
-uv run python -m simulators.control.cli reconcile
+uv run python -m gridtwin.control.cli reconcile
 ```
 
 ### Pass Criteria
@@ -179,15 +179,15 @@ uv run python -m simulators.control.cli reconcile
 Simulate an unstable OMS returning transient `503` errors, then fire another outage burst:
 
 ```bash
-uv run python -m simulators.control.cli set oms_core --health DEGRADED
-uv run python -m simulators.control.cli tick hes_landis_gyr
+uv run python -m gridtwin.control.cli set oms_core --health DEGRADED
+uv run python -m gridtwin.control.cli tick hes_landis_gyr
 ```
 
 Wait ~5–10 seconds for Temporal retries to complete, then restore OMS health and reconcile:
 
 ```bash
-uv run python -m simulators.control.cli set oms_core --health HEALTHY
-uv run python -m simulators.control.cli reconcile
+uv run python -m gridtwin.control.cli set oms_core --health HEALTHY
+uv run python -m gridtwin.control.cli reconcile
 ```
 
 ### Pass Criteria
@@ -202,5 +202,5 @@ uv run python -m simulators.control.cli reconcile
 Reset simulator load back to normal when finished:
 
 ```bash
-uv run python -m simulators.control.cli reset
+uv run python -m gridtwin.control.cli reset
 ```

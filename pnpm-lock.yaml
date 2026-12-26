@@ -12,6 +12,8 @@ importers:
         specifier: ^2.11.17
         version: 2.11.17
 
+  apps/gridtwin: {}
+
   core/services/api: {}
 
   core/services/web:
@@ -230,8 +232,6 @@ importers:
       vitest:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@22.20.8)(jiti@2.7.0)(jsdom@26.1.0)(lightningcss@1.33.0)
-
-  simulators: {}
 
 packages:
 

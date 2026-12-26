@@ -15,7 +15,7 @@ from ._arch_guard_helpers import (
 @pytest.mark.unit
 def test_platform_runtime_enforces_container_isolation() -> None:
     solution_pkgs = _discover_solution_packages()
-    forbidden_all = solution_pkgs | {"pubsub", "olap", "confluent_kafka", "worker", "simulators"}
+    forbidden_all = solution_pkgs | {"pubsub", "olap", "confluent_kafka", "worker", "gridtwin"}
     runtime_src = _REPO_ROOT / "core" / "platform" / "runtime" / "src" / "runtime"
     for py_file in sorted(runtime_src.rglob("*.py")):
         if "__pycache__" in py_file.parts:
@@ -111,7 +111,7 @@ def test_api_plugin_has_zero_worker_or_workflow_imports() -> None:
             "pyiceberg",
             "confluent_kafka",
             "alembic",
-            "simulators",
+            "gridtwin",
         }
     )
     forbidden_prefixes = (

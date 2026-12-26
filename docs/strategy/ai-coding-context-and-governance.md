@@ -106,8 +106,8 @@ Combine metadata visibility with deterministic automated enforcement so AI-gener
 3. **Static Type Safety & Quality (`mypy`, `ruff`):**
    - Strict `mypy` checking with zero `Any` and zero `# type: ignore`.
    - Consistent structured `structlog` telemetry.
-4. **Golden History Replay Certification (`simulators.replay_gate.cli`):**
-   - Automatically enforces `--require-all-workflows` so every newly added or modified Temporal workflow has a verified non-determinism-free replay history fixture in `simulators/fixtures/temporal_histories/`.
+4. **Golden History Replay Certification (`gridtwin.replay_gate.cli`):**
+   - Automatically enforces `--require-all-workflows` so every newly added or modified Temporal workflow has a verified non-determinism-free replay history fixture in `apps/gridtwin/tests/fixtures/temporal_histories/`.
 5. **PII & Capability Governance Metadata:**
    - Centralize PII field classifications in a single typed metadata table on canonical entity specifications so API endpoints, Data Explorer masking, audit logs, and MCP `list_pii_classifications` share one authoritative definition.
 

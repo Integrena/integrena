@@ -164,7 +164,7 @@ def test_energy_use_case_slices_keep_empty_inits() -> None:
 def test_connectors_package_enforces_domain_manifest_purity() -> None:
     connectors_src = _REPO_ROOT / "connectors" / "src" / "connectors"
     solution_pkgs = _discover_solution_packages()
-    forbidden_domain = solution_pkgs | {"solutions", "api", "worker", "simulators"}
+    forbidden_domain = solution_pkgs | {"solutions", "api", "worker", "gridtwin"}
     violations: list[str] = []
     for py_file in sorted(connectors_src.rglob("*.py")):
         if "__pycache__" in py_file.parts:

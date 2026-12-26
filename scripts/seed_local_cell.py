@@ -96,6 +96,11 @@ from energy.domain.vee.schemas.arrow_schemas import (
     QUARANTINE_READINGS_SCHEMA,
     SILVER_READINGS_SCHEMA,
 )
+from gridtwin.world import (
+    DEFAULT_LOCAL_SIMULATOR_SCALE,
+    DEFAULT_LOCAL_SIMULATOR_SEED,
+    UtilityAssetRegistry,
+)
 from notification.domain import AlertCategory, NotificationChannel, NotificationSeverity
 from notification.domain import DeliveryStatus as NotificationDeliveryStatus
 from notification.models import (
@@ -104,11 +109,6 @@ from notification.models import (
     NotificationRouteRecord,
 )
 from policies import PolicyRecord
-from simulators.common.world import (
-    DEFAULT_LOCAL_SIMULATOR_SCALE,
-    DEFAULT_LOCAL_SIMULATOR_SEED,
-    UtilityAssetRegistry,
-)
 from storage import CompressionCodec
 from storage.adapters import ObstoreObjectStorage
 from storage.codecs import StorageCodec

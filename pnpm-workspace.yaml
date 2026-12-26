@@ -3,4 +3,4 @@ packages:
   - "core/services/web"
   - "core/services/api"
   - "core/services/worker"
-  - "simulators"
+  - "apps/gridtwin"

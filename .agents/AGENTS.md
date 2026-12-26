@@ -46,4 +46,4 @@ These laws apply globally to every engineer, agent, PR, and package across `inte
 8. **Git Branching & Mandatory Quality Gates:**
    - `development` is the **default branch** (`feat/*`, `fix/*`, `refactor/*`, `chore/*` cut from and PR-merged into `development`; `main` promoted strictly via PR from `development`).
    - Never execute destructive git/fs commands (`git checkout`, `git restore`, `git reset`, `git clean`, `rm -rf`) or commit/push without explicit user permission.
-   - Verify with `ruff format --check .`, `ruff check .`, `mypy core connectors solutions simulators scripts migrations`, `tach check`, `semgrep`, `uv lock --check --offline`, `scripts/ci/check_docs.py`, Temporal replay gate, `pytest -p no:tach -W error::ResourceWarning --cov`, `scripts/check_coverage.py`, and Web `oxlint`/`tsc`/`vitest`/`build`.
+   - Verify with `ruff format --check .`, `ruff check .`, `mypy core connectors solutions apps scripts migrations`, `tach check`, `semgrep`, `uv lock --check --offline`, `scripts/ci/check_docs.py`, Temporal replay gate, `pytest -p no:tach -W error::ResourceWarning --cov`, `scripts/check_coverage.py`, and Web `oxlint`/`tsc`/`vitest`/`build`.

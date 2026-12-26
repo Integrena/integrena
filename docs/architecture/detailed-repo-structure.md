@@ -10,7 +10,7 @@
 
 | Repo Name | Count | Owner | Purpose & Publishing Artifacts |
 | :--- | :--- | :--- | :--- |
-| **`integrena`** | **1** | Core App Engineering | Reusable Platform, Connectors & Solution IP: 3-root Python workspace (`core/platform/*`, `core/services/{api,worker}`, top-level `connectors/`, `solutions/energy/`, `apps/sample_saas/`, `simulators/`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
+| **`integrena`** | **1** | Core App Engineering | Reusable Platform, Connectors & Solution IP: 3-root Python workspace (`core/platform/*`, `core/services/{api,worker}`, top-level `connectors/`, `solutions/energy/`, `apps/sample_saas/`, `apps/gridtwin/`), React 19 `core/services/web` + `core/ui`, Cosign-signed OCI images (`runtime`, `api`, `web`), simulators, and docs. **Zero cloud-vendor SDKs or IaC code.** |
 | **`infra`** | **1** | Cloud & Platform Security | Universal Cloud-Agnostic **Kubernetes Helm Chart (`charts/integrena-cell`)**, thin provider bootstraps (`providers/{aws,azure,gcp,onprem}`), Air-Gap Offline Bundle toolkit, and internal `shared-services` registry. |
 | **`utility-<customer>`** *(e.g. `utility-acme-power`)* | **N** *(1 per utility)* | Utility Delivery Team (+ optional utility engineers) | Single-tenant utility flows (plain Python Temporal workflows), custom SAP/MDM mappings, Helm values (`dev`/`qa`/`uat`/`prod`), and thin provider infra pinning `infra==1.x.y`. |
 | **`utility-reference-sandbox`** | **1** | Core Platform Engineering (CI) | Golden cookiecutter template & E2E/10M-meter release-certification repo matching `utility-<customer>` 1:1. |
@@ -114,13 +114,13 @@ integrena/
 ├── scripts/
 │   └── check_coverage.py                            # Per-package coverage enforcer (>=90% pure domain, >=80% all other packages)
 │
-├── simulators/                                      # Zero-external-dependency utility simulators & outage burst benchmarks
-│   ├── src/simulators/{common,hes,cis,gis,eam,mdm,oms,control,replay_gate,outage_burst_bench}/
+├── apps/gridtwin/                                      # Zero-external-dependency utility simulators & outage burst benchmarks
+│   ├── src/gridtwin/{domain,world,chaos,systems,control,replay_gate,benchmarks}/
 │   └── fixtures/temporal_histories/                 # Append-only golden Temporal replay history fixtures
 │
 ├── docker/
 │   ├── Dockerfile.runtime                           # Base Python 3.13 worker & migrator OCI image
-│   ├── Dockerfile.api                               # Pre-built pure HTTP FastAPI Ops API image (excludes workflows/worker/pubsub/sftp/simulators)
+│   ├── Dockerfile.api                               # Pre-built pure HTTP FastAPI Ops API image (excludes workflows/worker/pubsub/sftp/gridtwin)
 │   ├── Dockerfile.web                               # Pre-built static Nginx Ops UI image
 │   └── docker-compose.local.yml                     # Postgres 16 + Temporal + Redpanda + RustFS + Polaris + ClickHouse + OpenObserve
 │

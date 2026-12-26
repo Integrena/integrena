@@ -27,7 +27,7 @@ from ._arch_guard_helpers import (
 def test_all_platform_packages_are_strictly_domain_agnostic() -> None:
     solution_pkgs = _discover_solution_packages()
     assert "energy" in solution_pkgs
-    forbidden = solution_pkgs | {"api", "worker", "simulators", "control_plane", "sample_saas"}
+    forbidden = solution_pkgs | {"api", "worker", "gridtwin", "control_plane", "sample_saas"}
     platform_root = _REPO_ROOT / "core" / "platform"
     platform_pkgs = sorted(
         p.name
@@ -67,10 +67,13 @@ def test_apps_api_enforces_worker_isolation() -> None:
 
 
 @pytest.mark.unit
-def test_production_code_never_imports_simulators() -> None:
+def test_production_code_never_imports_gridtwin() -> None:
+    gridtwin_root = _REPO_ROOT / "apps" / "gridtwin"
     for py_file in _iter_src_python_files():
+        if py_file.is_relative_to(gridtwin_root):
+            continue
         imported = _extract_top_level_imports(py_file)
-        assert "simulators" not in imported, f"Production file {py_file} must not import simulators"
+        assert "gridtwin" not in imported, f"Production file {py_file} must not import gridtwin"
 
 
 @pytest.mark.unit
