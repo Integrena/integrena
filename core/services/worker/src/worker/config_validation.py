@@ -67,6 +67,17 @@ def resolve_connectors_manifest_path(
     return settings.connectors_manifest_path
 
 
+def require_stream_kafka_bootstrap_servers(settings: RuntimeSettings) -> str:
+    """Fail fast when stream mode runs on a batch-only cell without Kafka configured."""
+    bootstrap_servers = settings.kafka_bootstrap_servers.strip()
+    if not bootstrap_servers:
+        raise ValueError(
+            "Stream worker requires INTEGRENA_KAFKA_BOOTSTRAP_SERVERS to be configured "
+            "(batch-only cells do not run stream workers)."
+        )
+    return bootstrap_servers
+
+
 def validate_worker_startup_config(
     settings: RuntimeSettings,
     *,
@@ -79,7 +90,8 @@ def validate_worker_startup_config(
     if manifest_path is not None:
         validate_generic_manifest_egress_json(manifest_path)
     build_temporal_connection_config(settings, environ=environ)
-    build_kafka_security_config(settings, environ=environ)
+    if settings.kafka_bootstrap_servers.strip():
+        build_kafka_security_config(settings, environ=environ)
     if not settings.object_store_bucket.strip():
         raise ValueError("RuntimeSettings.object_store_bucket must be non-empty.")
     resolved_modules = (
@@ -92,8 +104,26 @@ def validate_worker_startup_config(
             mod_spec.validate_startup_config(settings, environ)
 
 
+def validate_stream_worker_startup_config(
+    settings: RuntimeSettings,
+    *,
+    environ: Mapping[str, str] | None = None,
+    worker_modules: Sequence[WorkerModuleSpec] | None = None,
+) -> str:
+    """Validate stream worker startup settings and require configured Kafka bootstrap servers."""
+    bootstrap_servers = require_stream_kafka_bootstrap_servers(settings)
+    validate_worker_startup_config(
+        settings,
+        environ=environ,
+        worker_modules=worker_modules,
+    )
+    return bootstrap_servers
+
+
 __all__ = [
     "build_temporal_connection_config",
+    "require_stream_kafka_bootstrap_servers",
     "resolve_mtls_dir",
+    "validate_stream_worker_startup_config",
     "validate_worker_startup_config",
 ]

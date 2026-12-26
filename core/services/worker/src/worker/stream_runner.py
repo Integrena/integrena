@@ -24,13 +24,13 @@ from worker._shutdown import run_until_shutdown
 from worker.broker_profile import build_stream_consumer_for_trigger
 from worker.catalog import build_cell_stream_triggers, build_cell_workflow_catalog
 from worker.cli import WorkerCliOptions
+from worker.config_validation import validate_stream_worker_startup_config
 from worker.container import _close_resources_safely
 from worker.dependencies import (
     WorkerDependencies,
     build_kafka_security_config,
     build_temporal_connection_config,
     build_worker_dependencies,
-    validate_worker_startup_config,
 )
 from worker.notify_binding import bind_worker_notifier
 from worker.stream_bridge import (
@@ -141,7 +141,7 @@ async def run_stream_worker(
         if worker_modules is not None
         else resolve_worker_modules(resolved_manifests)
     )
-    validate_worker_startup_config(settings, worker_modules=resolved_modules)
+    validate_stream_worker_startup_config(settings, worker_modules=resolved_modules)
     _validate_stream_connection_tenancy(options, settings.tenancy_mode)
     resolved_catalog = workflow_catalog or build_cell_workflow_catalog(resolved_modules)
     triggers_map = build_cell_stream_triggers(resolved_manifests, resolved_catalog)

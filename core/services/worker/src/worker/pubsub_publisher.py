@@ -37,6 +37,7 @@ _RESERVED_PUBSUB_HEADERS: frozenset[str] = frozenset(
     }
 )
 _FATAL_PRODUCER_ERROR_CODES: frozenset[str] = frozenset({"KAFKA_PRODUCER_FATAL", "PRODUCER_CLOSED"})
+DEFAULT_BROKER_UNCONFIGURED_CODE = "DEFAULT_BROKER_UNCONFIGURED"
 
 
 class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
@@ -45,7 +46,7 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
     def __init__(
         self,
         *,
-        default_publisher: MessagePublisherPort,
+        default_publisher: MessagePublisherPort | None = None,
         broker_pool: ConnectionBrokerPool,
         default_publisher_factory: Callable[[], MessagePublisherPort] | None = None,
         secret_provider: ConnectionSecretLookupPort | None = None,
@@ -72,6 +73,17 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
                         code="BROKER_POOL_CLOSED",
                         message="Command message publisher is closing or closed.",
                         remediation_hint="Retry publication on an active worker instance.",
+                    )
+                )
+            if self._default_publisher is None:
+                return Result.fail(
+                    ValidationError(
+                        code=DEFAULT_BROKER_UNCONFIGURED_CODE,
+                        message="No default cell Kafka broker is configured (batch-only cell).",
+                        remediation_hint=(
+                            "Configure INTEGRENA_KAFKA_BOOTSTRAP_SERVERS or attach an explicit "
+                            "broker connection to publish messages."
+                        ),
                     )
                 )
             if not self._default_started:
@@ -255,4 +267,7 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
                     )
 
 
-__all__ = ["ConnectionBackedCommandMessagePublisher"]
+__all__ = [
+    "DEFAULT_BROKER_UNCONFIGURED_CODE",
+    "ConnectionBackedCommandMessagePublisher",
+]

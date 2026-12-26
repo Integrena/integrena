@@ -195,15 +195,20 @@ async def build_worker_dependencies(
             delivery_ledger_repo,
             audit_storage=object_storage,
         )
-        kafka_plugin = KafkaBrokerPlugin(
-            bootstrap_servers=settings.kafka_bootstrap_servers,
-            security=build_kafka_security_config(settings, environ=environ),
-            client_id=unique_runtime_identity(f"{settings.instance_id}-worker-cmd-publisher"),
-        )
+        default_publisher = None
+        default_publisher_factory = None
+        if settings.kafka_bootstrap_servers.strip():
+            kafka_plugin = KafkaBrokerPlugin(
+                bootstrap_servers=settings.kafka_bootstrap_servers,
+                security=build_kafka_security_config(settings, environ=environ),
+                client_id=unique_runtime_identity(f"{settings.instance_id}-worker-cmd-publisher"),
+            )
+            default_publisher = kafka_plugin.build_publisher()
+            default_publisher_factory = kafka_plugin.build_publisher
         broker_pool = ConnectionBrokerPool(ssrf_policy=ssrf_policy)
         command_message_publisher = ConnectionBackedCommandMessagePublisher(
-            default_publisher=kafka_plugin.build_publisher(),
-            default_publisher_factory=kafka_plugin.build_publisher,
+            default_publisher=default_publisher,
+            default_publisher_factory=default_publisher_factory,
             broker_pool=broker_pool,
             secret_provider=secret_provider,
             oauth2_token_manager=oauth2_token_manager,
