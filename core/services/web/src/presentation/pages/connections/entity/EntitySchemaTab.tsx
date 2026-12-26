@@ -107,7 +107,7 @@ export function EntitySchemaTab({
 
       <DataTable
         variant="grid"
-        density="compact"
+        density="comfortable"
         maxHeight="none"
         columns={schemaColumns}
         data={fields}

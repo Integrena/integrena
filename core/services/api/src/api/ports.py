@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from audit import RawEventAuditRepositoryPort
+from calendars import CalendarRepositoryPort
 from connections import (
     ConnectionRepositoryPort,
     EntityDiscoveryPort,
@@ -38,12 +39,14 @@ from http_client import OAuth2TokenManagerPort, OAuth2TokenStorePort
 from notification import (
     AcknowledgeNotificationCommand,
     DeliveriesPageDto,
+    GetInboxItemQuery,
     InboxPageDto,
     ListDeliveriesQuery,
     ListInboxQuery,
     MarkAllNotificationsReadCommand,
     MarkAllReadResult,
     MarkNotificationReadCommand,
+    NotificationInboxItem,
     NotificationRoute,
     SendTestNotificationCommand,
     UpdateUserPreferenceCommand,
@@ -86,6 +89,10 @@ class NotificationInboxPort(Protocol):
     """Outbound port for per-user in-app notification inbox queries and state mutations."""
 
     async def list_inbox(self, query: ListInboxQuery) -> Result[InboxPageDto, DomainError]: ...
+
+    async def get_inbox_item(
+        self, query: GetInboxItemQuery
+    ) -> Result[NotificationInboxItem, DomainError]: ...
 
     async def unread_count(
         self, *, user_subject: str, user_audiences: Sequence[str]
@@ -197,6 +204,7 @@ class ApiRuntime(ApiHostServices):
     ingress_tenant_binder: Callable[[str, str], AbstractContextManager[None]] | None = None
     policy_repo: PolicyRepositoryPort | None = None
     policy_registry: PolicyTypeRegistry | None = None
+    calendar_repo: CalendarRepositoryPort | None = None
     discovery_connector: EntityDiscoveryPort | None = None
     sync_orchestrator: ConnectionSyncOrchestratorPort | None = None
     ingress_dispatcher: IngressTemporalDispatcherPort | None = None

@@ -15,24 +15,21 @@ from enum import StrEnum
 from typing import Final
 from zoneinfo import ZoneInfo
 
+from calendars.domain import (
+    BLACKOUT_CALENDAR_KINDS,
+    HOLIDAY_CALENDAR_KINDS,
+    OperationalCalendarEvent,
+)
 from energy.domain.models import (
-    CalendarEventKind,
     DeviceCommandStatus,
     DisconnectPolicy,
     DisconnectReasonCode,
     HappyHourBlackout,
     MeterLifecycleStatus,
-    UtilityCalendarEvent,
 )
 from seedwork import JsonDict
 
 _MAX_LOOKAHEAD_DAYS: Final[int] = 14
-_HOLIDAY_KINDS: Final[frozenset[CalendarEventKind]] = frozenset(
-    {CalendarEventKind.PUBLIC_HOLIDAY, CalendarEventKind.FESTIVAL}
-)
-_MORATORIUM_KINDS: Final[frozenset[CalendarEventKind]] = frozenset(
-    {CalendarEventKind.WEATHER_MORATORIUM, CalendarEventKind.UTILITY_BLACKOUT}
-)
 
 
 class WindowDecisionKind(StrEnum):
@@ -207,7 +204,7 @@ def _subtract_utc_intervals(
 def _permitted_utc_segments_for_day(
     target_date: date,
     policy: DisconnectPolicy,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     tz: ZoneInfo,
     *,
     feeder_id: str | None,
@@ -255,41 +252,39 @@ def _permitted_utc_segments_for_day(
 
 def _matching_calendar_events(
     target_date: date,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     *,
     feeder_id: str | None,
-) -> tuple[UtilityCalendarEvent, ...]:
-    matches: list[UtilityCalendarEvent] = []
+) -> tuple[OperationalCalendarEvent, ...]:
+    matches: list[OperationalCalendarEvent] = []
     for ev in calendar_events:
         if not ev.is_active or ev.event_date != target_date:
             continue
-        if ev.scope_feeder_id is None or (
-            feeder_id is not None and ev.scope_feeder_id == feeder_id
-        ):
+        if ev.matches_scope(feeder_id):
             matches.append(ev)
     return tuple(matches)
 
 
 def _date_has_active_holiday(
     target_date: date,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     *,
     feeder_id: str | None,
-) -> UtilityCalendarEvent | None:
+) -> OperationalCalendarEvent | None:
     for ev in _matching_calendar_events(target_date, calendar_events, feeder_id=feeder_id):
-        if ev.kind in _HOLIDAY_KINDS:
+        if ev.kind in HOLIDAY_CALENDAR_KINDS:
             return ev
     return None
 
 
 def _date_has_active_moratorium(
     target_date: date,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     *,
     feeder_id: str | None,
-) -> UtilityCalendarEvent | None:
+) -> OperationalCalendarEvent | None:
     for ev in _matching_calendar_events(target_date, calendar_events, feeder_id=feeder_id):
-        if ev.kind in _MORATORIUM_KINDS:
+        if ev.kind in BLACKOUT_CALENDAR_KINDS:
             return ev
     return None
 
@@ -297,7 +292,7 @@ def _date_has_active_moratorium(
 def _effective_end_time_for_day(
     target_date: date,
     policy: DisconnectPolicy,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     *,
     feeder_id: str | None,
 ) -> tuple[time, DisconnectReasonCode | None, str | None]:
@@ -347,7 +342,7 @@ def _find_matching_happy_hour(
 def _evaluate_day_block_reason(
     target_date: date,
     policy: DisconnectPolicy,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     *,
     feeder_id: str | None,
 ) -> tuple[DisconnectReasonCode, str] | None:
@@ -384,7 +379,7 @@ def _evaluate_day_block_reason(
 def _find_next_open_window_utc(
     after_utc: datetime,
     policy: DisconnectPolicy,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     tz: ZoneInfo,
     *,
     feeder_id: str | None,
@@ -414,7 +409,7 @@ def evaluate_window_policy(
     *,
     now_utc: datetime,
     policy: DisconnectPolicy,
-    calendar_events: Sequence[UtilityCalendarEvent],
+    calendar_events: Sequence[OperationalCalendarEvent],
     expires_at_utc: datetime,
     feeder_id: str | None = None,
 ) -> WindowEvaluationResult:

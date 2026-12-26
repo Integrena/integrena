@@ -12,13 +12,16 @@ import structlog
 
 from api.application.webhooks._dispatch_command import dispatch_command_route
 from api.application.webhooks._dispatch_data import dispatch_data_route
-from api.application.webhooks._shared import require_aware_now, utc_now
+from api.application.webhooks._shared import (
+    extract_external_correlation_id,
+    require_aware_now,
+    utc_now,
+)
 from api.application.webhooks.auth import verify_endpoint_auth
 from api.application.webhooks.responses import IngressAcceptedDto
 from api.ports import ConnectionSyncOrchestratorPort, IngressTemporalDispatcherPort
 from audit import (
     INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
-    AuditIdPrefix,
     RawEventAudit,
     RawEventAuditRepositoryPort,
     RawEventStatus,
@@ -28,6 +31,7 @@ from http_api import CommandCorrelationResolverPort
 from secret_store import SecretProviderPort
 from security import HmacSha256Verifier
 from seedwork import (
+    TRACE_ID_PREFIX,
     ConflictError,
     DomainError,
     JsonDict,
@@ -216,9 +220,8 @@ class ReceiveIngressWebhookUseCase:
                 )
         external_dedup_key = (hmac_dedup_key or explicit_dedup or "")[:256] or None
 
-        correlation_id = (
-            f"ing:{endpoint.endpoint_slug}:{generate_id(AuditIdPrefix.RAW_EVENT_AUDIT)}"
-        )
+        trace_id = generate_id(TRACE_ID_PREFIX)
+        external_correlation_id = extract_external_correlation_id(norm_headers, parsed_dict)
         digest = hashlib.sha256(cmd.raw_body).hexdigest()
         audit_payload: JsonDict
         if parsed_dict is not None:
@@ -242,7 +245,7 @@ class ReceiveIngressWebhookUseCase:
             spill_res = await self._storage.put_partitioned(
                 layer=StorageLayer.BRONZE,
                 stream_name=f"ingress-{endpoint.endpoint_slug}",
-                batch_id=correlation_id,
+                batch_id=trace_id,
                 data=cmd.raw_body,
                 extension="json",
                 content_type="application/json",
@@ -264,7 +267,8 @@ class ReceiveIngressWebhookUseCase:
             external_dedup_key=external_dedup_key,
             payload_sha256=digest,
             payload_bytes=len(cmd.raw_body),
-            correlation_id=correlation_id,
+            trace_id=trace_id,
+            correlation_id=external_correlation_id,
             http_status_code=202 if matched_route is not None else 422,
             request_payload_json=request_payload_json,
             bronze_uri=bronze_uri,
@@ -314,7 +318,8 @@ class ReceiveIngressWebhookUseCase:
                 route=matched_route,
                 decoded=decoded,
                 saved_raw=saved_raw,
-                correlation_id=correlation_id,
+                trace_id=trace_id,
+                correlation_id=external_correlation_id,
                 event_name=event_name,
                 now=now,
             )
@@ -329,7 +334,8 @@ class ReceiveIngressWebhookUseCase:
             route=matched_route,
             parsed_dict=parsed_dict,
             saved_raw=saved_raw,
-            correlation_id=correlation_id,
+            trace_id=trace_id,
+            correlation_id=external_correlation_id,
             event_name=event_name,
             payload_digest=digest,
             now=now,

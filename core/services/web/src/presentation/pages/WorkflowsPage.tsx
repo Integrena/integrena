@@ -1,10 +1,9 @@
 import { Button, PageHeader, Tabs, TabsContent, TabsList, TabsTrigger } from '@integrena/ui';
 import { useIsFetching, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, Layers, RefreshCw, ShieldCheck, Workflow } from 'lucide-react';
+import { CalendarClock, Layers, RefreshCw, Workflow } from 'lucide-react';
 import React, { useState } from 'react';
 import { opsQueryKeys, useOperatorSession, useWorkflowCatalog } from '../../application';
-import { canExecuteReplay, canOperateCockpit } from '../../domain';
-import { PoliciesRegistryTab } from '../components/workflows/PoliciesRegistryTab';
+import { canOperateCockpit } from '../../domain';
 import type { CockpitNavigateFn } from '../shared';
 import { WorkflowCatalogTab } from './workflows/WorkflowCatalogTab';
 import { WorkflowRunsTab } from './workflows/WorkflowRunsTab';
@@ -18,9 +17,8 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
   const queryClient = useQueryClient();
   const { capabilities, orgUnitId, subject } = useOperatorSession();
   const canOperate = canOperateCockpit(capabilities);
-  const canAdmin = canExecuteReplay(capabilities);
 
-  const [mainTab, setMainTab] = useState<'runs' | 'catalog' | 'schedules' | 'policies'>('runs');
+  const [mainTab, setMainTab] = useState<'runs' | 'catalog' | 'schedules'>('runs');
   const [autoRefresh, setAutoRefresh] = useState<boolean>(false);
   const [selectedWorkflowJump, setSelectedWorkflowJump] = useState<{
     readonly workflowType: string;
@@ -36,6 +34,7 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
     <div className="space-y-6">
       <PageHeader
         title="Workflows"
+        description="Monitor execution runs, browse registered workflow templates, and manage schedules."
         actions={
           <>
             <Button
@@ -64,9 +63,6 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
                 void queryClient.invalidateQueries({
                   queryKey: opsQueryKeys.workflowsPrefix(orgUnitId, subject),
                 });
-                void queryClient.invalidateQueries({
-                  queryKey: opsQueryKeys.policiesPrefix(orgUnitId, subject),
-                });
               }}
             >
               <RefreshCw
@@ -82,15 +78,7 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
       <Tabs
         value={mainTab}
         onValueChange={(val) =>
-          setMainTab(
-            val === 'catalog'
-              ? 'catalog'
-              : val === 'schedules'
-                ? 'schedules'
-                : val === 'policies'
-                  ? 'policies'
-                  : 'runs',
-          )
+          setMainTab(val === 'catalog' ? 'catalog' : val === 'schedules' ? 'schedules' : 'runs')
         }
         className="space-y-4"
       >
@@ -106,10 +94,6 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
           <TabsTrigger value="schedules" variant="underline" className="gap-1.5">
             <CalendarClock aria-hidden="true" className="h-4 w-4" />
             <span>Schedules</span>
-          </TabsTrigger>
-          <TabsTrigger value="policies" variant="underline" className="gap-1.5">
-            <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-            <span>Policies</span>
           </TabsTrigger>
         </TabsList>
 
@@ -137,10 +121,6 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
 
         <TabsContent value="schedules" className="mt-0">
           <WorkflowSchedulesTab canOperate={canOperate} />
-        </TabsContent>
-
-        <TabsContent value="policies" className="mt-0 space-y-4">
-          <PoliciesRegistryTab canOperate={canOperate} canAdmin={canAdmin} />
         </TabsContent>
       </Tabs>
     </div>

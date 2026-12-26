@@ -2,10 +2,10 @@ import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
 import type {
   CreateCalendarEventCommand,
   CreatePolicyCommand,
+  OperationalCalendarEvent,
   PolicyRecord,
   PolicyTypeDescriptor,
   UpdatePolicyCommand,
-  UtilityCalendarEvent,
 } from '../../domain';
 import type { ListCalendarEventsParams, ListPoliciesParams } from '../../ports';
 import type { InMemoryRepoContext } from './context';
@@ -18,7 +18,7 @@ import {
 export class InMemoryPoliciesStore {
   private readonly ctx: InMemoryRepoContext;
   private policiesData: PolicyRecord[] = createSeedPolicies();
-  private calendarEventsData: UtilityCalendarEvent[] = createSeedCalendarEvents();
+  private calendarEventsData: OperationalCalendarEvent[] = createSeedCalendarEvents();
 
   constructor(ctx: InMemoryRepoContext) {
     this.ctx = ctx;
@@ -97,8 +97,8 @@ export class InMemoryPoliciesStore {
 
   public async listCalendarEvents(
     params?: ListCalendarEventsParams,
-  ): Promise<Result<readonly UtilityCalendarEvent[], ApiProblem>> {
-    const forced = this.ctx.consumeForcedError<readonly UtilityCalendarEvent[]>();
+  ): Promise<Result<readonly OperationalCalendarEvent[], ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<readonly OperationalCalendarEvent[]>();
     if (forced) return forced;
     let items = [...this.calendarEventsData];
     if (params?.activeOnly !== false) {
@@ -109,15 +109,15 @@ export class InMemoryPoliciesStore {
 
   public async createCalendarEvent(
     command: CreateCalendarEventCommand,
-  ): Promise<Result<UtilityCalendarEvent, ApiProblem>> {
-    const forced = this.ctx.consumeForcedError<UtilityCalendarEvent>();
+  ): Promise<Result<OperationalCalendarEvent, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<OperationalCalendarEvent>();
     if (forced) return forced;
-    const created: UtilityCalendarEvent = {
-      id: `ucal_${this.calendarEventsData.length + 1}`,
+    const created: OperationalCalendarEvent = {
+      id: `ig_cal_${this.calendarEventsData.length + 1}`,
       eventDate: command.eventDate,
       kind: command.kind,
       name: command.name,
-      scopeFeederId: command.scopeFeederId ?? null,
+      scopeKey: command.scopeKey ?? null,
       isActive: command.isActive ?? true,
       createdAtUtc: '2026-12-16T12:00:00Z',
     };

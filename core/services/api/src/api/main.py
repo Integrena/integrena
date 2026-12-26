@@ -236,6 +236,6 @@ def create_production_app(
     return _wire_app_shell(
         app,
         settings=resolved,
-        runtime=ApiRuntime(authz_runtime=None),
+        runtime=ApiRuntime(authz_runtime=None, module_catalog=module_catalog),
         api_modules=resolved_api_modules,
     )

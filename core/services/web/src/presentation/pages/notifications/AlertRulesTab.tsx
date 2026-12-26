@@ -96,6 +96,8 @@ export function AlertRulesTab({ canAdmin }: AlertRulesTabProps): React.JSX.Eleme
 
       <DataTable
         variant="grid"
+        density="comfortable"
+        enableRowSelection
         columns={columns}
         data={routes}
         getRowId={(r) => r.id}

@@ -189,6 +189,7 @@ class _OpsMeterEventsMixin(_OpsReadBase):
             .where(
                 or_(
                     MeterEventRecord.id == clean,
+                    MeterEventRecord.trace_id == clean,
                     MeterEventRecord.external_event_id == clean,
                     MeterEventRecord.service_point_id == clean,
                     MeterEventRecord.meter_serial == clean,

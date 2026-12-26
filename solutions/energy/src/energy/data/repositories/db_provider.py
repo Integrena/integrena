@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import datetime
 
 from database import SessionProviderPort, run_db_read, run_db_write_result
 from energy.data.repositories.batch_manifest_repository import (
@@ -63,7 +63,6 @@ from energy.domain.models import (
     ServiceOrderRepositoryPort,
     ServicePoint,
     ServicePointRepositoryPort,
-    UtilityCalendarEvent,
     WorkOrder,
     WorkOrderRepositoryPort,
 )
@@ -530,33 +529,6 @@ class DatabaseProviderDisconnectPolicyRepository(DisconnectPolicyRepositoryPort)
     async def save_policy(self, policy: DisconnectPolicy) -> Result[DisconnectPolicy, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyDisconnectPolicyRepository(s).save_policy(policy)
-        )
-
-    async def list_calendar_events(
-        self,
-        *,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        active_only: bool = True,
-    ) -> tuple[UtilityCalendarEvent, ...]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDisconnectPolicyRepository(s).list_calendar_events(
-                start_date=start_date, end_date=end_date, active_only=active_only
-            ),
-        )
-
-    async def save_calendar_event(
-        self, event: UtilityCalendarEvent
-    ) -> Result[UtilityCalendarEvent, DomainError]:
-        return await run_db_write_result(
-            self._db, lambda s: SqlAlchemyDisconnectPolicyRepository(s).save_calendar_event(event)
-        )
-
-    async def delete_calendar_event(self, event_id: str) -> Result[bool, DomainError]:
-        return await run_db_write_result(
-            self._db,
-            lambda s: SqlAlchemyDisconnectPolicyRepository(s).delete_calendar_event(event_id),
         )
 
 

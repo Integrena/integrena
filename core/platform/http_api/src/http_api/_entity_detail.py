@@ -17,7 +17,7 @@ from http_api.pii_masking import serialize_entity_row
 from http_api.ports import AuthenticatedOperator, PlatformOpsStorePort
 from http_api.sqlalchemy_entity_store import GenericEntityStorePort
 from runtime.entity_specs import EntityTableSpec, PiiVisibilityMode
-from runtime.read_model_contracts import RecordLineageResolverPort
+from runtime.read_model_contracts import RecordLineageResolverPort, empty_record_lineage_dict
 from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
 
 
@@ -118,7 +118,7 @@ async def fetch_entity_record_detail(
             pii_protected=spec.pii_protected,
         )
         if lineage_resolver is not None
-        else {}
+        else empty_record_lineage_dict()
     )
     desc = to_entity_descriptor(spec)
     return Result.ok(

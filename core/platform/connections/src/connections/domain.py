@@ -826,6 +826,7 @@ class SyncRun:
     connection_entity_id: str
     trigger_type: SyncTriggerType
     correlation_id: str
+    trace_id: str | None = None
     status: SyncRunStatus = SyncRunStatus.QUEUED
     sync_strategy: SyncStrategy = SyncStrategy.INCREMENTAL
     temporal_workflow_id: str | None = None
@@ -843,6 +844,7 @@ class SyncRun:
         connection_entity_id: str,
         trigger_type: SyncTriggerType,
         correlation_id: str,
+        trace_id: str | None = None,
         sync_strategy: SyncStrategy = SyncStrategy.INCREMENTAL,
         temporal_workflow_id: str | None = None,
         now_utc: datetime | None = None,
@@ -861,6 +863,7 @@ class SyncRun:
             connection_entity_id=clean_entity_id,
             trigger_type=trigger_type,
             correlation_id=clean_corr_id,
+            trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
             status=SyncRunStatus.QUEUED,
             sync_strategy=sync_strategy,
             temporal_workflow_id=temporal_workflow_id,

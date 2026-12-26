@@ -109,7 +109,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
     expect(onNavigate).toHaveBeenCalledWith({ to: '/quarantine' });
   });
 
-  it('routes outage_feeder_escalation stages (last_gasp, feeder_group, oms_publish) to Meter Events and Deliveries', async () => {
+  it('routes outage_feeder_escalation stages (last_gasp, feeder_group, oms_publish) to Meter Events and Workflows', async () => {
     const onNavigate = vi.fn();
     const { queryClient } = renderWithCockpit(
       <VisualPipelineCard
@@ -166,7 +166,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
     });
 
     await user.click(screen.getByRole('button', { name: /^OMS Outage Publication/ }));
-    expect(onNavigate).toHaveBeenLastCalledWith({ to: '/deliveries' });
+    expect(onNavigate).toHaveBeenLastCalledWith({ to: '/workflows' });
   });
 
   it('invalidates ReplaySheet preview when payload override is edited and rejects invalid JSON', async () => {

@@ -21,6 +21,7 @@ from api.adapters import (
 from api.ports import ApiRuntime
 from audit import DatabaseProviderRawEventRepository
 from authz import OidcJwksTokenVerifierAdapter
+from calendars.adapters import DatabaseProviderCalendarRepository
 from config import RuntimeEnvironment, RuntimeSettings
 from connections import (
     DatabaseProviderConnectionRepository,
@@ -159,6 +160,7 @@ def build_production_lifespan(
             )
             policy_repo = DatabaseProviderPolicyRepository(db_provider=db_provider)
             policy_registry = module_catalog.policy_type_registry
+            calendar_repo = DatabaseProviderCalendarRepository(db_provider=db_provider)
             ssrf_policy = SsrfPolicy.from_cell_config(
                 allow_http=is_local,
                 allow_loopback=is_local,
@@ -309,6 +311,7 @@ def build_production_lifespan(
                 ),
                 policy_repo=policy_repo,
                 policy_registry=policy_registry,
+                calendar_repo=calendar_repo,
                 discovery_connector=discovery_connector,
                 sync_orchestrator=temporal_ops,
                 ingress_dispatcher=temporal_ops,

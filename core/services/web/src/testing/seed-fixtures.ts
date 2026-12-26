@@ -5,7 +5,7 @@ import {
   CertExpiryStatus,
   CircuitBreakerState,
   type ConnectionHealthItem,
-  type DeliveryLedgerItem,
+  type LineageDeliverySummary,
   DeliveryMode,
   DeliveryStatus,
   DeliveryTransport,
@@ -214,7 +214,7 @@ export const SEED_LIVE_PROGRESS: LiveExtractionProgress = {
   timedOutSlices: 1,
 };
 
-export const SEED_DELIVERIES: readonly DeliveryLedgerItem[] = [
+export const SEED_DELIVERIES: readonly LineageDeliverySummary[] = [
   {
     id: 'ig_dlv_01J9DLV0001',
     idempotencyKey: 'idem-dlv-0001',

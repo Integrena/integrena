@@ -21,7 +21,7 @@ from audit import RawEventAuditRepositoryPort
 from pubsub import BatchDisposition, ConsumerVerdict, ReceivedMessage
 from runtime import StreamTriggerSpec
 from security import scrub_string_value
-from seedwork import JsonDict, ValidationError, generate_id
+from seedwork import TRACE_ID_PREFIX, JsonDict, ValidationError, generate_id
 from storage.ports import ObjectStoragePort
 from temporal import (
     StreamBatchWorkflowOutcome,
@@ -51,6 +51,7 @@ from worker.stream_chunking import (
 )
 from worker.stream_raw_events import (
     completed_batch_disposition,
+    extract_stream_external_correlation_id,
     parse_json_object_bytes,
     partial_nack_disposition,
     persist_stream_raw_event,
@@ -239,16 +240,12 @@ class TemporalStreamBridge:
                 verdicts[ack_token] = ConsumerVerdict.REJECT
                 continue
 
-            correlation_id = (
-                str(payload.get("correlation_id")).strip()
-                if isinstance(payload.get("correlation_id"), str)
-                and str(payload.get("correlation_id")).strip()
-                else generate_id("ig_cor")
-            )
+            trace_id = generate_id(TRACE_ID_PREFIX)
+            correlation_id = extract_stream_external_correlation_id(payload)
+            raw_ev_name = payload.get("event_name")
             event_name = (
-                str(payload.get("event_name")).strip()
-                if isinstance(payload.get("event_name"), str)
-                and str(payload.get("event_name")).strip()
+                raw_ev_name.strip()
+                if isinstance(raw_ev_name, str) and raw_ev_name.strip()
                 else self._trigger.trigger_name
             )
             raw_res = await persist_stream_raw_event(
@@ -257,6 +254,7 @@ class TemporalStreamBridge:
                 trigger_name=self._trigger.trigger_name,
                 msg=msg,
                 payload=payload,
+                trace_id=trace_id,
                 correlation_id=correlation_id,
                 event_type=event_name,
             )
@@ -293,6 +291,7 @@ class TemporalStreamBridge:
                 continue
             start_payload: JsonDict = {
                 "raw_event_id": raw_event.id,
+                "trace_id": raw_event.trace_id or trace_id,
                 "correlation_id": correlation_id,
                 "endpoint_slug": msg.topic,
                 "event_name": event_name,

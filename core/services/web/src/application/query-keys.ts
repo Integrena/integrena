@@ -4,7 +4,6 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
-  ListDeliveriesParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -37,12 +36,6 @@ export const opsQueryKeys = {
     ['integrena-ops', orgUnitId, subject, 'extractions', 'list', params ?? {}] as const,
   extractionDetail: (orgUnitId: string, subject: string, jobId: string) =>
     ['integrena-ops', orgUnitId, subject, 'extractions', 'detail', jobId] as const,
-  deliveriesPrefix: (orgUnitId: string, subject: string) =>
-    ['integrena-ops', orgUnitId, subject, 'deliveries'] as const,
-  deliveries: (orgUnitId: string, subject: string, params?: ListDeliveriesParams) =>
-    ['integrena-ops', orgUnitId, subject, 'deliveries', 'list', params ?? {}] as const,
-  deliveryDetail: (orgUnitId: string, subject: string, deliveryId: string) =>
-    ['integrena-ops', orgUnitId, subject, 'deliveries', 'detail', deliveryId] as const,
   lineagePrefix: (orgUnitId: string, subject: string) =>
     ['integrena-ops', orgUnitId, subject, 'lineage'] as const,
   lineageSearch: (orgUnitId: string, subject: string, query: string) =>
@@ -140,6 +133,8 @@ export const opsQueryKeys = {
     ['integrena-ops', orgUnitId, subject, 'notifications'] as const,
   notificationInbox: (orgUnitId: string, subject: string, params?: ListNotificationInboxParams) =>
     ['integrena-ops', orgUnitId, subject, 'notifications', 'inbox', params ?? {}] as const,
+  notificationDetail: (orgUnitId: string, subject: string, notificationId: string) =>
+    ['integrena-ops', orgUnitId, subject, 'notifications', 'detail', notificationId] as const,
   notificationUnreadCount: (orgUnitId: string, subject: string) =>
     ['integrena-ops', orgUnitId, subject, 'notifications', 'unread-count'] as const,
   notificationDeliveries: (

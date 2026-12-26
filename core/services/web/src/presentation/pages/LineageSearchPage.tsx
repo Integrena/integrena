@@ -163,7 +163,6 @@ export function LineageSearchPage({
           <LineageTraceSections
             result={result}
             submittedQuery={submittedQuery}
-            verifiedCorrelationId={verifiedCorrelationId}
             primaryTraceId={primaryTraceId}
             batchColumns={batchColumns}
             deliveryColumns={deliveryColumns}
@@ -174,7 +173,6 @@ export function LineageSearchPage({
               setSubmittedQuery(traceId);
               onQueryChange?.(traceId);
             }}
-            onNavigate={onNavigate}
           />
         </div>
       ) : null}

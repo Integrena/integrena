@@ -106,6 +106,7 @@ class DeliveryLedgerRecord(Base):
     contains_pii: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=True, server_default=text("true")
     )
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     attempt_count: Mapped[int] = mapped_column(

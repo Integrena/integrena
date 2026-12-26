@@ -42,7 +42,8 @@ async def dispatch_data_route(
     route: WebhookEventRoute,
     decoded: object,
     saved_raw: RawEventAudit,
-    correlation_id: str,
+    trace_id: str,
+    correlation_id: str | None,
     event_name: str | None,
     now: datetime,
 ) -> Result[IngressAcceptedDto, DomainError]:
@@ -130,11 +131,13 @@ async def dispatch_data_route(
                 remediation_hint="Set sync_mode to WEBHOOK on the target entity.",
             )
         )
+    effective_corr = correlation_id or trace_id
     saved_run_res = await sync_run_repo.save_run(
         SyncRun.queued(
             connection_entity_id=entity.id,
             trigger_type=SyncTriggerType.WEBHOOK,
-            correlation_id=correlation_id,
+            trace_id=trace_id,
+            correlation_id=effective_corr,
             sync_strategy=entity.sync_strategy,
             now_utc=now,
         )
@@ -154,7 +157,7 @@ async def dispatch_data_route(
         connection_id=entity.connection_id,
         connection_entity_id=entity.id,
         trigger_type=SyncTriggerType.WEBHOOK.value,
-        correlation_id=correlation_id,
+        correlation_id=effective_corr,
         sync_run_id=saved_run.id,
         raw_event_audit_id=saved_raw.id,
         sync_strategy=entity.sync_strategy.value,
@@ -212,6 +215,7 @@ async def dispatch_data_route(
     return Result.ok(
         IngressAcceptedDto(
             raw_event_id=saved_raw.id,
+            trace_id=trace_id,
             correlation_id=correlation_id,
             endpoint_slug=endpoint.endpoint_slug,
             event_name=event_name,

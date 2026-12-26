@@ -5,16 +5,15 @@ from __future__ import annotations
 from datetime import UTC, date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from calendars.domain import CalendarEventKind, OperationalCalendarEvent
 from connections import ConnectionProtocol
 from energy.domain.models import (
-    CalendarEventKind,
     DeviceCommand,
     DeviceCommandStatus,
     DisconnectPolicy,
     DisconnectReasonCode,
     HappyHourBlackout,
     MeterLifecycleStatus,
-    UtilityCalendarEvent,
 )
 from energy.domain.rules import (
     MeterBillingStatusSnapshot,
@@ -113,13 +112,13 @@ def test_window_defers_during_happy_hour_blackout_until_blackout_ends() -> None:
 def test_window_defers_on_public_holiday_until_next_business_day() -> None:
     policy = _policy(tz="Asia/Kolkata")
     ist = ZoneInfo("Asia/Kolkata")
-    holiday = UtilityCalendarEvent.create(
+    holiday = OperationalCalendarEvent.create(
         event_date=date(2026, 8, 15),
         kind=CalendarEventKind.PUBLIC_HOLIDAY,
         name="Independence Day",
     ).unwrap()
     # 2026-08-15 is Saturday; pick a Wednesday holiday 2026-07-15 instead
-    wed_holiday = UtilityCalendarEvent.create(
+    wed_holiday = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 15),
         kind=CalendarEventKind.PUBLIC_HOLIDAY,
         name="Midweek Utility Holiday",
@@ -140,7 +139,7 @@ def test_window_defers_on_public_holiday_until_next_business_day() -> None:
 def test_window_applies_day_before_holiday_cutoff() -> None:
     policy = _policy(tz="Asia/Kolkata", friday_cutoff="13:00", block_day_before_holiday=True)
     ist = ZoneInfo("Asia/Kolkata")
-    thu_holiday = UtilityCalendarEvent.create(
+    thu_holiday = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 16),
         kind=CalendarEventKind.PUBLIC_HOLIDAY,
         name="State Holiday",
@@ -178,11 +177,11 @@ def test_window_returns_expired_before_window_when_ttl_shorter_than_weekend() ->
 def test_window_feeder_moratorium_does_not_block_other_feeders() -> None:
     policy = _policy(tz="Asia/Kolkata")
     ist = ZoneInfo("Asia/Kolkata")
-    feeder_a_moratorium = UtilityCalendarEvent.create(
+    feeder_a_moratorium = OperationalCalendarEvent.create(
         event_date=date(2026, 7, 15),
-        kind=CalendarEventKind.WEATHER_MORATORIUM,
+        kind=CalendarEventKind.EMERGENCY_MORATORIUM,
         name="Heatwave Feeder A",
-        scope_feeder_id="FDR-A",
+        scope_key="FDR-A",
     ).unwrap()
     now_utc = datetime(2026, 7, 15, 10, 0, tzinfo=ist).astimezone(UTC)
 

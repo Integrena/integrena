@@ -46,6 +46,24 @@ def extract_dotted_value(body: JsonDict | None, path: str | None) -> str | None:
     return None
 
 
+def extract_external_correlation_id(
+    norm_headers: Mapping[str, str],
+    parsed_dict: JsonDict | None,
+) -> str | None:
+    """Extract caller-supplied external correlation ID without synthesizing an internal ID."""
+    header_val = (
+        norm_headers.get("x-correlation-id") or norm_headers.get("correlation-id") or ""
+    ).strip()
+    if header_val:
+        return header_val[:128]
+    if parsed_dict is not None:
+        for key in ("correlationId", "correlation_id"):
+            raw = parsed_dict.get(key)
+            if isinstance(raw, str) and raw.strip():
+                return raw.strip()[:128]
+    return None
+
+
 def extract_records(decoded: object) -> list[JsonDict] | None:
     """Extract normalized JSON record dicts from an inbound DATA webhook payload."""
     if isinstance(decoded, dict):
@@ -114,6 +132,7 @@ async def append_webhook_audit(
 __all__ = [
     "append_webhook_audit",
     "extract_dotted_value",
+    "extract_external_correlation_id",
     "extract_records",
     "mark_raw_event_failed",
     "require_aware_now",

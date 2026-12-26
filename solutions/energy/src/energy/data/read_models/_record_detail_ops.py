@@ -48,6 +48,7 @@ class _RecordDetailResult:
     """Immutable entity-specific fields resolved by a RecordDetailLoader."""
 
     resolved_id: str
+    trace_id: str | None = None
     correlation_key: str | None = None
     workflow_id: str | None = None
     consumer: Consumer | None = None
@@ -108,6 +109,7 @@ async def load_meter_event_detail(
         {
             ref
             for ref in (
+                meter_event.trace_id,
                 meter_event.id,
                 meter_event.external_event_id,
                 meter_event.feeder_id,
@@ -144,6 +146,13 @@ async def load_meter_event_detail(
             key=lambda d: (d.created_at_utc, d.id),
         )
     )
+    resolved_trace_id = (
+        meter_event.trace_id
+        if meter_event.trace_id and meter_event.trace_id.strip()
+        else next(
+            (d.trace_id for d in matched_deliveries if d.trace_id and d.trace_id.strip()), None
+        )
+    )
     first_corr_dlv = next(
         (d for d in matched_deliveries if d.correlation_id and d.correlation_id.strip()),
         None,
@@ -154,7 +163,9 @@ async def load_meter_event_detail(
         else meter_event.id
     )
     raw_event: RawEventAudit | None = None
-    if first_corr_dlv is not None and first_corr_dlv.correlation_id:
+    if resolved_trace_id:
+        raw_event = await repos.raw_repo.get_by_trace_id(resolved_trace_id)
+    if raw_event is None and first_corr_dlv is not None and first_corr_dlv.correlation_id:
         raw_event = await repos.raw_repo.get_by_correlation_id(first_corr_dlv.correlation_id)
     resolved_workflow_id: str | None = (
         meter_event.escalation_group_workflow_id
@@ -164,6 +175,7 @@ async def load_meter_event_detail(
 
     return _RecordDetailResult(
         resolved_id=meter_event.id,
+        trace_id=resolved_trace_id or (raw_event.trace_id if raw_event is not None else None),
         correlation_key=correlation_key,
         workflow_id=resolved_workflow_id,
         consumer=consumer,
@@ -246,6 +258,11 @@ async def load_device_command_detail(
         ):
             deliveries_map[dlv.id] = dlv
 
+    resolved_trace_id = (
+        (device_command_batch.trace_id if device_command_batch is not None else None)
+        or (raw_event.trace_id if raw_event is not None else None)
+        or next((d.trace_id for d in deliveries_map.values() if d.trace_id), None)
+    )
     correlation_key = (
         raw_event.correlation_id
         if raw_event is not None and raw_event.correlation_id
@@ -253,6 +270,7 @@ async def load_device_command_detail(
     )
     return _RecordDetailResult(
         resolved_id=device_command.id,
+        trace_id=resolved_trace_id,
         correlation_key=correlation_key,
         workflow_id=resolved_workflow_id,
         consumer=consumer,
@@ -265,74 +283,4 @@ async def load_device_command_detail(
         device_command_batch=device_command_batch,
         raw_event=raw_event,
         deliveries=tuple(deliveries_map.values()),
-    )
-
-
-async def load_service_order_detail(
-    repos: _RecordDetailRepos, clean_id: str
-) -> _RecordDetailResult | None:
-    """Load ServiceOrder detail along with GEM entries, deliveries, and raw event."""
-    service_order = await repos.ops_repo.get_service_order_by_id_or_external(clean_id)
-    if service_order is None:
-        return None
-    raw_event = (
-        await repos.raw_repo.get_by_id(service_order.source_event_id)
-        if service_order.source_event_id
-        else None
-    )
-    gem_entries = tuple(
-        await repos.gem_repo.list_for_canonical(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id=service_order.id,
-        )
-    )
-    deliveries_map: dict[str, DeliveryLedgerEntry] = {
-        d.id: d
-        for d in await repos.delivery_repo.find_matching_queries(
-            (service_order.id, service_order.external_order_id, service_order.correlation_id or ""),
-            limit=25,
-        )
-    }
-    return _RecordDetailResult(
-        resolved_id=service_order.id,
-        correlation_key=service_order.correlation_id or service_order.id,
-        service_order=service_order,
-        raw_event=raw_event,
-        deliveries=tuple(deliveries_map.values()),
-        gem_entries=gem_entries,
-    )
-
-
-async def load_work_order_detail(
-    repos: _RecordDetailRepos, clean_id: str
-) -> _RecordDetailResult | None:
-    """Load WorkOrder detail along with GEM entries, deliveries, and raw event."""
-    work_order = await repos.ops_repo.get_work_order_by_id_or_external(clean_id)
-    if work_order is None:
-        return None
-    raw_event = (
-        await repos.raw_repo.get_by_id(work_order.source_event_id)
-        if work_order.source_event_id
-        else None
-    )
-    gem_entries = tuple(
-        await repos.gem_repo.list_for_canonical(
-            entity_type=EnergyEntity.WORK_ORDER,
-            canonical_id=work_order.id,
-        )
-    )
-    deliveries_map: dict[str, DeliveryLedgerEntry] = {
-        d.id: d
-        for d in await repos.delivery_repo.find_matching_queries(
-            (work_order.id, work_order.external_work_order_id, work_order.correlation_id or ""),
-            limit=25,
-        )
-    }
-    return _RecordDetailResult(
-        resolved_id=work_order.id,
-        correlation_key=work_order.correlation_id or work_order.id,
-        work_order=work_order,
-        raw_event=raw_event,
-        deliveries=tuple(deliveries_map.values()),
-        gem_entries=gem_entries,
     )

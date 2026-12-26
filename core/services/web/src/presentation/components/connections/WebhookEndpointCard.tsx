@@ -15,8 +15,26 @@ import React from 'react';
 import {
   type WebhookEndpoint,
   type WebhookEventRoute,
+  WebhookPayloadSemantic,
   WebhookVerificationStrategy,
 } from '../../../domain';
+import { getCategoryBadgeClass } from '../../shared';
+
+function resolveWebhookModeBadge(routes: readonly WebhookEventRoute[]): {
+  readonly label: string;
+  readonly toneKey: string;
+} {
+  let hasData = false;
+  let hasCommand = false;
+  for (const route of routes) {
+    if (route.payloadSemantic === WebhookPayloadSemantic.DATA) hasData = true;
+    if (route.payloadSemantic === WebhookPayloadSemantic.COMMAND) hasCommand = true;
+  }
+  if (hasData && hasCommand) return { label: 'Multiplexed', toneKey: 'BUSINESS' };
+  if (hasData) return { label: 'Data Sync', toneKey: 'SYNC' };
+  if (hasCommand) return { label: 'Command', toneKey: 'COMMAND' };
+  return { label: 'Unrouted', toneKey: 'SCHEDULED' };
+}
 
 export function resolveFullIngressUrl(ingressPath: string): string {
   if (typeof window !== 'undefined' && window.location?.origin) {
@@ -48,14 +66,19 @@ export function WebhookEndpointCard({
   onAddRoute,
   onDeleteEndpoint,
 }: WebhookEndpointCardProps): React.JSX.Element {
+  const modeBadge = resolveWebhookModeBadge(ep.eventRoutes);
+
   return (
     <FormSection
       title={ep.name}
-      description={
-        ep.description || 'Universal inbound webhook endpoint routing DATA and COMMAND payloads.'
-      }
+      description={ep.description || 'Signed inbound webhook URL for Data Sync or Command payloads.'}
       actions={
         <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-medium ${getCategoryBadgeClass(modeBadge.toneKey)}`}
+          >
+            {modeBadge.label}
+          </span>
           <div className="flex items-center gap-1.5 pr-1">
             {canOperate ? (
               <Switch
@@ -83,9 +106,15 @@ export function WebhookEndpointCard({
             </Button>
           ) : null}
           {canOperate ? (
-            <Button type="button" size="sm" className="gap-1.5" onClick={() => onAddRoute(ep)}>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              onClick={() => onAddRoute(ep)}
+            >
               <Plus aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Add Event Route</span>
+              <span>Add Route</span>
             </Button>
           ) : null}
           {canAdmin ? (
@@ -128,6 +157,7 @@ export function WebhookEndpointCard({
 
         <DataTable
           variant="grid"
+          density="comfortable"
           columns={routeColumns}
           data={ep.eventRoutes}
           getRowId={(r) => r.id}

@@ -142,6 +142,7 @@ def raw_event_audit_to_domain(record: RawEventAuditRecord) -> RawEventAudit:
         status=RawEventStatus(record.status),
         received_at_utc=record.received_at_utc,
         external_dedup_key=record.external_dedup_key,
+        trace_id=record.trace_id,
         correlation_id=record.correlation_id,
         http_status_code=record.http_status_code,
         request_payload_json=(
@@ -162,6 +163,7 @@ def raw_event_audit_to_record(event: RawEventAudit) -> RawEventAuditRecord:
         source_system=event.source_system,
         event_type=event.event_type,
         external_dedup_key=event.external_dedup_key,
+        trace_id=event.trace_id,
         correlation_id=event.correlation_id,
         payload_sha256=event.payload_sha256,
         payload_bytes=event.payload_bytes,
@@ -431,6 +433,22 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
         record = await self._session.get(RawEventAuditRecord, clean_id)
         return None if record is None else raw_event_audit_to_domain(record)
 
+    async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None:
+        clean = trace_id.strip()
+        if not clean:
+            return None
+        stmt = (
+            select(RawEventAuditRecord)
+            .where(
+                RawEventAuditRecord.trace_id.is_not(None),
+                RawEventAuditRecord.trace_id == clean,
+            )
+            .order_by(desc(RawEventAuditRecord.received_at_utc), desc(RawEventAuditRecord.id))
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if row is None else raw_event_audit_to_domain(row)
+
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None:
         clean = correlation_id.strip()
         if not clean:
@@ -540,6 +558,12 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
     async def get_by_id(self, event_id: str) -> RawEventAudit | None:
         return await run_db_read(
             self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).get_by_id(event_id)
+        )
+
+    async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyRawEventAuditRepository(s).get_by_trace_id(trace_id),
         )
 
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None:

@@ -2,7 +2,9 @@ import {
   Button,
   CopyableIdPill,
   DataTable,
+  DataTableColumnHeader,
   formatLocalTimestamp,
+  formatRelativeTime,
   formatUtcTimestamp,
   Input,
   PageHeader,
@@ -14,14 +16,16 @@ import {
   StatusBadge,
 } from '@integrena/ui';
 import type { ColumnDef, PaginationState } from '@tanstack/react-table';
-import { ArrowUpRight, Layers, RefreshCw } from 'lucide-react';
+import { ChevronRight, Layers, RefreshCw } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useDebouncedValue, useExtractions, useOperatorSession } from '../../application';
+import { type ExtractionJob, ExtractionJobStatus } from '../../domain';
 import {
-  type ExtractionJob,
-  ExtractionJobStatus,
-} from '../../domain';
-import { ApiProblemBanner, formatInteger, mapOpsStatusTone } from '../shared';
+  ApiProblemBanner,
+  formatInteger,
+  getCategoryBadgeClass,
+  mapOpsStatusTone,
+} from '../shared';
 
 export interface ExtractionsPageProps {
   readonly onOpenJob: (jobId: string) => void;
@@ -54,46 +58,55 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
     () => [
       {
         accessorKey: 'id',
-        header: 'Job ID',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Job ID" />,
         cell: ({ row }) => <CopyableIdPill value={row.original.id} truncateLength={20} />,
       },
       {
-        accessorKey: 'status',
-        header: 'Status',
-        cell: ({ row }) => (
-          <StatusBadge label={row.original.status} tone={mapOpsStatusTone(row.original.status)} />
-        ),
-      },
-      {
         accessorKey: 'requestedBySystem',
-        header: 'Requested By',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Requested By" />,
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-medium">{row.original.requestedBySystem}</span>
+          <span className="text-sm font-semibold text-brand-ink">
+            {row.original.requestedBySystem}
+          </span>
         ),
       },
       {
         accessorKey: 'deliveryMode',
-        header: 'Mode',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Mode" />,
         cell: ({ row }) => (
-          <span className="rounded border border-border bg-muted px-2 py-0.5 font-mono text-xs">
+          <span
+            className={`inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${getCategoryBadgeClass(row.original.deliveryMode)}`}
+          >
             {row.original.deliveryMode}
           </span>
         ),
       },
       {
-        id: 'slices',
-        header: 'Slices (Done / Failed / Total)',
+        accessorKey: 'status',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
         cell: ({ row }) => (
-          <span className="font-mono text-xs tabular-nums">
+          <StatusBadge label={row.original.status} tone={mapOpsStatusTone(row.original.status)} />
+        ),
+      },
+      {
+        id: 'slices',
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Slices" align="right" />
+        ),
+        meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+        cell: ({ row }) => (
+          <span className="whitespace-nowrap text-sm tabular-nums text-foreground">
             {formatInteger(row.original.completedSlices)} /{' '}
             <span
               className={
-                row.original.failedSlices > 0 ? 'font-semibold text-status-critical-fg' : ''
+                row.original.failedSlices > 0
+                  ? 'font-semibold text-status-critical-fg'
+                  : 'text-muted-foreground'
               }
             >
               {formatInteger(row.original.failedSlices)}
             </span>{' '}
-            / {formatInteger(row.original.totalSlices)}
+            / <span className="text-muted-foreground">{formatInteger(row.original.totalSlices)}</span>
           </span>
         ),
       },
@@ -104,30 +117,36 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
       },
       {
         accessorKey: 'createdAtUtc',
-        header: 'Created',
+        size: 140,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Created" align="right" />
+        ),
+        meta: { headerClassName: 'w-36 text-right', cellClassName: 'w-36 text-right' },
         cell: ({ row }) => (
           <span
-            title={formatUtcTimestamp(row.original.createdAtUtc)}
-            className="font-mono text-xs tabular-nums text-foreground"
+            title={`${formatLocalTimestamp(row.original.createdAtUtc)} (${formatUtcTimestamp(row.original.createdAtUtc)})`}
+            className="whitespace-nowrap text-sm tabular-nums text-muted-foreground"
           >
-            {formatLocalTimestamp(row.original.createdAtUtc)}
+            {formatRelativeTime(row.original.createdAtUtc)}
           </span>
         ),
       },
       {
         id: 'actions',
-        header: '',
-        meta: { stopRowClick: true, cellClassName: 'text-right' },
+        size: 40,
+        header: () => <span className="sr-only">Inspect</span>,
+        enableSorting: false,
+        meta: { stopRowClick: true, headerClassName: 'w-10', cellClassName: 'w-10 text-right' },
         cell: ({ row }) => (
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-xs"
+            aria-label="Inspect"
             onClick={() => onOpenJob(row.original.id)}
-            className="h-7 gap-1 text-xs"
+            className="text-muted-foreground/60 hover:text-foreground"
           >
-            <span>Inspect</span>
-            <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+            <ChevronRight aria-hidden="true" className="h-4 w-4" />
           </Button>
         ),
       },
@@ -142,6 +161,7 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
     <div className="space-y-6">
       <PageHeader
         title="Extractions"
+        description="Monitor bulk extraction jobs, slice execution progress, and delivery modes."
         actions={
           <Button
             type="button"
@@ -149,7 +169,7 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
             size="sm"
             disabled={extractionsQuery.isFetching}
             onClick={() => void extractionsQuery.refetch()}
-            className="gap-1.5"
+            className="h-8 gap-1.5 text-xs"
           >
             <RefreshCw
               aria-hidden="true"
@@ -167,6 +187,9 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
       />
 
       <DataTable
+        variant="grid"
+        density="comfortable"
+        enableRowSelection
         ariaLabel="HES extraction jobs"
         data={items}
         columns={columns}
@@ -195,7 +218,7 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
         filterSlot={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger aria-label="Filter extraction status" className="h-9 w-44">
+              <SelectTrigger aria-label="Filter extraction status" className="h-8 w-44 text-xs">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -209,7 +232,7 @@ export function ExtractionsPage({ onOpenJob }: ExtractionsPageProps): React.JSX.
             </Select>
             <Input
               aria-label="Filter by HES vendor"
-              className="h-9 w-40 text-xs"
+              className="h-8 w-40 text-xs"
               placeholder="HES vendor..."
               value={hesVendorFilter}
               onChange={(event) => setHesVendorFilter(event.target.value)}

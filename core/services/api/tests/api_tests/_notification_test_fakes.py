@@ -8,12 +8,14 @@ from datetime import UTC, datetime
 from notification import (
     AcknowledgeNotificationCommand,
     DeliveriesPageDto,
+    GetInboxItemQuery,
     InboxPageDto,
     ListDeliveriesQuery,
     ListInboxQuery,
     MarkAllNotificationsReadCommand,
     MarkAllReadResult,
     MarkNotificationReadCommand,
+    NotificationInboxItem,
     NotificationRoute,
     SendTestNotificationCommand,
     UpdateUserPreferenceCommand,
@@ -27,12 +29,23 @@ from seedwork import ConflictError, DomainError, NotFoundError, Result, Validati
 class StubInboxPort:
     """In-memory notification inbox stub tracking resolved audiences."""
 
-    def __init__(self) -> None:
+    def __init__(self, items: Sequence[NotificationInboxItem] = ()) -> None:
         self.last_audiences: tuple[str, ...] = ()
+        self._items_by_id: dict[str, NotificationInboxItem] = {i.record.id: i for i in items}
 
     async def list_inbox(self, query: ListInboxQuery) -> Result[InboxPageDto, DomainError]:
         self.last_audiences = query.user_audiences
-        return Result.ok(InboxPageDto(items=(), total=0, unread_count=2))
+        items = tuple(self._items_by_id.values())
+        return Result.ok(InboxPageDto(items=items, total=len(items), unread_count=2))
+
+    async def get_inbox_item(
+        self, query: GetInboxItemQuery
+    ) -> Result[NotificationInboxItem, DomainError]:
+        self.last_audiences = query.user_audiences
+        found = self._items_by_id.get(query.notification_id)
+        if found is None:
+            return Result.fail(NotFoundError(code="NOTIFICATION_NOT_FOUND", message="Not found."))
+        return Result.ok(found)
 
     async def unread_count(
         self, *, user_subject: str, user_audiences: Sequence[str]

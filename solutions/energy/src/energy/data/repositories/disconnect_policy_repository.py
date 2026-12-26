@@ -1,48 +1,16 @@
-"""Typed Energy DisconnectPolicy adapter over generic platform/policies + Utility Calendar repository."""
+"""Typed Energy DisconnectPolicy adapter over generic platform/policies."""
 
 from __future__ import annotations
 
-from datetime import date
-
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.exceptions import DatabaseError, DuplicateEntityError
-from database.interceptors import intercept_db_errors
-from energy.data.tables import UtilityCalendarEventRecord
 from energy.domain.models import (
-    CalendarEventKind,
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
-    UtilityCalendarEvent,
 )
 from energy.domain.policies.remote_disconnect import ENERGY_REMOTE_DISCONNECT_POLICY_TYPE
 from policies import Policy, SqlAlchemyPolicyRepository
-from seedwork import ConflictError, DomainError, Result, ValidationError
-
-
-def calendar_event_to_domain(record: UtilityCalendarEventRecord) -> UtilityCalendarEvent:
-    return UtilityCalendarEvent(
-        id=record.id,
-        event_date=record.event_date,
-        kind=CalendarEventKind(record.kind),
-        name=record.name,
-        scope_feeder_id=record.scope_feeder_id,
-        is_active=record.is_active,
-        created_at_utc=record.created_at_utc,
-    )
-
-
-def calendar_event_to_record(event: UtilityCalendarEvent) -> UtilityCalendarEventRecord:
-    return UtilityCalendarEventRecord(
-        id=event.id,
-        event_date=event.event_date,
-        kind=event.kind.value,
-        name=event.name,
-        scope_feeder_id=event.scope_feeder_id,
-        is_active=event.is_active,
-        created_at_utc=event.created_at_utc,
-    )
+from seedwork import ConflictError, DomainError, Result
 
 
 def _generic_policy_to_disconnect(policy: Policy) -> DisconnectPolicy:
@@ -144,91 +112,3 @@ class SqlAlchemyDisconnectPolicyRepository(DisconnectPolicyRepositoryPort):
         if saved_res.is_err:
             return Result.fail(saved_res.unwrap_err())
         return Result.ok(_generic_policy_to_disconnect(saved_res.unwrap()))
-
-    async def list_calendar_events(
-        self,
-        *,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        active_only: bool = True,
-    ) -> tuple[UtilityCalendarEvent, ...]:
-        stmt = select(UtilityCalendarEventRecord).order_by(
-            UtilityCalendarEventRecord.event_date.asc(),
-            UtilityCalendarEventRecord.name.asc(),
-            UtilityCalendarEventRecord.id.asc(),
-        )
-        if active_only:
-            stmt = stmt.where(UtilityCalendarEventRecord.is_active.is_(True))
-        if start_date is not None:
-            stmt = stmt.where(UtilityCalendarEventRecord.event_date >= start_date)
-        if end_date is not None:
-            stmt = stmt.where(UtilityCalendarEventRecord.event_date <= end_date)
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return tuple(calendar_event_to_domain(r) for r in rows)
-
-    async def save_calendar_event(
-        self, event: UtilityCalendarEvent
-    ) -> Result[UtilityCalendarEvent, DomainError]:
-        existing = (
-            await self._session.execute(
-                select(UtilityCalendarEventRecord)
-                .where(UtilityCalendarEventRecord.id == event.id)
-                .with_for_update()
-                .execution_options(populate_existing=True)
-            )
-        ).scalar_one_or_none()
-        try:
-            async with self._session.begin_nested(), intercept_db_errors():
-                if existing is None:
-                    record = calendar_event_to_record(event)
-                    self._session.add(record)
-                    await self._session.flush()
-                    return Result.ok(calendar_event_to_domain(record))
-                existing.event_date = event.event_date
-                existing.kind = event.kind.value
-                existing.name = event.name
-                existing.scope_feeder_id = event.scope_feeder_id
-                existing.is_active = event.is_active
-                await self._session.flush()
-                return Result.ok(calendar_event_to_domain(existing))
-        except DuplicateEntityError:
-            return Result.fail(
-                ConflictError(
-                    code="DUPLICATE_CALENDAR_EVENT",
-                    message=f"Utility calendar event '{event.id}' already exists.",
-                    remediation_hint="Retry or update the existing calendar event.",
-                )
-            )
-        except DatabaseError as exc:
-            return Result.fail(
-                ValidationError(
-                    code="INVALID_CALENDAR_EVENT_STATE",
-                    message=f"Utility calendar event violated database constraints: {exc}",
-                    remediation_hint="Verify calendar event kind and name.",
-                )
-            )
-
-    async def delete_calendar_event(self, event_id: str) -> Result[bool, DomainError]:
-        try:
-            async with self._session.begin_nested(), intercept_db_errors():
-                existing = (
-                    await self._session.execute(
-                        select(UtilityCalendarEventRecord)
-                        .where(UtilityCalendarEventRecord.id == event_id.strip())
-                        .with_for_update()
-                        .execution_options(populate_existing=True)
-                    )
-                ).scalar_one_or_none()
-                if existing is None:
-                    return Result.ok(False)
-                await self._session.delete(existing)
-                await self._session.flush()
-                return Result.ok(True)
-        except DatabaseError as exc:
-            return Result.fail(
-                ConflictError(
-                    code="CALENDAR_EVENT_DELETE_FAILED",
-                    message=f"Could not delete calendar event '{event_id}': {exc}",
-                    remediation_hint="Retry deleting the calendar event.",
-                )
-            )

@@ -91,6 +91,7 @@ class DeviceCommandBatch:
     expired_count: int = 0
     cancelled_count: int = 0
     created_at_utc: datetime = field(default_factory=lambda: datetime.now(UTC))
+    trace_id: str | None = None
     completed_at_utc: datetime | None = None
 
     @classmethod
@@ -108,6 +109,7 @@ class DeviceCommandBatch:
         policy_key: str = "credit_disconnect_default",
         callback_target: str | None = None,
         temporal_workflow_id: str | None = None,
+        trace_id: str | None = None,
         raw_event_id: str | None = None,
         now_utc: datetime | None = None,
         batch_id: str | None = None,
@@ -203,6 +205,7 @@ class DeviceCommandBatch:
                 policy_key=clean_policy_key,
                 total_count=total_count,
                 created_at_utc=ts,
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
             )
         )
 

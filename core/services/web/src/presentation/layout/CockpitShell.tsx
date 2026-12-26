@@ -84,7 +84,7 @@ export function CockpitShell({
   return (
     <div className="min-h-screen bg-background text-foreground">
       <aside className="hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:fixed md:inset-y-0 md:z-30 md:flex md:w-60 md:flex-col">
-        <div className="flex h-14 shrink-0 items-center border-b border-sidebar-border px-4">
+        <div className="flex h-13 shrink-0 items-center border-b border-sidebar-border px-4">
           <IntegrenaBrandLockup />
         </div>
 
@@ -122,7 +122,7 @@ export function CockpitShell({
       </Sheet>
 
       <div className="flex min-h-screen min-w-0 flex-1 flex-col md:ml-60">
-        <header className="sticky top-0 z-20 flex h-14 items-center justify-between gap-3 border-b border-border bg-background/95 px-4 backdrop-blur-sm sm:px-6">
+        <header className="sticky top-0 z-20 flex h-13 items-center justify-between gap-3 border-b border-sidebar-border bg-sidebar/95 px-4 backdrop-blur-sm sm:px-6">
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <Button
               type="button"
@@ -180,7 +180,9 @@ export function CockpitShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-screen-2xl flex-1 p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[100rem] flex-1 px-6 py-7">
+          {children}
+        </main>
       </div>
 
       <OpsCommandPalette open={commandOpen} onOpenChange={setCommandOpen} onNavigate={onNavigate} />

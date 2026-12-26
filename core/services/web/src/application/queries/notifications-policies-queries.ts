@@ -1,12 +1,13 @@
 import { type PlatformResultQueryView } from '@integrena/ui/network';
 import {
   type NotificationDeliveriesPage,
+  type NotificationInboxItem,
   type NotificationInboxPage,
   type NotificationPreferenceItem,
   type NotificationRouteItem,
+  type OperationalCalendarEvent,
   type PolicyRecord,
   type PolicyTypeDescriptor,
-  type UtilityCalendarEvent,
   type WebhookEndpoint,
 } from '../../domain';
 import type {
@@ -28,6 +29,18 @@ export function useNotificationInbox(
     queryFn: (repo, signal) => repo.listNotificationInbox(params, signal),
     staleMs: 10_000,
     keepPrevious: true,
+  });
+}
+
+export function useNotificationDetail(
+  notificationId: string,
+): PlatformResultQueryView<NotificationInboxItem> {
+  const trimmed = notificationId.trim();
+  return useScopedResultQuery({
+    enabled: trimmed.length > 0,
+    queryKey: (orgUnitId, subject) => opsQueryKeys.notificationDetail(orgUnitId, subject, trimmed),
+    queryFn: (repo, signal) => repo.getNotificationInboxItem(trimmed, signal),
+    staleMs: 10_000,
   });
 }
 
@@ -92,7 +105,7 @@ export function usePolicies(
 
 export function useCalendarEvents(
   params?: ListCalendarEventsParams,
-): PlatformResultQueryView<readonly UtilityCalendarEvent[]> {
+): PlatformResultQueryView<readonly OperationalCalendarEvent[]> {
   return useScopedResultQuery({
     queryKey: (orgUnitId, subject) => opsQueryKeys.calendarEvents(orgUnitId, subject, params),
     queryFn: (repo, signal) => repo.listCalendarEvents(params, signal),

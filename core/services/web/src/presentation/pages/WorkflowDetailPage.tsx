@@ -2,10 +2,6 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
-  Button,
-  CopyableIdPill,
-  DataTable,
-  FormSection,
   PageHeader,
   Skeleton,
   StatusBadge,
@@ -14,18 +10,11 @@ import {
   TabsList,
   TabsTrigger,
 } from '@integrena/ui';
-import type { ColumnDef } from '@tanstack/react-table';
-import {
-  AlertTriangle,
-  ArrowUpRight,
-  Database,
-  OctagonX,
-  RefreshCw,
-  StopCircle,
-} from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import React, { useState } from 'react';
 import {
   useCancelWorkflow,
+  useLineageSearch,
   useOperatorSession,
   useTerminateWorkflow,
   useWorkflowDetail,
@@ -35,7 +24,6 @@ import {
   canOperateCockpit,
   ReplayStage,
   ReplayTargetType,
-  type WorkflowBatchRecord,
   WorkflowExecutionStatus,
 } from '../../domain';
 import {
@@ -47,6 +35,9 @@ import {
   type ReplaySeed,
   ReplaySheet,
 } from '../shared';
+import { WorkflowDetailHeaderActions } from './workflows/WorkflowDetailHeaderActions';
+import { WorkflowQuarantineTab } from './workflows/WorkflowQuarantineTab';
+import { WorkflowRecordsTab } from './workflows/WorkflowRecordsTab';
 
 export interface WorkflowDetailPageProps {
   readonly workflowId: string;
@@ -64,11 +55,11 @@ export function WorkflowDetailPage({
 
   const [tabSelection, setTabSelection] = useState<{
     readonly workflowId: string;
-    readonly tab: 'pipeline' | 'records';
+    readonly tab: 'pipeline' | 'records' | 'quarantine';
   }>({ workflowId: trimmedWorkflowId, tab: 'pipeline' });
   const activeTab =
     tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
-  const setActiveTab = (tab: 'pipeline' | 'records'): void => {
+  const setActiveTab = (tab: 'pipeline' | 'records' | 'quarantine'): void => {
     setTabSelection({ workflowId: trimmedWorkflowId, tab });
   };
   const [actionMode, setActionMode] = useState<'cancel' | 'terminate' | null>(null);
@@ -79,6 +70,9 @@ export function WorkflowDetailPage({
   const terminateWorkflow = useTerminateWorkflow();
 
   const detail = detailQuery.data;
+  const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
+  const linkedBatches = lineageQuery.data?.batches ?? [];
+  const totalQuarantined = linkedBatches.reduce((sum, b) => sum + b.quarantinedRowCount, 0);
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const deliveries = detail?.deliveries ?? [];
@@ -107,83 +101,6 @@ export function WorkflowDetailPage({
           });
     return res.ok;
   };
-
-  const batchRecordColumns = useMemo<readonly ColumnDef<WorkflowBatchRecord, unknown>[]>(
-    () => [
-      {
-        accessorKey: 'displayKey',
-        header: 'Record Key',
-        cell: ({ row }) => <CopyableIdPill value={row.original.displayKey} truncateLength={26} />,
-      },
-      {
-        accessorKey: 'secondaryKey',
-        header: 'Secondary Key',
-        cell: ({ row }) =>
-          row.original.secondaryKey ? (
-            <span className="font-mono text-xs">{row.original.secondaryKey}</span>
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          ),
-      },
-      {
-        accessorKey: 'summary',
-        header: 'Context',
-        cell: ({ row }) => (
-          <span className="text-xs text-muted-foreground">{row.original.summary ?? '—'}</span>
-        ),
-      },
-      {
-        accessorKey: 'status',
-        header: 'Record Status',
-        cell: ({ row }) =>
-          row.original.status ? (
-            <StatusBadge
-              label={row.original.status}
-              tone={mapOpsStatusTone(row.original.status)}
-            />
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          ),
-      },
-      {
-        accessorKey: 'deliveryStatus',
-        header: 'Delivery',
-        cell: ({ row }) =>
-          row.original.deliveryStatus ? (
-            <StatusBadge
-              label={row.original.deliveryStatus}
-              tone={mapOpsStatusTone(row.original.deliveryStatus)}
-            />
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          ),
-      },
-      {
-        id: 'openRecord',
-        header: () => <span className="sr-only">Open Record</span>,
-        meta: { stopRowClick: true, cellClassName: 'text-right' },
-        cell: ({ row }) => (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            className="gap-1"
-            onClick={() =>
-              onNavigate({
-                to: '/explorer/$entityKey/$recordId',
-                entityKey: row.original.entityKey,
-                recordId: row.original.recordId,
-              })
-            }
-          >
-            <span>Inspect</span>
-            <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
-          </Button>
-        ),
-      },
-    ],
-    [onNavigate],
-  );
 
   return (
     <div className="space-y-6">
@@ -215,55 +132,22 @@ export function WorkflowDetailPage({
           onClick: () => onNavigate({ to: '/workflows' }),
         }}
         actions={
-          <>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={detailQuery.isFetching || !trimmedWorkflowId}
-              onClick={() => void detailQuery.refetch()}
-              className="gap-1.5"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                className={`h-3.5 w-3.5 ${detailQuery.isFetching ? 'animate-spin' : ''}`}
-              />
-              <span>Refresh</span>
-            </Button>
-            {isRunning ? (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="gap-1.5"
-                  disabled={!canOperate}
-                  onClick={() => {
-                    cancelWorkflow.reset();
-                    setActionMode('cancel');
-                  }}
-                >
-                  <StopCircle aria-hidden="true" className="h-3.5 w-3.5" />
-                  <span>Cancel Run</span>
-                </Button>
-                {canAdmin ? (
-                  <Button
-                    type="button"
-                    variant="destructiveGhost"
-                    size="sm"
-                    className="gap-1.5"
-                    onClick={() => {
-                      terminateWorkflow.reset();
-                      setActionMode('terminate');
-                    }}
-                  >
-                    <OctagonX aria-hidden="true" className="h-3.5 w-3.5" />
-                    <span>Force Terminate</span>
-                  </Button>
-                ) : null}
-              </>
-            ) : null}
-          </>
+          <WorkflowDetailHeaderActions
+            isFetching={detailQuery.isFetching}
+            hasWorkflowId={Boolean(trimmedWorkflowId)}
+            isRunning={isRunning}
+            canOperate={canOperate}
+            canAdmin={canAdmin}
+            onRefresh={() => void detailQuery.refetch()}
+            onRequestCancel={() => {
+              cancelWorkflow.reset();
+              setActionMode('cancel');
+            }}
+            onRequestTerminate={() => {
+              terminateWorkflow.reset();
+              setActionMode('terminate');
+            }}
+          />
         }
       />
 
@@ -287,7 +171,11 @@ export function WorkflowDetailPage({
         <Tabs
           key={trimmedWorkflowId}
           value={activeTab}
-          onValueChange={(val) => setActiveTab(val === 'records' ? 'records' : 'pipeline')}
+          onValueChange={(val) =>
+            setActiveTab(
+              val === 'records' ? 'records' : val === 'quarantine' ? 'quarantine' : 'pipeline',
+            )
+          }
           className="space-y-6"
         >
           <TabsList variant="underline">
@@ -297,6 +185,9 @@ export function WorkflowDetailPage({
             <TabsTrigger value="records" variant="underline">
               {`Records (${batchRecords.length})`}
             </TabsTrigger>
+            <TabsTrigger value="quarantine" variant="underline">
+              {`Quarantine (${totalQuarantined})`}
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="pipeline" className="m-0 space-y-6 outline-none">
@@ -304,9 +195,9 @@ export function WorkflowDetailPage({
               rawEvent={detail.rawEvent ?? null}
               workflowId={detail.summary.workflowId}
               workflowDetail={detail}
+              batches={linkedBatches}
               deliveries={deliveries}
               showOpenBatchButton={false}
-              showOpenDeliveryLink
               canReplay={canOperate}
               initialStep="workflow"
               onReplayDelivery={(dlv) =>
@@ -315,7 +206,7 @@ export function WorkflowDetailPage({
                   targetType: ReplayTargetType.RECORD,
                   targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
                   correlationId: dlv.correlationId ?? detail.correlationId ?? null,
-                  originalTraceId: null,
+                  originalTraceId: dlv.traceId ?? detail.traceId ?? null,
                 })
               }
               onNavigate={onNavigate}
@@ -323,25 +214,15 @@ export function WorkflowDetailPage({
           </TabsContent>
 
           <TabsContent value="records" className="m-0 space-y-6 outline-none">
-            <FormSection title={`Batch Records (${batchRecords.length})`}>
-              <DataTable
-                variant="grid"
-                maxHeight="none"
-                ariaLabel="Workflow batch records"
-                columns={batchRecordColumns}
-                data={batchRecords}
-                getRowId={(r) => `${r.entityKey}:${r.recordId}`}
-                onRowClick={(r) =>
-                  onNavigate({
-                    to: '/explorer/$entityKey/$recordId',
-                    entityKey: r.entityKey,
-                    recordId: r.recordId,
-                  })
-                }
-                emptyIcon={<Database aria-hidden="true" className="h-6 w-6" />}
-                emptyTitle="No individual records linked to this workflow run"
-              />
-            </FormSection>
+            <WorkflowRecordsTab records={batchRecords} onNavigate={onNavigate} />
+          </TabsContent>
+
+          <TabsContent value="quarantine" className="m-0 space-y-6 outline-none">
+            <WorkflowQuarantineTab
+              batches={linkedBatches}
+              isLoadingBatches={lineageQuery.isLoading}
+              canOperate={canOperate}
+            />
           </TabsContent>
         </Tabs>
       ) : null}

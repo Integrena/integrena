@@ -178,8 +178,8 @@ def _build_diagnosis(
             severity=DiagnosisSeverity.INFO,
             headline=f"No lineage artifacts matched '{query}'.",
             remediation_hint=(
-                "Search by exact meter_serial, meter_event_id (ig_mev_*), external_event_id, "
-                "batch_id, correlation_id, work_order_id, service_point_id, or external_ack_id."
+                "Search by exact trace_id (ig_trc_*), meter_serial, meter_event_id (ig_mev_*), "
+                "external_event_id, batch_id, correlation_id, work_order_id, service_point_id, or external_ack_id."
             ),
         )
     return DiagnosisCardDto(
@@ -204,7 +204,7 @@ class GlobalLineageSearchUseCase:
                 ValidationError(
                     code="VALIDATION_ERROR",
                     message="Search query parameter 'q' must be non-empty.",
-                    remediation_hint="Provide a meter_serial, batch_id, correlation_id, order_id, or ack_id.",
+                    remediation_hint="Provide a trace_id (ig_trc_*), meter_serial, batch_id, correlation_id, order_id, or ack_id.",
                 )
             )
 

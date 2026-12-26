@@ -1,6 +1,7 @@
 import {
   Button,
   CopyableIdPill,
+  DataTableColumnHeader,
   formatLocalTimestamp,
   formatUtcTimestamp,
   StatusBadge,
@@ -23,26 +24,31 @@ export function buildBatchColumns(
   return [
     {
       accessorKey: 'id',
-      header: 'Batch ID',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Batch ID" />,
       cell: ({ row }) => <CopyableIdPill value={row.original.id} truncateLength={18} />,
     },
     {
       accessorKey: 'hesVendor',
-      header: 'HES Vendor',
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.hesVendor}</span>,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="HES Vendor" />,
+      cell: ({ row }) => (
+        <span className="text-sm font-semibold text-brand-ink">{row.original.hesVendor}</span>
+      ),
     },
     {
       accessorKey: 'status',
-      header: 'Status',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
       cell: ({ row }) => (
         <StatusBadge label={row.original.status} tone={mapOpsStatusTone(row.original.status)} />
       ),
     },
     {
       id: 'counts',
-      header: 'Raw / Valid / Quarantined',
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Raw / Valid / Quar." align="right" />
+      ),
+      meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
       cell: ({ row }) => (
-        <span className="font-mono text-xs tabular-nums">
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
           {formatInteger(row.original.rawRowCount)} / {formatInteger(row.original.validRowCount)} /{' '}
           <strong
             className={
@@ -66,17 +72,27 @@ export function buildBatchColumns(
     },
     {
       accessorKey: 'bronzeBytes',
-      header: 'Size',
+      size: 100,
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Size" align="right" />
+      ),
+      meta: { headerClassName: 'w-24 text-right', cellClassName: 'w-24 text-right' },
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
           {formatBytesCompact(row.original.bronzeBytes)}
         </span>
       ),
     },
     {
       id: 'inspect',
-      header: '',
-      meta: { stopRowClick: true, cellClassName: 'text-right' },
+      size: 88,
+      header: () => <span className="sr-only">Inspect</span>,
+      enableSorting: false,
+      meta: {
+        stopRowClick: true,
+        headerClassName: 'w-20 text-right',
+        cellClassName: 'w-20 text-right whitespace-nowrap',
+      },
       cell: ({ row }) => (
         <Button
           type="button"
@@ -89,7 +105,7 @@ export function buildBatchColumns(
               label: `Raw payload snippet for ${row.original.id}`,
             })
           }
-          className="h-7 gap-1 text-xs"
+          className="h-7 gap-1 text-xs text-muted-foreground hover:text-foreground"
         >
           <FileCode2 aria-hidden="true" className="h-3.5 w-3.5" />
           <span>Raw</span>
@@ -111,33 +127,41 @@ export function buildQuarantineColumns({
   return [
     {
       accessorKey: 'meterSerial',
-      header: 'Meter Serial',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Meter Serial" />,
       cell: ({ row }) => <CopyableIdPill value={row.original.meterSerial} />,
     },
     {
       accessorKey: 'reasonCode',
-      header: 'Reason Code',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Reason Code" />,
       cell: ({ row }) => <StatusBadge label={row.original.reasonCode} tone={StatusTone.WARNING} />,
     },
     {
       accessorKey: 'remediationHint',
       header: 'Remediation Hint',
       cell: ({ row }) => (
-        <p className="max-w-md text-xs text-foreground">{row.original.remediationHint}</p>
+        <p
+          title={row.original.remediationHint}
+          className="max-w-md truncate text-sm text-foreground"
+        >
+          {row.original.remediationHint}
+        </p>
       ),
     },
     {
       accessorKey: 'obisCode',
       header: 'OBIS / Raw Value',
       cell: ({ row }) => (
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
           {row.original.obisCode ?? '—'} · {row.original.rawValue ?? '—'}
         </span>
       ),
     },
     {
       accessorKey: 'intervalStartUtc',
-      header: 'Interval',
+      header: ({ column }) => (
+        <DataTableColumnHeader column={column} title="Interval" align="right" />
+      ),
+      meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
       cell: ({ row }) => (
         <span
           title={
@@ -145,7 +169,7 @@ export function buildQuarantineColumns({
               ? formatUtcTimestamp(row.original.intervalStartUtc)
               : undefined
           }
-          className="font-mono text-xs tabular-nums text-foreground"
+          className="whitespace-nowrap text-sm tabular-nums text-muted-foreground"
         >
           {row.original.intervalStartUtc
             ? formatLocalTimestamp(row.original.intervalStartUtc)
@@ -155,8 +179,14 @@ export function buildQuarantineColumns({
     },
     {
       id: 'rawSnippet',
-      header: 'Raw Payload',
-      meta: { stopRowClick: true, cellClassName: 'text-right' },
+      size: 120,
+      header: () => <span className="sr-only">Raw Payload</span>,
+      enableSorting: false,
+      meta: {
+        stopRowClick: true,
+        headerClassName: 'w-28 text-right',
+        cellClassName: 'w-28 text-right whitespace-nowrap',
+      },
       cell: ({ row }) => (
         <Button
           type="button"

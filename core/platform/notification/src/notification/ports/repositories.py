@@ -71,6 +71,13 @@ class NotificationRecordRepositoryPort(Protocol):
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[tuple[NotificationInboxItem, ...], int]: ...
+    async def get_inbox_item(
+        self,
+        *,
+        notification_id: str,
+        user_subject: str,
+        user_audiences: Sequence[str],
+    ) -> NotificationInboxItem | None: ...
     async def count_unread(
         self,
         *,
@@ -183,6 +190,7 @@ class NotificationDispatchTriggerPort(Protocol):
         dedup_key: str,
         idempotency_key: str,
         source_service: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         deep_link_path: str | None = None,
         payload: JsonDict | None = None,

@@ -1,12 +1,6 @@
 import {
   type ApiProblem,
   Button,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
   Input,
   Label,
   Select,
@@ -14,6 +8,12 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
   Textarea,
 } from '@integrena/ui';
 import React, { useId, useState } from 'react';
@@ -22,19 +22,19 @@ import { NotificationSeverity, type NotificationSeverityValue } from '../../../d
 import { ApiProblemBanner } from '../../shared';
 import { SEVERITY_VALUES } from './notification-constants';
 
-export interface SendTestAlertDialogProps {
+export interface SendTestAlertSheetProps {
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }
 
-export function SendTestAlertDialog({
+export function SendTestAlertSheet({
   open,
   onOpenChange,
-}: SendTestAlertDialogProps): React.JSX.Element {
+}: SendTestAlertSheetProps): React.JSX.Element {
   const sendTest = useSendTestNotification();
   const severitySelectId = useId();
 
-  const [eventType, setEventType] = useState('energy.outage.escalated');
+  const [eventType, setEventType] = useState('platform.system.test_alert');
   const [severity, setSeverity] = useState<NotificationSeverityValue>(NotificationSeverity.HIGH);
   const [title, setTitle] = useState('Test Operational Alert');
   const [summary, setSummary] = useState('Operator-triggered test alert from Operations Cockpit.');
@@ -71,7 +71,7 @@ export function SendTestAlertDialog({
   };
 
   return (
-    <Dialog
+    <Sheet
       open={open}
       onOpenChange={(next) => {
         if (!next && !sendTest.isPending) {
@@ -81,15 +81,15 @@ export function SendTestAlertDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>Send Test Operational Alert</DialogTitle>
-          <DialogDescription>
+      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-lg">
+        <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
+          <SheetTitle>Send Test Operational Alert</SheetTitle>
+          <SheetDescription>
             Dispatches a test alert through active notification rules. Recorded in the operator
             audit log.
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3 py-1">
+          </SheetDescription>
+        </SheetHeader>
+        <div className="scrollbar-thin flex-1 space-y-4 overflow-y-auto px-6 py-5">
           <ApiProblemBanner problem={problem} titlePrefix="Unable to Dispatch Test Alert" />
           {validationError ? (
             <p
@@ -99,7 +99,7 @@ export function SendTestAlertDialog({
               {validationError}
             </p>
           ) : null}
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="test-event-type">Event Type</Label>
             <Input
               id="test-event-type"
@@ -112,7 +112,7 @@ export function SendTestAlertDialog({
               }}
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor={severitySelectId}>Severity</Label>
             <Select
               value={severity}
@@ -132,7 +132,7 @@ export function SendTestAlertDialog({
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="test-alert-title">Title</Label>
             <Input
               id="test-alert-title"
@@ -141,18 +141,18 @@ export function SendTestAlertDialog({
               onChange={(e) => setTitle(e.target.value)}
             />
           </div>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             <Label htmlFor="test-alert-summary">Summary</Label>
             <Textarea
               id="test-alert-summary"
-              rows={2}
+              rows={3}
               maxLength={500}
               value={summary}
               onChange={(e) => setSummary(e.target.value)}
             />
           </div>
         </div>
-        <DialogFooter>
+        <SheetFooter className="border-t border-border bg-muted/20 px-6 py-3">
           <Button
             type="button"
             variant="outline"
@@ -168,8 +168,8 @@ export function SendTestAlertDialog({
           >
             {sendTest.isPending ? 'Dispatching…' : 'Dispatch Test Alert'}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

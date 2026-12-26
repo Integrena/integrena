@@ -2,7 +2,9 @@ import {
   Button,
   CopyableIdPill,
   DataTable,
+  DataTableColumnHeader,
   formatLocalTimestamp,
+  formatRelativeTime,
   formatUtcTimestamp,
   Input,
   PageHeader,
@@ -93,16 +95,18 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
     () => [
       {
         accessorKey: 'id',
-        header: 'Batch ID',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Batch ID" />,
         cell: ({ row }) => <CopyableIdPill value={row.original.id} />,
       },
       {
         accessorKey: 'hesVendor',
-        header: 'HES Source',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="HES Source" />,
         cell: ({ row }) => (
-          <div>
-            <div className="font-medium text-foreground">{row.original.hesVendor}</div>
-            <div className="font-mono text-xs text-muted-foreground">
+          <div className="min-w-0 space-y-0.5">
+            <div className="truncate text-sm font-semibold text-brand-ink">
+              {row.original.hesVendor}
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
               {row.original.hesEndpointKey}
             </div>
           </div>
@@ -110,9 +114,9 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
       },
       {
         accessorKey: 'status',
-        header: 'Status',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
         cell: ({ row }) => (
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             <StatusBadge
               label={row.original.status}
               tone={mapOpsStatusTone(row.original.status)}
@@ -131,8 +135,8 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
         cell: ({ row }) => {
           const b = row.original;
           return (
-            <div className="font-mono text-xs tabular-nums">
-              <span className="text-foreground">{formatInteger(b.rawRowCount)} raw</span>
+            <div className="whitespace-nowrap text-sm tabular-nums">
+              <span className="font-medium text-foreground">{formatInteger(b.rawRowCount)} raw</span>
               <span className="text-muted-foreground"> = </span>
               <span className="text-status-healthy-fg">{formatInteger(b.validRowCount)} valid</span>
               <span className="text-muted-foreground"> + </span>
@@ -149,23 +153,29 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
       },
       {
         accessorKey: 'receivedAtUtc',
-        header: 'Received',
+        size: 140,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Received" align="right" />
+        ),
+        meta: { headerClassName: 'w-36 text-right', cellClassName: 'w-36 text-right' },
         cell: ({ row }) => (
           <span
-            title={formatUtcTimestamp(row.original.receivedAtUtc)}
-            className="font-mono text-xs tabular-nums text-foreground"
+            title={`${formatLocalTimestamp(row.original.receivedAtUtc)} (${formatUtcTimestamp(row.original.receivedAtUtc)})`}
+            className="whitespace-nowrap text-sm tabular-nums text-muted-foreground"
           >
-            {formatLocalTimestamp(row.original.receivedAtUtc)}
+            {formatRelativeTime(row.original.receivedAtUtc)}
           </span>
         ),
       },
       {
         id: 'actions',
-        header: 'Actions',
+        header: () => <span className="sr-only">Actions</span>,
+        enableSorting: false,
+        meta: { stopRowClick: true, cellClassName: 'text-right whitespace-nowrap' },
         cell: ({ row }) => {
           const b = row.original;
           return (
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="inline-flex items-center justify-end gap-1.5">
               <Button
                 type="button"
                 size="sm"
@@ -249,6 +259,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
     <div className="space-y-6">
       <PageHeader
         title="AMI Batches"
+        description="Inspect ingested batches, zero-loss accounting balances, and Stage 1–2 replays."
         actions={
           <Button
             type="button"
@@ -256,7 +267,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
             size="sm"
             disabled={batchesQuery.isFetching}
             onClick={() => void batchesQuery.refetch()}
-            className="gap-1.5"
+            className="h-8 gap-1.5 text-xs"
           >
             <RefreshCw
               aria-hidden="true"
@@ -271,6 +282,8 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
 
       <DataTable
         variant="grid"
+        density="comfortable"
+        enableRowSelection
         columns={columns}
         data={batches}
         getRowId={(b) => b.id}
@@ -297,7 +310,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
         filterSlot={
           <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger aria-label="Filter by batch status" className="h-9 w-40 text-xs">
+              <SelectTrigger aria-label="Filter by batch status" className="h-8 w-40 text-xs">
                 <SelectValue placeholder="All Statuses" />
               </SelectTrigger>
               <SelectContent>
@@ -311,7 +324,7 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
             </Select>
             <Input
               aria-label="Filter by HES vendor"
-              className="h-9 w-44 text-xs"
+              className="h-8 w-44 text-xs"
               placeholder="HES vendor..."
               value={hesVendorInput}
               onChange={(event) => setHesVendorInput(event.target.value)}

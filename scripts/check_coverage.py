@@ -50,6 +50,10 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("entity-map", "core/platform/entity_map/src/", 80.0),
     PackageCoverageTarget("webhooks", "core/platform/webhooks/src/", 80.0),
     PackageCoverageTarget("policies", "core/platform/policies/src/", 80.0),
+    PackageCoverageTarget(
+        "calendars-domain", "core/platform/calendars/src/calendars/domain.py", 90.0
+    ),
+    PackageCoverageTarget("calendars", "core/platform/calendars/src/", 80.0),
     PackageCoverageTarget("runtime", "core/platform/runtime/src/", 80.0),
     PackageCoverageTarget("http-api", "core/platform/http_api/src/", 80.0),
     PackageCoverageTarget("storage", "core/platform/storage/src/", 80.0),

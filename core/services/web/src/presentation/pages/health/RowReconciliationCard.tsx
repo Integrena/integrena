@@ -22,7 +22,7 @@ export function RowReconciliationCard({ overview }: RowReconciliationCardProps):
   );
 
   return (
-    <Card className="lg:col-span-2">
+    <Card>
       <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 pb-3">
         <CardTitle className="flex items-center gap-2 text-sm font-semibold">
           {isZeroLossBalanced ? (

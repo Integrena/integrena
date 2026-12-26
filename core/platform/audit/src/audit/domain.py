@@ -78,6 +78,8 @@ class PlatformAuditAction(StrEnum):
     POLICY_CREATE = "POLICY_CREATE"
     POLICY_UPDATE = "POLICY_UPDATE"
     POLICY_DELETE = "POLICY_DELETE"
+    CALENDAR_EVENT_CREATE = "CALENDAR_EVENT_CREATE"
+    CALENDAR_EVENT_DELETE = "CALENDAR_EVENT_DELETE"
 
 
 ALLOWED_RAW_EVENT_TRANSITIONS: Mapping[RawEventStatus, frozenset[RawEventStatus]] = {
@@ -168,6 +170,7 @@ class RawEventAudit:
     status: RawEventStatus
     received_at_utc: datetime
     external_dedup_key: str | None = None
+    trace_id: str | None = None
     correlation_id: str | None = None
     http_status_code: int | None = None
     request_payload_json: JsonDict | None = None
@@ -186,6 +189,7 @@ class RawEventAudit:
         payload_bytes: int,
         received_at_utc: datetime,
         external_dedup_key: str | None = None,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         http_status_code: int | None = None,
         request_payload_json: JsonDict | None = None,
@@ -270,6 +274,7 @@ class RawEventAudit:
                 status=RawEventStatus.RECEIVED,
                 received_at_utc=received_at_utc.astimezone(UTC),
                 external_dedup_key=cleaned_dedup,
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
                     correlation_id.strip() if correlation_id and correlation_id.strip() else None
                 ),

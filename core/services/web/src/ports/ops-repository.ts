@@ -18,10 +18,7 @@ import type {
   DataEntityCatalogItem,
   DataEntityRecordDetail,
   DataEntityRecordsPage,
-  DeliveryLedgerDetail,
-  DeliveryLedgerItem,
   DeliveryReplayResult,
-  DeliveryStatusValue,
   DiscoveredEntity,
   ExtractionJob,
   ExtractionJobDetail,
@@ -31,6 +28,7 @@ import type {
   NotificationChannelValue,
   NotificationDeliveriesPage,
   NotificationDeliveryStatusValue,
+  NotificationInboxItem,
   NotificationInboxPage,
   NotificationPreferenceItem,
   NotificationRouteItem,
@@ -59,7 +57,7 @@ import type {
   UpdatePolicyCommand,
   UpdateWebhookEndpointCommand,
   UpsertNotificationRouteCommand,
-  UtilityCalendarEvent,
+  OperationalCalendarEvent,
   WebhookEndpoint,
   WebhookEventRoute,
   WorkflowActionResult,
@@ -98,17 +96,6 @@ export interface ListExtractionsParams {
   readonly status?: ExtractionJobStatusValue;
   readonly requestedBySystem?: string;
   readonly hesVendor?: string;
-  readonly fromUtc?: string;
-  readonly toUtc?: string;
-  readonly limit?: number;
-  readonly offset?: number;
-}
-
-export interface ListDeliveriesParams {
-  readonly targetSystem?: string;
-  readonly status?: DeliveryStatusValue;
-  readonly correlationId?: string;
-  readonly externalAckId?: string;
   readonly fromUtc?: string;
   readonly toUtc?: string;
   readonly limit?: number;
@@ -180,14 +167,6 @@ export interface OpsCockpitRepositoryPort {
     sliceId: string,
     reason: string,
   ): Promise<Result<SliceReplayResult, ApiProblem>>;
-  listDeliveries(
-    params?: ListDeliveriesParams,
-    signal?: AbortSignal,
-  ): Promise<Result<OpsPage<DeliveryLedgerItem>, ApiProblem>>;
-  getDeliveryDetail(
-    deliveryId: string,
-    signal?: AbortSignal,
-  ): Promise<Result<DeliveryLedgerDetail, ApiProblem>>;
   replayDelivery(
     deliveryId: string,
     reason: string,
@@ -320,6 +299,10 @@ export interface OpsCockpitRepositoryPort {
     params?: ListNotificationInboxParams,
     signal?: AbortSignal,
   ): Promise<Result<NotificationInboxPage, ApiProblem>>;
+  getNotificationInboxItem(
+    notificationId: string,
+    signal?: AbortSignal,
+  ): Promise<Result<NotificationInboxItem, ApiProblem>>;
   getNotificationUnreadCount(signal?: AbortSignal): Promise<Result<number, ApiProblem>>;
   markNotificationRead(notificationId: string): Promise<Result<void, ApiProblem>>;
   markAllNotificationsRead(): Promise<Result<void, ApiProblem>>;
@@ -367,10 +350,10 @@ export interface OpsCockpitRepositoryPort {
   listCalendarEvents(
     params?: ListCalendarEventsParams,
     signal?: AbortSignal,
-  ): Promise<Result<readonly UtilityCalendarEvent[], ApiProblem>>;
+  ): Promise<Result<readonly OperationalCalendarEvent[], ApiProblem>>;
   createCalendarEvent(
     command: CreateCalendarEventCommand,
-  ): Promise<Result<UtilityCalendarEvent, ApiProblem>>;
+  ): Promise<Result<OperationalCalendarEvent, ApiProblem>>;
   deleteCalendarEvent(eventId: string, reason: string): Promise<Result<void, ApiProblem>>;
 
   listWebhookEndpoints(

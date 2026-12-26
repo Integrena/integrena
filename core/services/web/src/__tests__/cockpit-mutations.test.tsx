@@ -2,7 +2,6 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  DeliveriesPage,
   ExtractionDetailPage,
   LineageSearchPage,
   QuarantineWorkbenchPage,
@@ -50,28 +49,6 @@ describe('Energy Operations Cockpit audited mutations', () => {
       expect(repo.lastReprocessCall).toEqual({
         batchId: 'ig_bat_01J9AMI0001',
         reason: 'INC-51003: Meter M-100 enrolled in registry',
-      });
-    });
-  });
-
-  it('executes audited Stage 3 delivery replay with optional idempotency key', async () => {
-    const repo = new InMemoryOpsCockpitRepository();
-    renderWithCockpit(<DeliveriesPage />, { repository: repo });
-
-    await screen.findByText('MDM_UPSTREAM_503');
-    const user = userEvent.setup({ delay: null });
-    const replayButtons = screen.getAllByRole('button', { name: 'Replay' });
-    await user.click(replayButtons[0]!);
-
-    await user.type(await screen.findByLabelText(/Audit Reason/), 'INC-51004: MDM online');
-    await user.type(screen.getByLabelText(/Idempotency Key/), 'idem-51004-a');
-    await user.click(screen.getByRole('button', { name: 'Trigger Audited Replay' }));
-
-    await waitFor(() => {
-      expect(repo.lastDeliveryReplayCall).toEqual({
-        deliveryId: 'ig_dlv_01J9DLV0001',
-        reason: 'INC-51004: MDM online',
-        idempotencyKey: 'idem-51004-a',
       });
     });
   });

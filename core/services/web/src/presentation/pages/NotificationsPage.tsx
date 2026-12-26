@@ -9,7 +9,7 @@ import { AlertRulesTab } from './notifications/AlertRulesTab';
 import { NotificationDeliveriesTab } from './notifications/NotificationDeliveriesTab';
 import { NotificationInboxTab } from './notifications/NotificationInboxTab';
 import { NotificationPreferencesTab } from './notifications/NotificationPreferencesTab';
-import { SendTestAlertDialog } from './notifications/SendTestAlertDialog';
+import { SendTestAlertSheet } from './notifications/SendTestAlertSheet';
 
 export interface NotificationsPageProps {
   readonly onNavigate: CockpitNavigateFn;
@@ -31,6 +31,7 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps): React
     <div className="space-y-6">
       <PageHeader
         title="Notifications"
+        description="Monitor operational alerts, review channel delivery logs, and manage routing rules."
         actions={
           <>
             {canAdmin ? (
@@ -38,7 +39,7 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps): React
                 type="button"
                 variant="outline"
                 size="sm"
-                className="gap-1.5"
+                className="h-8 gap-1.5 text-xs"
                 onClick={() => setTestModalOpen(true)}
               >
                 <Send aria-hidden="true" className="h-3.5 w-3.5" />
@@ -50,7 +51,7 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps): React
               variant="outline"
               size="sm"
               disabled={isFetchingNotifications}
-              className="gap-1.5"
+              className="h-8 gap-1.5 text-xs"
               onClick={() => {
                 void queryClient.invalidateQueries({
                   queryKey: opsQueryKeys.notificationsPrefix(orgUnitId, subject),
@@ -87,24 +88,24 @@ export function NotificationsPage({ onNavigate }: NotificationsPageProps): React
           </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="inbox" className="mt-4">
+        <TabsContent value="inbox" className="mt-0">
           <NotificationInboxTab onNavigate={onNavigate} />
         </TabsContent>
 
-        <TabsContent value="deliveries" className="mt-4">
+        <TabsContent value="deliveries" className="mt-0">
           <NotificationDeliveriesTab canOperate={canOperate} />
         </TabsContent>
 
-        <TabsContent value="rules" className="mt-4">
+        <TabsContent value="rules" className="mt-0">
           <AlertRulesTab canAdmin={canAdmin} />
         </TabsContent>
 
-        <TabsContent value="preferences" className="mt-4">
+        <TabsContent value="preferences" className="mt-0">
           <NotificationPreferencesTab />
         </TabsContent>
       </Tabs>
 
-      <SendTestAlertDialog open={testModalOpen} onOpenChange={setTestModalOpen} />
+      <SendTestAlertSheet open={testModalOpen} onOpenChange={setTestModalOpen} />
     </div>
   );
 }

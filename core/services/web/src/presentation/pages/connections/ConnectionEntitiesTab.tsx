@@ -158,8 +158,8 @@ export function ConnectionEntitiesTab({
       {groups.filtered.length === 0 ? (
         <DataTable
           variant="grid"
-          density="compact"
-          maxHeight="320px"
+          density="comfortable"
+          maxHeight="none"
           columns={ongoingColumns}
           data={[]}
           getRowId={(e) => e.id}
@@ -191,7 +191,7 @@ export function ConnectionEntitiesTab({
               connectionId={conn.id}
               entities={groups.pendingInitial}
               columns={initialColumns}
-              maxHeight="420px"
+              maxHeight="none"
               ariaLabel="Entities pending initial sync"
               emptyTitle="No entities pending initial sync"
               onNavigate={onNavigate}
@@ -205,7 +205,7 @@ export function ConnectionEntitiesTab({
               connectionId={conn.id}
               entities={groups.ongoing}
               columns={ongoingColumns}
-              maxHeight="520px"
+              maxHeight="none"
               ariaLabel="Active entities ongoing sync"
               emptyTitle="No active synced entities yet"
               onNavigate={onNavigate}

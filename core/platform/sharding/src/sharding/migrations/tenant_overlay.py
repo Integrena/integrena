@@ -31,6 +31,8 @@ from sharding.migrations.tenant_overlay_specs import (
     PLATFORM_0002_OVERLAY_SPECS,
     PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS,
     PLATFORM_0002_TENANT_TABLES,
+    PLATFORM_0005_OVERLAY_SPECS,
+    PLATFORM_0005_TENANT_TABLES,
     PLATFORM_COMPOSITE_FK_PARENTS,
     PLATFORM_COMPOSITE_FOREIGN_KEYS,
     PLATFORM_SCOPED_PARTIAL_INDEXES,
@@ -84,6 +86,18 @@ def revert_platform_workflow_correlations_overlay() -> None:
         disable_tenant_rls_on_table(table_name, connection=conn)
 
 
+def apply_platform_operational_calendar_overlay() -> None:
+    """Apply fail-closed PG RLS to operational_calendar_events."""
+    apply_module_tenant_overlays(op.get_bind(), PLATFORM_0005_OVERLAY_SPECS)
+
+
+def revert_platform_operational_calendar_overlay() -> None:
+    """Revert Multi-Tenant RLS overlay on operational_calendar_events back to dedicated schema."""
+    conn = op.get_bind()
+    for table_name in reversed(PLATFORM_0005_TENANT_TABLES):
+        disable_tenant_rls_on_table(table_name, connection=conn)
+
+
 def revert_platform_multi_tenant_overlay() -> None:
     """Revert Multi-Tenant RLS overlay back to Dedicated single-tenant platform schema."""
     conn = op.get_bind()
@@ -120,9 +134,11 @@ __all__ = [
     "TenantTableOverlaySpec",
     "apply_module_tenant_overlays",
     "apply_platform_multi_tenant_overlay",
+    "apply_platform_operational_calendar_overlay",
     "apply_platform_workflow_correlations_overlay",
     "disable_tenant_rls_on_table",
     "enable_tenant_rls_on_table",
     "revert_platform_multi_tenant_overlay",
+    "revert_platform_operational_calendar_overlay",
     "revert_platform_workflow_correlations_overlay",
 ]

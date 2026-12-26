@@ -7,8 +7,8 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from temporalio.testing import WorkflowEnvironment
 
+from calendars.domain import CalendarEventKind, OperationalCalendarEvent
 from energy.domain.models import (
-    CalendarEventKind,
     Consumer,
     DisconnectReasonCode,
     GridTopology,
@@ -18,7 +18,6 @@ from energy.domain.models import (
     MeterEventSeverity,
     MeterEventStatus,
     MeterLifecycleStatus,
-    UtilityCalendarEvent,
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
@@ -36,6 +35,7 @@ from ._remote_disconnect_harness import (
     run_disconnect_workers,
 )
 from ._remote_disconnect_repos import (
+    InMemoryCalendarRepo,
     InMemoryConsumerRepo,
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
@@ -47,16 +47,14 @@ from ._remote_disconnect_repos import (
 @pytest.mark.narrow_integration
 async def test_eligibility_screening_enforces_safety_outage_moratorium_cis_rules() -> None:
     today_utc = datetime.now(UTC).date()
-    moratorium = UtilityCalendarEvent.create(
+    moratorium = OperationalCalendarEvent.create(
         event_date=today_utc,
-        kind=CalendarEventKind.WEATHER_MORATORIUM,
+        kind=CalendarEventKind.EMERGENCY_MORATORIUM,
         name="Heatwave Feeder Moratorium",
-        scope_feeder_id="FDR-HOT",
+        scope_key="FDR-HOT",
     ).unwrap()
-    policy_repo = InMemoryPolicyRepo(
-        open_policy(require_payment_recheck=True),
-        events=(moratorium,),
-    )
+    policy_repo = InMemoryPolicyRepo(open_policy(require_payment_recheck=True))
+    calendar_repo = InMemoryCalendarRepo(events=(moratorium,))
     cmd_repo = InMemoryDeviceCommandRepo()
     raw_repo = InMemoryRawEventRepo()
     raw_repo.seed_json(
@@ -183,6 +181,7 @@ async def test_eligibility_screening_enforces_safety_outage_moratorium_cis_rules
     hes_port = FakeHesCommandPort(mode=HesDispatchMode.SYNC_TERMINAL)
     activities = build_disconnect_activities(
         policy_repo=policy_repo,
+        calendar_repo=calendar_repo,
         command_repo=cmd_repo,
         raw_event_repo=raw_repo,
         meter_asset_repo=asset_repo,

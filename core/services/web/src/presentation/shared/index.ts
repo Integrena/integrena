@@ -1,6 +1,7 @@
 export * from './AccessRestrictedCard';
 export * from './ApiProblemBanner';
 export * from './AuditedActionDialog';
+export * from './category-badge';
 export * from './CockpitErrorViews';
 export * from './CodeBlockViewer';
 export * from './ConnectorIcon';

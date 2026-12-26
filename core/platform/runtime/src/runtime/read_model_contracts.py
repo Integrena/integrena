@@ -15,6 +15,11 @@ from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry
 from policies.ports import PolicyRepositoryPort
 from runtime.entity_specs import PiiVisibilityMode
+from runtime.record_lineage_contracts import (
+    RecordContextItemDto,
+    empty_record_lineage_dict,
+    serialize_record_context_item_dict,
+)
 from seedwork import DomainError, JsonDict, JsonValue, OpsPage, Result
 from storage.ports import ObjectStoragePort
 from temporal.tenancy_contracts import strip_tenant_workflow_prefix
@@ -84,6 +89,7 @@ class WorkflowPipelineBatchRecord:
 class WorkflowPipelineContext:
     """Single-session inbound, outbound delivery, and record context for a workflow run."""
 
+    trace_id: str | None = None
     correlation_id: str | None = None
     raw_event: RawEventAudit | None = None
     deliveries: tuple[DeliveryLedgerEntry, ...] = ()
@@ -225,6 +231,7 @@ def serialize_raw_event_lineage_dict(
         "source_system": raw_event.source_system,
         "event_type": raw_event.event_type,
         "status": raw_event.status.value,
+        "trace_id": raw_event.trace_id,
         "correlation_id": raw_event.correlation_id,
         "http_status_code": raw_event.http_status_code,
         "payload_sha256": raw_event.payload_sha256,
@@ -256,6 +263,7 @@ def serialize_delivery_lineage_dict(
         "entity_type": delivery.entity_type,
         "entity_id": delivery.entity_id,
         "contains_pii": delivery.contains_pii,
+        "trace_id": delivery.trace_id,
         "correlation_id": delivery.correlation_id,
         "status": delivery.status.value,
         "attempt_count": delivery.attempt_count,
@@ -322,6 +330,7 @@ __all__ = [
     "ModuleReadModelProviders",
     "PipelineMetricsProviderPort",
     "PipelineStageStatusDto",
+    "RecordContextItemDto",
     "RecordLineageResolverPort",
     "ReplayWorkflowDispatcherPort",
     "TemporalWorkflowQueryPort",
@@ -329,7 +338,9 @@ __all__ = [
     "WorkflowPipelineContext",
     "WorkflowPipelineEnricherPort",
     "WorkflowRecordDeliveryStatus",
+    "empty_record_lineage_dict",
     "extract_workflow_correlation_id",
     "serialize_delivery_lineage_dict",
     "serialize_raw_event_lineage_dict",
+    "serialize_record_context_item_dict",
 ]

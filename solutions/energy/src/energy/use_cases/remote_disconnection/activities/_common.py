@@ -8,18 +8,16 @@ from typing import NoReturn
 
 from temporalio import activity
 
+from calendars.domain import BLACKOUT_CALENDAR_KINDS, CalendarEventKind
 from connections import ConnectionProtocol
 from energy.domain.models import (
-    CalendarEventKind,
     CommandResponseMode,
     DeviceCommandType,
 )
 from seedwork import DomainError, RateLimitedError, TransientError
 from temporal import raise_temporal_for_domain_error, raise_temporal_retryable_error
 
-MORATORIUM_KINDS: frozenset[CalendarEventKind] = frozenset(
-    {CalendarEventKind.WEATHER_MORATORIUM, CalendarEventKind.UTILITY_BLACKOUT}
-)
+MORATORIUM_KINDS: frozenset[CalendarEventKind] = BLACKOUT_CALENDAR_KINDS
 BATCH_PAGE_SIZE = 5000
 FINALIZE_FLUSH_CHUNK_SIZE = 200
 DELIVERY_ALREADY_IN_FLIGHT_CODE = "DELIVERY_ALREADY_IN_FLIGHT"

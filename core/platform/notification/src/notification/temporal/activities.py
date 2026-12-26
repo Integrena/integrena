@@ -77,6 +77,7 @@ class NotificationActivities:
             dedup_key=request.dedup_key,
             idempotency_key=request.idempotency_key,
             source_service=request.source_service,
+            trace_id=request.trace_id,
             correlation_id=request.correlation_id,
             deep_link_path=request.deep_link_path,
             payload={k: v for k, v in request.payload.items()},

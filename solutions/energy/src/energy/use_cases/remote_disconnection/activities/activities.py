@@ -5,6 +5,7 @@ from __future__ import annotations
 from temporalio import activity
 
 from audit import RawEventAuditRepositoryPort
+from calendars import CalendarRepositoryPort
 from correlation import CorrelationRepositoryPort
 from energy.domain.models import (
     ConsumerRepositoryPort,
@@ -58,6 +59,7 @@ class RemoteDisconnectActivities:
         self,
         *,
         policy_repo: DisconnectPolicyRepositoryPort,
+        calendar_repo: CalendarRepositoryPort,
         command_repo: DeviceCommandRepositoryPort,
         raw_event_repo: RawEventAuditRepositoryPort,
         object_storage: ObjectStoragePort,
@@ -85,12 +87,12 @@ class RemoteDisconnectActivities:
         )
         self._window_evaluator = WindowEvaluator(
             support=support,
-            policy_repo=policy_repo,
+            calendar_repo=calendar_repo,
             command_repo=command_repo,
         )
         self._dispatch_planner = DispatchPlanner(
             support=support,
-            policy_repo=policy_repo,
+            calendar_repo=calendar_repo,
             command_repo=command_repo,
             meter_asset_repo=meter_asset_repo,
             meter_hes_binding_repo=meter_hes_binding_repo,

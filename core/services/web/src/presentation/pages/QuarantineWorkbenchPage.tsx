@@ -121,6 +121,7 @@ export function QuarantineWorkbenchPage({
     <div className="space-y-6">
       <PageHeader
         title="Quarantine"
+        description="Inspect quarantined records, review validation hints, export CSVs, and trigger audited reprocessing."
         actions={
           <Button
             type="button"
@@ -133,7 +134,7 @@ export function QuarantineWorkbenchPage({
                 void quarantineQuery.refetch();
               }
             }}
-            className="gap-1.5"
+            className="h-8 gap-1.5 text-xs"
           >
             <RefreshCw
               aria-hidden="true"
@@ -151,6 +152,8 @@ export function QuarantineWorkbenchPage({
       />
 
       <DataTable
+        variant="grid"
+        density="comfortable"
         ariaLabel="AMI batch manifests"
         data={batches}
         columns={batchColumns}
@@ -160,7 +163,7 @@ export function QuarantineWorkbenchPage({
         pagination={batchPagination}
         onPaginationChange={setBatchPagination}
         totalRowCount={batchesQuery.data?.totalCount ?? 0}
-        maxHeight="300px"
+        maxHeight="max(18rem, 34dvh)"
         onRowClick={(batch) => setSelectedBatchId(batch.id)}
         getRowClassName={(batch) => (batch.id === selectedBatchId ? 'bg-muted/70' : undefined)}
         emptyIcon={<AlertTriangle aria-hidden="true" className="h-6 w-6" />}

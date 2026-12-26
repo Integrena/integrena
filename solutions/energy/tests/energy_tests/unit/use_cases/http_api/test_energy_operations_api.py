@@ -1,4 +1,4 @@
-"""API tests for Energy Operations calendar events and command batch cancellation."""
+"""API tests for Energy Operations remote device command batch listing and cancellation."""
 
 from __future__ import annotations
 
@@ -22,61 +22,6 @@ from ._energy_fakes import (
     build_energy_operations_client,
     build_energy_test_app,
 )
-
-
-@pytest.mark.unit
-def test_calendar_event_crud_lifecycle() -> None:
-    client, harness, _energy_store, platform_store, _, _, _ = build_energy_operations_client()
-    op_tok = harness.mint_token("usr_operator")
-
-    created = client.post(
-        "/api/v1/energy/calendar",
-        json={
-            "event_date": "2026-07-04",
-            "kind": "WEATHER_MORATORIUM",
-            "name": "Heatwave Moratorium",
-            "scope_feeder_id": "FDR-WEST-01",
-            "reason": "NWS Heat Advisory",
-        },
-        headers={"Authorization": f"Bearer {op_tok}"},
-    )
-    assert created.status_code == 201
-    event_id = created.json()["id"]
-
-    listed = client.get(
-        "/api/v1/energy/calendar",
-        params={"start_date": "2026-07-01", "end_date": "2026-07-31"},
-        headers={"Authorization": f"Bearer {op_tok}"},
-    )
-    assert listed.status_code == 200
-    assert len(listed.json()["items"]) == 1
-    assert listed.json()["items"][0]["scope_feeder_id"] == "FDR-WEST-01"
-
-    admin_tok = harness.mint_token("usr_replay_admin")
-    forbidden_cal_del = client.delete(
-        f"/api/v1/energy/calendar/{event_id}",
-        params={"reason": "Heat advisory lifted"},
-        headers={"Authorization": f"Bearer {op_tok}"},
-    )
-    assert forbidden_cal_del.status_code == 403
-
-    deleted = client.delete(
-        f"/api/v1/energy/calendar/{event_id}",
-        params={"reason": "Heat advisory lifted"},
-        headers={"Authorization": f"Bearer {admin_tok}"},
-    )
-    assert deleted.status_code == 200
-    assert deleted.json()["deleted"] is True
-
-    missing = client.delete(
-        f"/api/v1/energy/calendar/{event_id}",
-        params={"reason": "Duplicate delete"},
-        headers={"Authorization": f"Bearer {admin_tok}"},
-    )
-    assert missing.status_code == 404
-    actions = {e.action for e in platform_store.audit_entries}
-    assert EnergyAuditAction.CALENDAR_EVENT_CREATE.value in actions
-    assert EnergyAuditAction.CALENDAR_EVENT_DELETE.value in actions
 
 
 @pytest.mark.unit
@@ -150,7 +95,6 @@ def test_cancel_command_batch_signals_temporal_workflow() -> None:
 @pytest.mark.unit
 def test_energy_operations_router_returns_503_when_unavailable() -> None:
     _, harness, _, _, _, _, _ = build_energy_operations_client()
-    viewer_tok = harness.mint_token("usr_viewer")
     op_tok = harness.mint_token("usr_operator")
     unavail_app = build_energy_test_app(
         authz_runtime=harness.authz_runtime,
@@ -160,13 +104,6 @@ def test_energy_operations_router_returns_503_when_unavailable() -> None:
         device_command_repo=None,
     )
     unavail_client = TestClient(unavail_app)
-    assert (
-        unavail_client.get(
-            "/api/v1/energy/calendar",
-            headers={"Authorization": f"Bearer {viewer_tok}"},
-        ).status_code
-        == 503
-    )
     assert (
         unavail_client.post(
             "/api/v1/energy/command-batches/dbat_1/cancel",

@@ -121,6 +121,7 @@ export function DataExplorerPage({
     <div className="space-y-6">
       <PageHeader
         title="Data Explorer"
+        description="Browse synced entities, preview fields inline, or inspect full record lineage."
         actions={
           <Button
             type="button"

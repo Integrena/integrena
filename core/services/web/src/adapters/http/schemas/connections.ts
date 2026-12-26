@@ -185,6 +185,7 @@ export const SyncRunWireSchema = z.object({
   sync_strategy: SyncStrategySchema,
   status: SyncRunStatusSchema,
   temporal_workflow_id: z.string().nullable(),
+  trace_id: z.string().nullable().optional(),
   correlation_id: z.string(),
   records_fetched: z.number(),
   records_synced: z.number(),

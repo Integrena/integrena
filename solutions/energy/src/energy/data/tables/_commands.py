@@ -92,6 +92,7 @@ class DeviceCommandBatchRecord(Base):
     callback_target: Mapped[str | None] = mapped_column(String(1024))
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     temporal_workflow_id: Mapped[str | None] = mapped_column(String(256))
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     raw_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     expires_at_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     policy_key: Mapped[str] = mapped_column(

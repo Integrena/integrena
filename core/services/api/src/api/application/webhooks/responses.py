@@ -12,7 +12,8 @@ class IngressAcceptedDto:
     """202 Accepted response for a verified, audited DATA or COMMAND ingress event."""
 
     raw_event_id: str
-    correlation_id: str
+    trace_id: str
+    correlation_id: str | None
     endpoint_slug: str
     event_name: str | None
     payload_semantic: PayloadSemantic

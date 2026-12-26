@@ -1,29 +1,19 @@
-"""FastAPI Router for Utility Holiday/Moratorium Calendar & Remote Device Command Batches."""
+"""FastAPI Router for Energy Remote Device Command Batches."""
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field
 
 from authz import PlatformCapability
 from energy.data.read_models.api_state import ENERGY_STATE_KEY, EnergyApiState
-from energy.domain.models import (
-    CalendarEventKind,
-    DeviceCommandBatch,
-    UtilityCalendarEvent,
-)
+from energy.domain.models import DeviceCommandBatch
 from energy.use_cases.remote_disconnection.commands import (
     CancelDisconnectBatchCommand,
     CancelDisconnectBatchUseCase,
-    CreateCalendarEventCommand,
-    CreateCalendarEventUseCase,
-    DeleteCalendarEventCommand,
-    DeleteCalendarEventUseCase,
-    ListCalendarEventsQuery,
-    ListCalendarEventsUseCase,
     ListDeviceCommandBatchesQuery,
     ListDeviceCommandBatchesUseCase,
 )
@@ -38,39 +28,6 @@ from http_api import (
 from seedwork import TransientError
 
 router = APIRouter(prefix="/api/v1/energy", tags=["energy-operations"])
-
-
-class CalendarEventResponse(BaseModel):
-    id: str
-    event_date: date
-    kind: str
-    name: str
-    scope_feeder_id: str | None = None
-    is_active: bool
-    created_at_utc: datetime
-
-
-class CalendarEventListResponse(BaseModel):
-    items: list[CalendarEventResponse]
-
-
-class CreateCalendarEventRequest(BaseModel):
-    event_date: date
-    kind: CalendarEventKind
-    name: str = Field(..., min_length=1, max_length=160)
-    scope_feeder_id: str | None = Field(default=None, max_length=128)
-    is_active: bool = True
-    reason: str = Field(..., min_length=5, max_length=500)
-
-    @field_validator("reason", mode="before")
-    @classmethod
-    def _strip_reason(cls, value: object) -> object:
-        return value.strip() if isinstance(value, str) else value
-
-
-class DeleteCalendarEventResponse(BaseModel):
-    deleted: bool
-    event_id: str
 
 
 class DeviceCommandBatchResponse(BaseModel):
@@ -113,18 +70,6 @@ class CancelCommandBatchResponse(BaseModel):
     signal_delivered: bool
 
 
-def _to_calendar_response(ev: UtilityCalendarEvent) -> CalendarEventResponse:
-    return CalendarEventResponse(
-        id=ev.id,
-        event_date=ev.event_date,
-        kind=ev.kind.value,
-        name=ev.name,
-        scope_feeder_id=ev.scope_feeder_id,
-        is_active=ev.is_active,
-        created_at_utc=ev.created_at_utc,
-    )
-
-
 def _to_batch_response(batch: DeviceCommandBatch) -> DeviceCommandBatchResponse:
     return DeviceCommandBatchResponse(
         id=batch.id,
@@ -150,120 +95,6 @@ def _to_batch_response(batch: DeviceCommandBatch) -> DeviceCommandBatchResponse:
         created_at_utc=batch.created_at_utc,
         completed_at_utc=batch.completed_at_utc,
     )
-
-
-@router.get("/calendar", response_model=CalendarEventListResponse)
-async def list_calendar_events(
-    request: Request,
-    _operator: Annotated[
-        AuthenticatedOperator,
-        Depends(
-            RequireCapability(PlatformCapability.OPS_VIEWER, resource_type="utility_calendar_event")
-        ),
-    ],
-    start_date: Annotated[date | None, Query()] = None,
-    end_date: Annotated[date | None, Query()] = None,
-    active_only: Annotated[bool, Query()] = True,
-) -> CalendarEventListResponse:
-    state = require_module_state(request, ENERGY_STATE_KEY, EnergyApiState)
-    if state.disconnect_policy_repo is None:
-        raise_http_for_domain_error(
-            TransientError(
-                code="CALENDAR_REPO_UNAVAILABLE",
-                message="Utility calendar repository is not configured on this API instance.",
-                remediation_hint="Verify PostgreSQL initialization on API startup.",
-            )
-        )
-    res = await ListCalendarEventsUseCase(policy_repo=state.disconnect_policy_repo).execute(
-        ListCalendarEventsQuery(
-            start_date=start_date,
-            end_date=end_date,
-            active_only=active_only,
-        )
-    )
-    if res.is_err:
-        raise_http_for_domain_error(res.unwrap_err())
-    return CalendarEventListResponse(items=[_to_calendar_response(ev) for ev in res.unwrap()])
-
-
-@router.post("/calendar", response_model=CalendarEventResponse, status_code=201)
-async def create_calendar_event(
-    request: Request,
-    body: CreateCalendarEventRequest,
-    operator: Annotated[
-        AuthenticatedOperator,
-        Depends(
-            RequireCapability(
-                PlatformCapability.OPS_OPERATOR, resource_type="utility_calendar_event"
-            )
-        ),
-    ],
-) -> CalendarEventResponse:
-    state = require_module_state(request, ENERGY_STATE_KEY, EnergyApiState)
-    platform_ops_store = require_host_platform_ops_store(request)
-    if state.disconnect_policy_repo is None:
-        raise_http_for_domain_error(
-            TransientError(
-                code="CALENDAR_REPO_UNAVAILABLE",
-                message="Utility calendar repository is not configured on this API instance.",
-                remediation_hint="Verify PostgreSQL initialization on API startup.",
-            )
-        )
-    res = await CreateCalendarEventUseCase(
-        policy_repo=state.disconnect_policy_repo,
-        platform_ops_store=platform_ops_store,
-    ).execute(
-        CreateCalendarEventCommand(
-            event_date=body.event_date,
-            kind=body.kind,
-            name=body.name,
-            scope_feeder_id=body.scope_feeder_id,
-            is_active=body.is_active,
-            reason=body.reason,
-        ),
-        operator=operator,
-    )
-    if res.is_err:
-        raise_http_for_domain_error(res.unwrap_err())
-    return _to_calendar_response(res.unwrap())
-
-
-@router.delete("/calendar/{event_id}", response_model=DeleteCalendarEventResponse)
-async def delete_calendar_event(
-    request: Request,
-    event_id: str,
-    operator: Annotated[
-        AuthenticatedOperator,
-        Depends(
-            RequireCapability(
-                PlatformCapability.OPS_REPLAY_ADMIN,
-                resource_type="utility_calendar_event",
-                resource_id_param="event_id",
-            )
-        ),
-    ],
-    reason: Annotated[str, Query(min_length=5, max_length=500)],
-) -> DeleteCalendarEventResponse:
-    state = require_module_state(request, ENERGY_STATE_KEY, EnergyApiState)
-    platform_ops_store = require_host_platform_ops_store(request)
-    if state.disconnect_policy_repo is None:
-        raise_http_for_domain_error(
-            TransientError(
-                code="CALENDAR_REPO_UNAVAILABLE",
-                message="Utility calendar repository is not configured on this API instance.",
-                remediation_hint="Verify PostgreSQL initialization on API startup.",
-            )
-        )
-    res = await DeleteCalendarEventUseCase(
-        policy_repo=state.disconnect_policy_repo,
-        platform_ops_store=platform_ops_store,
-    ).execute(
-        DeleteCalendarEventCommand(event_id=event_id, reason=reason),
-        operator=operator,
-    )
-    if res.is_err:
-        raise_http_for_domain_error(res.unwrap_err())
-    return DeleteCalendarEventResponse(deleted=res.unwrap(), event_id=event_id.strip())
 
 
 @router.get("/command-batches", response_model=DeviceCommandBatchListResponse)

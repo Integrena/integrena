@@ -1,29 +1,24 @@
 import { DataTable, FormSection } from '@integrena/ui';
 import { Link2 } from 'lucide-react';
 import React, { useMemo } from 'react';
-import type { DataEntityCatalogItem, DataEntityRecordDetail } from '../../../domain';
+import type { DataEntityRecordDetail } from '../../../domain';
 import { type CockpitNavigateFn, ReadOnlyFieldGrid } from '../../shared';
 import {
-  buildCimContextItems,
   buildGemColumns,
+  buildLinkedContextItems,
   buildRecordFieldItems,
 } from './record-detail-helpers';
 
 export interface RecordDataTabProps {
   readonly detail: DataEntityRecordDetail;
-  readonly entities?: readonly DataEntityCatalogItem[];
   readonly onNavigate: CockpitNavigateFn;
 }
 
-export function RecordDataTab({
-  detail,
-  entities,
-  onNavigate,
-}: RecordDataTabProps): React.JSX.Element {
+export function RecordDataTab({ detail, onNavigate }: RecordDataTabProps): React.JSX.Element {
   const recordFieldItems = useMemo(() => buildRecordFieldItems(detail), [detail]);
-  const cimContextItems = useMemo(
-    () => buildCimContextItems(detail, onNavigate, entities),
-    [detail, onNavigate, entities],
+  const linkedContextItems = useMemo(
+    () => buildLinkedContextItems(detail, onNavigate),
+    [detail, onNavigate],
   );
   const gemColumns = useMemo(() => buildGemColumns(), []);
 
@@ -37,9 +32,9 @@ export function RecordDataTab({
         )}
       </FormSection>
 
-      {cimContextItems.length > 0 ? (
+      {linkedContextItems.length > 0 ? (
         <FormSection title="Linked Domain Context">
-          <ReadOnlyFieldGrid items={cimContextItems} />
+          <ReadOnlyFieldGrid items={linkedContextItems} />
         </FormSection>
       ) : null}
 

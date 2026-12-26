@@ -7,9 +7,7 @@ from energy.domain.models.audit import (
 )
 from energy.domain.models.batch_manifest import BatchManifest, BatchStatus
 from energy.domain.models.calendar_event import (
-    CalendarEventKind,
     HappyHourBlackout,
-    UtilityCalendarEvent,
 )
 from energy.domain.models.consumer import Consumer, ConsumerLifecycleStatus, ConsumerType
 from energy.domain.models.device_command import (
@@ -214,7 +212,6 @@ __all__ = [
     "BatchManifestNormalized",
     "BatchManifestRepositoryPort",
     "BatchStatus",
-    "CalendarEventKind",
     "CanonicalMeterReading",
     "CanonicalProfileCapture",
     "CanonicalRegisterValue",
@@ -308,7 +305,6 @@ __all__ = [
     "ServicePoint",
     "ServicePointLifecycleStatus",
     "ServicePointRepositoryPort",
-    "UtilityCalendarEvent",
     "UtilityTopic",
     "WorkOrder",
     "WorkOrderPriority",

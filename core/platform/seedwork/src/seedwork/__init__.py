@@ -22,7 +22,7 @@ from seedwork.errors import (
 )
 from seedwork.events import DOMAIN_EVENT_ID_PREFIX, DomainEvent
 from seedwork.hashing import canonical_json_bytes, canonical_json_sha256
-from seedwork.ids import generate_id
+from seedwork.ids import TRACE_ID_PREFIX, generate_id
 from seedwork.pagination import OpsPage
 from seedwork.protocols import ConnectionProtocol, ReplayKind
 from seedwork.result import Result
@@ -56,6 +56,7 @@ from seedwork.validation import (
 
 __all__ = [
     "DOMAIN_EVENT_ID_PREFIX",
+    "TRACE_ID_PREFIX",
     "UNSET",
     "AggregateRoot",
     "AuthenticationError",

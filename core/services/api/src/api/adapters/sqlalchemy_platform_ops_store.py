@@ -167,14 +167,36 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
                     sync_corr = await sync_repo.get_correlation_id_by_workflow_id(unprefixed_wf)
                 if sync_corr and sync_corr.strip():
                     corr_id = sync_corr.strip()
-            raw_event = await raw_repo.get_by_correlation_id(corr_id)
+            raw_event = await raw_repo.get_by_trace_id(clean_wf)
+            if raw_event is None and corr_id != clean_wf:
+                raw_event = await raw_repo.get_by_trace_id(corr_id)
+            if raw_event is None:
+                raw_event = await raw_repo.get_by_correlation_id(corr_id)
             if raw_event is None and corr_id != clean_wf:
                 raw_event = await raw_repo.get_by_correlation_id(clean_wf)
+            query_keys: list[str] = [clean_wf]
+            if corr_id and corr_id != clean_wf:
+                query_keys.append(corr_id)
+            if raw_event is not None and raw_event.trace_id:
+                query_keys.append(raw_event.trace_id)
             deliveries = tuple(
-                await delivery_repo.find_matching_queries((corr_id, clean_wf), limit=50)
+                await delivery_repo.find_matching_queries(tuple(query_keys), limit=50)
+            )
+            resolved_trace_id = (
+                raw_event.trace_id if raw_event is not None and raw_event.trace_id else None
+            ) or next((d.trace_id for d in deliveries if d.trace_id), None)
+            resolved_corr_id = (
+                (
+                    raw_event.correlation_id
+                    if raw_event is not None and raw_event.correlation_id
+                    else None
+                )
+                or next((d.correlation_id for d in deliveries if d.correlation_id), None)
+                or corr_id
             )
             return WorkflowPipelineContext(
-                correlation_id=corr_id,
+                trace_id=resolved_trace_id,
+                correlation_id=resolved_corr_id,
                 raw_event=raw_event,
                 deliveries=deliveries,
                 batch_records=(),

@@ -5,6 +5,7 @@ from __future__ import annotations
 import pytest
 
 from audit import AuditLogRecord, RawEventAuditRecord
+from calendars.models import OperationalCalendarEventRecord
 from connections import (
     ConnectionEntityRecord,
     ConnectionOAuthTokenRecord,
@@ -45,6 +46,7 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
         "webhook_endpoints",
         "webhook_event_routes",
         "policies",
+        "operational_calendar_events",
         "notification_routes",
         "notification_templates",
         "notification_cooldown_buckets",
@@ -58,7 +60,7 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
 
 
 @pytest.mark.unit
-def test_platform_base_metadata_composes_all_21_layer1_tables() -> None:
+def test_platform_base_metadata_composes_all_22_layer1_tables() -> None:
     registered_tablenames = {
         DeliveryLedgerRecord.__tablename__,
         AuditLogRecord.__tablename__,
@@ -73,6 +75,7 @@ def test_platform_base_metadata_composes_all_21_layer1_tables() -> None:
         WebhookEndpointRecord.__tablename__,
         WebhookEventRouteRecord.__tablename__,
         PolicyRecord.__tablename__,
+        OperationalCalendarEventRecord.__tablename__,
         NotificationRouteRecord.__tablename__,
         NotificationTemplateRecord.__tablename__,
         NotificationCooldownBucketRecord.__tablename__,

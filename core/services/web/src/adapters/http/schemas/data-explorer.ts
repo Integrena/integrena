@@ -59,36 +59,41 @@ export const DataEntityRecordsWireSchema = z.object({
   rows: z.array(z.record(z.string(), z.unknown())),
 });
 
+export const DataRecordContextItemWireSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.string(),
+  target_entity_key: z.string().nullable().optional(),
+  target_record_id: z.string().nullable().optional(),
+  search_entity_key: z.string().nullable().optional(),
+  search_query: z.string().nullable().optional(),
+});
+
 export const DataEntityRecordDetailWireSchema = z.object({
   entity_key: z.string(),
   record_id: z.string(),
   pii_masked: z.boolean(),
   columns: z.array(EntityColumnSchemaWireSchema),
   data: z.record(z.string(), z.unknown()),
-  lineage: z.object({
-    meter_serial: z.string().nullable().optional(),
-    service_point_code: z.string().nullable(),
-    account_number: z.string().nullable(),
-    premise_code: z.string().nullable(),
-    hes_vendor: z.string().nullable(),
-    hes_endpoint_key: z.string().nullable(),
-    hes_device_id: z.string().nullable(),
-    substation_id: z.string().nullable(),
-    feeder_id: z.string().nullable(),
-    transformer_id: z.string().nullable(),
-    raw_event: RecordRawEventLineageWireSchema.nullable(),
-    batches: z.array(LineageBatchSummaryWireSchema),
-    deliveries: z.array(LineageDeliverySummaryWireSchema),
-    gem_entries: z.array(
-      z.object({
-        external_system: z.string(),
-        external_id: z.string(),
-        entity_type: z.string(),
-      }),
-    ),
-    traces: z.array(LineageTraceItemWireSchema),
-    workflow_id: z.string().nullable().optional(),
-  }),
+  lineage: z
+    .object({
+      context_items: z.array(DataRecordContextItemWireSchema).default([]),
+      raw_event: RecordRawEventLineageWireSchema.nullable().optional(),
+      batches: z.array(LineageBatchSummaryWireSchema).default([]),
+      deliveries: z.array(LineageDeliverySummaryWireSchema).default([]),
+      gem_entries: z
+        .array(
+          z.object({
+            external_system: z.string(),
+            external_id: z.string(),
+            entity_type: z.string(),
+          }),
+        )
+        .default([]),
+      traces: z.array(LineageTraceItemWireSchema).default([]),
+      workflow_id: z.string().nullable().optional(),
+    })
+    .default({ context_items: [], batches: [], deliveries: [], gem_entries: [], traces: [] }),
 });
 
 export const OrphanQualityCheckWireSchema = z.object({

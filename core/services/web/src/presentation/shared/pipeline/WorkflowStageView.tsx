@@ -281,6 +281,30 @@ export function WorkflowStageView({
                 label: 'Run ID',
                 value: <CopyableIdPill value={summary.runId} truncateLength={26} />,
               },
+              ...(workflowDetail?.traceId
+                ? [
+                    {
+                      key: 'traceId',
+                      label: 'Trace ID',
+                      value: <CopyableIdPill value={workflowDetail.traceId} truncateLength={28} />,
+                    },
+                  ]
+                : []),
+              ...(workflowDetail?.correlationId &&
+              workflowDetail.correlationId !== summary.workflowId
+                ? [
+                    {
+                      key: 'correlationId',
+                      label: 'External Correlation ID',
+                      value: (
+                        <CopyableIdPill
+                          value={workflowDetail.correlationId}
+                          truncateLength={28}
+                        />
+                      ),
+                    },
+                  ]
+                : []),
               {
                 key: 'status',
                 label: 'Status',

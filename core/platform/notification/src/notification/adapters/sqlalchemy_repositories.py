@@ -97,6 +97,7 @@ def _record_to_domain(row: NotificationRecordOrm) -> NotificationRecord:
         dedup_key=row.dedup_key,
         idempotency_key=row.idempotency_key,
         source_service=row.source_service,
+        trace_id=row.trace_id,
         correlation_id=row.correlation_id,
         deep_link_path=row.deep_link_path,
         payload=dict(row.payload_json),
@@ -390,6 +391,7 @@ class SqlAlchemyNotificationRecordRepository:
             dedup_key=record.dedup_key,
             idempotency_key=record.idempotency_key,
             source_service=record.source_service,
+            trace_id=record.trace_id,
             correlation_id=record.correlation_id,
             deep_link_path=record.deep_link_path,
             payload_json=dict(record.payload),
@@ -416,6 +418,7 @@ class SqlAlchemyNotificationRecordRepository:
                 dedup_key=record.dedup_key,
                 idempotency_key=record.idempotency_key,
                 source_service=record.source_service,
+                trace_id=record.trace_id,
                 correlation_id=record.correlation_id,
                 deep_link_path=record.deep_link_path,
                 payload_json=dict(record.payload),
@@ -481,6 +484,7 @@ class SqlAlchemyNotificationRecordRepository:
                     NotificationRecordOrm.title.ilike(escaped, escape="\\"),
                     NotificationRecordOrm.body.ilike(escaped, escape="\\"),
                     NotificationRecordOrm.event_type.ilike(escaped, escape="\\"),
+                    NotificationRecordOrm.trace_id.ilike(escaped, escape="\\"),
                     NotificationRecordOrm.correlation_id.ilike(escaped, escape="\\"),
                 )
             )
@@ -513,6 +517,43 @@ class SqlAlchemyNotificationRecordRepository:
             for rec, state in rows
         )
         return items, total
+
+    async def get_inbox_item(
+        self,
+        *,
+        notification_id: str,
+        user_subject: str,
+        user_audiences: Sequence[str],
+    ) -> NotificationInboxItem | None:
+        vis_cond = _build_audience_visibility_clause(
+            user_subject=user_subject,
+            user_audiences=user_audiences,
+        )
+        join_cond = and_(
+            NotificationInboxStateRecord.notification_id == NotificationRecordOrm.id,
+            NotificationInboxStateRecord.user_subject == user_subject,
+        )
+        stmt = (
+            select(NotificationRecordOrm, NotificationInboxStateRecord)
+            .outerjoin(NotificationInboxStateRecord, join_cond)
+            .where(
+                NotificationRecordOrm.id == notification_id,
+                vis_cond,
+                NotificationInboxStateRecord.dismissed_at.is_(None),
+            )
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).first()
+        if row is None:
+            return None
+        rec, state = row
+        return NotificationInboxItem(
+            record=_record_to_domain(rec),
+            is_read=state is not None and state.read_at is not None,
+            read_at=state.read_at if state is not None else None,
+            acknowledged_at=state.acknowledged_at if state is not None else None,
+            dismissed_at=state.dismissed_at if state is not None else None,
+        )
 
     async def count_unread(
         self,

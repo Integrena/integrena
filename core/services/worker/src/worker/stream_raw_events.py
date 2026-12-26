@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import structlog
@@ -22,6 +23,12 @@ from storage.ports import ObjectStoragePort
 logger = structlog.get_logger(__name__)
 
 
+def extract_stream_external_correlation_id(payload: JsonDict) -> str | None:
+    """Return caller-supplied external correlation ID from a stream payload, or None."""
+    raw = payload.get("correlation_id") or payload.get("correlationId")
+    return raw.strip()[:128] if isinstance(raw, str) and raw.strip() else None
+
+
 async def persist_stream_raw_event(
     *,
     raw_repo: RawEventAuditRepositoryPort,
@@ -29,8 +36,10 @@ async def persist_stream_raw_event(
     trigger_name: str,
     msg: ReceivedMessage,
     payload: JsonDict,
-    correlation_id: str,
+    trace_id: str,
+    correlation_id: str | None,
     event_type: str,
+    clock: Callable[[], datetime] | None = None,
 ) -> Result[RawEventAudit, DomainError]:
     """Deduplicate, Claim-Check spill if oversized, and persist a raw stream event audit record."""
     source_system = str(payload.get("source_system") or msg.topic).strip().lower()
@@ -90,13 +99,15 @@ async def persist_stream_raw_event(
         bronze_uri = put_res.unwrap()
         inline_json = None
 
+    now_utc = clock() if clock is not None else datetime.now(UTC)
     raw_res = RawEventAudit.received(
         source_system=source_system,
         event_type=event_type,
         payload_sha256=digest,
         payload_bytes=len(msg.payload_bytes),
-        received_at_utc=datetime.now(UTC),
+        received_at_utc=now_utc,
         external_dedup_key=dedup_key,
+        trace_id=trace_id,
         correlation_id=correlation_id,
         request_payload_json=inline_json,
         bronze_uri=bronze_uri,

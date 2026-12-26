@@ -8,6 +8,7 @@ from collections.abc import Mapping, Sequence
 from datetime import date, datetime
 
 from audit import RawEventAudit
+from calendars.domain import OperationalCalendarEvent
 from energy.domain.models import (
     Consumer,
     DeviceCommand,
@@ -16,21 +17,15 @@ from energy.domain.models import (
     DisconnectPolicy,
     MeterHesBinding,
     ServicePoint,
-    UtilityCalendarEvent,
 )
 from seedwork import DomainError, JsonDict, Result
 
 
 class InMemoryPolicyRepo:
-    def __init__(
-        self,
-        policy: DisconnectPolicy | None = None,
-        events: Sequence[UtilityCalendarEvent] = (),
-    ) -> None:
+    def __init__(self, policy: DisconnectPolicy | None = None) -> None:
         self._policies: dict[str, DisconnectPolicy] = {}
         if policy is not None:
             self._policies[policy.policy_key] = policy
-        self._events: dict[str, UtilityCalendarEvent] = {e.id: e for e in events}
 
     async def get_policy(
         self, policy_key: str = "credit_disconnect_default"
@@ -41,14 +36,22 @@ class InMemoryPolicyRepo:
         self._policies[policy.policy_key] = policy
         return Result.ok(policy)
 
-    async def list_calendar_events(
+
+class InMemoryCalendarRepo:
+    def __init__(self, events: Sequence[OperationalCalendarEvent] = ()) -> None:
+        self._events: dict[str, OperationalCalendarEvent] = {e.id: e for e in events}
+
+    async def list_events(
         self,
         *,
         start_date: date | None = None,
         end_date: date | None = None,
         active_only: bool = True,
-    ) -> tuple[UtilityCalendarEvent, ...]:
-        out: list[UtilityCalendarEvent] = []
+        scope_key: str | None = None,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> tuple[OperationalCalendarEvent, ...]:
+        out: list[OperationalCalendarEvent] = []
         for ev in self._events.values():
             if active_only and not ev.is_active:
                 continue
@@ -56,16 +59,22 @@ class InMemoryPolicyRepo:
                 continue
             if end_date is not None and ev.event_date > end_date:
                 continue
+            if scope_key is not None and not ev.matches_scope(scope_key):
+                continue
             out.append(ev)
-        return tuple(sorted(out, key=lambda e: (e.event_date, e.id)))
+        ordered = sorted(out, key=lambda e: (e.event_date, e.id))
+        return tuple(ordered[max(0, offset) : max(0, offset) + max(1, limit)])
 
-    async def save_calendar_event(
-        self, event: UtilityCalendarEvent
-    ) -> Result[UtilityCalendarEvent, DomainError]:
+    async def get_by_id(self, event_id: str) -> OperationalCalendarEvent | None:
+        return self._events.get(event_id.strip())
+
+    async def save(
+        self, event: OperationalCalendarEvent
+    ) -> Result[OperationalCalendarEvent, DomainError]:
         self._events[event.id] = event
         return Result.ok(event)
 
-    async def delete_calendar_event(self, event_id: str) -> Result[bool, DomainError]:
+    async def delete(self, event_id: str) -> Result[bool, DomainError]:
         return Result.ok(self._events.pop(event_id, None) is not None)
 
 

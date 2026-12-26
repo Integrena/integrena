@@ -66,10 +66,14 @@ async def test_data_explorer_detail_joins_cim_lineage() -> None:
         )
         assert meter_detail.status_code == 200
         m_body = meter_detail.json()
-        assert m_body["lineage"]["service_point_code"] == "SP-100"
-        assert m_body["lineage"]["hes_vendor"] == "landis_gyr"
-        assert m_body["lineage"]["feeder_id"] == "FDR-10"
-        assert m_body["lineage"]["transformer_id"] == "TX-10"
+        m_ctx = {item["key"]: item for item in m_body["lineage"]["context_items"]}
+        assert "meter_serial" not in m_ctx
+        assert m_ctx["service_point_code"]["value"] == "SP-100"
+        assert m_ctx["service_point_code"]["target_entity_key"] == "service_points"
+        assert m_ctx["hes_binding"]["value"] == "landis_gyr (lg-west-01)"
+        assert m_ctx["feeder_id"]["value"] == "FDR-10"
+        assert m_ctx["feeder_id"]["search_entity_key"] == "meter_events"
+        assert m_ctx["transformer_id"]["value"] == "TX-10"
 
         so_detail = await client.get(
             "/api/v1/data/entities/service_orders/records/CIS-SO-EXP-1",
@@ -138,9 +142,11 @@ async def test_data_explorer_meter_event_record_detail_links_topology_oms_delive
             "phases": ["A", "B"],
             "meta": {"code": "3.26.0.85"},
         }
-        assert body["lineage"]["meter_serial"] == "LG-100001"
-        assert body["lineage"]["feeder_id"] == "FDR-10"
-        assert body["lineage"]["service_point_code"] == "SP-100"
+        ev_ctx = {item["key"]: item for item in body["lineage"]["context_items"]}
+        assert ev_ctx["meter_serial"]["value"] == "LG-100001"
+        assert ev_ctx["meter_serial"]["target_entity_key"] == "meter_assets"
+        assert ev_ctx["feeder_id"]["value"] == "FDR-10"
+        assert ev_ctx["service_point_code"]["value"] == "SP-100"
         assert len(body["lineage"]["deliveries"]) == 1
         assert body["lineage"]["deliveries"][0]["id"] == "ig_dlv_exp_oms"
         assert body["lineage"]["deliveries"][0]["target_system"] == "oms"

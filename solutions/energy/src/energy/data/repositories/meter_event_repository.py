@@ -87,6 +87,7 @@ def meter_event_to_domain(record: MeterEventRecord) -> MeterEvent:
         severity=MeterEventSeverity(record.severity),
         status=MeterEventStatus(record.status),
         detected_at_utc=record.detected_at_utc,
+        trace_id=record.trace_id,
         event_type_code=record.event_type_code,
         service_point_id=record.service_point_id,
         transformer_id=record.transformer_id,
@@ -102,6 +103,7 @@ def meter_event_to_domain(record: MeterEventRecord) -> MeterEvent:
 def meter_event_to_record(event: MeterEvent) -> MeterEventRecord:
     return MeterEventRecord(
         id=event.id.strip(),
+        trace_id=_strip_optional(event.trace_id),
         external_event_id=event.external_event_id.strip(),
         meter_serial=event.meter_serial.strip(),
         event_category=event.event_category.value,
@@ -238,6 +240,7 @@ def _build_upsert_stmt_for_deduped(deduped: Sequence[MeterEvent]) -> PgInsert:
     rows = [
         {
             "id": rec.id,
+            "trace_id": _strip_optional(rec.trace_id),
             "external_event_id": rec.external_event_id,
             "meter_serial": rec.meter_serial,
             "event_category": rec.event_category.value,

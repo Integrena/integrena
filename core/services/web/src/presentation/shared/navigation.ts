@@ -15,7 +15,7 @@ function safeDecodePathParam(raw: string): string | null {
 }
 
 export type ConnectionsHubTab = 'catalog' | 'active';
-export type ConnectionDetailTab = 'connection' | 'entities' | 'inbound-routes';
+export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks';
 
 export type CockpitNavTarget =
   | { readonly to: '/' }
@@ -35,8 +35,6 @@ export type CockpitNavTarget =
   | { readonly to: '/extractions' }
   | { readonly to: '/extractions/$jobId'; readonly jobId: string }
   | { readonly to: '/quarantine'; readonly batchId?: string }
-  | { readonly to: '/deliveries'; readonly correlationId?: string }
-  | { readonly to: '/deliveries/$deliveryId'; readonly deliveryId: string }
   | { readonly to: '/connections'; readonly tab?: ConnectionsHubTab }
   | { readonly to: '/connections/new'; readonly vendor?: string }
   | {
@@ -57,7 +55,10 @@ export type CockpitNavTarget =
     }
   | { readonly to: '/workflows' }
   | { readonly to: '/workflows/$workflowId'; readonly workflowId: string }
+  | { readonly to: '/policies' }
+  | { readonly to: '/calendar' }
   | { readonly to: '/notifications' }
+  | { readonly to: '/notifications/$notificationId'; readonly notificationId: string }
   | { readonly to: '/audit-log' };
 
 export type CockpitNavigateFn = (target: CockpitNavTarget) => void;
@@ -88,12 +89,6 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
       return target.batchId
         ? `/quarantine?batchId=${encodeURIComponent(target.batchId)}`
         : '/quarantine';
-    case '/deliveries':
-      return target.correlationId
-        ? `/deliveries?correlationId=${encodeURIComponent(target.correlationId)}`
-        : '/deliveries';
-    case '/deliveries/$deliveryId':
-      return `/deliveries/${encodeURIComponent(target.deliveryId)}`;
     case '/connections':
       return target.tab === 'active' ? '/connections?tab=active' : '/connections';
     case '/connections/new':
@@ -101,7 +96,7 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
         ? `/connections/new?vendor=${encodeURIComponent(target.vendor)}`
         : '/connections/new';
     case '/connections/$connectionId':
-      return target.tab === 'entities' || target.tab === 'inbound-routes'
+      return target.tab === 'entities' || target.tab === 'webhooks'
         ? `/connections/${encodeURIComponent(target.connectionId)}?tab=${target.tab}`
         : `/connections/${encodeURIComponent(target.connectionId)}`;
     case '/connections/$connectionId/entities/$entityId':
@@ -112,8 +107,14 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
       return '/workflows';
     case '/workflows/$workflowId':
       return `/workflows/${encodeURIComponent(target.workflowId)}`;
+    case '/policies':
+      return '/policies';
+    case '/calendar':
+      return '/calendar';
     case '/notifications':
       return '/notifications';
+    case '/notifications/$notificationId':
+      return `/notifications/${encodeURIComponent(target.notificationId)}`;
     case '/audit-log':
       return '/audit-log';
   }
@@ -146,6 +147,12 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
 
   if (pathname === '/') return { to: '/' };
   if (pathname === '/notifications') return { to: '/notifications' };
+  if (pathname.startsWith('/notifications/')) {
+    const notificationId = safeDecodePathParam(pathname.slice('/notifications/'.length));
+    return notificationId ? { to: '/notifications/$notificationId', notificationId } : null;
+  }
+  if (pathname === '/policies') return { to: '/policies' };
+  if (pathname === '/calendar') return { to: '/calendar' };
   if (pathname === '/audit-log') return { to: '/audit-log' };
   if (pathname === '/batches') return { to: '/batches' };
   if (pathname === '/lineage') {
@@ -178,14 +185,6 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
   if (pathname === '/quarantine') {
     const batchId = params.get('batchId') ?? undefined;
     return batchId ? { to: '/quarantine', batchId } : { to: '/quarantine' };
-  }
-  if (pathname === '/deliveries') {
-    const correlationId = params.get('correlationId') ?? undefined;
-    return correlationId ? { to: '/deliveries', correlationId } : { to: '/deliveries' };
-  }
-  if (pathname.startsWith('/deliveries/')) {
-    const deliveryId = safeDecodePathParam(pathname.slice('/deliveries/'.length));
-    return deliveryId ? { to: '/deliveries/$deliveryId', deliveryId } : null;
   }
   if (pathname === '/extractions') {
     return { to: '/extractions' };
@@ -233,7 +232,7 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
     const connectionId = safeDecodePathParam(pathname.slice('/connections/'.length));
     if (!connectionId) return null;
     const tab = params.get('tab');
-    return tab === 'entities' || tab === 'inbound-routes'
+    return tab === 'entities' || tab === 'webhooks'
       ? { to: '/connections/$connectionId', connectionId, tab }
       : { to: '/connections/$connectionId', connectionId };
   }

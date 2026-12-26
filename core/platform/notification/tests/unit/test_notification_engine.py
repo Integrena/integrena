@@ -220,6 +220,16 @@ class _FakeRecordRepo:
         _ = (user_subject, user_audiences, severity, category, unread_only, search, limit, offset)
         return (), 0
 
+    async def get_inbox_item(
+        self,
+        *,
+        notification_id: str,
+        user_subject: str,
+        user_audiences: Sequence[str],
+    ) -> NotificationInboxItem | None:
+        _ = (notification_id, user_subject, user_audiences)
+        return None
+
     async def count_unread(self, *, user_subject: str, user_audiences: Sequence[str]) -> int:
         _ = (user_subject, user_audiences)
         return 0
@@ -1119,6 +1129,7 @@ async def test_admin_service_retry_delivery_rejects_delivered_row() -> None:
             dedup_key: str,
             idempotency_key: str,
             source_service: str,
+            trace_id: str | None = None,
             correlation_id: str | None = None,
             deep_link_path: str | None = None,
             payload: JsonDict | None = None,
@@ -1133,6 +1144,7 @@ async def test_admin_service_retry_delivery_rejects_delivered_row() -> None:
                 dedup_key,
                 idempotency_key,
                 source_service,
+                trace_id,
                 correlation_id,
                 deep_link_path,
                 payload,

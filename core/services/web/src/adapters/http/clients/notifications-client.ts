@@ -3,6 +3,7 @@ import type { FrontendLoggerPort } from '@integrena/ui/observability';
 import type {
   NotificationChannelValue,
   NotificationDeliveriesPage,
+  NotificationInboxItem,
   NotificationInboxPage,
   NotificationPreferenceItem,
   NotificationRouteItem,
@@ -15,6 +16,7 @@ import type { ListNotificationDeliveriesParams, ListNotificationInboxParams } fr
 import { parseAndMapResult } from '../parse-wire';
 import {
   NotificationDeliveryListWireSchema,
+  NotificationInboxItemWireSchema,
   NotificationInboxListWireSchema,
   NotificationPreferenceListWireSchema,
   NotificationPreferenceWireSchema,
@@ -25,6 +27,29 @@ import {
   SendTestNotificationWireSchema,
 } from '../schemas';
 import { mapVoidResult } from './mappers';
+
+function mapNotificationInboxItem(
+  item: ReturnType<typeof NotificationInboxItemWireSchema.parse>,
+): NotificationInboxItem {
+  return {
+    id: item.id,
+    eventType: item.event_type,
+    category: item.category,
+    severity: item.severity,
+    title: item.title,
+    body: item.body,
+    dedupKey: item.dedup_key,
+    sourceService: item.source_service,
+    traceId: item.trace_id ?? null,
+    correlationId: item.correlation_id,
+    deepLinkPath: item.deep_link_path,
+    suppressedCount: item.suppressed_count,
+    createdAt: item.created_at,
+    isRead: item.is_read,
+    readAt: item.read_at,
+    acknowledgedAt: item.acknowledged_at,
+  };
+}
 
 function mapNotificationRoute(
   r: ReturnType<typeof NotificationRouteWireSchema.parse>,
@@ -76,27 +101,28 @@ export class NotificationsHttpClient {
       raw,
       NotificationInboxListWireSchema,
       (w) => ({
-        items: w.items.map((item) => ({
-          id: item.id,
-          eventType: item.event_type,
-          category: item.category,
-          severity: item.severity,
-          title: item.title,
-          body: item.body,
-          dedupKey: item.dedup_key,
-          sourceService: item.source_service,
-          correlationId: item.correlation_id,
-          deepLinkPath: item.deep_link_path,
-          suppressedCount: item.suppressed_count,
-          createdAt: item.created_at,
-          isRead: item.is_read,
-          readAt: item.read_at,
-          acknowledgedAt: item.acknowledged_at,
-        })),
+        items: w.items.map(mapNotificationInboxItem),
         total: w.total,
         unreadCount: w.unread_count,
       }),
       'GET /api/v1/notifications/inbox',
+      this.logger,
+    );
+  }
+
+  public async getNotificationInboxItem(
+    notificationId: string,
+    signal?: AbortSignal,
+  ): Promise<Result<NotificationInboxItem, ApiProblem>> {
+    const raw = await this.http.get<unknown>(
+      `/api/v1/notifications/inbox/${encodeURIComponent(notificationId)}`,
+      { signal },
+    );
+    return parseAndMapResult(
+      raw,
+      NotificationInboxItemWireSchema,
+      mapNotificationInboxItem,
+      'GET /api/v1/notifications/inbox/{notification_id}',
       this.logger,
     );
   }

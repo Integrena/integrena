@@ -2,6 +2,7 @@
 
 from api.routers import (
     audit_log,
+    calendar,
     connections,
     deliveries,
     health,
@@ -19,6 +20,7 @@ ALL_ROUTERS = (
     replay.router,
     deliveries.router,
     policies.router,
+    calendar.router,
     connections.router,
     webhooks.router,
     workflows.router,

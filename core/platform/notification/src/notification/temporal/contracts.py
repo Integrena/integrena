@@ -29,6 +29,7 @@ class NotificationDispatchWorkflowInput:
     dedup_key: str = ""
     idempotency_key: str = ""
     source_service: str = "platform"
+    trace_id: str | None = None
     correlation_id: str | None = None
     deep_link_path: str | None = None
     payload: dict[str, str | int | float | bool | None] = field(default_factory=dict)

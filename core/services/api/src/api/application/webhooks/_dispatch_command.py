@@ -29,7 +29,8 @@ async def dispatch_command_route(
     route: WebhookEventRoute,
     parsed_dict: JsonDict | None,
     saved_raw: RawEventAudit,
-    correlation_id: str,
+    trace_id: str,
+    correlation_id: str | None,
     event_name: str | None,
     payload_digest: str,
     now: datetime,
@@ -75,6 +76,7 @@ async def dispatch_command_route(
         wf_id = f"cmd:{endpoint.endpoint_slug}:{scoped_hash}"
         claim_check_payload: JsonDict = {
             "raw_event_id": saved_raw.id,
+            "trace_id": trace_id,
             "correlation_id": correlation_id,
             "endpoint_slug": endpoint.endpoint_slug,
             "event_name": event_name or route.event_pattern,
@@ -101,6 +103,7 @@ async def dispatch_command_route(
         return Result.ok(
             IngressAcceptedDto(
                 raw_event_id=saved_raw.id,
+                trace_id=trace_id,
                 correlation_id=correlation_id,
                 endpoint_slug=endpoint.endpoint_slug,
                 event_name=event_name,
@@ -206,6 +209,7 @@ async def dispatch_command_route(
 
     signal_payload: JsonDict = {
         "raw_event_id": saved_raw.id,
+        "trace_id": trace_id,
         "correlation_id": correlation_id,
         "correlation_key": corr_value,
         "endpoint_slug": endpoint.endpoint_slug,
@@ -244,7 +248,7 @@ async def dispatch_command_route(
         late_res = await command_correlation_resolver.record_late_callback(
             matched_command_id=matched_command_id,
             raw_event_id=saved_raw.id,
-            correlation_id=correlation_id,
+            correlation_id=correlation_id or trace_id,
             received_at_utc=saved_raw.received_at_utc,
             bronze_uri=saved_raw.bronze_uri,
             parsed_payload=parsed_dict,
@@ -264,6 +268,7 @@ async def dispatch_command_route(
     return Result.ok(
         IngressAcceptedDto(
             raw_event_id=saved_raw.id,
+            trace_id=trace_id,
             correlation_id=correlation_id,
             endpoint_slug=endpoint.endpoint_slug,
             event_name=event_name,

@@ -82,6 +82,7 @@ class ProfileReadBatchRecord(Base):
     )
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="RECEIVED")
     temporal_workflow_id: Mapped[str] = mapped_column(String(160), nullable=False, index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     raw_event_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     ack_timestamp_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at_utc: Mapped[datetime] = mapped_column(

@@ -40,6 +40,7 @@ from temporal import (
 
 from ._fakes import InMemoryMeterAssetRepo, InMemoryMeterEventRepo, InMemoryObjectStorage
 from ._remote_disconnect_repos import (
+    InMemoryCalendarRepo,
     InMemoryConsumerRepo,
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
@@ -251,6 +252,7 @@ def make_binding(serial: str, vendor: str = "landis_gyr") -> MeterHesBinding:
 def build_disconnect_activities(
     *,
     policy_repo: InMemoryPolicyRepo | None = None,
+    calendar_repo: InMemoryCalendarRepo | None = None,
     command_repo: InMemoryDeviceCommandRepo | None = None,
     raw_event_repo: InMemoryRawEventRepo | None = None,
     object_storage: InMemoryObjectStorage | None = None,
@@ -266,6 +268,7 @@ def build_disconnect_activities(
 ) -> RemoteDisconnectActivities:
     return RemoteDisconnectActivities(
         policy_repo=policy_repo if policy_repo is not None else InMemoryPolicyRepo(open_policy()),
+        calendar_repo=calendar_repo if calendar_repo is not None else InMemoryCalendarRepo(),
         command_repo=command_repo if command_repo is not None else InMemoryDeviceCommandRepo(),
         raw_event_repo=raw_event_repo if raw_event_repo is not None else InMemoryRawEventRepo(),
         object_storage=object_storage if object_storage is not None else InMemoryObjectStorage(),

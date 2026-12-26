@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -34,11 +35,17 @@ from api.routers.workflows._shared import (
     require_workflow_ops,
     sync_workflow_types,
 )
+from api.routers.workflows._trace_detail import (
+    TRACE_PRIMARY_WORKFLOW_TYPE,
+    build_trace_primary_detail,
+    has_durable_trace_context,
+)
 from api.runtime import get_api_runtime, require_ops_store
 from audit import OperatorAuditEntry, PlatformAuditAction
 from authz import PlatformCapability
 from http_api import (
     RequireCapability,
+    WorkflowPipelineContext,
     raise_http_for_domain_error,
     resolve_resource_pii_visibility_mode,
     serialize_delivery_lineage,
@@ -177,11 +184,53 @@ async def get_workflow_detail(
     if any(stripped.endswith(suffix) for suffix in RESERVED_WORKFLOW_POST_SUFFIXES):
         raise_method_not_allowed("Workflow control endpoints require HTTP POST.")
     runtime = get_api_runtime(request)
+    # 1. Primary read: resolve permanent Trace & Pipeline context from PostgreSQL ledger.
+    pipeline_ctx: WorkflowPipelineContext | None = (
+        await GetWorkflowPipelineContextUseCase(
+            platform_ops_store=runtime.platform_ops_store,
+            enricher=runtime.module_extensions.workflow_pipeline_enricher,
+        ).execute(
+            GetWorkflowPipelineContextQuery(
+                workflow_id=workflow_id,
+                workflow_type=TRACE_PRIMARY_WORKFLOW_TYPE,
+            )
+        )
+        if runtime.platform_ops_store is not None
+        else None
+    )
+
+    # 2. Live execution enrichment from Temporal with first-class error handling:
+    #    - Non-NotFound infrastructure/auth errors are always surfaced explicitly.
+    #    - NotFoundError succeeds ONLY when the permanent Trace ledger owns the execution;
+    #      otherwise returns first-class 404 WORKFLOW_NOT_FOUND.
     use_case = GetWorkflowDetailUseCase(workflow_ops=require_workflow_ops(runtime))
     res = await use_case.execute(GetWorkflowDetailQuery(workflow_id=workflow_id, run_id=run_id))
     if res.is_err:
-        raise_http_for_domain_error(res.unwrap_err())
-    detail = res.unwrap()
+        err = res.unwrap_err()
+        if (
+            not isinstance(err, NotFoundError)
+            or pipeline_ctx is None
+            or not has_durable_trace_context(pipeline_ctx)
+        ):
+            raise_http_for_domain_error(err)
+        detail = build_trace_primary_detail(workflow_id=workflow_id, ctx=pipeline_ctx)
+    else:
+        detail = res.unwrap()
+        enricher = runtime.module_extensions.workflow_pipeline_enricher
+        if (
+            pipeline_ctx is not None
+            and enricher is not None
+            and not pipeline_ctx.batch_records
+            and detail.summary.workflow_type
+        ):
+            extracted = enricher.extract_batch_records(
+                deliveries=pipeline_ctx.deliveries,
+                raw_event=pipeline_ctx.raw_event,
+                workflow_type=detail.summary.workflow_type,
+            )
+            if extracted:
+                pipeline_ctx = replace(pipeline_ctx, batch_records=extracted)
+
     summary = detail.summary
     bundle = resolve_module_catalog(runtime)
     sync_types = sync_workflow_types(bundle.workflow_catalog)
@@ -193,19 +242,6 @@ async def get_workflow_detail(
         ),
     )
     pres = resolver.resolve_run(summary)
-    pipeline_ctx = (
-        await GetWorkflowPipelineContextUseCase(
-            platform_ops_store=runtime.platform_ops_store,
-            enricher=runtime.module_extensions.workflow_pipeline_enricher,
-        ).execute(
-            GetWorkflowPipelineContextQuery(
-                workflow_id=summary.workflow_id,
-                workflow_type=summary.workflow_type,
-            )
-        )
-        if runtime.platform_ops_store is not None
-        else None
-    )
     # Fail CLOSED by default: only allowlisted non-PII workflows expose payloads
     # without PII_VIEWER + audit-first PII_RECORD_VIEW.
     pipeline_visibility = PiiVisibilityMode.MASKED
@@ -264,6 +300,7 @@ async def get_workflow_detail(
         ],
         history_truncated=detail.history_truncated,
         total_history_length=detail.total_history_length,
+        trace_id=pipeline_ctx.trace_id if pipeline_ctx is not None else None,
         correlation_id=pipeline_ctx.correlation_id if pipeline_ctx is not None else None,
         raw_event=(
             serialize_raw_event_lineage(pipeline_ctx.raw_event, visibility_mode=pipeline_visibility)

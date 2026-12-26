@@ -19,7 +19,7 @@ export function DataTableColumnHeader<TData, TValue>({
     return (
       <span
         className={cn(
-          'inline-flex items-center text-xs font-medium uppercase tracking-wider text-muted-foreground',
+          'inline-flex items-center text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85',
           align === 'right' ? 'ml-auto justify-end text-right' : 'text-left',
           className,
         )}
@@ -34,7 +34,7 @@ export function DataTableColumnHeader<TData, TValue>({
       type="button"
       onClick={() => column.toggleSorting(sorted === 'asc')}
       className={cn(
-        'group -ml-1.5 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+        'group -ml-1.5 inline-flex cursor-pointer items-center gap-1 rounded px-1.5 py-0.5 text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
         align === 'right' ? 'ml-auto justify-end text-right' : 'text-left',
         className,
       )}
@@ -47,7 +47,7 @@ export function DataTableColumnHeader<TData, TValue>({
       ) : (
         <ArrowUpDown
           aria-hidden="true"
-          className="h-3 w-3 opacity-35 transition-opacity group-hover:opacity-80"
+          className="h-3 w-3 opacity-55 transition-opacity group-hover:opacity-100"
         />
       )}
     </button>

@@ -97,6 +97,7 @@ export const WorkflowDetailWireSchema = z.object({
   ),
   history_truncated: z.boolean(),
   total_history_length: z.number(),
+  trace_id: z.string().nullable().optional(),
   correlation_id: z.string().nullable().optional(),
   raw_event: RecordRawEventLineageWireSchema.nullable().optional(),
   deliveries: z.array(LineageDeliverySummaryWireSchema).optional(),

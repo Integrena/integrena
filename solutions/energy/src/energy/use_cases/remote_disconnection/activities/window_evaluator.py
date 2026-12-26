@@ -6,12 +6,12 @@ from datetime import timedelta
 
 import structlog
 
+from calendars import CalendarRepositoryPort
 from energy.domain.models import (
     DeviceCommand,
     DeviceCommandBatchStatus,
     DeviceCommandRepositoryPort,
     DeviceCommandStatus,
-    DisconnectPolicyRepositoryPort,
 )
 from energy.domain.rules import (
     WindowDecisionKind,
@@ -33,17 +33,17 @@ logger = structlog.get_logger(__name__)
 
 
 class WindowEvaluator:
-    """Evaluates DB DisconnectPolicy & UtilityCalendarEvents for regulatory window clearance."""
+    """Evaluates DB DisconnectPolicy & OperationalCalendarEvents for regulatory window clearance."""
 
     def __init__(
         self,
         *,
         support: RemoteDisconnectSupport,
-        policy_repo: DisconnectPolicyRepositoryPort,
+        calendar_repo: CalendarRepositoryPort,
         command_repo: DeviceCommandRepositoryPort,
     ) -> None:
         self._support = support
-        self._policy_repo = policy_repo
+        self._calendar_repo = calendar_repo
         self._command_repo = command_repo
 
     async def execute(self, req: EvaluateBatchWindowRequestDto) -> EvaluateBatchWindowResultDto:
@@ -54,7 +54,7 @@ class WindowEvaluator:
         now_utc = ensure_utc(req.now_utc)
         effective_policy_key = (req.policy_key.strip() or batch.policy_key).lower()
         policy = await self._support.load_active_policy(effective_policy_key)
-        calendar_events = await self._policy_repo.list_calendar_events(
+        calendar_events = await self._calendar_repo.list_events(
             start_date=now_utc.date() - timedelta(days=2),
             active_only=True,
         )

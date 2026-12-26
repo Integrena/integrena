@@ -11,7 +11,7 @@ interface ConnectionDetailSearch {
 function validateConnectionDetailSearch(search: Record<string, unknown>): ConnectionDetailSearch {
   return {
     tab:
-      search.tab === 'entities' || search.tab === 'inbound-routes'
+      search.tab === 'entities' || search.tab === 'webhooks'
         ? search.tab
         : undefined,
   };

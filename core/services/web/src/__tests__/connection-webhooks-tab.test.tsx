@@ -1,13 +1,18 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { PlatformCapability, WebhookVerificationStrategy } from '../domain';
-import { CreateWebhookEndpointDialog } from '../presentation/components/connections/CreateWebhookEndpointDialog';
+import {
+  ConnectionProtocol,
+  getProtocolEndpointMeta,
+  PlatformCapability,
+  WebhookVerificationStrategy,
+} from '../domain';
+import { CreateWebhookEndpointSheet } from '../presentation/components/connections/CreateWebhookEndpointSheet';
 import { ConnectionDetailPage } from '../presentation/pages';
 import { parseCockpitDeepLink } from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
-describe('Connection Detail Inbound Routes Tab', () => {
+describe('Connection Detail Webhooks Tab', () => {
   it('rotates webhook secret for bound endpoint', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
@@ -15,7 +20,7 @@ describe('Connection Detail Inbound Routes Tab', () => {
     renderWithCockpit(
       <ConnectionDetailPage
         connectionId="conn_oracle_mdm"
-        initialTab="inbound-routes"
+        initialTab="webhooks"
         onNavigate={vi.fn()}
       />,
       {
@@ -49,7 +54,7 @@ describe('Connection Detail Inbound Routes Tab', () => {
     renderWithCockpit(
       <ConnectionDetailPage
         connectionId="conn_oracle_mdm"
-        initialTab="inbound-routes"
+        initialTab="webhooks"
         onNavigate={vi.fn()}
       />,
       {
@@ -63,8 +68,10 @@ describe('Connection Detail Inbound Routes Tab', () => {
     expect(
       await screen.findByText('Oracle MDM Inbound Gateway', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /New Webhook/i })).toBeInTheDocument();
+    expect(screen.getByText('Multiplexed')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Add Event Route/i }));
+    await user.click(screen.getByRole('button', { name: /Add Route/i }));
     const patternInput = screen.getByLabelText('Event Pattern');
     await user.clear(patternInput);
     await user.type(patternInput, 'hes.command.completed');
@@ -75,12 +82,20 @@ describe('Connection Detail Inbound Routes Tab', () => {
     });
   });
 
-  it('parses inbound-routes tab deep links safely', () => {
-    expect(parseCockpitDeepLink('/connections/conn_oracle_mdm?tab=inbound-routes')).toEqual({
+  it('parses webhooks tab deep links safely', () => {
+    expect(parseCockpitDeepLink('/connections/conn_oracle_mdm?tab=webhooks')).toEqual({
       to: '/connections/$connectionId',
       connectionId: 'conn_oracle_mdm',
-      tab: 'inbound-routes',
+      tab: 'webhooks',
     });
+  });
+
+  it('exposes webhook capability only on HTTP/SOAP/WEBHOOK protocols', () => {
+    expect(getProtocolEndpointMeta(ConnectionProtocol.REST).supportsWebhooks).toBe(true);
+    expect(getProtocolEndpointMeta(ConnectionProtocol.SOAP).supportsWebhooks).toBe(true);
+    expect(getProtocolEndpointMeta(ConnectionProtocol.WEBHOOK).supportsWebhooks).toBe(true);
+    expect(getProtocolEndpointMeta(ConnectionProtocol.KAFKA).supportsWebhooks).toBe(false);
+    expect(getProtocolEndpointMeta(ConnectionProtocol.SFTP).supportsWebhooks).toBe(false);
   });
 
   it('shows Active status badge to OPS_VIEWER without mutation controls', async () => {
@@ -89,7 +104,7 @@ describe('Connection Detail Inbound Routes Tab', () => {
     renderWithCockpit(
       <ConnectionDetailPage
         connectionId="conn_oracle_mdm"
-        initialTab="inbound-routes"
+        initialTab="webhooks"
         onNavigate={vi.fn()}
       />,
       {
@@ -104,18 +119,19 @@ describe('Connection Detail Inbound Routes Tab', () => {
 
     expect(screen.getByText('Active')).toBeInTheDocument();
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /New Webhook/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Rotate Secret/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add Event Route/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add Route/i })).not.toBeInTheDocument();
   });
 
-  it('toggles inbound webhook endpoint active state to Paused', async () => {
+  it('toggles webhook endpoint active state to Paused', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
     renderWithCockpit(
       <ConnectionDetailPage
         connectionId="conn_oracle_mdm"
-        initialTab="inbound-routes"
+        initialTab="webhooks"
         onNavigate={vi.fn()}
       />,
       {
@@ -145,7 +161,7 @@ describe('Connection Detail Inbound Routes Tab', () => {
     const onOpenChange = vi.fn();
 
     renderWithCockpit(
-      <CreateWebhookEndpointDialog
+      <CreateWebhookEndpointSheet
         open
         onOpenChange={onOpenChange}
         connectionId="conn_oracle_mdm"
@@ -161,7 +177,7 @@ describe('Connection Detail Inbound Routes Tab', () => {
     await user.keyboard('{Enter}');
     await user.click(await screen.findByRole('option', { name: /Mutual TLS/i }));
     await user.type(screen.getByLabelText('Allowed mTLS Client Subject'), 'CN=mdm.utility.internal');
-    await user.click(screen.getByRole('button', { name: /Create Endpoint/i }));
+    await user.click(screen.getByRole('button', { name: /Create Webhook/i }));
 
     await waitFor(() => {
       expect(onSubmit).toHaveBeenCalledWith({

@@ -92,6 +92,7 @@ class DeliveryExecutionRequest:
     entity_type: str | None = None
     entity_id: str | None = None
     contains_pii: bool = True
+    trace_id: str | None = None
     correlation_id: str | None = None
     request_payload_json: JsonDict | None = None
     outbound_payload_uri: str | None = None
@@ -154,6 +155,7 @@ class DeliveryLedgerEntry:
     contains_pii: bool = True
     attempt_count: int = 1
     lease_expires_at_utc: datetime | None = None
+    trace_id: str | None = None
     correlation_id: str | None = None
     http_status_code: int | None = None
     external_ack_id: str | None = None
@@ -179,6 +181,7 @@ class DeliveryLedgerEntry:
         contains_pii: bool = True,
         lease_seconds: int = DEFAULT_DELIVERY_LEASE_SECONDS,
         attempt_count: int = 1,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         request_payload_json: JsonDict | None = None,
         outbound_payload_uri: str | None = None,
@@ -293,6 +296,7 @@ class DeliveryLedgerEntry:
                 updated_at_utc=utc_created,
                 attempt_count=attempt_count,
                 lease_expires_at_utc=utc_created + timedelta(seconds=lease_seconds),
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
                     correlation_id.strip() if correlation_id and correlation_id.strip() else None
                 ),
@@ -302,6 +306,11 @@ class DeliveryLedgerEntry:
                 outbound_payload_uri=cleaned_uri,
             )
         )
+
+    @property
+    def effective_outbound_correlation_id(self) -> str | None:
+        """External correlation_id when present, otherwise our internal trace_id for downstream peers."""
+        return self.correlation_id or self.trace_id
 
     def is_lease_expired(self, *, now_utc: datetime) -> bool:
         if now_utc.tzinfo is None or now_utc.utcoffset() is None:

@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from connections import ConnectionProtocol
 from energy.domain.models import (
-    CalendarEventKind,
     CommandResponseMode,
     DeviceCommand,
     DeviceCommandBatch,
@@ -18,7 +17,6 @@ from energy.domain.models import (
     DisconnectPolicy,
     DisconnectReasonCode,
     HappyHourBlackout,
-    UtilityCalendarEvent,
 )
 
 
@@ -57,15 +55,6 @@ def test_disconnect_policy_validation_invariants() -> None:
     ).is_err
     assert DisconnectPolicy.create(
         policy_key="p1", iana_timezone="UTC", friday_cutoff_local="25:99"
-    ).is_err
-
-
-@pytest.mark.unit
-def test_utility_calendar_event_rejects_blank_name() -> None:
-    assert UtilityCalendarEvent.create(
-        event_date=date(2026, 10, 2),
-        kind=CalendarEventKind.PUBLIC_HOLIDAY,
-        name="   ",
     ).is_err
 
 

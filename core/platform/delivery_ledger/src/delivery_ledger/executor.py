@@ -237,6 +237,7 @@ class TwoPhaseDeliveryExecutor(DeliveryExecutorPort):
             record_count=request.record_count,
             created_at_utc=now,
             lease_seconds=self._lease_seconds,
+            trace_id=request.trace_id,
             correlation_id=request.correlation_id,
             request_payload_json=inline_req,
             outbound_payload_uri=outbound_uri,

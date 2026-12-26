@@ -11,8 +11,8 @@ import {
 import { CheckCircle2, Loader2, Webhook } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConnectionDetail, useOperatorSession, useTestConnection } from '../../application';
-import { canExecuteReplay, canOperateCockpit } from '../../domain';
-import { ConnectionInboundRoutesTab } from '../components/connections/ConnectionInboundRoutesTab';
+import { canExecuteReplay, canOperateCockpit, getProtocolEndpointMeta } from '../../domain';
+import { ConnectionWebhooksTab } from '../components/connections/ConnectionWebhooksTab';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
@@ -68,6 +68,10 @@ export function ConnectionDetailPage({
   const connBadge = conn
     ? resolveConnectionStatusBadge(conn.status, conn.lastTestStatus)
     : null;
+  const protocolMeta = conn ? getProtocolEndpointMeta(conn.protocol) : null;
+  const showWebhooksTab = Boolean(protocolMeta?.supportsWebhooks);
+  const effectiveTab: ConnectionDetailTab =
+    activeTab === 'webhooks' && !showWebhooksTab ? 'connection' : activeTab;
   const testProblem = testMutation.data && !testMutation.data.ok ? testMutation.data.error : null;
 
   return (
@@ -120,13 +124,13 @@ export function ConnectionDetailPage({
 
       {detail && conn ? (
         <Tabs
-          value={activeTab}
+          value={effectiveTab}
           onValueChange={(value) =>
             handleTabChange(
               value === 'entities'
                 ? 'entities'
-                : value === 'inbound-routes'
-                  ? 'inbound-routes'
+                : value === 'webhooks'
+                  ? 'webhooks'
                   : 'connection',
             )
           }
@@ -138,16 +142,18 @@ export function ConnectionDetailPage({
             <TabsTrigger value="entities" variant="underline">
               Entities ({entities.length})
             </TabsTrigger>
-            <TabsTrigger value="inbound-routes" variant="underline" className="gap-1.5">
-              <Webhook aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Inbound Routes</span>
-            </TabsTrigger>
+            {showWebhooksTab ? (
+              <TabsTrigger value="webhooks" variant="underline" className="gap-1.5">
+                <Webhook aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Webhooks</span>
+              </TabsTrigger>
+            ) : null}
           </TabsList>
 
           <TabsContent
             value="connection"
             forceMount
-            hidden={activeTab !== 'connection'}
+            hidden={effectiveTab !== 'connection'}
             className="mt-5 data-[state=inactive]:hidden"
           >
             <ConnectionSettingsTab
@@ -172,16 +178,18 @@ export function ConnectionDetailPage({
             />
           </TabsContent>
 
-          <TabsContent value="inbound-routes" className="mt-5 space-y-6">
-            <ConnectionInboundRoutesTab
-              connectionId={conn.id}
-              connectionSlug={conn.slug}
-              connectionName={conn.name}
-              entities={entities}
-              canOperate={canOperate}
-              canAdmin={canAdmin}
-            />
-          </TabsContent>
+          {showWebhooksTab ? (
+            <TabsContent value="webhooks" className="mt-5 space-y-6">
+              <ConnectionWebhooksTab
+                connectionId={conn.id}
+                connectionSlug={conn.slug}
+                connectionName={conn.name}
+                entities={entities}
+                canOperate={canOperate}
+                canAdmin={canAdmin}
+              />
+            </TabsContent>
+          ) : null}
         </Tabs>
       ) : null}
     </div>

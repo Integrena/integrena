@@ -56,9 +56,7 @@ export function NotificationPreferencesTab(): React.JSX.Element {
         accessorKey: 'eventType',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Event Type" />,
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-medium text-foreground">
-            {row.original.eventType}
-          </span>
+          <span className="text-sm font-medium text-foreground">{row.original.eventType}</span>
         ),
       },
       ...PREFERENCE_CHANNELS.map(
@@ -118,6 +116,7 @@ export function NotificationPreferencesTab(): React.JSX.Element {
       <FormSection title="Personal Alert Preferences">
         <DataTable
           variant="grid"
+          density="comfortable"
           maxHeight="none"
           columns={columns}
           data={knownEventRows}

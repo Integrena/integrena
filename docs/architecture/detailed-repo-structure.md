@@ -64,6 +64,7 @@ integrena/
 │   │   ├── entity_map/                              # entity-map: GlobalEntityMapEntry canonical<->external identity crosswalk
 │   │   ├── webhooks/                                # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
 │   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
+│   │   ├── calendars/                               # calendars: Industry-agnostic Operational Calendar (holidays, observances, moratoriums, blackouts)
 │   │   ├── runtime/                                 # runtime: Declarative ModuleManifest loader, auto-wiring api/worker resolvers & migrator CLI
 │   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver
 │   │   ├── storage/                                 # storage: Pure ObjectStoragePort, PyArrow codecs, bomb-safe parquet_reader, ClaimCheckRouter & adapters
