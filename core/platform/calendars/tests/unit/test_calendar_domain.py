@@ -45,6 +45,44 @@ def test_create_operational_calendar_event_rejects_blank_name() -> None:
 
 
 @pytest.mark.unit
+def test_create_operational_calendar_event_rejects_oversized_fields_and_naive_timestamp() -> None:
+    too_long_name = OperationalCalendarEvent.create(
+        event_date=date(2026, 7, 4),
+        kind=CalendarEventKind.PUBLIC_HOLIDAY,
+        name="x" * 161,
+    )
+    assert too_long_name.is_err
+    assert too_long_name.unwrap_err().code == "INVALID_CALENDAR_EVENT_NAME"
+
+    too_long_scope = OperationalCalendarEvent.create(
+        event_date=date(2026, 7, 4),
+        kind=CalendarEventKind.OPERATIONAL_BLACKOUT,
+        name="Maintenance Window",
+        scope_key="z" * 129,
+    )
+    assert too_long_scope.is_err
+    assert too_long_scope.unwrap_err().code == "INVALID_CALENDAR_SCOPE_KEY"
+
+    naive_ts = OperationalCalendarEvent.create(
+        event_date=date(2026, 7, 4),
+        kind=CalendarEventKind.OBSERVANCE,
+        name="Regional Observance",
+        now_utc=datetime(2026, 7, 1, 12, 0),
+    )
+    assert naive_ts.is_err
+    assert naive_ts.unwrap_err().code == "NAIVE_TIMESTAMP"
+
+    explicit_id = OperationalCalendarEvent.create(
+        event_date=date(2026, 7, 4),
+        kind=CalendarEventKind.OBSERVANCE,
+        name="Custom ID Event",
+        event_id="  ig_cal_custom_001  ",
+    ).unwrap()
+    assert explicit_id.id == "ig_cal_custom_001"
+    assert explicit_id.created_at_utc.tzinfo is not None
+
+
+@pytest.mark.unit
 def test_matches_scope_filtering() -> None:
     org_wide = OperationalCalendarEvent.create(
         event_date=date(2026, 12, 25),
