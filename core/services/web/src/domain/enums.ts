@@ -375,14 +375,6 @@ export const WorkflowExecutionStatus = {
 export type WorkflowExecutionStatusValue =
   (typeof WorkflowExecutionStatus)[keyof typeof WorkflowExecutionStatus];
 
-export const WorkflowCategory = {
-  BUSINESS: 'BUSINESS',
-  CONNECTION_SYNC: 'CONNECTION_SYNC',
-  SYSTEM: 'SYSTEM',
-} as const;
-
-export type WorkflowCategoryValue = (typeof WorkflowCategory)[keyof typeof WorkflowCategory];
-
 export const WorkflowTriggerKind = {
   STREAM: 'STREAM',
   SCHEDULED: 'SCHEDULED',
@@ -393,6 +385,14 @@ export const WorkflowTriggerKind = {
 
 export type WorkflowTriggerKindValue =
   (typeof WorkflowTriggerKind)[keyof typeof WorkflowTriggerKind];
+
+export const WorkflowBulkViewKind = {
+  INGEST_BATCHES: 'INGEST_BATCHES',
+  BULK_EXTRACTIONS: 'BULK_EXTRACTIONS',
+} as const;
+
+export type WorkflowBulkViewKindValue =
+  (typeof WorkflowBulkViewKind)[keyof typeof WorkflowBulkViewKind];
 
 export const NotificationChannel = {
   IN_APP: 'IN_APP',

@@ -150,7 +150,7 @@ export function EntityDetailPage({
             </TabsTrigger>
             <TabsTrigger value="runs" variant="underline" className="gap-1.5">
               <History aria-hidden="true" className="h-4 w-4" />
-              <span>Sync Runs ({runs.length})</span>
+              <span>Runs ({runs.length})</span>
             </TabsTrigger>
             <TabsTrigger value="settings" variant="underline" className="gap-1.5">
               <Settings2 aria-hidden="true" className="h-4 w-4" />

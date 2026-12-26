@@ -1,12 +1,11 @@
 """CQRS Use Cases and presentation helpers for Temporal workflows and schedules."""
 
+from api.application.workflows.catalog import ListWorkflowCatalogUseCase, WorkflowCatalogItemDto
 from api.application.workflows.models import AuditedWorkflowActionDto, WorkflowControlActionStatus
 from api.application.workflows.presentation import (
-    ListWorkflowCatalogUseCase,
     ResolvedWorkflowPresentation,
-    WorkflowCatalogItemDto,
     WorkflowPresentationResolver,
-    workflow_types_for_category,
+    workflow_types_for_tag,
 )
 from api.application.workflows.queries import (
     GetWorkflowDetailQuery,
@@ -54,5 +53,5 @@ __all__ = [
     "WorkflowCatalogItemDto",
     "WorkflowControlActionStatus",
     "WorkflowPresentationResolver",
-    "workflow_types_for_category",
+    "workflow_types_for_tag",
 ]

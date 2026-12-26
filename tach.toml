@@ -1712,6 +1712,7 @@ depends_on = [
     "connections",
     "runtime.entity_specs",
     "temporal.contracts",
+    "energy.domain.entity_specs_ops",
     "energy.domain.models",
 ]
 

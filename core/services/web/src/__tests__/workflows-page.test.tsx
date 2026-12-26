@@ -4,11 +4,13 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformCapability } from '../domain';
 import { WorkflowDetailPage, WorkflowsPage } from '../presentation/pages';
-import { parseCockpitDeepLink } from '../presentation/shared';
+import { buildWorkflowDefinitionTarget, parseCockpitDeepLink } from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
 class FailingWorkflowsRepository extends InMemoryOpsCockpitRepository {
-  public override async listWorkflows(): ReturnType<InMemoryOpsCockpitRepository['listWorkflows']> {
+  public override async listWorkflowCatalog(): ReturnType<
+    InMemoryOpsCockpitRepository['listWorkflowCatalog']
+  > {
     return err({
       status: 503,
       code: 'SERVER_ERROR',
@@ -43,6 +45,48 @@ describe('parseCockpitDeepLink', () => {
       to: '/workflows/$workflowId',
       workflowId: 'sync/sap/001',
     });
+    expect(parseCockpitDeepLink('/workflows/definitions/energy.OutageBatchWorkflow')).toEqual({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.OutageBatchWorkflow',
+    });
+    expect(
+      parseCockpitDeepLink(
+        '/workflows/definitions/energy.ConnectionEntitySyncWorkflow?connectionId=ig_con_1&entityId=ig_ent_1',
+      ),
+    ).toEqual({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      connectionId: 'ig_con_1',
+      entityId: 'ig_ent_1',
+    });
+    expect(
+      buildWorkflowDefinitionTarget(
+        'energy.ConnectionEntitySyncWorkflow',
+        'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
+      ),
+    ).toEqual({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      connectionId: 'ig_con_local_sap_isu',
+      entityId: 'ig_ent_local_meter_assets',
+    });
+    expect(
+      buildWorkflowDefinitionTarget(
+        'energy.ConnectionEntitySyncWorkflow',
+        'tenant-a:sync:ig_con_local_sap_isu:ig_ent_local_meter_assets-2026-12-26T10:00:00Z',
+      ),
+    ).toEqual({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      connectionId: 'ig_con_local_sap_isu',
+      entityId: 'ig_ent_local_meter_assets',
+    });
+    expect(
+      buildWorkflowDefinitionTarget('energy.OutageBatchWorkflow', 'outage-batch:001'),
+    ).toEqual({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.OutageBatchWorkflow',
+    });
   });
 
   it('rejects external origins and malformed percent-encoding without throwing', () => {
@@ -54,7 +98,7 @@ describe('parseCockpitDeepLink', () => {
 });
 
 describe('WorkflowsPage', () => {
-  it('renders human-readable workflow runs, category pills, and catalog tab', async () => {
+  it('renders solution workflows by default, toggles system workflows, and filters by tag', async () => {
     const user = userEvent.setup();
     renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
       session: {
@@ -63,46 +107,58 @@ describe('WorkflowsPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
+      expect(screen.getByText('Real-Time Outage Detection (HES → OMS)')).toBeInTheDocument();
     });
-    expect(screen.getByText('Outage Escalation Sweep')).toBeInTheDocument();
-    expect(screen.getByText(/Feeder FDR-NORTH-12/)).toBeInTheDocument();
+    expect(screen.getByText('Billing Profile Read (Meter)')).toBeInTheDocument();
+    expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
+    // System workflows are hidden by default until toggled
+    expect(screen.queryByText('Connection Entity Sync')).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Runs$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Schedules$/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Include System \(1\)/i }));
+    expect(await screen.findByText('Connection Entity Sync')).toBeInTheDocument();
+
     const facetedFilterButton = (label: string) =>
       screen
         .getAllByRole('button', { name: label })
         .find((button) => button.getAttribute('aria-haspopup') === 'dialog');
 
-    expect(facetedFilterButton('Category')).toBeDefined();
-    expect(facetedFilterButton('Status')).toBeDefined();
-    expect(facetedFilterButton('Workflow')).toBeDefined();
-    expect(facetedFilterButton('Queue')).toBeDefined();
+    expect(facetedFilterButton('Tag')).toBeDefined();
+    expect(facetedFilterButton('Trigger')).toBeDefined();
 
-    await user.click(facetedFilterButton('Category')!);
-    await user.click(await screen.findByText('Business Workflows'));
+    await user.click(facetedFilterButton('Tag')!);
+    await user.click(await screen.findByRole('option', { name: 'outage' }));
     await waitFor(() => {
-      expect(screen.queryByText('SAP IS-U → Meter Assets')).not.toBeInTheDocument();
+      expect(screen.queryByText('Connection Entity Sync')).not.toBeInTheDocument();
+      expect(screen.queryByText('Billing Profile Read (Meter)')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('Outage Escalation Sweep')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: /Workflow Catalog/i }));
-    expect(await screen.findByText('Real-Time Outage Processing')).toBeInTheDocument();
+    expect(screen.getByText('Real-Time Outage Detection (HES → OMS)')).toBeInTheDocument();
   });
 
-  it('gates schedule Trigger Now behind a confirmation dialog', async () => {
+  it('navigates inside Workflows when clicking either a solution workflow or a connection sync', async () => {
     const user = userEvent.setup();
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    const onNavigate = vi.fn();
+    renderWithCockpit(<WorkflowsPage onNavigate={onNavigate} />, {
       session: {
         capabilities: new Set([PlatformCapability.OPS_VIEWER, PlatformCapability.OPS_OPERATOR]),
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Schedules/i }));
-    await waitFor(() => {
-      expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
+    const outageHeading = await screen.findByText('Real-Time Outage Detection (HES → OMS)');
+    await user.click(outageHeading);
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.OutageBatchWorkflow',
     });
 
-    await user.click(screen.getByRole('button', { name: /Trigger Now/i }));
-    expect(screen.getByText('Trigger Schedule Immediately')).toBeInTheDocument();
+    await user.click(screen.getByText('SAP IS-U → Meter Assets'));
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      connectionId: 'ig_con_local_sap_isu',
+      entityId: 'ig_ent_local_meter_assets',
+    });
   });
 
   it('surfaces ApiProblemBanner when backend returns 503', async () => {
@@ -133,9 +189,45 @@ describe('WorkflowDetailPage', () => {
       expect(screen.getByText(/Execution Timeline/i)).toBeInTheDocument();
     });
     expect(screen.getByText('energy.execute_connection_entity_sync')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Records \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Data \(1\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cancel Run/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Force Terminate/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText('ig_trc_wf_001').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole('button', { name: /Open Workflow/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Replay from Stage/i })).toBeEnabled();
+  });
+
+  it('opens ReplaySheet from header Replay from Stage button and links to trace & workflow', async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    renderWithCockpit(
+      <WorkflowDetailPage workflowId="outage-esc:FDR-NORTH-12" onNavigate={onNavigate} />,
+      {
+        session: {
+          capabilities: new Set([PlatformCapability.OPS_VIEWER, PlatformCapability.OPS_OPERATOR]),
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('ig_trc_wf_001').length).toBeGreaterThanOrEqual(1);
+    });
+
+    await user.click(screen.getByRole('button', { name: /Open Workflow/i }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/workflows/definitions/$workflowType',
+      workflowType: 'energy.OutageEscalationSweepWorkflow',
+    });
+
+    await user.click(screen.getByRole('button', { name: /Open Full Pipeline/i }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/lineage',
+      q: 'ig_trc_wf_001',
+    });
+
+    await user.click(screen.getByRole('button', { name: /Replay from Stage/i }));
+    expect(await screen.findByText(/Replay Pipeline Stage/i)).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Stage to Replay/i })).toBeInTheDocument();
   });
 
   it('renders invalid identifier alert when workflowId is whitespace', () => {

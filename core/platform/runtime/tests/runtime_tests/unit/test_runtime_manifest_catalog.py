@@ -18,7 +18,6 @@ from runtime.catalog import DEFAULT_API_TITLE, compose_api_module_catalog, empty
 from temporal.contracts import (
     StreamDispatchMode,
     WorkflowCatalogEntryDto,
-    WorkflowCategory,
     WorkflowTaskQueue,
     WorkflowTriggerKind,
 )
@@ -163,7 +162,7 @@ def test_compose_api_module_catalog_rejects_duplicate_conflicts() -> None:
             WorkflowCatalogEntryDto(
                 workflow_type="alpha.SyncWorkflow",
                 display_name="Sync",
-                category=WorkflowCategory.BUSINESS,
+                tags=("master-data",),
                 trigger_kind=WorkflowTriggerKind.MANUAL,
                 task_queue=WorkflowTaskQueue.DEFAULT.value,
                 description="Demo sync workflow.",

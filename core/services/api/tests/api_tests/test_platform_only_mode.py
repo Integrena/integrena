@@ -152,7 +152,7 @@ def test_platform_only_mode_masks_delivery_payload_without_pii_viewer() -> None:
 
 
 @pytest.mark.unit
-def test_platform_only_mode_list_workflows_empty_category_returns_200_empty() -> None:
+def test_platform_only_mode_list_workflows_unmatched_tag_returns_200_empty() -> None:
     class _StrictWorkflowOps(StubWorkflowOps):
         def __init__(self) -> None:
             super().__init__()
@@ -179,7 +179,7 @@ def test_platform_only_mode_list_workflows_empty_category_returns_200_empty() ->
                 next_page_token,
             )
             self.calls += 1
-            raise AssertionError("list_workflows must not be called for an empty category filter")
+            raise AssertionError("list_workflows must not be called for an unmatched tag filter")
 
     harness = OidcTestHarness()
     wf_ops = _StrictWorkflowOps()
@@ -192,7 +192,7 @@ def test_platform_only_mode_list_workflows_empty_category_returns_200_empty() ->
         manifests=(),
     )
     resp = TestClient(app).get(
-        "/api/v1/workflows?category=BUSINESS",
+        "/api/v1/workflows?tag=outage",
         headers={"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"},
     )
     assert resp.status_code == 200

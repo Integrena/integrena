@@ -3,6 +3,7 @@ import {
   Button,
   DataTable,
   DataTableColumnHeader,
+  DataTableFacetedFilter,
   formatLocalTimestamp,
   formatRelativeTime,
   formatUtcTimestamp,
@@ -10,17 +11,22 @@ import {
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowRight, Layers } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import type { WorkflowCatalogItem } from '../../../domain';
-import { ApiProblemBanner, mapOpsStatusTone, resolveWorkflowCategoryChip } from '../../shared';
-import { formatCategoryLabel, formatTriggerKindLabel } from './workflow-helpers';
+import { ApiProblemBanner, getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
+import {
+  collectWorkflowTagOptions,
+  formatTriggerKindLabel,
+  TRIGGER_FACET_OPTIONS,
+  workflowHasTag,
+} from './workflow-helpers';
 
 export interface WorkflowCatalogTabProps {
   readonly items: readonly WorkflowCatalogItem[];
   readonly isLoading: boolean;
   readonly problem: ApiProblem | null;
   readonly onRetry: () => void;
-  readonly onSelectWorkflowType: (workflowType: string) => void;
+  readonly onSelectWorkflow: (item: WorkflowCatalogItem) => void;
 }
 
 export function WorkflowCatalogTab({
@@ -28,48 +34,111 @@ export function WorkflowCatalogTab({
   isLoading,
   problem,
   onRetry,
-  onSelectWorkflowType,
+  onSelectWorkflow,
 }: WorkflowCatalogTabProps): React.JSX.Element {
+  const [searchValue, setSearchValue] = useState<string>('');
+  const [selectedTags, setSelectedTags] = useState<Set<string>>(() => new Set());
+  const [selectedTriggers, setSelectedTriggers] = useState<Set<string>>(() => new Set());
+  const [includeSystem, setIncludeSystem] = useState<boolean>(false);
+
+  const systemCount = useMemo(() => items.filter((item) => item.isSystem).length, [items]);
+  const visibleItems = useMemo(
+    () => (includeSystem ? items : items.filter((item) => !item.isSystem)),
+    [items, includeSystem],
+  );
+  const tagFacetOptions = useMemo(() => collectWorkflowTagOptions(visibleItems), [visibleItems]);
+
+  const filteredItems = useMemo(() => {
+    const q = searchValue.trim().toLowerCase();
+    return visibleItems.filter((item) => {
+      if (selectedTags.size > 0) {
+        const matchesTag = Array.from(selectedTags).some((tag) => workflowHasTag(item.tags, tag));
+        if (!matchesTag) return false;
+      }
+      if (selectedTriggers.size > 0 && !selectedTriggers.has(item.triggerKind)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        item.displayName.toLowerCase().includes(q) ||
+        item.workflowType.toLowerCase().includes(q) ||
+        item.description.toLowerCase().includes(q) ||
+        item.tags.some((t) => t.toLowerCase().includes(q))
+      );
+    });
+  }, [visibleItems, searchValue, selectedTags, selectedTriggers]);
+
+  const hasActiveFilters =
+    searchValue.trim().length > 0 || selectedTags.size > 0 || selectedTriggers.size > 0;
+
+  const clearFilters = (): void => {
+    setSearchValue('');
+    setSelectedTags(new Set());
+    setSelectedTriggers(new Set());
+  };
+
   const columns = useMemo<ColumnDef<WorkflowCatalogItem>[]>(
     () => [
       {
         accessorKey: 'displayName',
         header: ({ column }) => <DataTableColumnHeader column={column} title="Workflow" />,
-        cell: ({ row }) => {
-          const chip = resolveWorkflowCategoryChip(row.original.category);
-          return (
-            <div className="flex max-w-lg items-center gap-3">
-              <span
-                className={`inline-flex h-6 min-w-11 shrink-0 items-center justify-center rounded-md border px-2 font-mono text-[0.6875rem] font-semibold ${chip.className}`}
+        cell: ({ row }) => (
+          <div className="min-w-0 max-w-lg space-y-0.5">
+            <div className="flex items-center gap-2">
+              <div
+                title={row.original.workflowType}
+                className="truncate text-sm font-semibold text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
               >
-                {chip.code}
-              </span>
-              <div className="min-w-0 space-y-0.5">
-                <div
-                  title={row.original.workflowType}
-                  className="truncate text-sm font-semibold text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
-                >
-                  {row.original.displayName}
-                </div>
-                <p className="line-clamp-1 text-xs text-muted-foreground">
-                  {row.original.description}
-                </p>
+                {row.original.displayName}
               </div>
+              {row.original.isSystem ? (
+                <span className="inline-flex shrink-0 items-center rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] font-medium uppercase leading-none text-muted-foreground">
+                  System
+                </span>
+              ) : null}
             </div>
-          );
-        },
+            <p className="line-clamp-1 text-xs text-muted-foreground">{row.original.description}</p>
+          </div>
+        ),
       },
       {
-        accessorKey: 'category',
-        header: ({ column }) => <DataTableColumnHeader column={column} title="Category" />,
+        accessorKey: 'tags',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Tags & Trigger" />,
         cell: ({ row }) => (
-          <div className="space-y-0.5 whitespace-nowrap">
-            <div className="text-sm font-medium text-foreground/85">
-              {formatCategoryLabel(row.original.category)}
-            </div>
+          <div className="space-y-1 whitespace-nowrap">
+            {row.original.tags.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-1">
+                {row.original.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+                  >
+                    {tag}
+                  </span>
+                ))}
+              </div>
+            ) : null}
             <div className="text-xs text-muted-foreground">
               {formatTriggerKindLabel(row.original.triggerKind)} ·{' '}
               <span className="font-mono">{row.original.taskQueue}</span>
+              {row.original.activeScheduleCount > 0 ? (
+                <>
+                  {' '}
+                  ·{' '}
+                  {row.original.nextScheduledRunUtc ? (
+                    <span
+                      title={`${formatLocalTimestamp(row.original.nextScheduledRunUtc)} (${formatUtcTimestamp(row.original.nextScheduledRunUtc)})`}
+                    >
+                      Next {formatRelativeTime(row.original.nextScheduledRunUtc)}
+                    </span>
+                  ) : (
+                    <span>
+                      {row.original.activeScheduleCount}{' '}
+                      {row.original.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
+                    </span>
+                  )}
+                </>
+              ) : null}
             </div>
           </div>
         ),
@@ -101,8 +170,8 @@ export function WorkflowCatalogTab({
         },
       },
       {
-        id: 'viewRuns',
-        header: () => <span className="sr-only">View Runs</span>,
+        id: 'openWorkflow',
+        header: () => <span className="sr-only">Open Workflow</span>,
         meta: { stopRowClick: true, cellClassName: 'text-right' },
         cell: ({ row }) => (
           <Button
@@ -110,15 +179,15 @@ export function WorkflowCatalogTab({
             variant="ghost"
             size="sm"
             className="h-8 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            onClick={() => onSelectWorkflowType(row.original.workflowType)}
+            onClick={() => onSelectWorkflow(row.original)}
           >
-            <span>View Runs</span>
+            <span>Open</span>
             <ArrowRight aria-hidden="true" className="h-3.5 w-3.5" />
           </Button>
         ),
       },
     ],
-    [onSelectWorkflowType],
+    [onSelectWorkflow],
   );
 
   return (
@@ -127,15 +196,53 @@ export function WorkflowCatalogTab({
       <DataTable
         variant="grid"
         density="comfortable"
-        enableRowSelection
         columns={columns}
-        data={items}
-        getRowId={(item) => item.workflowType}
+        data={filteredItems}
+        getRowId={(item) =>
+          item.connectionEntityId ? `${item.workflowType}:${item.connectionEntityId}` : item.workflowType
+        }
         isLoading={isLoading}
-        ariaLabel="Registered workflows catalog"
-        onRowClick={(item) => onSelectWorkflowType(item.workflowType)}
+        ariaLabel="Deployed workflows"
+        searchValue={searchValue}
+        onSearchChange={setSearchValue}
+        searchPlaceholder="Search workflows, tags, descriptions..."
+        searchAriaLabel="Search workflows"
+        hasActiveFilters={hasActiveFilters}
+        onClearFilters={clearFilters}
+        filterSlot={
+          <div className="flex flex-wrap items-center gap-2">
+            {tagFacetOptions.length > 0 ? (
+              <DataTableFacetedFilter
+                title="Tag"
+                options={tagFacetOptions}
+                selectedValues={selectedTags}
+                onChange={(next) => setSelectedTags(new Set(next))}
+              />
+            ) : null}
+            <DataTableFacetedFilter
+              title="Trigger"
+              options={TRIGGER_FACET_OPTIONS}
+              selectedValues={selectedTriggers}
+              onChange={(next) => setSelectedTriggers(new Set(next))}
+            />
+            {systemCount > 0 ? (
+              <Button
+                type="button"
+                variant={includeSystem ? 'secondary' : 'outline'}
+                size="sm"
+                aria-pressed={includeSystem}
+                className="h-8 gap-1.5 border-dashed px-2.5 text-xs font-normal"
+                onClick={() => setIncludeSystem((prev) => !prev)}
+              >
+                <span>{`Include System (${systemCount})`}</span>
+              </Button>
+            ) : null}
+          </div>
+        }
+        onRowClick={(item) => onSelectWorkflow(item)}
         emptyIcon={<Layers aria-hidden="true" className="h-6 w-6" />}
         emptyTitle="No workflows registered"
+        noMatchesTitle="No workflows matched."
       />
     </div>
   );

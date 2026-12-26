@@ -7,11 +7,13 @@ from connections import (
     PipelineGraphSpec,
     PipelineStageNode,
 )
-from energy.domain.models import EnergyEntity
+from energy.domain.entity_specs_ops import EnergyFilterParam
+from energy.domain.models import EnergyEntity, MeterEventCategory
 from runtime.entity_specs import DeliveryWorkflowIdRule, WorkflowPrefixPresentationRule
 from temporal.contracts import (
+    WorkflowBulkViewKind,
     WorkflowCatalogEntryDto,
-    WorkflowCategory,
+    WorkflowEntityFilterDto,
     WorkflowTaskQueue,
     WorkflowTriggerKind,
 )
@@ -22,8 +24,16 @@ ENERGY_CONNECTION_SYNC_WORKFLOW_NAME = "energy.ConnectionEntitySyncWorkflow"
 ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     WorkflowCatalogEntryDto(
         workflow_type="energy.OutageBatchWorkflow",
-        display_name="Real-Time Outage Processing",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Real-Time Outage Detection (HES → OMS)",
+        tags=("outage",),
+        entity_keys=(EnergyEntity.METER_EVENT.explorer_key,),
+        entity_filters=(
+            WorkflowEntityFilterDto(
+                EnergyEntity.METER_EVENT.explorer_key,
+                EnergyFilterParam.EVENT_CATEGORY.value,
+                MeterEventCategory.OUTAGE.value,
+            ),
+        ),
         trigger_kind=WorkflowTriggerKind.STREAM,
         task_queue=WorkflowTaskQueue.CRITICAL.value,
         description=(
@@ -34,8 +44,16 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     ),
     WorkflowCatalogEntryDto(
         workflow_type="energy.OutageEscalationSweepWorkflow",
-        display_name="Outage Escalation Sweep",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Overdue Outage Escalation",
+        tags=("outage",),
+        entity_keys=(EnergyEntity.METER_EVENT.explorer_key,),
+        entity_filters=(
+            WorkflowEntityFilterDto(
+                EnergyEntity.METER_EVENT.explorer_key,
+                EnergyFilterParam.EVENT_CATEGORY.value,
+                MeterEventCategory.OUTAGE.value,
+            ),
+        ),
         trigger_kind=WorkflowTriggerKind.SCHEDULED,
         task_queue=WorkflowTaskQueue.CRITICAL.value,
         description=(
@@ -45,8 +63,10 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     ),
     WorkflowCatalogEntryDto(
         workflow_type="energy.MdmHesExtractWorkflow",
-        display_name="MDM <-> HES Interval Extraction",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Bulk Historical Interval Export (HES → MDM)",
+        tags=("ami",),
+        entity_keys=(EnergyEntity.INTERVAL_READINGS.explorer_key,),
+        bulk_view=WorkflowBulkViewKind.BULK_EXTRACTIONS,
         trigger_kind=WorkflowTriggerKind.MANUAL,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
@@ -56,20 +76,10 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         contains_pii=False,
     ),
     WorkflowCatalogEntryDto(
-        workflow_type="energy.HesVendorExtractChildWorkflow",
-        display_name="HES Vendor Slice Extraction",
-        category=WorkflowCategory.BUSINESS,
-        trigger_kind=WorkflowTriggerKind.EVENT,
-        task_queue=WorkflowTaskQueue.DEFAULT.value,
-        description=(
-            "Child workflow extracting and validating a single HES vendor interval reading slice."
-        ),
-        contains_pii=False,
-    ),
-    WorkflowCatalogEntryDto(
         workflow_type="energy.RemoteDisconnectBatchWorkflow",
-        display_name="Credit-Driven Remote Disconnection",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Remote Meter Disconnection (CIS → HES)",
+        tags=("credit",),
+        entity_keys=(EnergyEntity.DEVICE_COMMAND.explorer_key,),
         trigger_kind=WorkflowTriggerKind.WEBHOOK,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
@@ -80,8 +90,9 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     ),
     WorkflowCatalogEntryDto(
         workflow_type="energy.MeterAssetSyncWorkflow",
-        display_name="Meter Asset Synchronization",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Meter Asset Sync to ERP",
+        tags=("master-data",),
+        entity_keys=(EnergyEntity.METER_ASSET.explorer_key,),
         trigger_kind=WorkflowTriggerKind.EVENT,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
@@ -91,8 +102,9 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     ),
     WorkflowCatalogEntryDto(
         workflow_type="energy.ServiceOrderSyncWorkflow",
-        display_name="Service Order Orchestration",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Service Order Sync to ERP",
+        tags=("master-data",),
+        entity_keys=(EnergyEntity.SERVICE_ORDER.explorer_key,),
         trigger_kind=WorkflowTriggerKind.EVENT,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
@@ -102,8 +114,9 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     ),
     WorkflowCatalogEntryDto(
         workflow_type="energy.WorkOrderSyncWorkflow",
-        display_name="Work Order Orchestration",
-        category=WorkflowCategory.BUSINESS,
+        display_name="Work Order Sync to FSM",
+        tags=("master-data",),
+        entity_keys=(EnergyEntity.WORK_ORDER.explorer_key,),
         trigger_kind=WorkflowTriggerKind.EVENT,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description="Synchronizes field maintenance work orders across EAM and OMS.",
@@ -112,24 +125,35 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     WorkflowCatalogEntryDto(
         workflow_type=ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
         display_name="Connection Entity Sync",
-        category=WorkflowCategory.CONNECTION_SYNC,
+        tags=("master-data",),
+        entity_keys=(
+            EnergyEntity.CONSUMER.explorer_key,
+            EnergyEntity.PREMISE.explorer_key,
+            EnergyEntity.SERVICE_POINT.explorer_key,
+            EnergyEntity.METER_ASSET.explorer_key,
+            EnergyEntity.GRID_TOPOLOGY.explorer_key,
+        ),
+        bulk_view=WorkflowBulkViewKind.INGEST_BATCHES,
         trigger_kind=WorkflowTriggerKind.SCHEDULED,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
             "Syncs canonical entities (Consumers, Premises, Meters, Topology, Orders) from "
             "configured utility connections."
         ),
+        is_system=True,
         contains_pii=True,
     ),
     WorkflowCatalogEntryDto(
         workflow_type=ENERGY_REPLAY_WORKFLOW_NAME,
         display_name="Pipeline Stage Replay",
-        category=WorkflowCategory.SYSTEM,
+        tags=("replay",),
+        bulk_view=WorkflowBulkViewKind.INGEST_BATCHES,
         trigger_kind=WorkflowTriggerKind.MANUAL,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
             "Executes audited replay of failed deliveries, quarantined rows, or extraction slices."
         ),
+        is_system=True,
         contains_pii=True,
     ),
 )
@@ -200,13 +224,13 @@ ENERGY_WORKFLOW_PRESENTATION_RULES: tuple[WorkflowPrefixPresentationRule, ...] =
     ),
     WorkflowPrefixPresentationRule(
         prefix="wf-slice-replay-",
-        category=WorkflowCategory.SYSTEM,
+        tags=("replay",),
         trigger_label="Manual (Audited)",
         use_full_workflow_id=True,
     ),
     WorkflowPrefixPresentationRule(
         prefix="wf-quarantine-reprocess-",
-        category=WorkflowCategory.SYSTEM,
+        tags=("replay",),
         trigger_label="Manual (Audited)",
         use_full_workflow_id=True,
     ),

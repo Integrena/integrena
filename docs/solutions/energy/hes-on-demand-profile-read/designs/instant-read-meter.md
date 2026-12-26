@@ -34,7 +34,7 @@ flowchart LR
     Caller["MDMS / SOA Caller"] -->|"POST /api/v1/cmd/bulk/profile/async<br/>(no startDate/endDate)"| Route["energy.use_cases.profile_read.routes<br/>(Raw JSON -> MDMS 400/202 Envelope)"]
     Route -->|"AuthZ (OIDC + Local PDP: OPS_OPERATOR)"| AuthZ["core/platform/authz"]
     Route -->|"1. Validate & Atomic Persist (before 202)"| PG[("PostgreSQL 16<br/>raw_event_audit,<br/>profile_read_batches,<br/>profile_read_commands")]
-    Route -->|"2. Start Workflow (batch_id < 500 B)"| WF["ProfileReadBatchWorkflow<br/>(Temporal @workflow.defn, DEFAULT)"]
+    Route -->|"2. Start Workflow (batch_id < 500 B)"| WF["InstantaneousMeterProfileReadWorkflow<br/>(Temporal @workflow.defn, DEFAULT)"]
 
     WF -->|"3. Load keyset chunk (250 devices)<br/>@activity_tier(DEFAULT)"| ActLoad["load_due_chunk"]
     ActLoad -->|"4. Single batch lookup (IN clause)"| Master[("Master Data & Config<br/>meter_assets, meter_hes_bindings,<br/>obis_code_definitions, connections, policies")]
@@ -114,7 +114,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
     autonumber
-    participant WF as ProfileReadBatchWorkflow
+    participant WF as InstantaneousMeterProfileReadWorkflow
     participant Load as load_due_chunk [DEFAULT]
     participant Exec as execute_meter_profile_chunk [EGRESS]
     participant PG as PostgreSQL 16

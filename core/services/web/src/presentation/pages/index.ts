@@ -15,5 +15,6 @@ export * from './NotificationsPage';
 export * from './PoliciesPage';
 export * from './QuarantineWorkbenchPage';
 export * from './RecordDetailPage';
+export * from './WorkflowDefinitionPage';
 export * from './WorkflowDetailPage';
 export * from './WorkflowsPage';

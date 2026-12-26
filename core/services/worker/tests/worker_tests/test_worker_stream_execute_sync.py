@@ -38,21 +38,28 @@ from ._worker_test_fakes import _FakeBatchConsumer, _sample_stream_messages
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_13_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_20_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 13
+    assert len(catalog.all_workflows()) == 20
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageBatchWorkflow",
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
     }
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == {
+        "energy.BillingHesdbProfileReadWorkflow",
+        "energy.BillingMeterProfileReadWorkflow",
         "energy.ConnectionEntitySyncWorkflow",
+        "energy.DailyLoadHesdbProfileReadWorkflow",
+        "energy.DailyLoadMeterProfileReadWorkflow",
+        "energy.DeltaLoadHesdbProfileReadWorkflow",
+        "energy.DeltaLoadMeterProfileReadWorkflow",
         "energy.HesVendorExtractChildWorkflow",
+        "energy.InstantaneousHesdbProfileReadWorkflow",
+        "energy.InstantaneousMeterProfileReadWorkflow",
         "energy.MdmHesExtractWorkflow",
         "energy.MeterAssetSyncWorkflow",
-        "energy.ProfileReadBatchWorkflow",
         "energy.RemoteDisconnectBatchWorkflow",
         "energy.ReplayWorkflow",
         "energy.ServiceOrderSyncWorkflow",

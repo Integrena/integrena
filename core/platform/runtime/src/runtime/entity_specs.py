@@ -8,7 +8,6 @@ from decimal import Decimal
 from enum import StrEnum
 
 from seedwork import JsonValue
-from temporal.contracts import WorkflowCategory
 
 
 class PiiVisibilityMode(StrEnum):
@@ -196,7 +195,7 @@ class WorkflowPrefixPresentationRule:
 
     prefix: str
     trigger_label: str
-    category: WorkflowCategory | None = None
+    tags: tuple[str, ...] | None = None
     target_template: str | None = None
     max_suffix_length: int | None = None
     omit_target_if_empty: bool = False

@@ -27,7 +27,7 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     await user.click(screen.getByRole('tab', { name: /3\. Outbound/i }));
     expect(await screen.findByText('Outbound Delivery Overview')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /Records \(1\)/i }));
+    await user.click(screen.getByRole('tab', { name: /Data \(1\)/i }));
     expect(await screen.findByText('MTR-LG-100001')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Inspect/i }));

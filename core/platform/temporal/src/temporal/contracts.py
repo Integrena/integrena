@@ -50,12 +50,11 @@ class StreamDispatchMode(StrEnum):
     SIGNAL_WORKFLOW = "SIGNAL_WORKFLOW"
 
 
-class WorkflowCategory(StrEnum):
-    """Operator-facing grouping separating business workflows from connection syncs and system jobs."""
+class WorkflowBulkViewKind(StrEnum):
+    """Generic bulk/batch data workspace view associated with a workflow definition."""
 
-    BUSINESS = "BUSINESS"
-    CONNECTION_SYNC = "CONNECTION_SYNC"
-    SYSTEM = "SYSTEM"
+    INGEST_BATCHES = "INGEST_BATCHES"
+    BULK_EXTRACTIONS = "BULK_EXTRACTIONS"
 
 
 class WorkflowTriggerKind(StrEnum):
@@ -69,15 +68,28 @@ class WorkflowTriggerKind(StrEnum):
 
 
 @dataclass(frozen=True)
+class WorkflowEntityFilterDto:
+    """Declarative server-side filter scoping a workflow's Data tab for one entity_key."""
+
+    entity_key: str
+    param: str
+    value: str
+
+
+@dataclass(frozen=True)
 class WorkflowCatalogEntryDto:
     """Declarative metadata for a registered Temporal workflow type exposed to the Cockpit API."""
 
     workflow_type: str
     display_name: str
-    category: WorkflowCategory
     trigger_kind: WorkflowTriggerKind
     task_queue: str
     description: str
+    tags: tuple[str, ...] = ()
+    entity_keys: tuple[str, ...] = ()
+    entity_filters: tuple[WorkflowEntityFilterDto, ...] = ()
+    bulk_view: WorkflowBulkViewKind | None = None
+    is_system: bool = False
     contains_pii: bool = True
 
 
@@ -135,14 +147,8 @@ def validate_temporal_payload_size(
     data_converter: DataConverter | None = None,
 ) -> Result[int, DomainError]:
     """Verify a Temporal workflow/activity DTO stays under the Claim-Check wire payload ceiling."""
-    if (
-        isinstance(max_bytes, bool)
-        or max_bytes <= 0
-        or max_bytes > HARD_TEMPORAL_GRPC_PAYLOAD_BYTES
-    ):
-        raise ValueError(
-            f"max_bytes must be an int between 1 and {HARD_TEMPORAL_GRPC_PAYLOAD_BYTES}"
-        )
+    if isinstance(max_bytes, bool) or not (0 < max_bytes <= HARD_TEMPORAL_GRPC_PAYLOAD_BYTES):
+        raise ValueError(f"max_bytes must be between 1 and {HARD_TEMPORAL_GRPC_PAYLOAD_BYTES}")
     converter = data_converter or DataConverter.default
     try:
         wire_payload = converter.payload_converter.to_payload(payload_obj)
@@ -160,14 +166,8 @@ def validate_temporal_payload_size(
         return Result.fail(
             PayloadTooLargeError(
                 code="TEMPORAL_PAYLOAD_TOO_LARGE",
-                message=(
-                    f"Temporal wire payload ({size_bytes} bytes) exceeds Claim-Check ceiling "
-                    f"({max_bytes} bytes)."
-                ),
-                remediation_hint=(
-                    "Persist bulk data to Object Storage / Iceberg and pass only lightweight "
-                    "URI/batch_id references inside Temporal workflow inputs and outputs."
-                ),
+                message=f"Temporal wire payload ({size_bytes}B) exceeds ceiling ({max_bytes}B).",
+                remediation_hint="Persist bulk data to Object Storage and pass URI/batch_id refs.",
             )
         )
     return Result.ok(size_bytes)

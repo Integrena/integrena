@@ -6,7 +6,7 @@ import pytest
 
 from energy.domain.catalog import ENERGY_WORKFLOW_PRESENTATION_RULES
 from http_api import RuleBasedWorkflowPresentationResolver
-from temporal import WorkflowCategory, WorkflowExecutionStatus, WorkflowExecutionSummary
+from temporal import WorkflowExecutionStatus, WorkflowExecutionSummary
 
 
 def _summary(
@@ -71,7 +71,7 @@ def test_workflow_presentation_resolver_formats_energy_replay_prefixes() -> None
     for wf_id in ("wf-slice-replay-001", "wf-quarantine-reprocess-002"):
         pres = resolver.resolve_workflow_presentation(_summary(wf_id))
         assert pres is not None
-        assert pres.category is WorkflowCategory.SYSTEM
+        assert pres.tags == ("replay",)
         assert pres.trigger_label == "Manual (Audited)"
         assert pres.target_summary == wf_id
 

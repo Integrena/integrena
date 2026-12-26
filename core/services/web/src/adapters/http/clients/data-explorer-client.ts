@@ -56,6 +56,7 @@ export class DataExplorerHttpClient {
       {
         signal,
         params: {
+          ...params.extraFilters,
           q: params.query,
           connection_id: params.connectionId,
           status: params.status,

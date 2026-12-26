@@ -72,7 +72,7 @@ describe('EntityDetailPage', () => {
     expect((await screen.findAllByText('meter_serial')).length).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText('Primary Key').length).toBeGreaterThanOrEqual(1);
 
-    await user.click(screen.getByRole('tab', { name: /Sync Runs/ }));
+    await user.click(screen.getByRole('tab', { name: /^Runs \(/ }));
     expect(await screen.findByText('1. Initial Sync (Historical Backfill)')).toBeInTheDocument();
     expect(screen.getByText('2. Ongoing Sync Runs')).toBeInTheDocument();
     expect(screen.getByText('ig_run_local_001')).toBeInTheDocument();

@@ -233,7 +233,7 @@ async def get_workflow_detail(
 
     summary = detail.summary
     bundle = resolve_module_catalog(runtime)
-    sync_types = sync_workflow_types(bundle.workflow_catalog)
+    sync_types = sync_workflow_types(bundle)
     resolver = await build_presentation_resolver(
         runtime,
         needs_connection_lookup=needs_sync_lookup_for_workflows(
@@ -275,7 +275,7 @@ async def get_workflow_detail(
             run_id=summary.run_id,
             workflow_type=summary.workflow_type,
             display_name=pres.display_name,
-            category=pres.category.value,
+            tags=list(pres.tags),
             trigger_label=pres.trigger_label,
             target_summary=pres.target_summary,
             status=summary.status.value,

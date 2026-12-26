@@ -22,7 +22,7 @@ from energy.domain.rules import (
     format_local_wire_timestamp,
     validate_and_normalize_bulk_profile_request,
 )
-from energy.use_cases.profile_read.contracts import PROFILE_READ_WORKFLOW_NAME
+from energy.use_cases.profile_read.contracts import resolve_profile_read_workflow_name
 from http_api import IngressTemporalDispatcherPort, OpsPage
 from seedwork import (
     DomainError,
@@ -148,7 +148,9 @@ class SubmitBulkProfileReadUseCase:
                     )
                 )
             start_res = await self._dispatcher.start_command_workflow(
-                workflow_type=PROFILE_READ_WORKFLOW_NAME,
+                workflow_type=resolve_profile_read_workflow_name(
+                    persisted.profile_name, persisted.command_to
+                ),
                 workflow_id=persisted.temporal_workflow_id,
                 payload={
                     "batch_id": persisted.id,

@@ -6,7 +6,7 @@
       "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
       "workflowExecutionStartedEventAttributes": {
         "workflowType": {
-          "name": "energy.ProfileReadBatchWorkflow"
+          "name": "energy.DailyLoadMeterProfileReadWorkflow"
         },
         "taskQueue": {
           "name": "default"
@@ -24,9 +24,9 @@
         "workflowExecutionTimeout": "315360000s",
         "workflowRunTimeout": "315360000s",
         "workflowTaskTimeout": "10s",
-        "originalExecutionRunId": "11111111-1111-4111-8111-111111111111",
+        "originalExecutionRunId": "11111111-1111-4111-8111-111111111104",
         "identity": "golden-worker",
-        "firstExecutionRunId": "11111111-1111-4111-8111-111111111111",
+        "firstExecutionRunId": "11111111-1111-4111-8111-111111111104",
         "attempt": 1,
         "firstWorkflowTaskBackoff": "0s",
         "priority": {}

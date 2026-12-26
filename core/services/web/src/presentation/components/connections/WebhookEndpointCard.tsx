@@ -30,7 +30,7 @@ function resolveWebhookModeBadge(routes: readonly WebhookEventRoute[]): {
     if (route.payloadSemantic === WebhookPayloadSemantic.DATA) hasData = true;
     if (route.payloadSemantic === WebhookPayloadSemantic.COMMAND) hasCommand = true;
   }
-  if (hasData && hasCommand) return { label: 'Multiplexed', toneKey: 'BUSINESS' };
+  if (hasData && hasCommand) return { label: 'Multiplexed', toneKey: 'MULTIPLEXED' };
   if (hasData) return { label: 'Data Sync', toneKey: 'SYNC' };
   if (hasCommand) return { label: 'Command', toneKey: 'COMMAND' };
   return { label: 'Unrouted', toneKey: 'SCHEDULED' };

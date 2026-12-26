@@ -36,26 +36,13 @@ const TONE_ROTATION: readonly CategoryPastelTone[] = [
 ];
 
 const SEMANTIC_CATEGORY_TONE: Readonly<Record<string, CategoryPastelTone>> = {
-  CONNECTION_SYNC: 'indigo',
   SYNC: 'indigo',
-  BUSINESS: 'violet',
   INGESTION: 'sky',
   STREAM: 'sky',
   COMMAND: 'amber',
   SYSTEM: 'teal',
   REPLAY: 'teal',
   SCHEDULED: 'slate',
-};
-
-const WORKFLOW_CATEGORY_CODE: Readonly<Record<string, string>> = {
-  CONNECTION_SYNC: 'SYNC',
-  SYNC: 'SYNC',
-  BUSINESS: 'BIZ',
-  SYSTEM: 'SYS',
-  INGESTION: 'ING',
-  COMMAND: 'CMD',
-  REPLAY: 'RPL',
-  SCHEDULED: 'SCH',
 };
 
 function hashCategoryKey(value: string): number {
@@ -78,18 +65,4 @@ export function resolveCategoryTone(category: string | undefined): CategoryPaste
 
 export function getCategoryBadgeClass(category: string | undefined): string {
   return CATEGORY_TONE_CLASSES[resolveCategoryTone(category)];
-}
-
-export function resolveWorkflowCategoryChip(category: string | undefined): {
-  readonly code: string;
-  readonly className: string;
-} {
-  const normalized = category?.trim().toUpperCase() ?? '';
-  const code = normalized
-    ? (WORKFLOW_CATEGORY_CODE[normalized] ?? normalized.slice(0, 4))
-    : 'RUN';
-  return {
-    code,
-    className: getCategoryBadgeClass(normalized || undefined),
-  };
 }

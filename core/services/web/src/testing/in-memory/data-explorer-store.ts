@@ -47,6 +47,15 @@ export class InMemoryDataExplorerStore {
     if (params.obisCode) {
       filtered = filtered.filter((row) => row['obis_code'] === params.obisCode);
     }
+    if (params.extraFilters) {
+      for (const [key, expected] of Object.entries(params.extraFilters)) {
+        const cleanExpected = expected.trim().toLowerCase();
+        if (!cleanExpected) continue;
+        filtered = filtered.filter(
+          (row) => String(row[key] ?? '').trim().toLowerCase() === cleanExpected,
+        );
+      }
+    }
     const q = params.query?.trim().toLowerCase();
     if (q) {
       filtered = filtered.filter((row) =>

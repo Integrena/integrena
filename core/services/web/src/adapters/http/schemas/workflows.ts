@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import {
-  WorkflowCategory,
+  WorkflowBulkViewKind,
   WorkflowExecutionStatus,
   WorkflowTriggerKind,
 } from '../../../domain';
@@ -20,12 +20,6 @@ const WorkflowStatusSchema = z.enum([
   WorkflowExecutionStatus.UNKNOWN,
 ]);
 
-const WorkflowCategorySchema = z.enum([
-  WorkflowCategory.BUSINESS,
-  WorkflowCategory.CONNECTION_SYNC,
-  WorkflowCategory.SYSTEM,
-]);
-
 const WorkflowTriggerKindSchema = z.enum([
   WorkflowTriggerKind.STREAM,
   WorkflowTriggerKind.SCHEDULED,
@@ -34,12 +28,17 @@ const WorkflowTriggerKindSchema = z.enum([
   WorkflowTriggerKind.EVENT,
 ]);
 
+const WorkflowBulkViewKindSchema = z.enum([
+  WorkflowBulkViewKind.INGEST_BATCHES,
+  WorkflowBulkViewKind.BULK_EXTRACTIONS,
+]);
+
 export const WorkflowSummaryWireSchema = z.object({
   workflow_id: z.string(),
   run_id: z.string(),
   workflow_type: z.string(),
   display_name: z.string().optional(),
-  category: WorkflowCategorySchema.optional(),
+  tags: z.array(z.string()).default([]),
   trigger_label: z.string().optional(),
   target_summary: z.string().nullable().optional(),
   status: WorkflowStatusSchema,
@@ -53,10 +52,20 @@ export const WorkflowSummaryWireSchema = z.object({
 export const WorkflowCatalogItemWireSchema = z.object({
   workflow_type: z.string(),
   display_name: z.string(),
-  category: WorkflowCategorySchema,
+  tags: z.array(z.string()).default([]),
   trigger_kind: WorkflowTriggerKindSchema,
   task_queue: z.string(),
   description: z.string(),
+  entity_keys: z.array(z.string()).default([]),
+  entity_filters: z.record(z.string(), z.record(z.string(), z.string())).default({}),
+  bulk_view: WorkflowBulkViewKindSchema.nullable().optional(),
+  is_system: z.boolean().default(false),
+  connection_id: z.string().nullable().optional(),
+  connection_entity_id: z.string().nullable().optional(),
+  workflow_id_prefix: z.string().nullable().optional(),
+  schedule_id: z.string().nullable().optional(),
+  active_schedule_count: z.number().default(0),
+  next_scheduled_run_utc: z.string().nullable().optional(),
   latest_run_id: z.string().nullable().optional(),
   latest_run_status: WorkflowStatusSchema.nullable().optional(),
   latest_run_started_at_utc: z.string().nullable().optional(),
@@ -110,7 +119,7 @@ export const ScheduleListWireSchema = z.object({
       schedule_id: z.string(),
       workflow_type: z.string(),
       display_name: z.string().optional(),
-      category: WorkflowCategorySchema.optional(),
+      tags: z.array(z.string()).default([]),
       target_summary: z.string().nullable().optional(),
       paused: z.boolean(),
       notes: z.string().nullable(),

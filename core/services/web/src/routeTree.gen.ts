@@ -29,6 +29,7 @@ import { Route as CockpitWorkflowsIndexRouteImport } from './routes/_cockpit/wor
 import { Route as CockpitWorkflowsSplatRouteImport } from './routes/_cockpit/workflows.$'
 import { Route as CockpitWorkflowsWorkflowIdRouteImport } from './routes/_cockpit/workflows.$workflowId'
 import { Route as CockpitExplorerEntityKeyRecordIdRouteImport } from './routes/_cockpit/explorer.$entityKey.$recordId'
+import { Route as CockpitWorkflowsDefinitionsWorkflowTypeRouteImport } from './routes/_cockpit/workflows.definitions.$workflowType'
 import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRouteImport } from './routes/_cockpit/connections.$connectionId_.entities.$entityId'
 import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRouteImport } from './routes/_cockpit/connections.$connectionId_.entities.$entityId_.records.$recordId'
 
@@ -135,6 +136,12 @@ const CockpitExplorerEntityKeyRecordIdRoute =
     path: '/explorer/$entityKey/$recordId',
     getParentRoute: () => CockpitRoute,
   } as any)
+const CockpitWorkflowsDefinitionsWorkflowTypeRoute =
+  CockpitWorkflowsDefinitionsWorkflowTypeRouteImport.update({
+    id: '/workflows/definitions/$workflowType',
+    path: '/workflows/definitions/$workflowType',
+    getParentRoute: () => CockpitRoute,
+  } as any)
 const CockpitConnectionsConnectionIdEntitiesEntityIdRoute =
   CockpitConnectionsConnectionIdEntitiesEntityIdRouteImport.update({
     id: '/connections/$connectionId_/entities/$entityId',
@@ -170,6 +177,7 @@ export interface FileRoutesByFullPath {
   '/extractions/': typeof CockpitExtractionsIndexRoute
   '/workflows/': typeof CockpitWorkflowsIndexRoute
   '/explorer/$entityKey/$recordId': typeof CockpitExplorerEntityKeyRecordIdRoute
+  '/workflows/definitions/$workflowType': typeof CockpitWorkflowsDefinitionsWorkflowTypeRoute
   '/connections/$connectionId/entities/$entityId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRoute
   '/connections/$connectionId/entities/$entityId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
 }
@@ -193,6 +201,7 @@ export interface FileRoutesByTo {
   '/extractions': typeof CockpitExtractionsIndexRoute
   '/workflows': typeof CockpitWorkflowsIndexRoute
   '/explorer/$entityKey/$recordId': typeof CockpitExplorerEntityKeyRecordIdRoute
+  '/workflows/definitions/$workflowType': typeof CockpitWorkflowsDefinitionsWorkflowTypeRoute
   '/connections/$connectionId/entities/$entityId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRoute
   '/connections/$connectionId/entities/$entityId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
 }
@@ -218,6 +227,7 @@ export interface FileRoutesById {
   '/_cockpit/extractions/': typeof CockpitExtractionsIndexRoute
   '/_cockpit/workflows/': typeof CockpitWorkflowsIndexRoute
   '/_cockpit/explorer/$entityKey/$recordId': typeof CockpitExplorerEntityKeyRecordIdRoute
+  '/_cockpit/workflows/definitions/$workflowType': typeof CockpitWorkflowsDefinitionsWorkflowTypeRoute
   '/_cockpit/connections/$connectionId_/entities/$entityId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRoute
   '/_cockpit/connections/$connectionId_/entities/$entityId_/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
 }
@@ -243,6 +253,7 @@ export interface FileRouteTypes {
     | '/extractions/'
     | '/workflows/'
     | '/explorer/$entityKey/$recordId'
+    | '/workflows/definitions/$workflowType'
     | '/connections/$connectionId/entities/$entityId'
     | '/connections/$connectionId/entities/$entityId/records/$recordId'
   fileRoutesByTo: FileRoutesByTo
@@ -266,6 +277,7 @@ export interface FileRouteTypes {
     | '/extractions'
     | '/workflows'
     | '/explorer/$entityKey/$recordId'
+    | '/workflows/definitions/$workflowType'
     | '/connections/$connectionId/entities/$entityId'
     | '/connections/$connectionId/entities/$entityId/records/$recordId'
   id:
@@ -290,6 +302,7 @@ export interface FileRouteTypes {
     | '/_cockpit/extractions/'
     | '/_cockpit/workflows/'
     | '/_cockpit/explorer/$entityKey/$recordId'
+    | '/_cockpit/workflows/definitions/$workflowType'
     | '/_cockpit/connections/$connectionId_/entities/$entityId'
     | '/_cockpit/connections/$connectionId_/entities/$entityId_/records/$recordId'
   fileRoutesById: FileRoutesById
@@ -440,6 +453,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CockpitExplorerEntityKeyRecordIdRouteImport
       parentRoute: typeof CockpitRoute
     }
+    '/_cockpit/workflows/definitions/$workflowType': {
+      id: '/_cockpit/workflows/definitions/$workflowType'
+      path: '/workflows/definitions/$workflowType'
+      fullPath: '/workflows/definitions/$workflowType'
+      preLoaderRoute: typeof CockpitWorkflowsDefinitionsWorkflowTypeRouteImport
+      parentRoute: typeof CockpitRoute
+    }
     '/_cockpit/connections/$connectionId_/entities/$entityId': {
       id: '/_cockpit/connections/$connectionId_/entities/$entityId'
       path: '/connections/$connectionId/entities/$entityId'
@@ -477,6 +497,7 @@ interface CockpitRouteChildren {
   CockpitExtractionsIndexRoute: typeof CockpitExtractionsIndexRoute
   CockpitWorkflowsIndexRoute: typeof CockpitWorkflowsIndexRoute
   CockpitExplorerEntityKeyRecordIdRoute: typeof CockpitExplorerEntityKeyRecordIdRoute
+  CockpitWorkflowsDefinitionsWorkflowTypeRoute: typeof CockpitWorkflowsDefinitionsWorkflowTypeRoute
   CockpitConnectionsConnectionIdEntitiesEntityIdRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRoute
   CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
 }
@@ -502,6 +523,8 @@ const CockpitRouteChildren: CockpitRouteChildren = {
   CockpitExtractionsIndexRoute: CockpitExtractionsIndexRoute,
   CockpitWorkflowsIndexRoute: CockpitWorkflowsIndexRoute,
   CockpitExplorerEntityKeyRecordIdRoute: CockpitExplorerEntityKeyRecordIdRoute,
+  CockpitWorkflowsDefinitionsWorkflowTypeRoute:
+    CockpitWorkflowsDefinitionsWorkflowTypeRoute,
   CockpitConnectionsConnectionIdEntitiesEntityIdRoute:
     CockpitConnectionsConnectionIdEntitiesEntityIdRoute,
   CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute:

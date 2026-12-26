@@ -12,7 +12,7 @@ from runtime.entity_specs import (
     EntityTableSpec,
     WorkflowPrefixPresentationRule,
 )
-from temporal.contracts import WorkflowCatalogEntryDto, WorkflowCategory, WorkflowTriggerKind
+from temporal.contracts import WorkflowCatalogEntryDto, WorkflowTriggerKind
 
 
 def _sample_spec(entity_key: str = "sample_commands") -> EntityTableSpec:
@@ -31,7 +31,7 @@ def _sample_workflow(wf_type: str = "demo.SampleWorkflow") -> WorkflowCatalogEnt
     return WorkflowCatalogEntryDto(
         workflow_type=wf_type,
         display_name="Sample Workflow",
-        category=WorkflowCategory.BUSINESS,
+        tags=("demo",),
         trigger_kind=WorkflowTriggerKind.WEBHOOK,
         task_queue="default",
         description="Demo workflow.",

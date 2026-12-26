@@ -55,10 +55,12 @@ export function useWorkflowDetail(
 
 export function useWorkflowSchedules(
   params?: ListSchedulesParams,
+  options?: { readonly enabled?: boolean },
 ): PlatformResultQueryView<WorkflowSchedulePage> {
   return useScopedResultQuery({
     queryKey: (orgUnitId, subject) => opsQueryKeys.workflowSchedules(orgUnitId, subject, params),
     queryFn: (repo, signal) => repo.listWorkflowSchedules(params, signal),
+    enabled: options?.enabled,
     staleMs: 10_000,
     keepPrevious: true,
   });

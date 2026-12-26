@@ -1,12 +1,74 @@
-"""Temporal-sandbox-safe DTOs and activity/workflow constants for HES Profile Reads."""
+"""Temporal-sandbox-safe DTOs, activity constants, and 8-workflow dispatch map for HES Profile Reads."""
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 
-from energy.domain.models import DEFAULT_PROFILE_READ_POLICY_KEY
+from energy.domain.models.profile_read_enums import (
+    DEFAULT_PROFILE_READ_POLICY_KEY,
+    ProfileCommandDestination,
+    ProfileReadName,
+)
 
-PROFILE_READ_WORKFLOW_NAME = "energy.ProfileReadBatchWorkflow"
+WORKFLOW_INSTANTANEOUS_HESDB = "energy.InstantaneousHesdbProfileReadWorkflow"
+WORKFLOW_INSTANTANEOUS_METER = "energy.InstantaneousMeterProfileReadWorkflow"
+WORKFLOW_DAILY_LOAD_HESDB = "energy.DailyLoadHesdbProfileReadWorkflow"
+WORKFLOW_DAILY_LOAD_METER = "energy.DailyLoadMeterProfileReadWorkflow"
+WORKFLOW_DELTA_LOAD_HESDB = "energy.DeltaLoadHesdbProfileReadWorkflow"
+WORKFLOW_DELTA_LOAD_METER = "energy.DeltaLoadMeterProfileReadWorkflow"
+WORKFLOW_BILLING_HESDB = "energy.BillingHesdbProfileReadWorkflow"
+WORKFLOW_BILLING_METER = "energy.BillingMeterProfileReadWorkflow"
+
+PROFILE_READ_WORKFLOW_BY_USE_CASE: Mapping[
+    tuple[ProfileReadName, ProfileCommandDestination], str
+] = MappingProxyType(
+    {
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): WORKFLOW_INSTANTANEOUS_HESDB,
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.METER,
+        ): WORKFLOW_INSTANTANEOUS_METER,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): WORKFLOW_DAILY_LOAD_HESDB,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): WORKFLOW_DAILY_LOAD_METER,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): WORKFLOW_DELTA_LOAD_HESDB,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): WORKFLOW_DELTA_LOAD_METER,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): WORKFLOW_BILLING_HESDB,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.METER,
+        ): WORKFLOW_BILLING_METER,
+    }
+)
+
+
+def resolve_profile_read_workflow_name(
+    profile_name: ProfileReadName,
+    destination: ProfileCommandDestination,
+) -> str:
+    """Resolve the exact Temporal workflow type for a (profile, destination) use case."""
+    return PROFILE_READ_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
+
+
 ACTIVITY_LOAD_DUE_PROFILE_CHUNK = "energy.profile_read.load_due_chunk"
 ACTIVITY_EXECUTE_PROFILE_CHUNK = "energy.profile_read.execute_profile_chunk"
 ACTIVITY_PUBLISH_EXPIRED_PROFILE_OUTCOMES = "energy.profile_read.publish_expired_outcomes"
@@ -92,8 +154,16 @@ __all__ = [
     "ACTIVITY_PUBLISH_EXPIRED_PROFILE_OUTCOMES",
     "CONTINUE_AS_NEW_ROUND_THRESHOLD",
     "DEFAULT_CHUNK_SIZE",
-    "PROFILE_READ_WORKFLOW_NAME",
+    "PROFILE_READ_WORKFLOW_BY_USE_CASE",
     "UNBOUND_VENDOR_BUCKET",
+    "WORKFLOW_BILLING_HESDB",
+    "WORKFLOW_BILLING_METER",
+    "WORKFLOW_DAILY_LOAD_HESDB",
+    "WORKFLOW_DAILY_LOAD_METER",
+    "WORKFLOW_DELTA_LOAD_HESDB",
+    "WORKFLOW_DELTA_LOAD_METER",
+    "WORKFLOW_INSTANTANEOUS_HESDB",
+    "WORKFLOW_INSTANTANEOUS_METER",
     "ExecuteProfileChunkInput",
     "ExecuteProfileChunkResult",
     "FinalizeProfileBatchInput",
@@ -103,4 +173,5 @@ __all__ = [
     "ProfileReadBatchWorkflowInput",
     "PublishExpiredOutcomesInput",
     "VendorCommandGroupDto",
+    "resolve_profile_read_workflow_name",
 ]

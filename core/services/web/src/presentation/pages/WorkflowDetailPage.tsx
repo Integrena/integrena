@@ -12,13 +12,7 @@ import {
 } from '@integrena/ui';
 import { AlertTriangle } from 'lucide-react';
 import React, { useState } from 'react';
-import {
-  useCancelWorkflow,
-  useLineageSearch,
-  useOperatorSession,
-  useTerminateWorkflow,
-  useWorkflowDetail,
-} from '../../application';
+import { useLineageSearch, useOperatorSession, useWorkflowDetail } from '../../application';
 import {
   canExecuteReplay,
   canOperateCockpit,
@@ -28,7 +22,6 @@ import {
 } from '../../domain';
 import {
   ApiProblemBanner,
-  AuditedActionDialog,
   type CockpitNavigateFn,
   mapOpsStatusTone,
   RecordPipelinePanel,
@@ -38,6 +31,9 @@ import {
 import { WorkflowDetailHeaderActions } from './workflows/WorkflowDetailHeaderActions';
 import { WorkflowQuarantineTab } from './workflows/WorkflowQuarantineTab';
 import { WorkflowRecordsTab } from './workflows/WorkflowRecordsTab';
+import { WorkflowRunControlDialog } from './workflows/WorkflowRunControlDialog';
+import { WorkflowRunTraceBar } from './workflows/WorkflowRunTraceBar';
+import { resolveDefaultWorkflowReplaySeed } from './workflows/workflow-helpers';
 
 export interface WorkflowDetailPageProps {
   readonly workflowId: string;
@@ -66,8 +62,6 @@ export function WorkflowDetailPage({
   const [replaySeed, setReplaySeed] = useState<ReplaySeed | null>(null);
 
   const detailQuery = useWorkflowDetail(trimmedWorkflowId);
-  const cancelWorkflow = useCancelWorkflow();
-  const terminateWorkflow = useTerminateWorkflow();
 
   const detail = detailQuery.data;
   const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
@@ -76,31 +70,7 @@ export function WorkflowDetailPage({
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const deliveries = detail?.deliveries ?? [];
-
-  const activeMutation = actionMode === 'cancel' ? cancelWorkflow : terminateWorkflow;
-  const activeProblem =
-    activeMutation.data && !activeMutation.data.ok ? activeMutation.data.error : null;
-
-  const handleConfirmAction = async ({
-    reason,
-  }: {
-    readonly reason: string;
-  }): Promise<boolean> => {
-    if (!actionMode || !detail) return false;
-    const res =
-      actionMode === 'cancel'
-        ? await cancelWorkflow.mutateAsync({
-            workflowId: detail.summary.workflowId,
-            runId: detail.summary.runId,
-            reason,
-          })
-        : await terminateWorkflow.mutateAsync({
-            workflowId: detail.summary.workflowId,
-            runId: detail.summary.runId,
-            reason,
-          });
-    return res.ok;
-  };
+  const defaultReplaySeed = resolveDefaultWorkflowReplaySeed(detail, linkedBatches);
 
   return (
     <div className="space-y-6">
@@ -138,15 +108,14 @@ export function WorkflowDetailPage({
             isRunning={isRunning}
             canOperate={canOperate}
             canAdmin={canAdmin}
+            hasReplayTarget={defaultReplaySeed !== null}
+            replayDisabledReason="No replayable batches, raw events, or deliveries recorded for this run"
             onRefresh={() => void detailQuery.refetch()}
-            onRequestCancel={() => {
-              cancelWorkflow.reset();
-              setActionMode('cancel');
+            onRequestReplay={() => {
+              if (defaultReplaySeed) setReplaySeed(defaultReplaySeed);
             }}
-            onRequestTerminate={() => {
-              terminateWorkflow.reset();
-              setActionMode('terminate');
-            }}
+            onRequestCancel={() => setActionMode('cancel')}
+            onRequestTerminate={() => setActionMode('terminate')}
           />
         }
       />
@@ -155,6 +124,23 @@ export function WorkflowDetailPage({
         problem={detailQuery.problem}
         onRetry={() => void detailQuery.refetch()}
       />
+
+      {!detailQuery.problem && lineageQuery.problem ? (
+        <ApiProblemBanner
+          problem={lineageQuery.problem}
+          onRetry={() => void lineageQuery.refetch()}
+        />
+      ) : null}
+
+      {detail ? (
+        <WorkflowRunTraceBar
+          workflowType={detail.summary.workflowType}
+          workflowId={detail.summary.workflowId}
+          traceId={detail.traceId}
+          correlationId={detail.correlationId}
+          onNavigate={onNavigate}
+        />
+      ) : null}
 
       {!trimmedWorkflowId ? (
         <Alert variant="destructive">
@@ -183,7 +169,7 @@ export function WorkflowDetailPage({
               Pipeline
             </TabsTrigger>
             <TabsTrigger value="records" variant="underline">
-              {`Records (${batchRecords.length})`}
+              {`Data (${batchRecords.length})`}
             </TabsTrigger>
             <TabsTrigger value="quarantine" variant="underline">
               {`Quarantine (${totalQuarantined})`}
@@ -227,24 +213,11 @@ export function WorkflowDetailPage({
         </Tabs>
       ) : null}
 
-      <AuditedActionDialog
-        open={actionMode !== null}
-        onOpenChange={(open) => {
-          if (!open) setActionMode(null);
-        }}
-        title={actionMode === 'cancel' ? 'Cancel Workflow Execution' : 'Force Terminate Workflow'}
-        description={
-          actionMode === 'cancel'
-            ? 'Requests graceful cancellation.'
-            : 'Immediately terminates this workflow execution.'
-        }
-        targetLabel="Workflow ID"
-        targetId={detail?.summary.workflowId ?? workflowId}
-        confirmLabel={actionMode === 'cancel' ? 'Confirm Cancel' : 'Confirm Force Terminate'}
-        confirmVariant={actionMode === 'terminate' ? 'destructive' : 'default'}
-        isPending={activeMutation.isPending}
-        problem={activeProblem}
-        onConfirm={handleConfirmAction}
+      <WorkflowRunControlDialog
+        actionMode={actionMode}
+        workflowId={detail?.summary.workflowId ?? workflowId}
+        runId={detail?.summary.runId ?? null}
+        onClose={() => setActionMode(null)}
       />
 
       <ReplaySheet seed={replaySeed} onClose={() => setReplaySeed(null)} />
