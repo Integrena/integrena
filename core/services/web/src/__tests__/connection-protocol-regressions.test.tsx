@@ -129,6 +129,7 @@ describe('Connection Protocol & Auth Regressions', () => {
     await screen.findByTitle('HEALTHY');
     expect(nameInput).toHaveValue('Unsaved Kafka Rename');
 
+    expect(screen.queryByRole('tab', { name: /Webhooks/i })).not.toBeInTheDocument();
     await user.click(screen.getByRole('tab', { name: /Entities/ }));
     expect(screen.queryByRole('button', { name: 'Discover Entities' })).not.toBeInTheDocument();
     expect(

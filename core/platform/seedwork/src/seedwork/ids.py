@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import secrets
+from typing import Final
+
+TRACE_ID_PREFIX: Final[str] = "ig_trc"
 
 
 def generate_id(prefix: str, *, byte_length: int = 12) -> str:

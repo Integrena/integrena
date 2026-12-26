@@ -156,15 +156,15 @@ describe('HttpOpsCockpitRepository Policies & Calendar Wire Contracts', () => {
     expect(deleted.ok).toBe(false);
   });
 
-  it('creates a utility calendar event via POST /api/v1/energy/calendar', async () => {
+  it('creates an operational calendar event via POST /api/v1/calendar/events', async () => {
     const repo = makeRepo(async () =>
       buildJsonResponse(
         {
           id: 'ig_cal_01',
           event_date: '2026-07-04',
-          kind: 'WEATHER_MORATORIUM',
+          kind: 'EMERGENCY_MORATORIUM',
           name: 'Heatwave',
-          scope_feeder_id: 'FDR-01',
+          scope_key: 'REGION-01',
           is_active: true,
           created_at_utc: '2026-07-01T00:00:00Z',
         },
@@ -174,14 +174,14 @@ describe('HttpOpsCockpitRepository Policies & Calendar Wire Contracts', () => {
 
     const created = await repo.createCalendarEvent({
       eventDate: '2026-07-04',
-      kind: CalendarEventKind.WEATHER_MORATORIUM,
+      kind: CalendarEventKind.EMERGENCY_MORATORIUM,
       name: 'Heatwave',
-      scopeFeederId: 'FDR-01',
-      reason: 'NWS heat advisory',
+      scopeKey: 'REGION-01',
+      reason: 'Regional heat advisory',
     });
     expect(created.ok).toBe(true);
     if (created.ok) {
-      expect(created.value.scopeFeederId).toBe('FDR-01');
+      expect(created.value.scopeKey).toBe('REGION-01');
     }
   });
 
@@ -195,7 +195,7 @@ describe('HttpOpsCockpitRepository Policies & Calendar Wire Contracts', () => {
     const deleted = await repo.deleteCalendarEvent('ig_cal_01', 'Heat advisory lifted');
     expect(deleted.ok).toBe(true);
     expect(seenUrl).toBe(
-      'https://api.integrena.local/api/v1/energy/calendar/ig_cal_01?reason=Heat+advisory+lifted',
+      'https://api.integrena.local/api/v1/calendar/events/ig_cal_01?reason=Heat+advisory+lifted',
     );
   });
 });

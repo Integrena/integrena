@@ -40,6 +40,7 @@ class BatchManifest:
     duplicate_row_count: int
     status: BatchStatus
     received_at_utc: datetime
+    trace_id: str | None = None
     correlation_id: str | None = None
     silver_uri: str | None = None
     quarantine_uri: str | None = None
@@ -57,6 +58,7 @@ class BatchManifest:
         bronze_bytes: int,
         raw_row_count: int,
         received_at_utc: datetime,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         source_connection_id: str | None = None,
         batch_id: str | None = None,
@@ -111,6 +113,7 @@ class BatchManifest:
                 duplicate_row_count=0,
                 status=BatchStatus.RECEIVED,
                 received_at_utc=received_at_utc,
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=correlation_id,
                 source_connection_id=(
                     source_connection_id.strip()

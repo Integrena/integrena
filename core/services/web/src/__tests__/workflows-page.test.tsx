@@ -66,12 +66,19 @@ describe('WorkflowsPage', () => {
       expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
     });
     expect(screen.getByText('Outage Escalation Sweep')).toBeInTheDocument();
-    expect(screen.getByText('Feeder FDR-NORTH-12')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter by workflow')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter workflows by status')).toBeInTheDocument();
-    expect(screen.getByLabelText('Filter workflows by queue')).toBeInTheDocument();
+    expect(screen.getByText(/Feeder FDR-NORTH-12/)).toBeInTheDocument();
+    const facetedFilterButton = (label: string) =>
+      screen
+        .getAllByRole('button', { name: label })
+        .find((button) => button.getAttribute('aria-haspopup') === 'dialog');
 
-    await user.click(screen.getByRole('button', { name: 'Business Workflows' }));
+    expect(facetedFilterButton('Category')).toBeDefined();
+    expect(facetedFilterButton('Status')).toBeDefined();
+    expect(facetedFilterButton('Workflow')).toBeDefined();
+    expect(facetedFilterButton('Queue')).toBeDefined();
+
+    await user.click(facetedFilterButton('Category')!);
+    await user.click(await screen.findByText('Business Workflows'));
     await waitFor(() => {
       expect(screen.queryByText('SAP IS-U → Meter Assets')).not.toBeInTheDocument();
     });

@@ -62,12 +62,13 @@ class _RecordingDispatcher:
         dedup_key: str,
         idempotency_key: str,
         source_service: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         deep_link_path: str | None = None,
         payload: JsonDict | None = None,
         recipient_subject: str | None = None,
     ) -> Result[str, DomainError]:
-        _ = recipient_subject
+        _ = (recipient_subject, trace_id)
         self.calls.append(
             _DispatchedCall(
                 event_type,

@@ -31,6 +31,7 @@ _SLICE_INSERT_CHUNK_SIZE = 1000
 def extraction_job_to_domain(record: ExtractionJobRecord) -> ExtractionJob:
     return ExtractionJob(
         id=record.id,
+        trace_id=record.trace_id,
         correlation_id=record.correlation_id,
         temporal_workflow_id=record.temporal_workflow_id,
         requested_by_system=record.requested_by_system,
@@ -49,6 +50,7 @@ def extraction_job_to_domain(record: ExtractionJobRecord) -> ExtractionJob:
 def extraction_job_to_record(job: ExtractionJob) -> ExtractionJobRecord:
     return ExtractionJobRecord(
         id=job.id.strip(),
+        trace_id=(job.trace_id.strip() if job.trace_id and job.trace_id.strip() else None),
         correlation_id=job.correlation_id.strip(),
         temporal_workflow_id=job.temporal_workflow_id.strip(),
         requested_by_system=job.requested_by_system.strip(),
@@ -450,6 +452,19 @@ class SqlAlchemyExtractionJobRepository(ExtractionJobRepositoryPort):
         if not cleaned:
             return None
         stmt = select(ExtractionJobRecord).where(ExtractionJobRecord.id == cleaned)
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if row is None else extraction_job_to_domain(row)
+
+    async def get_job_by_trace_id(self, trace_id: str) -> ExtractionJob | None:
+        cleaned = trace_id.strip()
+        if not cleaned:
+            return None
+        stmt = (
+            select(ExtractionJobRecord)
+            .where(ExtractionJobRecord.trace_id == cleaned)
+            .order_by(ExtractionJobRecord.created_at_utc.desc())
+            .limit(1)
+        )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if row is None else extraction_job_to_domain(row)
 

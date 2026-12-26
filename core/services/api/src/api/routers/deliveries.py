@@ -42,6 +42,7 @@ class DeliveryLedgerResponse(BaseModel):
     entity_type: str | None = None
     entity_id: str | None = None
     contains_pii: bool = True
+    trace_id: str | None = None
     correlation_id: str | None = None
     status: str
     attempt_count: int
@@ -124,6 +125,7 @@ async def list_deliveries(
                 entity_type=e.entity_type,
                 entity_id=e.entity_id,
                 contains_pii=e.contains_pii,
+                trace_id=e.trace_id,
                 correlation_id=e.correlation_id,
                 status=e.status.value,
                 attempt_count=e.attempt_count,
@@ -203,6 +205,7 @@ async def get_delivery_detail(
         entity_type=e.entity_type,
         entity_id=e.entity_id,
         contains_pii=e.contains_pii,
+        trace_id=e.trace_id,
         correlation_id=e.correlation_id,
         status=e.status.value,
         attempt_count=e.attempt_count,

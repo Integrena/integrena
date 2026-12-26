@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +12,12 @@ from api.ports import ApiRuntime
 from audit import PlatformAuditAction
 from authz import PlatformCapability
 from config import RuntimeSettings
+from notification import (
+    AlertCategory,
+    NotificationInboxItem,
+    NotificationRecord,
+    NotificationSeverity,
+)
 
 from ._notification_test_fakes import StubAdminPort, StubInboxPort, StubPrefsPort
 from ._workflow_test_fakes import StubAuthzRuntime, StubOpsStore
@@ -222,3 +230,70 @@ def test_notifications_endpoints_fail_closed_when_unconfigured() -> None:
     resp = client.get("/api/v1/notifications/unread-count", headers={"Authorization": "Bearer tok"})
     assert resp.status_code == 503
     assert resp.json()["detail"]["code"] == "NOTIFICATION_SERVICE_UNAVAILABLE"
+
+
+@pytest.mark.unit
+def test_notification_inbox_detail_returns_trace_id() -> None:
+    now = datetime(2026, 12, 26, 10, 0, tzinfo=UTC)
+    item = NotificationInboxItem(
+        record=NotificationRecord(
+            id="ntf_detail_1",
+            idempotency_key="idem:ntf:detail:1",
+            event_type="platform.sync.failed",
+            category=AlertCategory.SYNC,
+            severity=NotificationSeverity.HIGH,
+            title="Sync run failed",
+            body="Downstream endpoint returned 503.",
+            payload={},
+            dedup_key="sync:1",
+            target_audiences=("role_ops_viewer",),
+            recipient_subject=None,
+            source_service="worker",
+            trace_id="ig_trc_sync_001",
+            correlation_id="ext-corr-99",
+            deep_link_path="/workflows/wf-sync-1",
+            suppressed_count=0,
+            created_at=now,
+        ),
+        is_read=False,
+        read_at=None,
+        acknowledged_at=None,
+        dismissed_at=None,
+    )
+    inbox = StubInboxPort(items=(item,))
+    app = create_app(
+        RuntimeSettings.from_env({"INTEGRENA_ENV": "local"}),
+        runtime=ApiRuntime(
+            authz_runtime=StubAuthzRuntime({PlatformCapability.OPS_VIEWER}),
+            notification_inbox=inbox,
+        ),
+    )
+    client = TestClient(app)
+    resp = client.get(
+        "/api/v1/notifications/inbox/ntf_detail_1",
+        headers={"Authorization": "Bearer tok"},
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["id"] == "ntf_detail_1"
+    assert body["trace_id"] == "ig_trc_sync_001"
+    assert body["correlation_id"] == "ext-corr-99"
+    assert body["deep_link_path"] == "/workflows/wf-sync-1"
+
+
+@pytest.mark.unit
+def test_notification_inbox_detail_returns_404_when_missing() -> None:
+    app = create_app(
+        RuntimeSettings.from_env({"INTEGRENA_ENV": "local"}),
+        runtime=ApiRuntime(
+            authz_runtime=StubAuthzRuntime({PlatformCapability.OPS_VIEWER}),
+            notification_inbox=StubInboxPort(),
+        ),
+    )
+    client = TestClient(app)
+    resp = client.get(
+        "/api/v1/notifications/inbox/ntf_unknown",
+        headers={"Authorization": "Bearer tok"},
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"]["code"] == "NOTIFICATION_NOT_FOUND"

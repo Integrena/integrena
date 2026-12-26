@@ -16,14 +16,20 @@ import type { ApiProblem } from '@integrena/ui/network';
 import type { ColumnDef, OnChangeFn, PaginationState } from '@tanstack/react-table';
 import { AlertTriangle, Download, RotateCcw } from 'lucide-react';
 import React, { useMemo } from 'react';
-import { type BatchManifest, PlatformCapability, type QuarantineRow } from '../../../domain';
+import { PlatformCapability, type QuarantineRow } from '../../../domain';
 import { ApiProblemBanner, formatInteger } from '../../shared';
 import { ALL_QUARANTINE_REASONS } from './quarantine-csv';
+
+export interface QuarantineBatchSummary {
+  readonly quarantinedRowCount: number;
+  readonly bronzeSha256: string;
+  readonly quarantineUri?: string | null;
+}
 
 export interface QuarantineRowsCardProps {
   readonly orgUnitId: string;
   readonly selectedBatchId: string;
-  readonly selectedBatch: BatchManifest | null;
+  readonly selectedBatch: QuarantineBatchSummary | null;
   readonly quarantineRows: readonly QuarantineRow[];
   readonly totalCount: number;
   readonly columns: readonly ColumnDef<QuarantineRow, unknown>[];
@@ -105,12 +111,12 @@ export function QuarantineRowsCard({
               !canOperate ||
               isError ||
               totalCount === 0 ||
-              (selectedBatch !== null && !selectedBatch.quarantineUri)
+              (selectedBatch !== null && selectedBatch.quarantineUri === null)
             }
             title={
               !canOperate
                 ? `Requires ${PlatformCapability.OPS_OPERATOR} capability`
-                : selectedBatch !== null && !selectedBatch.quarantineUri
+                : selectedBatch !== null && selectedBatch.quarantineUri === null
                   ? 'Batch has no quarantine artifact'
                   : 'Reprocess quarantined rows after fixing reference data'
             }
@@ -130,6 +136,8 @@ export function QuarantineRowsCard({
         />
 
         <DataTable
+          variant="grid"
+          density="comfortable"
           ariaLabel="Quarantined interval rows"
           data={quarantineRows}
           columns={columns}
@@ -146,7 +154,7 @@ export function QuarantineRowsCard({
           onClearFilters={() => onReasonFilterChange(ALL_QUARANTINE_REASONS)}
           filterSlot={
             <Select value={reasonFilter} onValueChange={onReasonFilterChange}>
-              <SelectTrigger aria-label="Filter quarantine reason" className="h-9 w-64">
+              <SelectTrigger aria-label="Filter quarantine reason" className="h-8 w-64 text-xs">
                 <SelectValue placeholder="All Reason Codes" />
               </SelectTrigger>
               <SelectContent>

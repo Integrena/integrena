@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from calendars.adapters import DatabaseProviderCalendarRepository
 from energy.data.repositories import (
     DatabaseProviderConsumerRepository,
     DatabaseProviderDeviceCommandRepository,
@@ -58,6 +59,7 @@ def build_activities(context: RuntimeContext) -> tuple[object, ...]:
     return (
         RemoteDisconnectActivities(
             policy_repo=DatabaseProviderDisconnectPolicyRepository(db),
+            calendar_repo=DatabaseProviderCalendarRepository(db),
             command_repo=DatabaseProviderDeviceCommandRepository(db),
             raw_event_repo=context.raw_event_repo,
             object_storage=context.object_storage,

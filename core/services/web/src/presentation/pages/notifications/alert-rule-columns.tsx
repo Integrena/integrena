@@ -1,5 +1,4 @@
 import {
-  Badge,
   Button,
   DataTableColumnHeader,
   StatusBadge,
@@ -8,7 +7,7 @@ import {
 import type { ColumnDef } from '@tanstack/react-table';
 import { Pencil, Trash2 } from 'lucide-react';
 import type { NotificationRouteItem } from '../../../domain';
-import { mapOpsStatusTone } from '../../shared';
+import { getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
 
 export interface BuildAlertRuleColumnsArgs {
   readonly canAdmin: boolean;
@@ -30,21 +29,25 @@ export function buildAlertRuleColumns({
       accessorKey: 'name',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Rule Name" />,
       cell: ({ row }) => (
-        <span className="text-xs font-semibold text-foreground">{row.original.name}</span>
+        <div className="min-w-0 max-w-64 space-y-0.5">
+          <div title={row.original.name} className="truncate text-sm font-semibold text-brand-ink">
+            {row.original.name}
+          </div>
+          <div title={row.original.eventType} className="truncate text-xs text-muted-foreground">
+            {row.original.eventType}
+          </div>
+        </div>
       ),
-    },
-    {
-      accessorKey: 'eventType',
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Event Type" />,
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.eventType}</span>,
     },
     {
       accessorKey: 'channel',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Channel" />,
       cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-xs">
+        <span
+          className={`inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${getCategoryBadgeClass(row.original.channel)}`}
+        >
           {row.original.channel}
-        </Badge>
+        </span>
       ),
     },
     {
@@ -59,14 +62,20 @@ export function buildAlertRuleColumns({
     },
     {
       accessorKey: 'cooldownSeconds',
+      size: 110,
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title="Cooldown" align="right" />
       ),
-      meta: { cellClassName: 'text-right font-mono text-xs tabular-nums' },
-      cell: ({ row }) => `${row.original.cooldownSeconds}s`,
+      meta: { headerClassName: 'w-28 text-right', cellClassName: 'w-28 text-right' },
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+          {row.original.cooldownSeconds}s
+        </span>
+      ),
     },
     {
       accessorKey: 'enabled',
+      size: 100,
       header: 'Enabled',
       meta: { stopRowClick: true },
       cell: ({ row }) => (
@@ -85,29 +94,34 @@ export function buildAlertRuleColumns({
       header: 'Policy',
       cell: ({ row }) =>
         row.original.nonSuppressible ? (
-          <Badge variant="destructive" className="text-xs">
+          <span className="inline-flex items-center whitespace-nowrap rounded-md border border-status-critical-border bg-status-critical-bg px-2 py-0.5 text-xs font-medium text-status-critical-fg">
             Non-Suppressible
-          </Badge>
+          </span>
         ) : (
-          <Badge variant="secondary" className="text-xs">
-            Standard
-          </Badge>
+          <span className="whitespace-nowrap text-sm text-muted-foreground">Standard</span>
         ),
     },
     ...(canAdmin
       ? [
           {
             id: 'actions',
+            size: 80,
             header: () => <span className="sr-only">Actions</span>,
-            meta: { stopRowClick: true, cellClassName: 'text-right' },
+            enableSorting: false,
+            meta: {
+              stopRowClick: true,
+              headerClassName: 'w-20 text-right',
+              cellClassName: 'w-20 text-right whitespace-nowrap',
+            },
             cell: ({ row }: { readonly row: { readonly original: NotificationRouteItem } }) => {
               const r = row.original;
               return (
-                <div className="inline-flex items-center justify-end gap-1">
+                <div className="inline-flex items-center justify-end gap-0.5">
                   <Button
                     type="button"
                     variant="ghost"
                     size="icon-xs"
+                    className="text-muted-foreground hover:text-foreground"
                     aria-label={`Edit rule ${r.name}`}
                     onClick={() => onEdit(r)}
                   >
@@ -117,7 +131,7 @@ export function buildAlertRuleColumns({
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                     aria-label={`Delete rule ${r.name}`}
                     onClick={() => onRequestDelete(r)}
                   >

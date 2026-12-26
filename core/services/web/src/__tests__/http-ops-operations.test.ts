@@ -124,44 +124,4 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
     expect(res.ok).toBe(true);
     expect(captured.headers?.get('Idempotency-Key')).toBe('idem-inc-101');
   });
-
-  it('maps getDeliveryDetail with updatedAtUtc and workflowId', async () => {
-    const requestedUrls: string[] = [];
-    const repo = makeRepo(async (input) => {
-      requestedUrls.push(String(input));
-      return buildJsonResponse({
-        id: 'ig_dlv_9',
-        idempotency_key: 'oms:k1',
-        target_system: 'oms',
-        transport: 'REST',
-        entity_type: 'METER_EVENT',
-        entity_id: 'ig_mev_9',
-        contains_pii: false,
-        correlation_id: 'batch-9',
-        status: 'DELIVERED',
-        attempt_count: 1,
-        http_status_code: 202,
-        external_ack_id: 'oms-ack-9',
-        payload_sha256: 'a'.repeat(64),
-        outbound_payload_uri: null,
-        error_code: null,
-        error_detail: null,
-        record_count: 1,
-        created_at_utc: '2026-12-15T10:00:00Z',
-        updated_at_utc: '2026-12-15T10:00:02Z',
-        delivered_at_utc: '2026-12-15T10:00:02Z',
-        request_payload_json: { count: 1 },
-        response_payload_json: { ackId: 'oms-ack-9' },
-        workflow_id: 'stream-outage_telemetry-batch-9',
-      });
-    });
-
-    const dlvRes = await repo.getDeliveryDetail('ig_dlv_9');
-    expect(dlvRes.ok).toBe(true);
-    expect(requestedUrls).toEqual(['https://api.integrena.local/api/v1/deliveries/ig_dlv_9']);
-    if (dlvRes.ok) {
-      expect(dlvRes.value.updatedAtUtc).toBe('2026-12-15T10:00:02Z');
-      expect(dlvRes.value.workflowId).toBe('stream-outage_telemetry-batch-9');
-    }
-  });
 });

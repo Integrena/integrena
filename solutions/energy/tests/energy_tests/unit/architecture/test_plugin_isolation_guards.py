@@ -278,7 +278,7 @@ def test_platform_only_boot_loads_zero_energy_modules() -> None:
 
 
 @pytest.mark.unit
-def test_energy_enabled_boot_exposes_93_openapi_operations() -> None:
+def test_energy_enabled_boot_exposes_94_openapi_operations() -> None:
     app = create_app(
         settings=RuntimeSettings.from_env(
             {"INTEGRENA_ENV": "local", "INTEGRENA_ENABLED_MODULES": "energy"}
@@ -294,7 +294,7 @@ def test_energy_enabled_boot_exposes_93_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 93
+    assert len(op_signatures) == 94
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
         (
             "get",
@@ -312,15 +312,15 @@ def test_energy_enabled_boot_exposes_93_openapi_operations() -> None:
         ),
         (
             "get",
-            "/api/v1/energy/calendar",
-            ("energy-operations",),
-            "list_calendar_events_api_v1_energy_calendar_get",
+            "/api/v1/calendar/events",
+            ("calendar",),
+            "list_calendar_events_api_v1_calendar_events_get",
         ),
         (
             "post",
-            "/api/v1/energy/calendar",
-            ("energy-operations",),
-            "create_calendar_event_api_v1_energy_calendar_post",
+            "/api/v1/calendar/events",
+            ("calendar",),
+            "create_calendar_event_api_v1_calendar_events_post",
         ),
         (
             "get",

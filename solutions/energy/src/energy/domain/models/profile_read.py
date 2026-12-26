@@ -62,6 +62,7 @@ class ProfileReadBatch:
     raw_event_id: str | None
     ack_timestamp_utc: datetime
     created_at_utc: datetime
+    trace_id: str | None = None
     completed_at_utc: datetime | None = None
 
     @property

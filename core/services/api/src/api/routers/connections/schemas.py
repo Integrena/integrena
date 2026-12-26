@@ -114,6 +114,7 @@ class SyncRunResponse(BaseModel):
     sync_strategy: str
     status: str
     temporal_workflow_id: str | None = None
+    trace_id: str | None = None
     correlation_id: str
     records_fetched: int
     records_synced: int
@@ -293,6 +294,7 @@ def run_to_response(run: SyncRun) -> SyncRunResponse:
         sync_strategy=run.sync_strategy.value,
         status=run.status.value,
         temporal_workflow_id=run.temporal_workflow_id,
+        trace_id=run.trace_id,
         correlation_id=run.correlation_id,
         records_fetched=run.records_fetched,
         records_synced=run.records_synced,

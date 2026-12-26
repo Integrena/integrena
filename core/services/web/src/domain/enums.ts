@@ -252,6 +252,7 @@ export interface ProtocolEndpointMeta {
   readonly label: string;
   readonly placeholder: string;
   readonly supportsDiscovery: boolean;
+  readonly supportsWebhooks: boolean;
 }
 
 const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolEndpointMeta>> = {
@@ -260,30 +261,35 @@ const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolE
     label: 'Endpoint URL',
     placeholder: 'https://api.example.internal/v1',
     supportsDiscovery: true,
+    supportsWebhooks: true,
   },
   [ConnectionProtocol.SOAP]: {
     inputType: 'url',
     label: 'SOAP Endpoint URL',
     placeholder: 'https://soap.example.internal/service',
     supportsDiscovery: true,
+    supportsWebhooks: true,
   },
   [ConnectionProtocol.KAFKA]: {
     inputType: 'text',
     label: 'Bootstrap Servers',
     placeholder: 'redpanda:9092,redpanda-2:9092',
     supportsDiscovery: false,
+    supportsWebhooks: false,
   },
   [ConnectionProtocol.SFTP]: {
     inputType: 'text',
     label: 'SFTP Endpoint',
     placeholder: 'sftp://files.example.internal:22/drops',
     supportsDiscovery: false,
+    supportsWebhooks: false,
   },
   [ConnectionProtocol.WEBHOOK]: {
     inputType: 'url',
     label: 'Ingress / Base URL',
     placeholder: 'https://api.example.internal/api/v1/ingress/source',
     supportsDiscovery: false,
+    supportsWebhooks: true,
   },
 };
 
@@ -433,9 +439,9 @@ export type AlertCategoryValue = (typeof AlertCategory)[keyof typeof AlertCatego
 
 export const CalendarEventKind = {
   PUBLIC_HOLIDAY: 'PUBLIC_HOLIDAY',
-  FESTIVAL: 'FESTIVAL',
-  WEATHER_MORATORIUM: 'WEATHER_MORATORIUM',
-  UTILITY_BLACKOUT: 'UTILITY_BLACKOUT',
+  OBSERVANCE: 'OBSERVANCE',
+  EMERGENCY_MORATORIUM: 'EMERGENCY_MORATORIUM',
+  OPERATIONAL_BLACKOUT: 'OPERATIONAL_BLACKOUT',
 } as const;
 
 export type CalendarEventKindValue = (typeof CalendarEventKind)[keyof typeof CalendarEventKind];

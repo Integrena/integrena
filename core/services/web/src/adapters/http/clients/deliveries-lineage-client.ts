@@ -2,8 +2,6 @@ import type { ApiProblem, HttpClientPort, Result } from '@integrena/ui/network';
 import type { FrontendLoggerPort } from '@integrena/ui/observability';
 import type {
   AuditLogItem,
-  DeliveryLedgerDetail,
-  DeliveryLedgerItem,
   DeliveryReplayResult,
   LineageSearchResult,
   OpsPage,
@@ -12,12 +10,10 @@ import type {
   ReplayPreviewRequest,
   ReplayPreviewResult,
 } from '../../../domain';
-import type { ListAuditLogParams, ListDeliveriesParams } from '../../../ports';
+import type { ListAuditLogParams } from '../../../ports';
 import { parseAndMapResult } from '../parse-wire';
 import {
   AuditLogListWireSchema,
-  DeliveriesListWireSchema,
-  DeliveryDetailWireSchema,
   DeliveryReplayWireSchema,
   LineageSearchWireSchema,
   ReplayExecuteWireSchema,
@@ -32,96 +28,6 @@ export class DeliveriesLineageHttpClient {
   constructor(http: HttpClientPort, logger?: FrontendLoggerPort) {
     this.http = http;
     this.logger = logger;
-  }
-
-  public async listDeliveries(
-    params?: ListDeliveriesParams,
-    signal?: AbortSignal,
-  ): Promise<Result<OpsPage<DeliveryLedgerItem>, ApiProblem>> {
-    const raw = await this.http.get<unknown>('/api/v1/deliveries', {
-      signal,
-      params: {
-        target_system: params?.targetSystem,
-        status: params?.status,
-        correlation_id: params?.correlationId,
-        external_ack_id: params?.externalAckId,
-        from_utc: params?.fromUtc,
-        to_utc: params?.toUtc,
-        limit: params?.limit,
-        offset: params?.offset,
-      },
-    });
-    return parseAndMapResult(
-      raw,
-      DeliveriesListWireSchema,
-      (w) => ({
-        totalCount: w.total_count,
-        items: w.items.map((d) => ({
-          id: d.id,
-          idempotencyKey: d.idempotency_key,
-          targetSystem: d.target_system,
-          transport: d.transport,
-          entityType: d.entity_type,
-          entityId: d.entity_id,
-          containsPii: d.contains_pii,
-          correlationId: d.correlation_id,
-          status: d.status,
-          attemptCount: d.attempt_count,
-          httpStatusCode: d.http_status_code,
-          externalAckId: d.external_ack_id,
-          payloadSha256: d.payload_sha256,
-          outboundPayloadUri: d.outbound_payload_uri,
-          errorCode: d.error_code,
-          errorDetail: d.error_detail,
-          recordCount: d.record_count,
-          createdAtUtc: d.created_at_utc,
-          deliveredAtUtc: d.delivered_at_utc,
-        })),
-      }),
-      'GET /api/v1/deliveries',
-      this.logger,
-    );
-  }
-
-  public async getDeliveryDetail(
-    deliveryId: string,
-    signal?: AbortSignal,
-  ): Promise<Result<DeliveryLedgerDetail, ApiProblem>> {
-    const raw = await this.http.get<unknown>(
-      `/api/v1/deliveries/${encodeURIComponent(deliveryId)}`,
-      { signal },
-    );
-    return parseAndMapResult(
-      raw,
-      DeliveryDetailWireSchema,
-      (d) => ({
-        id: d.id,
-        idempotencyKey: d.idempotency_key,
-        targetSystem: d.target_system,
-        transport: d.transport,
-        entityType: d.entity_type,
-        entityId: d.entity_id,
-        containsPii: d.contains_pii,
-        correlationId: d.correlation_id,
-        status: d.status,
-        attemptCount: d.attempt_count,
-        httpStatusCode: d.http_status_code,
-        externalAckId: d.external_ack_id,
-        payloadSha256: d.payload_sha256,
-        outboundPayloadUri: d.outbound_payload_uri,
-        errorCode: d.error_code,
-        errorDetail: d.error_detail,
-        recordCount: d.record_count,
-        createdAtUtc: d.created_at_utc,
-        updatedAtUtc: d.updated_at_utc ?? null,
-        deliveredAtUtc: d.delivered_at_utc,
-        requestPayloadJson: d.request_payload_json ?? null,
-        responsePayloadJson: d.response_payload_json ?? null,
-        workflowId: d.workflow_id ?? null,
-      }),
-      'GET /api/v1/deliveries/{delivery_id}',
-      this.logger,
-    );
   }
 
   public async replayDelivery(

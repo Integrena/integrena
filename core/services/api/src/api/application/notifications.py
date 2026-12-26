@@ -27,6 +27,7 @@ from notification import (
     AcknowledgeNotificationCommand,
     AlertCategory,
     DeliveriesPageDto,
+    GetInboxItemQuery,
     InboxPageDto,
     ListDeliveriesQuery,
     ListInboxQuery,
@@ -35,6 +36,7 @@ from notification import (
     MarkNotificationReadCommand,
     NotificationChannel,
     NotificationIdPrefix,
+    NotificationInboxItem,
     NotificationRoute,
     NotificationSeverity,
     SendTestNotificationCommand,
@@ -70,6 +72,12 @@ class ListOperatorInboxQuery:
     search: str | None = None
     limit: int = 50
     offset: int = 0
+
+
+@dataclass(frozen=True)
+class GetOperatorInboxItemQuery:
+    notification_id: str
+    operator: AuthenticatedOperator
 
 
 @dataclass(frozen=True)
@@ -175,6 +183,22 @@ class ListNotificationInboxUseCase:
                 search=query.search,
                 limit=query.limit,
                 offset=query.offset,
+            )
+        )
+
+
+class GetNotificationInboxItemUseCase:
+    def __init__(self, *, inbox: NotificationInboxPort) -> None:
+        self._inbox = inbox
+
+    async def execute(
+        self, query: GetOperatorInboxItemQuery
+    ) -> Result[NotificationInboxItem, DomainError]:
+        return await self._inbox.get_inbox_item(
+            GetInboxItemQuery(
+                notification_id=query.notification_id,
+                user_subject=query.operator.subject,
+                user_audiences=resolve_operator_audiences(query.operator),
             )
         )
 

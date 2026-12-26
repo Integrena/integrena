@@ -48,18 +48,6 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             search: target.batchId ? { batchId: target.batchId } : {},
           });
           return;
-        case '/deliveries':
-          void navigate({
-            to: '/deliveries',
-            search: target.correlationId ? { correlationId: target.correlationId } : {},
-          });
-          return;
-        case '/deliveries/$deliveryId':
-          void navigate({
-            to: '/deliveries/$deliveryId',
-            params: { deliveryId: target.deliveryId },
-          });
-          return;
         case '/connections':
           void navigate({
             to: '/connections',
@@ -77,7 +65,7 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             to: '/connections/$connectionId',
             params: { connectionId: target.connectionId },
             search:
-              target.tab === 'entities' || target.tab === 'inbound-routes'
+              target.tab === 'entities' || target.tab === 'webhooks'
                 ? { tab: target.tab }
                 : {},
           });
@@ -107,8 +95,20 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             params: { workflowId: target.workflowId },
           });
           return;
+        case '/policies':
+          void navigate({ to: '/policies' });
+          return;
+        case '/calendar':
+          void navigate({ to: '/calendar' });
+          return;
         case '/notifications':
           void navigate({ to: '/notifications' });
+          return;
+        case '/notifications/$notificationId':
+          void navigate({
+            to: '/notifications/$notificationId',
+            params: { notificationId: target.notificationId },
+          });
           return;
         case '/audit-log':
           void navigate({ to: '/audit-log' });

@@ -11,7 +11,7 @@ export interface EntitySyncTableSectionProps {
   readonly connectionId: string;
   readonly entities: readonly ConnectionEntityConfig[];
   readonly columns: ColumnDef<ConnectionEntityConfig>[];
-  readonly maxHeight: string;
+  readonly maxHeight?: string;
   readonly ariaLabel: string;
   readonly emptyTitle: string;
   readonly onNavigate: CockpitNavigateFn;
@@ -24,7 +24,7 @@ export function EntitySyncTableSection({
   connectionId,
   entities,
   columns,
-  maxHeight,
+  maxHeight = 'none',
   ariaLabel,
   emptyTitle,
   onNavigate,
@@ -44,7 +44,7 @@ export function EntitySyncTableSection({
       </div>
       <DataTable
         variant="grid"
-        density="compact"
+        density="comfortable"
         maxHeight={maxHeight}
         columns={columns}
         data={entities}

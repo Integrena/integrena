@@ -43,6 +43,7 @@ class CompileNotificationCommand:
     dedup_key: str
     idempotency_key: str
     source_service: str
+    trace_id: str | None = None
     correlation_id: str | None = None
     deep_link_path: str | None = None
     payload: JsonDict = field(default_factory=dict)
@@ -177,6 +178,7 @@ class CompileNotificationUseCase:
                 "title": scrubbed_title_fallback,
                 "summary": scrubbed_summary_fallback,
                 "source_service": command.source_service,
+                "trace_id": command.trace_id or "",
                 "correlation_id": command.correlation_id or "",
             }
 
@@ -232,6 +234,7 @@ class CompileNotificationUseCase:
                 dedup_key=command.dedup_key,
                 idempotency_key=command.idempotency_key,
                 source_service=command.source_service,
+                trace_id=command.trace_id,
                 correlation_id=command.correlation_id,
                 deep_link_path=command.deep_link_path,
                 payload=scrubbed_payload,

@@ -123,6 +123,7 @@ class WorkflowDetailResponse(BaseModel):
     steps: list[WorkflowTimelineStepResponse]
     history_truncated: bool
     total_history_length: int
+    trace_id: str | None = None
     correlation_id: str | None = None
     raw_event: RecordRawEventLineageResponse | None = None
     deliveries: list[RecordLineageDeliveryResponse] = Field(default_factory=list)

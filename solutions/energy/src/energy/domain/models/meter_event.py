@@ -95,6 +95,7 @@ class MeterEvent:
     severity: MeterEventSeverity
     status: MeterEventStatus
     detected_at_utc: datetime
+    trace_id: str | None = None
     event_type_code: str | None = None
     service_point_id: str | None = None
     transformer_id: str | None = None

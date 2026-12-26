@@ -33,8 +33,6 @@ from energy.data.repositories.device_command_repository import (
 )
 from energy.data.repositories.disconnect_policy_repository import (
     SqlAlchemyDisconnectPolicyRepository,
-    calendar_event_to_domain,
-    calendar_event_to_record,
 )
 from energy.data.repositories.extraction_job_repository import (
     SqlAlchemyExtractionJobRepository,
@@ -133,8 +131,6 @@ __all__ = [
     "SqlAlchemyWorkOrderRepository",
     "batch_manifest_to_domain",
     "batch_manifest_to_record",
-    "calendar_event_to_domain",
-    "calendar_event_to_record",
     "consumer_to_domain",
     "device_command_batch_to_domain",
     "device_command_batch_to_record",

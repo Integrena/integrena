@@ -183,35 +183,6 @@ export interface SliceReplayResult {
   readonly auditLogId: string;
 }
 
-export interface DeliveryLedgerItem {
-  readonly id: string;
-  readonly idempotencyKey: string;
-  readonly targetSystem: string;
-  readonly transport: string;
-  readonly entityType: string | null;
-  readonly entityId: string | null;
-  readonly containsPii: boolean;
-  readonly correlationId: string | null;
-  readonly status: DeliveryStatusValue;
-  readonly attemptCount: number;
-  readonly httpStatusCode: number | null;
-  readonly externalAckId: string | null;
-  readonly payloadSha256: string;
-  readonly outboundPayloadUri: string | null;
-  readonly errorCode: string | null;
-  readonly errorDetail: string | null;
-  readonly recordCount: number;
-  readonly createdAtUtc: string;
-  readonly deliveredAtUtc: string | null;
-}
-
-export interface DeliveryLedgerDetail extends DeliveryLedgerItem {
-  readonly updatedAtUtc: string | null;
-  readonly requestPayloadJson: Readonly<Record<string, unknown>> | null;
-  readonly responsePayloadJson: Readonly<Record<string, unknown>> | null;
-  readonly workflowId: string | null;
-}
-
 export interface DeliveryReplayResult {
   readonly deliveryId: string;
   readonly replayId: string;
@@ -261,6 +232,7 @@ export interface LineageDeliverySummary {
   readonly entityType?: string | null;
   readonly entityId?: string | null;
   readonly containsPii?: boolean | null;
+  readonly traceId?: string | null;
   readonly correlationId?: string | null;
   readonly attemptCount?: number | null;
   readonly recordCount?: number | null;
@@ -408,6 +380,7 @@ export interface DataRecordRawEventLineage {
   readonly payloadSha256: string;
   readonly payloadBytes: number;
   readonly bronzeUri: string | null;
+  readonly traceId?: string | null;
   readonly correlationId?: string | null;
   readonly httpStatusCode?: number | null;
   readonly requestPayloadJson?: Readonly<Record<string, unknown>> | null;
@@ -422,17 +395,18 @@ export interface DataRecordGemEntry {
   readonly entityType: string;
 }
 
+export interface DataRecordContextItem {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  readonly targetEntityKey: string | null;
+  readonly targetRecordId: string | null;
+  readonly searchEntityKey: string | null;
+  readonly searchQuery: string | null;
+}
+
 export interface DataRecordLineage {
-  readonly meterSerial?: string | null;
-  readonly servicePointCode: string | null;
-  readonly accountNumber: string | null;
-  readonly premiseCode: string | null;
-  readonly hesVendor: string | null;
-  readonly hesEndpointKey: string | null;
-  readonly hesDeviceId: string | null;
-  readonly substationId: string | null;
-  readonly feederId: string | null;
-  readonly transformerId: string | null;
+  readonly contextItems: readonly DataRecordContextItem[];
   readonly rawEvent: DataRecordRawEventLineage | null;
   readonly batches: readonly LineageBatchSummary[];
   readonly deliveries: readonly LineageDeliverySummary[];
@@ -530,6 +504,7 @@ export interface SyncRun {
   readonly syncStrategy: SyncStrategyValue;
   readonly status: SyncRunStatusValue;
   readonly temporalWorkflowId: string | null;
+  readonly traceId?: string | null;
   readonly correlationId: string;
   readonly recordsFetched: number;
   readonly recordsSynced: number;
@@ -669,6 +644,7 @@ export interface WorkflowExecutionDetail {
   readonly steps: readonly WorkflowTimelineStep[];
   readonly historyTruncated: boolean;
   readonly totalHistoryLength: number;
+  readonly traceId?: string | null;
   readonly correlationId?: string | null;
   readonly rawEvent?: DataRecordRawEventLineage | null;
   readonly deliveries?: readonly LineageDeliverySummary[];
@@ -708,6 +684,7 @@ export interface NotificationInboxItem {
   readonly body: string;
   readonly dedupKey: string;
   readonly sourceService: string;
+  readonly traceId?: string | null;
   readonly correlationId: string | null;
   readonly deepLinkPath: string | null;
   readonly suppressedCount: number;
@@ -860,12 +837,12 @@ export interface UpdatePolicyCommand {
   readonly reason: string;
 }
 
-export interface UtilityCalendarEvent {
+export interface OperationalCalendarEvent {
   readonly id: string;
   readonly eventDate: string;
   readonly kind: CalendarEventKindValue;
   readonly name: string;
-  readonly scopeFeederId: string | null;
+  readonly scopeKey: string | null;
   readonly isActive: boolean;
   readonly createdAtUtc: string;
 }
@@ -874,7 +851,7 @@ export interface CreateCalendarEventCommand {
   readonly eventDate: string;
   readonly kind: CalendarEventKindValue;
   readonly name: string;
-  readonly scopeFeederId?: string | null;
+  readonly scopeKey?: string | null;
   readonly isActive?: boolean;
   readonly reason: string;
 }

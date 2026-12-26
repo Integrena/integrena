@@ -5,7 +5,7 @@ import {
   formatUtcTimestamp,
   StatusTone,
 } from '@integrena/ui';
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -16,7 +16,6 @@ import {
   SyncMode,
   SyncStrategy,
 } from '../domain';
-import { DeliveryDetailPage } from '../presentation/pages';
 import {
   computeNextSyncLabel,
   InboundStageView,
@@ -27,7 +26,7 @@ import {
   RecordPipelinePanel,
   serializeScheduleDraft,
 } from '../presentation/shared';
-import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
+import { renderWithCockpit } from '../testing';
 
 describe('Pipeline Stage & Formatting Regressions', () => {
   it('maps REJECTED_UNMAPPED_ROUTE to CRITICAL tone and failed inbound pipeline step', () => {
@@ -56,7 +55,7 @@ describe('Pipeline Stage & Formatting Regressions', () => {
     expect(inboundTab).toBeInTheDocument();
   });
 
-  it('shows ops:replay_admin in OutboundStageView replay tooltip and avoids duplicate Replay buttons on DeliveryDetailPage', async () => {
+  it('shows ops:replay_admin in OutboundStageView replay tooltip when replay is disabled', () => {
     renderWithCockpit(
       <OutboundStageView
         deliveries={[
@@ -95,19 +94,6 @@ describe('Pipeline Stage & Formatting Regressions', () => {
       'title',
       expect.stringContaining(PlatformCapability.OPS_REPLAY_ADMIN),
     );
-
-    const repo = new InMemoryOpsCockpitRepository();
-    const { container } = renderWithCockpit(
-      <DeliveryDetailPage deliveryId="ig_dlv_01J9DLV0001" onNavigate={vi.fn()} />,
-      { repository: repo },
-    );
-    await waitFor(() => {
-      const buttons = container.querySelectorAll('button');
-      const replayButtons = Array.from(buttons).filter((btn) =>
-        btn.textContent?.includes('Replay Delivery'),
-      );
-      expect(replayButtons.length).toBe(1);
-    });
   });
 
   it('supports WAI-ARIA arrow and Home/End keyboard navigation in PipelineProgressStepper', async () => {

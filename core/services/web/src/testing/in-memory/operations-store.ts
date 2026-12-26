@@ -1,9 +1,7 @@
-import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
+import { type ApiProblem, ok, type Result } from '@integrena/ui/network';
 import {
   type AuditLogItem,
   type BatchManifest,
-  type DeliveryLedgerDetail,
-  type DeliveryLedgerItem,
   type DeliveryReplayResult,
   type ExtractionJob,
   type ExtractionJobDetail,
@@ -26,13 +24,11 @@ import type {
   GetRawSnippetParams,
   ListAuditLogParams,
   ListBatchesParams,
-  ListDeliveriesParams,
   ListExtractionsParams,
   ListQuarantineParams,
 } from '../../ports';
 import {
   SEED_BATCHES,
-  SEED_DELIVERIES,
   SEED_EXTRACTION_JOBS,
   SEED_EXTRACTION_SLICES,
   SEED_HEALTH_OVERVIEW,
@@ -186,50 +182,6 @@ export class InMemoryOperationsStore {
       sliceId,
       replayWorkflowId: `wf-replay-slice-${sliceId}`,
       auditLogId,
-    });
-  }
-
-  public async listDeliveries(
-    params?: ListDeliveriesParams,
-  ): Promise<Result<OpsPage<DeliveryLedgerItem>, ApiProblem>> {
-    const forced = this.ctx.consumeForcedError<OpsPage<DeliveryLedgerItem>>();
-    if (forced) return forced;
-    const filtered = SEED_DELIVERIES.filter((d) => {
-      if (params?.status && d.status !== params.status) return false;
-      if (params?.targetSystem && !d.targetSystem.includes(params.targetSystem)) return false;
-      if (params?.correlationId && d.correlationId !== params.correlationId) return false;
-      return true;
-    });
-    const offset = params?.offset ?? 0;
-    const limit = params?.limit ?? filtered.length;
-    return ok({ items: filtered.slice(offset, offset + limit), totalCount: filtered.length });
-  }
-
-  public async getDeliveryDetail(
-    deliveryId: string,
-  ): Promise<Result<DeliveryLedgerDetail, ApiProblem>> {
-    const forced = this.ctx.consumeForcedError<DeliveryLedgerDetail>();
-    if (forced) return forced;
-    const found = SEED_DELIVERIES.find((d) => d.id === deliveryId);
-    if (!found) {
-      return err({ code: 'NOT_FOUND', status: 404, message: `Delivery '${deliveryId}' not found` });
-    }
-    return ok({
-      ...found,
-      updatedAtUtc: found.deliveredAtUtc ?? found.createdAtUtc,
-      requestPayloadJson: {
-        clusterRefId: found.entityId,
-        correlationId: found.correlationId,
-        count: found.recordCount,
-      },
-      responsePayloadJson: found.externalAckId
-        ? { ackId: found.externalAckId, accepted: found.recordCount }
-        : found.errorDetail
-          ? { error: found.errorCode, detail: found.errorDetail }
-          : null,
-      workflowId: found.correlationId
-        ? `stream-outage_telemetry-${found.correlationId}`
-        : null,
     });
   }
 

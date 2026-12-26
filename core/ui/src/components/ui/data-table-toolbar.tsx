@@ -45,7 +45,7 @@ export function DataTableToolbar({
               placeholder={searchPlaceholder}
               aria-label={searchAriaLabel}
               disabled={disabled}
-              className="h-8 pl-8 pr-7 text-xs"
+              className="h-8 rounded-md bg-card pl-8 pr-7 text-sm shadow-2xs"
             />
             {searchValue ? (
               <button
@@ -68,7 +68,7 @@ export function DataTableToolbar({
             variant="ghost"
             size="sm"
             onClick={onClearFilters}
-            className="h-8 px-2 text-xs text-muted-foreground hover:text-foreground"
+            className="h-8 px-2 text-sm text-muted-foreground hover:text-foreground"
           >
             Reset
             <X aria-hidden="true" className="ml-1 h-3.5 w-3.5" />

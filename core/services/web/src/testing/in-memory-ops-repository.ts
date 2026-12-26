@@ -24,7 +24,6 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
-  ListDeliveriesParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -89,8 +88,6 @@ export class InMemoryOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public listExtractions(p?: ListExtractionsParams) { return this.ops.listExtractions(p); }
   public getExtractionDetail(id: string) { return this.ops.getExtractionDetail(id); }
   public replayExtractionSlice(jobId: string, sliceId: string, reason: string) { return this.ops.replayExtractionSlice(jobId, sliceId, reason); }
-  public listDeliveries(p?: ListDeliveriesParams) { return this.ops.listDeliveries(p); }
-  public getDeliveryDetail(id: string) { return this.ops.getDeliveryDetail(id); }
   public replayDelivery(id: string, reason: string, idempotencyKey?: string) { return this.ops.replayDelivery(id, reason, idempotencyKey); }
   public searchLineage(query: string) { return this.ops.searchLineage(query); }
   public listAuditLog(p?: ListAuditLogParams) { return this.ops.listAuditLog(p); }
@@ -132,6 +129,7 @@ export class InMemoryOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public triggerSchedule(id: string) { return this.workflows.triggerSchedule(id); }
 
   public listNotificationInbox(p?: ListNotificationInboxParams) { return this.notifications.listNotificationInbox(p); }
+  public getNotificationInboxItem(id: string) { return this.notifications.getNotificationInboxItem(id); }
   public getNotificationUnreadCount() { return this.notifications.getNotificationUnreadCount(); }
   public markNotificationRead(id: string) { return this.notifications.markNotificationRead(id); }
   public markAllNotificationsRead() { return this.notifications.markAllNotificationsRead(); }

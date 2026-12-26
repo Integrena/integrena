@@ -173,6 +173,7 @@ class NotificationRecordOrm(Base):
     dedup_key: Mapped[str] = mapped_column(String(256), nullable=False, index=True)
     idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
     source_service: Mapped[str] = mapped_column(String(128), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), nullable=True, index=True)
     deep_link_path: Mapped[str | None] = mapped_column(String(512), nullable=True)
     payload_json: Mapped[JsonDict] = mapped_column(

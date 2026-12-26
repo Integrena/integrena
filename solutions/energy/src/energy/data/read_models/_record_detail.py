@@ -14,6 +14,8 @@ from energy.data.read_models._record_detail_ops import (
     _RecordDetailResult,
     load_device_command_detail,
     load_meter_event_detail,
+)
+from energy.data.read_models._record_detail_orders import (
     load_service_order_detail,
     load_work_order_detail,
 )
@@ -276,8 +278,16 @@ async def get_record_detail_snapshot(
     if loaded is None:
         return None
     traces: tuple[TraceLineageItemDTO, ...] = ()
-    if loaded.correlation_key:
-        trace_repo = SqlAlchemyTraceRepository(session)
+    trace_repo = SqlAlchemyTraceRepository(session)
+    effective_trace_id = (
+        loaded.trace_id
+        or (loaded.raw_event.trace_id if loaded.raw_event is not None else None)
+        or next((d.trace_id for d in loaded.deliveries if d.trace_id), None)
+        or next((b.trace_id for b in loaded.batches if b.trace_id), None)
+    )
+    if effective_trace_id:
+        traces = tuple(await trace_repo.get_trace_lineage(effective_trace_id))
+    if not traces and loaded.correlation_key:
         traces = tuple(
             await trace_repo.find_traces_by_correlation_id(loaded.correlation_key, limit=50)
         )

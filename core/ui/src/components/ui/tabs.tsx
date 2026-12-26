@@ -26,7 +26,7 @@ const tabsTriggerVariants = cva(
         default:
           'rounded-md px-3 py-1 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-xs',
         underline:
-          'relative -mb-px rounded-none border-b-2 border-transparent bg-transparent px-1 pb-2.5 pt-2 text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-brand-ink data-[state=active]:bg-transparent data-[state=active]:text-foreground data-[state=active]:shadow-none',
+          'relative -mb-px rounded-none border-b-2 border-transparent bg-transparent px-1 pb-2.5 pt-2 text-muted-foreground shadow-none transition-colors hover:text-foreground data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:font-semibold data-[state=active]:text-brand-ink data-[state=active]:shadow-none',
       },
     },
     defaultVariants: {

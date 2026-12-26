@@ -1,5 +1,5 @@
 import { Button, PageHeader, Skeleton, StatCard } from '@integrena/ui';
-import { Activity, AlertTriangle, ArrowRight, Layers, RefreshCw, Send, Zap } from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Layers, RefreshCw, Zap } from 'lucide-react';
 import React from 'react';
 import { useDataEntities, useHealthOverview, useWorkflows } from '../../application';
 import {
@@ -137,23 +137,7 @@ export function HealthOverviewPage({ onNavigate }: HealthOverviewPageProps): Rea
             </div>
           </section>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <RowReconciliationCard overview={overview} />
-
-            <StatCard
-              title="Failed Deliveries (24h)"
-              value={formatInteger(overview.failedDeliveries24h)}
-              subtitle={
-                overview.failedDeliveries24h > 0
-                  ? 'Click to inspect & replay failed deliveries'
-                  : 'All outbound deliveries healthy'
-              }
-              tone={overview.failedDeliveries24h > 0 ? 'critical' : 'healthy'}
-              icon={<Send aria-hidden="true" />}
-              onClick={() => onNavigate({ to: '/deliveries' })}
-              className="flex flex-col justify-center"
-            />
-          </div>
+          <RowReconciliationCard overview={overview} />
         </>
       ) : null}
 

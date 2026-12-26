@@ -53,8 +53,8 @@ export function DataTablePagination({
   const canNext = clampedPageIndex + 1 < pageCount;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-input bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-      <span className="font-mono tabular-nums">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-0.5 text-xs text-muted-foreground">
+      <span className="tabular-nums">
         Showing {startIndex}–{endIndex} of {totalItems}
       </span>
 
@@ -71,12 +71,12 @@ export function DataTablePagination({
                 }
               }}
             >
-              <SelectTrigger aria-label="Rows per page" className="h-7 w-16 px-2 font-mono text-xs">
+              <SelectTrigger aria-label="Rows per page" className="h-7 w-16 bg-background px-2 text-xs tabular-nums">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent align="end">
                 {pageSizeOptions.map((size) => (
-                  <SelectItem key={size} value={String(size)} className="font-mono text-xs">
+                  <SelectItem key={size} value={String(size)} className="text-xs tabular-nums">
                     {size}
                   </SelectItem>
                 ))}
@@ -85,7 +85,7 @@ export function DataTablePagination({
           </div>
         ) : null}
 
-        <span className="font-mono tabular-nums">
+        <span className="tabular-nums">
           Page {clampedPageIndex + 1} of {pageCount}
         </span>
 
@@ -95,7 +95,7 @@ export function DataTablePagination({
             variant="outline"
             size="icon"
             aria-label="Previous page"
-            className="h-7 w-7"
+            className="h-7 w-7 bg-background"
             disabled={!canPrevious}
             onClick={() => onPageIndexChange(clampedPageIndex - 1)}
           >
@@ -106,7 +106,7 @@ export function DataTablePagination({
             variant="outline"
             size="icon"
             aria-label="Next page"
-            className="h-7 w-7"
+            className="h-7 w-7 bg-background"
             disabled={!canNext}
             onClick={() => onPageIndexChange(clampedPageIndex + 1)}
           >

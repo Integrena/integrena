@@ -1,28 +1,15 @@
-"""Utility regulatory calendar event, happy-hour blackout, and shared disconnect validation helpers."""
+"""Happy-hour blackout window and shared disconnect policy validation helpers."""
 
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
-from enum import StrEnum
+from dataclasses import dataclass
 from typing import Final
 
-from energy.domain.models.ids import EnergyIdPrefix
-from seedwork import DomainError, JsonDict, Result, ValidationError, generate_id
-from seedwork.validation import normalize_optional_utc
+from seedwork import DomainError, JsonDict, Result, ValidationError
 
 _HHMM_RE: Final[re.Pattern[str]] = re.compile(r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
 POLICY_KEY_RE: Final[re.Pattern[str]] = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
-
-
-class CalendarEventKind(StrEnum):
-    """Utility regulatory calendar event category governing remote disconnect windows."""
-
-    PUBLIC_HOLIDAY = "PUBLIC_HOLIDAY"
-    FESTIVAL = "FESTIVAL"
-    WEATHER_MORATORIUM = "WEATHER_MORATORIUM"
-    UTILITY_BLACKOUT = "UTILITY_BLACKOUT"
 
 
 def parse_bool_field(
@@ -103,59 +90,3 @@ class HappyHourBlackout:
                 )
             )
         return Result.ok(cls(start_local=clean_start, end_local=clean_end, label=clean_label))
-
-
-@dataclass(frozen=True)
-class UtilityCalendarEvent:
-    """Holiday, festival, weather moratorium, or blackout date (utility-wide or feeder-scoped)."""
-
-    id: str
-    event_date: date
-    kind: CalendarEventKind
-    name: str
-    scope_feeder_id: str | None = None
-    is_active: bool = True
-    created_at_utc: datetime = field(default_factory=lambda: datetime.now(UTC))
-
-    @classmethod
-    def create(
-        cls,
-        *,
-        event_date: date,
-        kind: CalendarEventKind,
-        name: str,
-        scope_feeder_id: str | None = None,
-        is_active: bool = True,
-        now_utc: datetime | None = None,
-        event_id: str | None = None,
-    ) -> Result[UtilityCalendarEvent, DomainError]:
-        clean_name = name.strip()
-        if not clean_name:
-            return Result.fail(
-                ValidationError(
-                    code="INVALID_CALENDAR_EVENT_NAME",
-                    message="Calendar event name must be non-empty.",
-                    remediation_hint="Provide a descriptive holiday or moratorium name.",
-                )
-            )
-        ts_res = normalize_optional_utc(now_utc, field_name="now_utc")
-        if ts_res.is_err:
-            return Result.fail(ts_res.unwrap_err())
-        ts = ts_res.unwrap() or datetime.now(UTC)
-        resolved_id = (event_id.strip() if event_id and event_id.strip() else None) or generate_id(
-            EnergyIdPrefix.CALENDAR_EVENT
-        )
-        clean_feeder = (
-            scope_feeder_id.strip() if scope_feeder_id and scope_feeder_id.strip() else None
-        )
-        return Result.ok(
-            cls(
-                id=resolved_id,
-                event_date=event_date,
-                kind=kind,
-                name=clean_name,
-                scope_feeder_id=clean_feeder,
-                is_active=is_active,
-                created_at_utc=ts,
-            )
-        )

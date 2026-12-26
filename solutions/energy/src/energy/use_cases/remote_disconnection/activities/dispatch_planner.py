@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import structlog
 
+from calendars import CalendarRepositoryPort
 from energy.domain.models import (
     CommandResponseMode,
     Consumer,
@@ -16,7 +17,6 @@ from energy.domain.models import (
     DeviceCommandRepositoryPort,
     DeviceCommandStatus,
     DisconnectPolicy,
-    DisconnectPolicyRepositoryPort,
     MeterAsset,
     MeterAssetRepositoryPort,
     MeterEventCategory,
@@ -52,7 +52,7 @@ class DispatchPlanner:
         self,
         *,
         support: RemoteDisconnectSupport,
-        policy_repo: DisconnectPolicyRepositoryPort,
+        calendar_repo: CalendarRepositoryPort,
         command_repo: DeviceCommandRepositoryPort,
         meter_asset_repo: MeterAssetRepositoryPort,
         meter_hes_binding_repo: MeterHesBindingRepositoryPort,
@@ -62,7 +62,7 @@ class DispatchPlanner:
         cis_billing_port: CisBillingPort,
     ) -> None:
         self._support = support
-        self._policy_repo = policy_repo
+        self._calendar_repo = calendar_repo
         self._command_repo = command_repo
         self._meter_asset_repo = meter_asset_repo
         self._meter_hes_binding_repo = meter_hes_binding_repo
@@ -164,17 +164,17 @@ class DispatchPlanner:
         policy: DisconnectPolicy,
     ) -> dict[str, str]:
         local_date = now_utc.astimezone(ZoneInfo(policy.iana_timezone)).date()
-        calendar_events = await self._policy_repo.list_calendar_events(
+        calendar_events = await self._calendar_repo.list_events(
             start_date=local_date,
             end_date=local_date,
             active_only=True,
         )
         return {
-            ev.scope_feeder_id: ev.name
+            ev.scope_key: ev.name
             for ev in calendar_events
             if ev.is_active
             and ev.event_date == local_date
-            and ev.scope_feeder_id is not None
+            and ev.scope_key is not None
             and ev.kind in MORATORIUM_KINDS
         }
 

@@ -1,4 +1,4 @@
-import { Badge, Button, DataTableColumnHeader, StatusBadge } from '@integrena/ui';
+import { Button, DataTableColumnHeader, StatusBadge } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
 import { RotateCcw } from 'lucide-react';
 import {
@@ -6,7 +6,7 @@ import {
   type NotificationDeliveryItem,
   NotificationDeliveryStatus,
 } from '../../../domain';
-import { mapOpsStatusTone } from '../../shared';
+import { getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
 
 export interface BuildNotificationDeliveryColumnsArgs {
   readonly canOperate: boolean;
@@ -22,16 +22,18 @@ export function buildNotificationDeliveryColumns({
       accessorKey: 'routeName',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Route" />,
       cell: ({ row }) => (
-        <span className="text-xs font-semibold text-foreground">{row.original.routeName}</span>
+        <span className="text-sm font-semibold text-brand-ink">{row.original.routeName}</span>
       ),
     },
     {
       accessorKey: 'channel',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Channel" />,
       cell: ({ row }) => (
-        <Badge variant="outline" className="font-mono text-xs">
+        <span
+          className={`inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${getCategoryBadgeClass(row.original.channel)}`}
+        >
           {row.original.channel}
-        </Badge>
+        </span>
       ),
     },
     {
@@ -43,17 +45,27 @@ export function buildNotificationDeliveryColumns({
     },
     {
       accessorKey: 'httpStatus',
+      size: 90,
       header: ({ column }) => <DataTableColumnHeader column={column} title="HTTP" align="right" />,
-      meta: { cellClassName: 'text-right font-mono text-xs tabular-nums' },
-      cell: ({ row }) => row.original.httpStatus ?? '—',
+      meta: { headerClassName: 'w-24 text-right', cellClassName: 'w-24 text-right' },
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
+          {row.original.httpStatus ?? '—'}
+        </span>
+      ),
     },
     {
       accessorKey: 'attemptCount',
+      size: 100,
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title="Attempts" align="right" />
       ),
-      meta: { cellClassName: 'text-right font-mono text-xs tabular-nums' },
-      cell: ({ row }) => row.original.attemptCount,
+      meta: { headerClassName: 'w-24 text-right', cellClassName: 'w-24 text-right' },
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-sm tabular-nums text-foreground">
+          {row.original.attemptCount}
+        </span>
+      ),
     },
     {
       id: 'error',
@@ -61,7 +73,7 @@ export function buildNotificationDeliveryColumns({
       cell: ({ row }) => (
         <span
           title={row.original.errorMessage ?? row.original.errorCode ?? undefined}
-          className="block max-w-72 truncate text-xs text-muted-foreground"
+          className="block max-w-72 truncate text-sm text-muted-foreground"
         >
           {row.original.errorMessage ?? row.original.errorCode ?? '—'}
         </span>
@@ -69,8 +81,14 @@ export function buildNotificationDeliveryColumns({
     },
     {
       id: 'action',
+      size: 96,
       header: () => <span className="sr-only">Action</span>,
-      meta: { stopRowClick: true, cellClassName: 'text-right' },
+      enableSorting: false,
+      meta: {
+        stopRowClick: true,
+        headerClassName: 'w-24 text-right',
+        cellClassName: 'w-24 text-right whitespace-nowrap',
+      },
       cell: ({ row }) => {
         const d = row.original;
         if (

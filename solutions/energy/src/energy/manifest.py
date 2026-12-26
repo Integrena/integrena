@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from pathlib import Path
-from types import MappingProxyType
 
 from energy.domain.catalog import (
     ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
@@ -19,7 +18,6 @@ from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
     EnergyConnectionCategory,
-    EnergyEntity,
     UtilityTopic,
 )
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
@@ -166,13 +164,6 @@ def build_module() -> ModuleManifest:
         pipeline_specs=default_energy_pipeline_specs(),
         policy_type_descriptors=(build_remote_disconnect_policy_descriptor(),),
         egress_connection_categories=frozenset({EnergyConnectionCategory.HES.value}),
-        notification_link_templates=MappingProxyType(
-            {
-                "energy.outage.escalated": (
-                    f"/explorer?entityKey={EnergyEntity.METER_EVENT.explorer_key}&q={{cluster_ref}}"
-                )
-            }
-        ),
         default_replay_workflow_name=ENERGY_REPLAY_WORKFLOW_NAME,
         default_connection_sync_workflow_name=ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
         api_routers=ENERGY_API_ROUTERS,

@@ -10,14 +10,13 @@ import {
   FormSection,
   StatusBadge,
 } from '@integrena/ui';
-import { AlertTriangle, ArrowUpRight, RotateCcw, Send } from 'lucide-react';
+import { AlertTriangle, RotateCcw, Send } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   DeliveryStatus,
   type LineageDeliverySummary,
   PlatformCapability,
 } from '../../../domain';
-import type { CockpitNavigateFn } from '../navigation';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatInteger, mapOpsStatusTone } from '../status-mapping';
 import { PayloadBodyBlock } from './PipelineSharedBlocks';
@@ -26,10 +25,8 @@ export interface OutboundStageViewProps {
   readonly deliveries: readonly LineageDeliverySummary[];
   readonly recordFocusId?: string | null;
   readonly recordFocusExternalId?: string | null;
-  readonly showOpenDeliveryLink?: boolean;
   readonly canReplay?: boolean;
   readonly onReplayDelivery?: (delivery: LineageDeliverySummary) => void;
-  readonly onNavigate?: CockpitNavigateFn;
 }
 
 function isRecordObject(value: unknown): value is Record<string, unknown> {
@@ -40,10 +37,8 @@ export function OutboundStageView({
   deliveries,
   recordFocusId,
   recordFocusExternalId,
-  showOpenDeliveryLink = true,
   canReplay = false,
   onReplayDelivery,
-  onNavigate,
 }: OutboundStageViewProps): React.JSX.Element {
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [showFullBatchRequest, setShowFullBatchRequest] = useState(false);
@@ -170,42 +165,23 @@ export function OutboundStageView({
       <FormSection
         title="Outbound Delivery Overview"
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {showOpenDeliveryLink && onNavigate ? (
-              <Button
-                type="button"
-                variant="outline"
-                size="xs"
-                className="gap-1"
-                onClick={() =>
-                  onNavigate({
-                    to: '/deliveries/$deliveryId',
-                    deliveryId: active.id,
-                  })
-                }
-              >
-                <span>Open Delivery Detail</span>
-                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </Button>
-            ) : null}
-            {isRetryable && onReplayDelivery ? (
-              <Button
-                type="button"
-                size="xs"
-                disabled={!canReplay}
-                title={
-                  !canReplay
-                    ? `Requires ${PlatformCapability.OPS_OPERATOR} (preview) / ${PlatformCapability.OPS_REPLAY_ADMIN} (execute)`
-                    : 'Inspect or replay failed delivery with mandatory audit reason'
-                }
-                onClick={() => onReplayDelivery(active)}
-                className="gap-1"
-              >
-                <RotateCcw aria-hidden="true" className="h-3 w-3" />
-                <span>Replay Delivery</span>
-              </Button>
-            ) : null}
-          </div>
+          isRetryable && onReplayDelivery ? (
+            <Button
+              type="button"
+              size="xs"
+              disabled={!canReplay}
+              title={
+                !canReplay
+                  ? `Requires ${PlatformCapability.OPS_OPERATOR} (preview) / ${PlatformCapability.OPS_REPLAY_ADMIN} (execute)`
+                  : 'Inspect or replay failed delivery with mandatory audit reason'
+              }
+              onClick={() => onReplayDelivery(active)}
+              className="gap-1"
+            >
+              <RotateCcw aria-hidden="true" className="h-3 w-3" />
+              <span>Replay Delivery</span>
+            </Button>
+          ) : undefined
         }
       >
         <ReadOnlyFieldGrid
@@ -284,11 +260,20 @@ export function OutboundStageView({
                   },
                 ]
               : []),
+            ...(active.traceId
+              ? [
+                  {
+                    key: 'traceId',
+                    label: 'Trace ID',
+                    value: <CopyableIdPill value={active.traceId} truncateLength={26} />,
+                  },
+                ]
+              : []),
             ...(active.correlationId
               ? [
                   {
                     key: 'correlationId',
-                    label: 'Correlation / Batch ID',
+                    label: 'External Correlation ID',
                     value: <CopyableIdPill value={active.correlationId} truncateLength={26} />,
                   },
                 ]

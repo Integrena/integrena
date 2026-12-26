@@ -44,6 +44,7 @@ class RecordLineageDeliveryResponse(BaseModel):
     entity_type: str | None = None
     entity_id: str | None = None
     contains_pii: bool = True
+    trace_id: str | None = None
     correlation_id: str | None = None
     status: str
     attempt_count: int = 1
@@ -82,6 +83,7 @@ class RecordRawEventLineageResponse(BaseModel):
     source_system: str
     event_type: str
     status: str
+    trace_id: str | None = None
     correlation_id: str | None = None
     http_status_code: int | None = None
     payload_sha256: str

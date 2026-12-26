@@ -15,6 +15,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from types import MappingProxyType
 from typing import Protocol
+from urllib.parse import quote
 
 import structlog
 
@@ -46,7 +47,9 @@ class NotificationExecutionContext:
     """Internal host-resolved execution metadata (never exposed to solution callers)."""
 
     source_service: str | None = None
+    trace_id: str | None = None
     correlation_id: str | None = None
+    workflow_id: str | None = None
     execution_seed: str | None = None
     in_deterministic_workflow: bool = False
 
@@ -96,6 +99,10 @@ class _PlatformNotifyBackend:
         )
         source_service = (exec_ctx.source_service or "").strip() or self._default_source
         deep_link_path = resolve_deep_link(alert.event_type, alert.details, self._link_templates)
+        if deep_link_path is None and exec_ctx.workflow_id:
+            clean_wf_id = exec_ctx.workflow_id.strip()
+            if clean_wf_id:
+                deep_link_path = f"/workflows/{quote(clean_wf_id, safe='')}"
         res = await self._dispatcher.dispatch(
             event_type=alert.event_type,
             category=alert.category,
@@ -105,6 +112,7 @@ class _PlatformNotifyBackend:
             dedup_key=dedup_key,
             idempotency_key=idempotency_key,
             source_service=source_service,
+            trace_id=exec_ctx.trace_id,
             correlation_id=exec_ctx.correlation_id,
             deep_link_path=deep_link_path,
             payload=dict(alert.details),

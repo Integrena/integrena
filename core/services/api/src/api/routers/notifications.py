@@ -16,6 +16,8 @@ from api.application.notifications import (
     CreateOperatorRouteCommand,
     DeleteNotificationRouteUseCase,
     DeleteOperatorRouteCommand,
+    GetNotificationInboxItemUseCase,
+    GetOperatorInboxItemQuery,
     GetUnreadNotificationCountUseCase,
     ListNotificationDeliveriesUseCase,
     ListNotificationInboxUseCase,
@@ -50,6 +52,7 @@ from notification import (
     DeliveryStatus,
     ListDeliveriesQuery,
     NotificationChannel,
+    NotificationInboxItem,
     NotificationRoute,
     NotificationSeverity,
 )
@@ -107,6 +110,7 @@ class InboxItemResponse(BaseModel):
     body: str
     dedup_key: str
     source_service: str
+    trace_id: str | None = None
     correlation_id: str | None
     deep_link_path: str | None
     suppressed_count: int
@@ -267,6 +271,27 @@ def _to_route_response(route: NotificationRoute) -> RouteResponse:
     )
 
 
+def _to_inbox_item_response(item: NotificationInboxItem) -> InboxItemResponse:
+    return InboxItemResponse(
+        id=item.record.id,
+        event_type=item.record.event_type,
+        category=item.record.category.value,
+        severity=item.record.severity.value,
+        title=item.record.title,
+        body=item.record.body,
+        dedup_key=item.record.dedup_key,
+        source_service=item.record.source_service,
+        trace_id=item.record.trace_id,
+        correlation_id=item.record.correlation_id,
+        deep_link_path=item.record.deep_link_path,
+        suppressed_count=item.record.suppressed_count,
+        created_at=item.record.created_at,
+        is_read=item.is_read,
+        read_at=item.read_at,
+        acknowledged_at=item.acknowledged_at,
+    )
+
+
 @router.get("/inbox", response_model=InboxListResponse)
 async def list_inbox(
     request: Request,
@@ -297,29 +322,28 @@ async def list_inbox(
         raise_http_for_domain_error(res.unwrap_err())
     page = res.unwrap()
     return InboxListResponse(
-        items=[
-            InboxItemResponse(
-                id=item.record.id,
-                event_type=item.record.event_type,
-                category=item.record.category.value,
-                severity=item.record.severity.value,
-                title=item.record.title,
-                body=item.record.body,
-                dedup_key=item.record.dedup_key,
-                source_service=item.record.source_service,
-                correlation_id=item.record.correlation_id,
-                deep_link_path=item.record.deep_link_path,
-                suppressed_count=item.record.suppressed_count,
-                created_at=item.record.created_at,
-                is_read=item.is_read,
-                read_at=item.read_at,
-                acknowledged_at=item.acknowledged_at,
-            )
-            for item in page.items
-        ],
+        items=[_to_inbox_item_response(item) for item in page.items],
         total=page.total,
         unread_count=page.unread_count,
     )
+
+
+@router.get("/inbox/{notification_id}", response_model=InboxItemResponse)
+async def get_inbox_item(
+    notification_id: str,
+    request: Request,
+    operator: Annotated[
+        AuthenticatedOperator,
+        Depends(RequireCapability(PlatformCapability.OPS_VIEWER, resource_type="notifications")),
+    ],
+) -> InboxItemResponse:
+    use_case = GetNotificationInboxItemUseCase(inbox=_require_inbox(get_api_runtime(request)))
+    res = await use_case.execute(
+        GetOperatorInboxItemQuery(notification_id=notification_id, operator=operator)
+    )
+    if res.is_err:
+        raise_http_for_domain_error(res.unwrap_err())
+    return _to_inbox_item_response(res.unwrap())
 
 
 @router.get("/unread-count", response_model=UnreadCountResponse)

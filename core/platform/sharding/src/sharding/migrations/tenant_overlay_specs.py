@@ -34,7 +34,11 @@ PLATFORM_0001_TENANT_TABLES: tuple[str, ...] = (
 
 PLATFORM_0002_TENANT_TABLES: tuple[str, ...] = ("platform_workflow_correlations",)
 
-PLATFORM_TENANT_TABLES: tuple[str, ...] = PLATFORM_0001_TENANT_TABLES + PLATFORM_0002_TENANT_TABLES
+PLATFORM_0005_TENANT_TABLES: tuple[str, ...] = ("operational_calendar_events",)
+
+PLATFORM_TENANT_TABLES: tuple[str, ...] = (
+    PLATFORM_0001_TENANT_TABLES + PLATFORM_0002_TENANT_TABLES + PLATFORM_0005_TENANT_TABLES
+)
 
 PLATFORM_SCOPED_UNIQUE_CONSTRAINTS: tuple[ScopedUniqueOverlaySpec, ...] = (
     ScopedUniqueOverlaySpec(
@@ -202,9 +206,24 @@ def build_platform_0002_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
     )
 
 
+def build_platform_0005_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
+    """Assemble overlay specs for ``operational_calendar_events`` (``platform_0005``)."""
+    return _assemble_overlay_specs(
+        PLATFORM_0005_TENANT_TABLES,
+        (),
+        (),
+        (),
+        frozenset(),
+    )
+
+
 def build_platform_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
-    """Assemble ``TenantTableOverlaySpec`` sequence representing all 21 platform tenant tables."""
-    return build_platform_0001_overlay_specs() + build_platform_0002_overlay_specs()
+    """Assemble ``TenantTableOverlaySpec`` sequence representing all 22 platform tenant tables."""
+    return (
+        build_platform_0001_overlay_specs()
+        + build_platform_0002_overlay_specs()
+        + build_platform_0005_overlay_specs()
+    )
 
 
 PLATFORM_0001_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
@@ -212,6 +231,9 @@ PLATFORM_0001_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
 )
 PLATFORM_0002_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
     build_platform_0002_overlay_specs()
+)
+PLATFORM_0005_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
+    build_platform_0005_overlay_specs()
 )
 PLATFORM_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = build_platform_overlay_specs()
 
@@ -221,6 +243,8 @@ __all__ = [
     "PLATFORM_0002_OVERLAY_SPECS",
     "PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS",
     "PLATFORM_0002_TENANT_TABLES",
+    "PLATFORM_0005_OVERLAY_SPECS",
+    "PLATFORM_0005_TENANT_TABLES",
     "PLATFORM_COMPOSITE_FK_PARENTS",
     "PLATFORM_COMPOSITE_FOREIGN_KEYS",
     "PLATFORM_OVERLAY_SPECS",
@@ -229,5 +253,6 @@ __all__ = [
     "PLATFORM_TENANT_TABLES",
     "build_platform_0001_overlay_specs",
     "build_platform_0002_overlay_specs",
+    "build_platform_0005_overlay_specs",
     "build_platform_overlay_specs",
 ]

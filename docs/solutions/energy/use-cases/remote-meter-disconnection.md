@@ -36,10 +36,10 @@ flowchart LR
     subgraph INTEGRENA["Integrena Core (Our Platform)"]
         INGRESS["Universal Ingress Gateway\n(Webhook Routes) &\nGeneric Stream Bridge (Kafka)"]
         WF["Temporal Default Lane\nenergy.RemoteDisconnectBatchWorkflow"]
-        POLDB[("PostgreSQL\npolicies (Generic Registry)\n& utility_calendar_events")]
+        POLDB[("PostgreSQL\npolicies (Generic Registry)\n& operational_calendar_events")]
         CMDDB[("PostgreSQL\nraw_event_audit,\ndevice_command_batches,\ndevice_commands & delivery_ledger")]
         MASTER[("PostgreSQL\nMaster Data & Meter Events\nmeter_assets, meter_hes_bindings,\ngrid_topology, meter_events")]
-        UI["Operations Cockpit UI\nWorkflows (Policies) · Connections (Inbound Routes)\nData (Device Commands) · Deliveries"]
+        UI["Operations Cockpit UI\nPolicies · Calendar · Connections (Webhooks)\nData (Device Commands) · Workflows (Trace & Quarantine)"]
 
         INGRESS -->|"Start / Signal workflow"| WF
         POLDB -. "1. Business window, happy hours,\nholidays & safety rules" .-> WF
@@ -90,7 +90,7 @@ Every policy is created and managed in the generic **Platform Policy Registry** 
 | :--- | :--- | :--- | :--- |
 | **1. Inbound Request & Async Callbacks** | **PostgreSQL 16 (+ RustFS Bronze)** | **`raw_event_audit`** | Immutable raw MDM batch request & HES async callback receipts (scrubbed JSONB or Claim-Check Bronze URI). |
 | **2. Named Policies** | **PostgreSQL 16** | **`policies`** | Generic Platform Policy Registry storing named, versioned policies (`policy_type = 'energy.remote_disconnect'`, validated `config_json`, `version`, `is_active`). |
-| **3. Holidays & Moratoriums** | **PostgreSQL 16** | **`utility_calendar_events`** | Utility-wide and feeder-scoped public holidays, festivals, and extreme-weather moratoriums. |
+| **3. Holidays & Moratoriums** | **PostgreSQL 16** | **`operational_calendar_events`** | Organization-wide and scoped public holidays, observances, emergency moratoriums, and operational blackouts (`core/platform/calendars`). |
 | **4. Inbound Webhook Routes** | **PostgreSQL 16** | **`webhook_endpoints`**, **`webhook_event_routes`** | Clean `/api/v1/ingress/{slug}` endpoints, dual-slot secret rotation, and `DATA`/`COMMAND` routing rules. |
 | **5. Command Batches** | **PostgreSQL 16** | **`device_command_batches`** | Parent batch tracking source system, transport, response mode (`AGGREGATED_FINAL`/`STREAMING`), TTL, and live outcome counters. |
 | **6. Per-Meter Commands** | **PostgreSQL 16** | **`device_commands`** | Durable per-meter execution record (`meter_serial`, `hes_vendor`, `status`, `outcome_reason_code`, full `rule_evaluation_json`, `late_callback_json`, and links to HES & MDM deliveries). |

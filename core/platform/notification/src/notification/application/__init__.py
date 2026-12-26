@@ -11,6 +11,7 @@ from notification.application.deliver_channel import (
 from notification.application.services import (
     AcknowledgeNotificationCommand,
     DeliveriesPageDto,
+    GetInboxItemQuery,
     InboxPageDto,
     ListDeliveriesQuery,
     ListInboxQuery,
@@ -34,6 +35,7 @@ __all__ = [
     "DeliverNotificationChannelCommand",
     "DeliverNotificationChannelUseCase",
     "DeliveriesPageDto",
+    "GetInboxItemQuery",
     "InboxPageDto",
     "ListDeliveriesQuery",
     "ListInboxQuery",

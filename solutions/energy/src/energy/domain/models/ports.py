@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date, datetime
+from datetime import datetime
 from typing import Protocol
 
 from energy.domain.models.batch_manifest import BatchManifest
-from energy.domain.models.calendar_event import UtilityCalendarEvent
 from energy.domain.models.consumer import Consumer
 from energy.domain.models.device_command import DeviceCommand, DeviceCommandStatus
 from energy.domain.models.device_command_batch import DeviceCommandBatch
@@ -241,7 +240,7 @@ class ExtractionJobRepositoryPort(Protocol):
 
 
 class DisconnectPolicyRepositoryPort(Protocol):
-    """Repository port for DB-configurable Disconnect Policies and Utility Calendar Events."""
+    """Repository port for DB-configurable Disconnect Policies."""
 
     async def get_policy(
         self, policy_key: str = "credit_disconnect_default"
@@ -250,20 +249,6 @@ class DisconnectPolicyRepositoryPort(Protocol):
     async def save_policy(
         self, policy: DisconnectPolicy
     ) -> Result[DisconnectPolicy, DomainError]: ...
-
-    async def list_calendar_events(
-        self,
-        *,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        active_only: bool = True,
-    ) -> tuple[UtilityCalendarEvent, ...]: ...
-
-    async def save_calendar_event(
-        self, event: UtilityCalendarEvent
-    ) -> Result[UtilityCalendarEvent, DomainError]: ...
-
-    async def delete_calendar_event(self, event_id: str) -> Result[bool, DomainError]: ...
 
 
 class DeviceCommandRepositoryPort(Protocol):

@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformCapability } from '../domain';
 import { CockpitShell } from '../presentation/layout/CockpitShell';
-import { NotificationsPage } from '../presentation/pages';
+import { NotificationDetailPage, NotificationsPage } from '../presentation/pages';
 import { renderWithCockpit } from '../testing';
 
 describe('CockpitShell Notifications Badge', () => {
@@ -30,7 +30,11 @@ describe('CockpitShell Notifications Badge', () => {
     expect(screen.getByText('Connections')).toBeInTheDocument();
     expect(screen.getByText('Workflows')).toBeInTheDocument();
     expect(screen.getByText('Data')).toBeInTheDocument();
-    expect(screen.getByText('Deliveries')).toBeInTheDocument();
+    expect(screen.getByText('Quarantine')).toBeInTheDocument();
+    expect(screen.getByText('Policies')).toBeInTheDocument();
+    expect(screen.getByText('Calendar')).toBeInTheDocument();
+    expect(screen.getByText('Audit Log')).toBeInTheDocument();
+    expect(screen.queryByText('Deliveries')).not.toBeInTheDocument();
     expect(screen.queryByText('Outages')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('navigation', { name: 'Data workspace sections' }),
@@ -45,26 +49,52 @@ describe('CockpitShell Notifications Badge', () => {
 });
 
 describe('NotificationsPage', () => {
-  it('navigates to deep link with query params from inbox alerts', async () => {
+  it('navigates to full-page notification detail on inbox row click', async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
     renderWithCockpit(<NotificationsPage onNavigate={onNavigate} />, {
       session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
     });
 
-    await waitFor(() => {
-      expect(
-        screen.getByText('Feeder FDR-NORTH-12 Outage Escalated to OMS'),
-      ).toBeInTheDocument();
-    });
-    expect(screen.getByText('+42 coalesced during cooldown')).toBeInTheDocument();
+    const alertTitle = await screen.findByText('Feeder FDR-NORTH-12 Outage Escalated to OMS');
+    expect(screen.getByText('+42')).toBeInTheDocument();
+    expect(screen.getByText('energy.outage.escalated')).toBeInTheDocument();
 
-    const inspectButtons = screen.getAllByRole('button', { name: /Inspect/i });
-    await user.click(inspectButtons[0]!);
+    await user.click(alertTitle);
     expect(onNavigate).toHaveBeenCalledWith({
-      to: '/explorer',
-      entityKey: 'meter_events',
-      q: 'FDR-NORTH-12',
+      to: '/notifications/$notificationId',
+      notificationId: 'ntf_local_outage_001',
+    });
+  });
+
+  it('renders NotificationDetailPage with context, channel deliveries, and resolution link', async () => {
+    const user = userEvent.setup();
+    const onNavigate = vi.fn();
+    renderWithCockpit(
+      <NotificationDetailPage notificationId="ntf_local_outage_001" onNavigate={onNavigate} />,
+      {
+        session: {
+          capabilities: new Set([
+            PlatformCapability.OPS_VIEWER,
+            PlatformCapability.OPS_OPERATOR,
+          ]),
+        },
+      },
+    );
+
+    expect(
+      await screen.findByText('Feeder FDR-NORTH-12 Outage Escalated to OMS'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Event Context')).toBeInTheDocument();
+    expect(screen.getByText('ig_trc_outage_local_001')).toBeInTheDocument();
+    expect(screen.getByText('energy.outage.escalated')).toBeInTheDocument();
+    expect(await screen.findByText('PagerDuty On-Call Dispatch')).toBeInTheDocument();
+
+    const openButtons = screen.getAllByRole('button', { name: /Open Trace/i });
+    await user.click(openButtons[0]!);
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/workflows/$workflowId',
+      workflowId: 'outage-esc:FDR-NORTH-12',
     });
   });
 

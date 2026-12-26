@@ -29,6 +29,42 @@ from energy.domain.models import (
 from strace import SqlAlchemyTraceRepository, TraceLineageItemDTO
 
 
+def _discover_trace_id(
+    *,
+    direct_batch: BatchManifest | None,
+    extraction_job: ExtractionJob | None,
+    meter_events_map: dict[str, MeterEvent],
+    service_order: ServiceOrder | None,
+    work_order: WorkOrder | None,
+    deliveries_map: dict[str, DeliveryLedgerEntry],
+) -> str | None:
+    if direct_batch is not None and direct_batch.trace_id:
+        return direct_batch.trace_id
+    if extraction_job is not None and extraction_job.trace_id:
+        return extraction_job.trace_id
+    if meter_events_map:
+        ev_trace = next(
+            (
+                ev.trace_id
+                for ev in meter_events_map.values()
+                if ev.trace_id and ev.trace_id.strip()
+            ),
+            None,
+        )
+        if ev_trace:
+            return ev_trace
+    if service_order is not None and service_order.trace_id:
+        return service_order.trace_id
+    if work_order is not None and work_order.trace_id:
+        return work_order.trace_id
+    if deliveries_map:
+        return next(
+            (d.trace_id for d in deliveries_map.values() if d.trace_id and d.trace_id.strip()),
+            None,
+        )
+    return None
+
+
 def _discover_correlation_id(
     *,
     direct_batch: BatchManifest | None,
@@ -145,10 +181,14 @@ async def search_lineage_snapshot(session: AsyncSession, query: str) -> LineageD
     direct_batch = await batch_repo.get_by_id(clean)
     if direct_batch is not None:
         batches_map[direct_batch.id] = direct_batch
+    for b in await ops_repo.list_batches(trace_id=clean, limit=25):
+        batches_map[b.id] = b
     for b in await ops_repo.list_batches(correlation_id=clean, limit=25):
         batches_map[b.id] = b
 
     extraction_job = await job_repo.get_job_by_id(clean)
+    if extraction_job is None:
+        extraction_job = await job_repo.get_job_by_trace_id(clean)
     if extraction_job is None:
         extraction_job = await job_repo.get_job_by_correlation_id(clean)
 
@@ -191,6 +231,22 @@ async def search_lineage_snapshot(session: AsyncSession, query: str) -> LineageD
     service_order = service_orders[0] if service_orders else None
     work_order = work_orders[0] if work_orders else None
 
+    discovered_trace = _discover_trace_id(
+        direct_batch=direct_batch,
+        extraction_job=extraction_job,
+        meter_events_map=meter_events_map,
+        service_order=service_order,
+        work_order=work_order,
+        deliveries_map=deliveries_map,
+    )
+    if discovered_trace and discovered_trace != clean:
+        if extraction_job is None:
+            extraction_job = await job_repo.get_job_by_trace_id(discovered_trace)
+        for b in await ops_repo.list_batches(trace_id=discovered_trace, limit=25):
+            batches_map[b.id] = b
+        for d in await delivery_repo.find_matching_queries((discovered_trace,), limit=25):
+            deliveries_map[d.id] = d
+
     discovered_corr = _discover_correlation_id(
         direct_batch=direct_batch,
         extraction_job=extraction_job,
@@ -227,6 +283,11 @@ async def search_lineage_snapshot(session: AsyncSession, query: str) -> LineageD
         deliveries_map=deliveries_map,
         clean_query=clean,
     )
+    if discovered_trace is None and deliveries_map:
+        discovered_trace = next(
+            (d.trace_id for d in deliveries_map.values() if d.trace_id and d.trace_id.strip()),
+            None,
+        )
     if discovered_corr is None and deliveries_map:
         discovered_corr = next(
             (
@@ -237,12 +298,14 @@ async def search_lineage_snapshot(session: AsyncSession, query: str) -> LineageD
             None,
         )
 
-    trace_lookup_key = discovered_corr or clean
     traces: tuple[TraceLineageItemDTO, ...] = tuple(
-        await trace_repo.find_traces_by_correlation_id(trace_lookup_key, limit=50)
+        await trace_repo.get_trace_lineage(discovered_trace or clean)
     )
-    if not traces:
+    if not traces and discovered_trace and discovered_trace != clean:
         traces = tuple(await trace_repo.get_trace_lineage(clean))
+    if not traces:
+        trace_lookup_key = discovered_corr or clean
+        traces = tuple(await trace_repo.find_traces_by_correlation_id(trace_lookup_key, limit=50))
 
     return LineageDbSnapshot(
         meter_asset=meter_asset,

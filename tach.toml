@@ -26,6 +26,7 @@ source_roots = [
     "core/platform/entity_map/src",
     "core/platform/webhooks/src",
     "core/platform/policies/src",
+    "core/platform/calendars/src",
     "core/platform/runtime/src",
     "core/platform/http_api/src",
     "core/platform/storage/src",
@@ -898,6 +899,27 @@ depends_on = ["seedwork", "database", "policies.domain", "policies.models", "pol
 path = "policies"
 depends_on = ["policies.domain", "policies.ports", "policies.models", "policies.adapters"]
 
+# Calendars (Industry-agnostic Operational Calendar for holidays, observances, moratoriums & blackouts)
+[[modules]]
+path = "calendars.domain"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "calendars.ports"
+depends_on = ["seedwork", "calendars.domain"]
+
+[[modules]]
+path = "calendars.models"
+depends_on = ["database"]
+
+[[modules]]
+path = "calendars.adapters"
+depends_on = ["seedwork", "database", "calendars.domain", "calendars.models", "calendars.ports"]
+
+[[modules]]
+path = "calendars"
+depends_on = ["calendars.domain", "calendars.ports"]
+
 # Storage (Pure ObjectStoragePort at top level; PyArrow codecs, Claim Check, obstore/fs adapters explicit)
 [[modules]]
 path = "storage.ports"
@@ -1052,6 +1074,10 @@ path = "runtime.entity_specs"
 depends_on = ["seedwork", "temporal.contracts"]
 
 [[modules]]
+path = "runtime.record_lineage_contracts"
+depends_on = ["seedwork"]
+
+[[modules]]
 path = "runtime.read_model_contracts"
 depends_on = [
     "seedwork",
@@ -1063,6 +1089,7 @@ depends_on = [
     "storage.ports",
     "temporal.tenancy_contracts",
     "runtime.entity_specs",
+    "runtime.record_lineage_contracts",
 ]
 
 [[modules]]
@@ -1650,7 +1677,7 @@ depends_on = ["seedwork", "policies", "policies.domain", "energy.domain.models"]
 
 [[modules]]
 path = "energy.domain.rules"
-depends_on = ["seedwork", "energy.domain.models"]
+depends_on = ["seedwork", "calendars.domain", "energy.domain.models"]
 
 [[modules]]
 path = "energy.domain.vee.ports"
@@ -2021,6 +2048,10 @@ depends_on = [
     "http_client",
     "http_client.ports",
     "http_client.response_parsing",
+    "calendars",
+    "calendars.adapters",
+    "calendars.domain",
+    "calendars.ports",
     "policies",
     "storage",
     "storage.ports",
@@ -2431,6 +2462,8 @@ depends_on = [
     "delivery_ledger",
     "webhooks",
     "policies",
+    "calendars",
+    "calendars.adapters",
     "runtime",
     "runtime.api",
     "runtime.catalog",

@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 from contextlib import AbstractContextManager
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 
 from api.application.webhooks import ReceiveIngressWebhookCommand, ReceiveIngressWebhookUseCase
 from api.ports import resolve_module_catalog
@@ -44,6 +44,7 @@ async def _read_bounded_body(request: Request, *, max_bytes: int) -> bytes:
 )
 async def receive_ingress_webhook(
     request: Request,
+    response: Response,
     endpoint_slug: str,
 ) -> IngressAcceptedResponse:
     """Universal clean domain-agnostic ingress URL multiplexing DATA sync & COMMAND workflows."""
@@ -99,8 +100,10 @@ async def receive_ingress_webhook(
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     dto = res.unwrap()
+    response.headers["X-Integrena-Trace-Id"] = dto.trace_id
     return IngressAcceptedResponse(
         raw_event_id=dto.raw_event_id,
+        trace_id=dto.trace_id,
         correlation_id=dto.correlation_id,
         endpoint_slug=dto.endpoint_slug,
         event_name=dto.event_name,

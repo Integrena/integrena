@@ -154,6 +154,7 @@ def delivery_ledger_to_domain(record: DeliveryLedgerRecord) -> DeliveryLedgerEnt
         record_count=record.record_count,
         created_at_utc=record.created_at_utc,
         updated_at_utc=record.updated_at_utc,
+        trace_id=record.trace_id,
         correlation_id=record.correlation_id,
         lease_expires_at_utc=record.lease_expires_at_utc,
         http_status_code=record.http_status_code,
@@ -180,6 +181,7 @@ def delivery_ledger_to_record(entry: DeliveryLedgerEntry) -> DeliveryLedgerRecor
         entity_type=entry.entity_type,
         entity_id=entry.entity_id,
         contains_pii=entry.contains_pii,
+        trace_id=entry.trace_id,
         correlation_id=entry.correlation_id,
         status=entry.status.value,
         attempt_count=entry.attempt_count,
@@ -551,6 +553,7 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
             .where(
                 or_(
                     DeliveryLedgerRecord.id.in_(cleaned),
+                    DeliveryLedgerRecord.trace_id.in_(cleaned),
                     DeliveryLedgerRecord.correlation_id.in_(cleaned),
                     DeliveryLedgerRecord.entity_id.in_(cleaned),
                     DeliveryLedgerRecord.external_ack_id.in_(cleaned),

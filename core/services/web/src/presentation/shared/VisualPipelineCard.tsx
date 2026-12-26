@@ -103,7 +103,7 @@ function resolveStageTarget(
     kind.includes('DELIVER') ||
     kind.includes('EGRESS')
   ) {
-    return { to: '/deliveries' };
+    return { to: '/workflows' };
   }
   if (id.includes('extract') || id.includes('hes') || kind.includes('INGEST')) {
     return { to: '/extractions' };

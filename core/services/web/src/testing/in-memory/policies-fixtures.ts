@@ -3,7 +3,7 @@ import {
   PolicyFieldType,
   type PolicyRecord,
   type PolicyTypeDescriptor,
-  type UtilityCalendarEvent,
+  type OperationalCalendarEvent,
 } from '../../domain';
 
 export const SEED_POLICY_TYPES: readonly PolicyTypeDescriptor[] = [
@@ -206,23 +206,23 @@ export function createSeedPolicies(): PolicyRecord[] {
   ];
 }
 
-export function createSeedCalendarEvents(): UtilityCalendarEvent[] {
+export function createSeedCalendarEvents(): OperationalCalendarEvent[] {
   return [
     {
-      id: 'ucal_01J9HOL001',
+      id: 'ig_cal_01J9HOL001',
       eventDate: '2026-08-15',
       kind: CalendarEventKind.PUBLIC_HOLIDAY,
       name: 'Independence Day',
-      scopeFeederId: null,
+      scopeKey: null,
       isActive: true,
       createdAtUtc: '2026-12-01T08:00:00Z',
     },
     {
-      id: 'ucal_01J9MOR002',
+      id: 'ig_cal_01J9MOR002',
       eventDate: '2026-06-12',
-      kind: CalendarEventKind.WEATHER_MORATORIUM,
+      kind: CalendarEventKind.EMERGENCY_MORATORIUM,
       name: 'Extreme Heatwave Moratorium',
-      scopeFeederId: 'FDR-NORTH-12',
+      scopeKey: 'FDR-NORTH-12',
       isActive: true,
       createdAtUtc: '2026-12-05T10:30:00Z',
     },

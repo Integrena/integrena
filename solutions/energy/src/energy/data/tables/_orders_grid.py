@@ -2,12 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 
 from sqlalchemy import (
-    Boolean,
     CheckConstraint,
-    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -50,6 +48,7 @@ class ServiceOrderRecord(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     meter_serial: Mapped[str | None] = mapped_column(String(128), index=True)
     premise_id: Mapped[str | None] = mapped_column(String(128))
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     source_connection_id: Mapped[str | None] = mapped_column(
@@ -97,6 +96,7 @@ class WorkOrderRecord(Base):
     meter_serial: Mapped[str | None] = mapped_column(String(128), index=True)
     premise_id: Mapped[str | None] = mapped_column(String(128))
     assigned_crew: Mapped[str | None] = mapped_column(String(128))
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
     source_connection_id: Mapped[str | None] = mapped_column(
@@ -152,35 +152,8 @@ class GridTopologyRecord(Base):
     )
 
 
-class UtilityCalendarEventRecord(Base):
-    """Public holidays, festivals, weather moratoriums, and utility-wide or feeder-scoped blackouts."""
-
-    __tablename__ = "utility_calendar_events"
-    __table_args__ = (
-        CheckConstraint(
-            "kind IN ('PUBLIC_HOLIDAY', 'FESTIVAL', 'WEATHER_MORATORIUM', 'UTILITY_BLACKOUT')",
-            name="ck_utility_calendar_events_kind",
-        ),
-        CheckConstraint("btrim(name) <> ''", name="ck_utility_calendar_events_name_non_blank"),
-        Index("ix_utility_calendar_events_date_active", "event_date", "is_active"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    event_date: Mapped[date] = mapped_column(Date, nullable=False, index=True)
-    kind: Mapped[str] = mapped_column(String(32), nullable=False)
-    name: Mapped[str] = mapped_column(String(128), nullable=False)
-    scope_feeder_id: Mapped[str | None] = mapped_column(String(128), index=True)
-    is_active: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, default=True, server_default=text("true")
-    )
-    created_at_utc: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, default=utc_now, server_default=text("now()")
-    )
-
-
 __all__ = [
     "GridTopologyRecord",
     "ServiceOrderRecord",
-    "UtilityCalendarEventRecord",
     "WorkOrderRecord",
 ]

@@ -65,6 +65,7 @@ export function mapRawEventLineage(r: {
   readonly payload_sha256: string;
   readonly payload_bytes: number;
   readonly bronze_uri: string | null;
+  readonly trace_id?: string | null;
   readonly correlation_id?: string | null;
   readonly http_status_code?: number | null;
   readonly request_payload_json?: Readonly<Record<string, unknown>> | null;
@@ -80,6 +81,7 @@ export function mapRawEventLineage(r: {
     payloadSha256: r.payload_sha256,
     payloadBytes: r.payload_bytes,
     bronzeUri: r.bronze_uri,
+    traceId: r.trace_id ?? null,
     correlationId: r.correlation_id ?? null,
     httpStatusCode: r.http_status_code ?? null,
     requestPayloadJson: r.request_payload_json ?? null,
@@ -101,6 +103,7 @@ export function mapLineageDelivery(d: {
   readonly entity_type?: string | null;
   readonly entity_id?: string | null;
   readonly contains_pii?: boolean | null;
+  readonly trace_id?: string | null;
   readonly correlation_id?: string | null;
   readonly attempt_count?: number | null;
   readonly record_count?: number | null;
@@ -124,6 +127,7 @@ export function mapLineageDelivery(d: {
     entityType: d.entity_type ?? null,
     entityId: d.entity_id ?? null,
     containsPii: d.contains_pii ?? null,
+    traceId: d.trace_id ?? null,
     correlationId: d.correlation_id ?? null,
     attemptCount: d.attempt_count ?? null,
     recordCount: d.record_count ?? null,
@@ -206,16 +210,15 @@ export function parseEntityRecordDetailResponse(
       columns: w.columns.map((c) => mapColumnSchema(c)),
       data: w.data,
       lineage: {
-        meterSerial: w.lineage.meter_serial ?? null,
-        servicePointCode: w.lineage.service_point_code,
-        accountNumber: w.lineage.account_number,
-        premiseCode: w.lineage.premise_code,
-        hesVendor: w.lineage.hes_vendor,
-        hesEndpointKey: w.lineage.hes_endpoint_key,
-        hesDeviceId: w.lineage.hes_device_id,
-        substationId: w.lineage.substation_id,
-        feederId: w.lineage.feeder_id,
-        transformerId: w.lineage.transformer_id,
+        contextItems: w.lineage.context_items.map((item) => ({
+          key: item.key,
+          label: item.label,
+          value: item.value,
+          targetEntityKey: item.target_entity_key ?? null,
+          targetRecordId: item.target_record_id ?? null,
+          searchEntityKey: item.search_entity_key ?? null,
+          searchQuery: item.search_query ?? null,
+        })),
         rawEvent: w.lineage.raw_event ? mapRawEventLineage(w.lineage.raw_event) : null,
         batches: w.lineage.batches.map((b) => mapLineageBatch(b)),
         deliveries: w.lineage.deliveries.map((d) => mapLineageDelivery(d)),

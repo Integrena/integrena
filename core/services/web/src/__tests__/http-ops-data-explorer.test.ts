@@ -105,15 +105,35 @@ describe('HttpOpsCockpitRepository Data Explorer & Connection Entities', () => {
         ],
         data: { id: 'ig_mtr_01', meter_serial: 'M-100' },
         lineage: {
-          service_point_code: 'SP-100',
-          account_number: 'ACC-1001',
-          premise_code: 'PRM-100',
-          hes_vendor: 'landis_gyr',
-          hes_endpoint_key: 'lg-west-01',
-          hes_device_id: 'DEV-LG-100',
-          substation_id: 'SUB-01',
-          feeder_id: 'FDR-7',
-          transformer_id: 'TX-42',
+          context_items: [
+            {
+              key: 'service_point_code',
+              label: 'Service Point',
+              value: 'SP-100',
+              target_entity_key: 'service_points',
+              target_record_id: 'SP-100',
+              search_entity_key: null,
+              search_query: null,
+            },
+            {
+              key: 'hes_binding',
+              label: 'HES Binding',
+              value: 'landis_gyr (lg-west-01)',
+              target_entity_key: null,
+              target_record_id: null,
+              search_entity_key: null,
+              search_query: null,
+            },
+            {
+              key: 'feeder_id',
+              label: 'Feeder',
+              value: 'FDR-7',
+              target_entity_key: null,
+              target_record_id: null,
+              search_entity_key: 'meter_events',
+              search_query: 'FDR-7',
+            },
+          ],
           raw_event: {
             id: 'ig_raw_1',
             source_system: 'sap_isu',
@@ -171,8 +191,13 @@ describe('HttpOpsCockpitRepository Data Explorer & Connection Entities', () => {
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.value.recordId).toBe('ig_mtr_01');
-      expect(res.value.lineage.hesVendor).toBe('landis_gyr');
-      expect(res.value.lineage.feederId).toBe('FDR-7');
+      expect(res.value.lineage.contextItems.map((i) => i.key)).toEqual([
+        'service_point_code',
+        'hes_binding',
+        'feeder_id',
+      ]);
+      expect(res.value.lineage.contextItems[0]?.targetEntityKey).toBe('service_points');
+      expect(res.value.lineage.contextItems[2]?.searchQuery).toBe('FDR-7');
       expect(res.value.lineage.rawEvent?.id).toBe('ig_raw_1');
       expect(res.value.lineage.gemEntries[0]?.externalId).toBe('EQ-100');
       expect(res.value.lineage.batches[0]?.id).toBe('ig_bat_1');
@@ -196,15 +221,17 @@ describe('HttpOpsCockpitRepository Data Explorer & Connection Entities', () => {
           ],
           data: { id: 'ig_mtr_01', meter_serial: 'M-100' },
           lineage: {
-            service_point_code: 'SP-100',
-            account_number: null,
-            premise_code: null,
-            hes_vendor: null,
-            hes_endpoint_key: null,
-            hes_device_id: null,
-            substation_id: null,
-            feeder_id: null,
-            transformer_id: null,
+            context_items: [
+              {
+                key: 'service_point_code',
+                label: 'Service Point',
+                value: 'SP-100',
+                target_entity_key: 'service_points',
+                target_record_id: 'SP-100',
+                search_entity_key: null,
+                search_query: null,
+              },
+            ],
             raw_event: null,
             batches: [],
             deliveries: [],
@@ -278,6 +305,42 @@ describe('HttpOpsCockpitRepository Data Explorer & Connection Entities', () => {
     if (stopRes.ok) {
       expect(stopRes.value.canceledRunIds).toEqual(['ig_run_1']);
       expect(stopRes.value.scheduleCleared).toBe(true);
+    }
+  });
+
+  it('parses generic record detail responses when lineage is empty object', async () => {
+    const repo = makeRepo(async () =>
+      buildJsonResponse({
+        entity_key: 'obis_codes',
+        record_id: '1-0:1.8.0',
+        pii_masked: false,
+        columns: [
+          {
+            key: 'obis_code',
+            label: 'OBIS Code',
+            data_type: 'string',
+            primary: true,
+            pii: false,
+            filterable: true,
+            sortable: true,
+            hidden_by_default: false,
+          },
+        ],
+        data: { obis_code: '1-0:1.8.0', description: 'Active energy import (+A)' },
+        lineage: {},
+      }),
+    );
+
+    const res = await repo.getDataEntityRecordDetail('obis_codes', '1-0:1.8.0');
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.recordId).toBe('1-0:1.8.0');
+      expect(res.value.lineage.contextItems).toEqual([]);
+      expect(res.value.lineage.rawEvent).toBeNull();
+      expect(res.value.lineage.batches).toEqual([]);
+      expect(res.value.lineage.deliveries).toEqual([]);
+      expect(res.value.lineage.gemEntries).toEqual([]);
+      expect(res.value.lineage.traces).toEqual([]);
     }
   });
 });

@@ -22,7 +22,6 @@ class EnergyIdPrefix(StrEnum):
     METER_HES_BINDING = "ig_mhb"
     GRID_TOPOLOGY = "ig_gtp"
     POLICY = "ig_pol"
-    CALENDAR_EVENT = "ig_cal"
     DEVICE_COMMAND_BATCH = "ig_cmb"
     OBIS_CODE = "ig_obis"
     PROFILE_READ_BATCH = "ig_prb"

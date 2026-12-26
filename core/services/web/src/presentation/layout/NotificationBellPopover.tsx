@@ -16,7 +16,6 @@ import {
   ApiProblemBanner,
   type CockpitNavigateFn,
   mapOpsStatusTone,
-  parseCockpitDeepLink,
   stripSeverityPrefix,
 } from '../shared';
 
@@ -100,8 +99,7 @@ export function NotificationBellPopover({
                 type="button"
                 onClick={() => {
                   setBellOpen(false);
-                  const deepTarget = parseCockpitDeepLink(item.deepLinkPath);
-                  onNavigate(deepTarget ?? { to: '/notifications' });
+                  onNavigate({ to: '/notifications/$notificationId', notificationId: item.id });
                 }}
                 className={`flex w-full flex-col gap-0.5 px-3 py-2.5 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring ${
                   item.isRead ? 'opacity-70' : 'bg-accent/20'

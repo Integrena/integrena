@@ -1,4 +1,4 @@
-import { type ApiProblem, ok, type Result } from '@integrena/ui/network';
+import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
 import type {
   NotificationChannelValue,
   NotificationDeliveriesPage,
@@ -28,8 +28,9 @@ export class InMemoryNotificationsStore {
       body: 'Transformer TX-401 exceeded feeder outage threshold.',
       dedupKey: 'outage:FDR-NORTH-12',
       sourceService: 'energy.OutageEscalationSweepWorkflow',
+      traceId: 'ig_trc_outage_local_001',
       correlationId: 'outage-esc:FDR-NORTH-12',
-      deepLinkPath: '/explorer?entityKey=meter_events&q=FDR-NORTH-12',
+      deepLinkPath: '/workflows/outage-esc:FDR-NORTH-12',
       suppressedCount: 42,
       createdAt: '2026-12-11T06:36:00Z',
       isRead: false,
@@ -113,6 +114,22 @@ export class InMemoryNotificationsStore {
     const offset = params?.offset ?? 0;
     const limit = params?.limit ?? 50;
     return ok({ items: items.slice(offset, offset + limit), total, unreadCount: unread });
+  }
+
+  public async getNotificationInboxItem(
+    notificationId: string,
+  ): Promise<Result<NotificationInboxItem, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<NotificationInboxItem>();
+    if (forced) return forced;
+    const found = this.inboxData.find((n) => n.id === notificationId);
+    if (!found) {
+      return err({
+        status: 404,
+        code: 'NOT_FOUND',
+        message: `Notification '${notificationId}' was not found.`,
+      });
+    }
+    return ok(found);
   }
 
   public async getNotificationUnreadCount(): Promise<Result<number, ApiProblem>> {

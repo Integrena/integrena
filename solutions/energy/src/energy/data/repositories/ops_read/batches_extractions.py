@@ -52,6 +52,7 @@ def _build_batch_predicates(
     *,
     status: BatchStatus | str | None = None,
     hes_vendor: str | None = None,
+    trace_id: str | None = None,
     correlation_id: str | None = None,
     from_utc: datetime | None = None,
     to_utc: datetime | None = None,
@@ -63,6 +64,8 @@ def _build_batch_predicates(
             predicates.append(BatchManifestRecord.status == status_val)
     if hes_vendor and hes_vendor.strip():
         predicates.append(func.lower(BatchManifestRecord.hes_vendor) == hes_vendor.strip().lower())
+    if trace_id and trace_id.strip():
+        predicates.append(BatchManifestRecord.trace_id == trace_id.strip())
     if correlation_id and correlation_id.strip():
         predicates.append(BatchManifestRecord.correlation_id == correlation_id.strip())
     safe_from = require_aware_utc(from_utc, field_name="from_utc")
@@ -120,6 +123,7 @@ class _OpsBatchesExtractionsMixin(_OpsReadBase):
         *,
         status: BatchStatus | str | None = None,
         hes_vendor: str | None = None,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         from_utc: datetime | None = None,
         to_utc: datetime | None = None,
@@ -130,6 +134,7 @@ class _OpsBatchesExtractionsMixin(_OpsReadBase):
         predicates = _build_batch_predicates(
             status=status,
             hes_vendor=hes_vendor,
+            trace_id=trace_id,
             correlation_id=correlation_id,
             from_utc=from_utc,
             to_utc=to_utc,
@@ -149,6 +154,7 @@ class _OpsBatchesExtractionsMixin(_OpsReadBase):
         *,
         status: BatchStatus | str | None = None,
         hes_vendor: str | None = None,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         from_utc: datetime | None = None,
         to_utc: datetime | None = None,
@@ -156,6 +162,7 @@ class _OpsBatchesExtractionsMixin(_OpsReadBase):
         predicates = _build_batch_predicates(
             status=status,
             hes_vendor=hes_vendor,
+            trace_id=trace_id,
             correlation_id=correlation_id,
             from_utc=from_utc,
             to_utc=to_utc,

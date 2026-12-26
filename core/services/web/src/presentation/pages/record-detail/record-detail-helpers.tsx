@@ -3,15 +3,11 @@ import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpRight, Lock } from 'lucide-react';
 import React from 'react';
 import {
-  type DataEntityCatalogItem,
   type DataEntityRecordDetail,
+  type DataRecordContextItem,
   type DataRecordGemEntry,
 } from '../../../domain';
-import {
-  type CockpitNavigateFn,
-  findEntityKeyByPrimaryKey,
-  formatRecordValueNode,
-} from '../../shared';
+import { type CockpitNavigateFn, formatRecordValueNode } from '../../shared';
 
 export interface ReadOnlyGridEntry {
   readonly key: string;
@@ -64,94 +60,39 @@ export function buildRecordFieldItems(detail: DataEntityRecordDetail): readonly 
   return items;
 }
 
-function openCatalogRecord(
+function buildContextNavigationHandler(
+  item: DataRecordContextItem,
   onNavigate: CockpitNavigateFn,
-  entityKey: string | undefined,
-  recordId: string,
-): void {
-  onNavigate(
-    entityKey
-      ? { to: '/explorer/$entityKey/$recordId', entityKey, recordId }
-      : { to: '/lineage', q: recordId },
-  );
+): (() => void) | undefined {
+  if (item.targetEntityKey && item.targetRecordId) {
+    const entityKey = item.targetEntityKey;
+    const recordId = item.targetRecordId;
+    return () => onNavigate({ to: '/explorer/$entityKey/$recordId', entityKey, recordId });
+  }
+  if (item.searchEntityKey && item.searchQuery) {
+    const entityKey = item.searchEntityKey;
+    const q = item.searchQuery;
+    return () => onNavigate({ to: '/explorer', entityKey, q });
+  }
+  if (item.searchQuery) {
+    const q = item.searchQuery;
+    return () => onNavigate({ to: '/explorer', q });
+  }
+  return undefined;
 }
 
-export function buildCimContextItems(
+export function buildLinkedContextItems(
   detail: DataEntityRecordDetail,
   onNavigate: CockpitNavigateFn,
-  entities?: readonly DataEntityCatalogItem[],
 ): readonly ReadOnlyGridEntry[] {
-  const lin = detail.lineage;
-  const assetEntityKey = findEntityKeyByPrimaryKey(entities, 'meter_serial');
-  const servicePointEntityKey = findEntityKeyByPrimaryKey(entities, 'service_point_code');
-  const premiseEntityKey = findEntityKeyByPrimaryKey(entities, 'premise_code');
-  const accountEntityKey = findEntityKeyByPrimaryKey(entities, 'account_number');
-  const eventEntityKey = findEntityKeyByPrimaryKey(entities, 'external_event_id');
-  const isAssetRecord =
-    detail.entityKey === assetEntityKey ||
-    detail.columns.some((col) => col.primary && col.key === 'meter_serial');
-
-  const candidates: readonly {
-    readonly key: string;
-    readonly label: string;
-    readonly value: string | null;
-    readonly onOpen?: (val: string) => void;
-  }[] = [
-    {
-      key: 'meterSerial',
-      label: 'Meter Serial',
-      value: isAssetRecord ? null : (lin.meterSerial ?? null),
-      onOpen: (val) => openCatalogRecord(onNavigate, assetEntityKey, val),
-    },
-    {
-      key: 'servicePointCode',
-      label: 'Service Point',
-      value: lin.servicePointCode,
-      onOpen: (val) => openCatalogRecord(onNavigate, servicePointEntityKey, val),
-    },
-    {
-      key: 'premiseCode',
-      label: 'Premise Code',
-      value: lin.premiseCode,
-      onOpen: (val) => openCatalogRecord(onNavigate, premiseEntityKey, val),
-    },
-    {
-      key: 'accountNumber',
-      label: 'Account Number',
-      value: lin.accountNumber,
-      onOpen: (val) => openCatalogRecord(onNavigate, accountEntityKey, val),
-    },
-    {
-      key: 'hesBinding',
-      label: 'HES Binding',
-      value: lin.hesVendor
-        ? `${lin.hesVendor}${lin.hesEndpointKey ? ` (${lin.hesEndpointKey})` : ''}`
-        : null,
-    },
-    { key: 'hesDeviceId', label: 'HES Device ID', value: lin.hesDeviceId },
-    { key: 'substationId', label: 'Substation', value: lin.substationId },
-    {
-      key: 'feederId',
-      label: 'Feeder',
-      value: lin.feederId,
-      onOpen: (val) =>
-        onNavigate(
-          eventEntityKey
-            ? { to: '/explorer', entityKey: eventEntityKey, q: val }
-            : { to: '/explorer', q: val },
-        ),
-    },
-    { key: 'transformerId', label: 'Transformer', value: lin.transformerId },
-  ];
-
-  return candidates.flatMap((c) => {
-    if (c.value === null || c.value.trim().length === 0) return [];
-    const val = c.value;
-    const onOpen = c.onOpen;
+  return detail.lineage.contextItems.flatMap((item) => {
+    const val = item.value.trim();
+    if (val.length === 0) return [];
+    const onOpen = buildContextNavigationHandler(item, onNavigate);
     return [
       {
-        key: c.key,
-        label: c.label,
+        key: item.key,
+        label: item.label,
         value: (
           <div className="inline-flex items-center gap-1">
             <CopyableIdPill value={val} />
@@ -160,8 +101,8 @@ export function buildCimContextItems(
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                aria-label={`Open ${c.label} ${val}`}
-                onClick={() => onOpen(val)}
+                aria-label={`Open ${item.label} ${val}`}
+                onClick={onOpen}
               >
                 <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
               </Button>
@@ -224,9 +165,9 @@ export function resolveRecordFallbackMeta(
         : null;
 
   const fallbackSourceSystem =
-    typeof detail?.data['hes_vendor'] === 'string'
-      ? detail.data['hes_vendor']
-      : (detail?.lineage.hesVendor ?? null);
+    typeof detail?.data['source_system'] === 'string'
+      ? detail.data['source_system']
+      : (detail?.lineage.rawEvent?.sourceSystem ?? null);
 
   const fallbackReceivedAtUtc =
     typeof detail?.data['detected_at_utc'] === 'string'
@@ -235,19 +176,10 @@ export function resolveRecordFallbackMeta(
         ? detail.data['created_at_utc']
         : null;
 
-  const externalRecordKey =
-    typeof detail?.data['external_event_id'] === 'string'
-      ? detail.data['external_event_id']
-      : typeof detail?.data['external_order_id'] === 'string'
-        ? detail.data['external_order_id']
-        : typeof detail?.data['external_work_order_id'] === 'string'
-          ? detail.data['external_work_order_id']
-          : displayTitle;
-
   return {
     lifecycleBadgeValue,
     fallbackSourceSystem,
     fallbackReceivedAtUtc,
-    externalRecordKey,
+    externalRecordKey: displayTitle,
   };
 }

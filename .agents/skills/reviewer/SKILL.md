@@ -82,6 +82,7 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 ### Typing, Error Handling & Observability (MAJOR)
 - Reject `# type: ignore`, `typing.Any`, `getattr()` masking, `__dict__` reflection, `assert` in production code (`S101`), bare `except Exception:`, silently discarded `Result[T, E]` return values, missing TOCTOU delete checks, raw `datetime.now()` in domain/use cases, missing `UNSET` vs `None` handling on partial `PUT`/`PATCH` routes, upstream `401`/`403` leakage (must isolate as `UpstreamFailureError`), mismatched wire vs. audit `http_status_code`, exceptions for expected domain outcomes (must use `Result[T, E]`), global `# ruff: noqa`, or unjustified inline `# noqa`.
 - Reject stdlib `import logging`, `print()`, f-strings in log messages, `logger.warning()` for actual errors/security violations, missing `logger.exception(...)` in `except` blocks, or un-scrubbed credentials/PII/upstream error strings in logs or DB columns.
+- Reject overloading `correlation_id` as Integrena's internal trace ID, omitting `trace_id` from end-to-end flow tracing, or masking infrastructure errors with silent fallbacks instead of Trace-Primary first-class error handling (`trace_id` = Integrena's internal end-to-end ID; `correlation_id` = external app's ID, or our `trace_id` sent outbound as the downstream peer's correlation ID).
 - Verify actionable `remediation_hint` on every domain/quarantine error and frontend 4-state resilience (Loading/Empty/Error/Data) + WCAG 2.1 AA accessibility.
 
 ### 5-Layer Hexagonal Testing Pyramid Rigor (MAJOR)

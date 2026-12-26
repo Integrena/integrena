@@ -92,12 +92,20 @@ class RawEventAuditRecord(Base):
             text("id DESC"),
             postgresql_where=text("correlation_id IS NOT NULL"),
         ),
+        Index(
+            "ix_raw_event_audit_trace_received_id",
+            "trace_id",
+            text("received_at_utc DESC"),
+            text("id DESC"),
+            postgresql_where=text("trace_id IS NOT NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     source_system: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     event_type: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     external_dedup_key: Mapped[str | None] = mapped_column(String(256))
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     payload_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     payload_bytes: Mapped[int] = mapped_column(

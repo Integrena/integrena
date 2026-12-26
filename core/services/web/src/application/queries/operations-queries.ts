@@ -2,8 +2,6 @@ import { type PlatformResultQueryView } from '@integrena/ui/network';
 import {
   type AuditLogItem,
   type BatchManifest,
-  type DeliveryLedgerDetail,
-  type DeliveryLedgerItem,
   type ExtractionJob,
   type ExtractionJobDetail,
   ExtractionJobStatus,
@@ -18,7 +16,6 @@ import type {
   GetRawSnippetParams,
   ListAuditLogParams,
   ListBatchesParams,
-  ListDeliveriesParams,
   ListExtractionsParams,
   ListQuarantineParams,
 } from '../../ports';
@@ -118,29 +115,6 @@ export function useExtractionDetail(
       current?.ok && current.value.job.status === ExtractionJobStatus.RUNNING
         ? ACTIVE_EXTRACTION_POLL_MS
         : false,
-  });
-}
-
-export function useDeliveries(
-  params?: ListDeliveriesParams,
-): PlatformResultQueryView<OpsPage<DeliveryLedgerItem>> {
-  return useScopedResultQuery({
-    queryKey: (orgUnitId, subject) => opsQueryKeys.deliveries(orgUnitId, subject, params),
-    queryFn: (repo, signal) => repo.listDeliveries(params, signal),
-    staleMs: 15_000,
-    keepPrevious: true,
-  });
-}
-
-export function useDeliveryDetail(
-  deliveryId: string,
-): PlatformResultQueryView<DeliveryLedgerDetail> {
-  const cleanId = deliveryId.trim();
-  return useScopedResultQuery({
-    enabled: cleanId.length > 0,
-    queryKey: (orgUnitId, subject) => opsQueryKeys.deliveryDetail(orgUnitId, subject, cleanId),
-    queryFn: (repo, signal) => repo.getDeliveryDetail(cleanId, signal),
-    staleMs: 10_000,
   });
 }
 

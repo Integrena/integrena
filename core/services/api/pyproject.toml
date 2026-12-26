@@ -20,6 +20,7 @@ dependencies = [
     "delivery-ledger",
     "webhooks",
     "policies",
+    "calendars",
     "connectors",
     "runtime[api]",
     "http-api",
@@ -47,6 +48,7 @@ correlation = { workspace = true }
 delivery-ledger = { workspace = true }
 webhooks = { workspace = true }
 policies = { workspace = true }
+calendars = { workspace = true }
 connectors = { workspace = true }
 runtime = { workspace = true }
 http-api = { workspace = true }

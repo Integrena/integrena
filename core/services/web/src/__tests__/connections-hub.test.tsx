@@ -13,9 +13,9 @@ describe('Connections Hub & Create Connection', () => {
     expect(screen.getByText('Oracle Utilities Meter Data Management')).toBeInTheDocument();
 
     const user = userEvent.setup();
-    const connectButtons = screen.getAllByRole('button', { name: /Connect|Add Another/ });
-    expect(connectButtons.length).toBeGreaterThanOrEqual(2);
-    await user.click(connectButtons[0]!);
+    const connectCards = screen.getAllByRole('button', { name: /Connect|Add another/i });
+    expect(connectCards.length).toBeGreaterThanOrEqual(2);
+    await user.click(connectCards[0]!);
     expect(onNavigate).toHaveBeenCalledWith({ to: '/connections/new', vendor: 'landis_gyr' });
 
     await user.click(screen.getByRole('tab', { name: /Active Connections/ }));

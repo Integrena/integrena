@@ -7,7 +7,7 @@ const INTEGRENA_LOGO_HEIGHT = 90;
 export type IntegrenaBrandLockupSize = 'sidebar' | 'auth';
 
 const LOCKUP_WIDTH_CLASS: Record<IntegrenaBrandLockupSize, string> = {
-  sidebar: 'w-[160px]',
+  sidebar: 'w-[132px]',
   auth: 'w-[184px]',
 };
 

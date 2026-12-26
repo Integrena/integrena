@@ -30,7 +30,6 @@ _ENERGY_TABLES: frozenset[str] = frozenset(
         "service_points",
         "meter_hes_bindings",
         "grid_topology",
-        "utility_calendar_events",
         "device_command_batches",
         "device_commands",
         "obis_code_definitions",

@@ -1,5 +1,4 @@
 import {
-  Button,
   DataTable,
   FormSection,
   LineageTree,
@@ -10,39 +9,34 @@ import {
   type TraceEventTimelineItem,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, Package, Send } from 'lucide-react';
+import { Package, Send } from 'lucide-react';
 import React from 'react';
 import type {
   LineageBatchSummary,
   LineageDeliverySummary,
   LineageSearchResult,
 } from '../../../domain';
-import type { CockpitNavigateFn } from '../../shared';
 
 export interface LineageTraceSectionsProps {
   readonly result: LineageSearchResult;
   readonly submittedQuery: string;
-  readonly verifiedCorrelationId: string | null;
   readonly primaryTraceId: string | null;
   readonly batchColumns: readonly ColumnDef<LineageBatchSummary, unknown>[];
   readonly deliveryColumns: readonly ColumnDef<LineageDeliverySummary, unknown>[];
   readonly replayTreeNodes: readonly LineageTreeNode[];
   readonly traceTimelineItems: readonly TraceEventTimelineItem[];
   readonly onSelectTrace: (traceId: string) => void;
-  readonly onNavigate?: CockpitNavigateFn;
 }
 
 export function LineageTraceSections({
   result,
   submittedQuery,
-  verifiedCorrelationId,
   primaryTraceId,
   batchColumns,
   deliveryColumns,
   replayTreeNodes,
   traceTimelineItems,
   onSelectTrace,
-  onNavigate,
 }: LineageTraceSectionsProps): React.JSX.Element {
   return (
     <>
@@ -59,23 +53,7 @@ export function LineageTraceSections({
         />
       </FormSection>
 
-      <FormSection
-        title={`Stage 3 — Outbound Deliveries (${result.deliveries.length})`}
-        actions={
-          onNavigate && verifiedCorrelationId ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              onClick={() => onNavigate({ to: '/deliveries', correlationId: verifiedCorrelationId })}
-              className="gap-1"
-            >
-              <span>Open Delivery Ledger</span>
-              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-            </Button>
-          ) : undefined
-        }
-      >
+      <FormSection title={`Stage 3 — Outbound Deliveries (${result.deliveries.length})`}>
         <DataTable
           variant="grid"
           maxHeight="none"

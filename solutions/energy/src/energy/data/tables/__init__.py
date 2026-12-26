@@ -23,7 +23,6 @@ from energy.data.tables._obis import ObisCodeDefinitionRecord
 from energy.data.tables._orders_grid import (
     GridTopologyRecord,
     ServiceOrderRecord,
-    UtilityCalendarEventRecord,
     WorkOrderRecord,
 )
 from energy.data.tables._profile_reads import (
@@ -53,7 +52,6 @@ __all__ = [
     "ProfileReadCommandRecord",
     "ServiceOrderRecord",
     "ServicePointRecord",
-    "UtilityCalendarEventRecord",
     "WorkOrderRecord",
     "register_tables",
 ]

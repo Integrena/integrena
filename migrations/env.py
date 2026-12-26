@@ -13,6 +13,7 @@ from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
 import audit.models  # noqa: F401  # Registers audit_log & raw_event_audit on Base.metadata
+import calendars.models  # noqa: F401  # Registers operational_calendar_events on Base.metadata
 import connections.models  # noqa: F401  # Registers connections, entities, sync_runs & oauth tokens on Base.metadata
 import correlation.models  # noqa: F401  # Registers platform_workflow_correlations on Base.metadata
 import delivery_ledger.models  # noqa: F401  # Registers delivery_ledger on Base.metadata

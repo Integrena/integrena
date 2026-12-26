@@ -72,9 +72,6 @@ export function useReplayExtractionSlice() {
           queryKey: opsQueryKeys.quarantinePrefix(scopeOu, scopeSub),
         });
         void queryClient.invalidateQueries({
-          queryKey: opsQueryKeys.deliveriesPrefix(scopeOu, scopeSub),
-        });
-        void queryClient.invalidateQueries({
           queryKey: opsQueryKeys.workflowsPrefix(scopeOu, scopeSub),
         });
         void queryClient.invalidateQueries({
@@ -131,9 +128,6 @@ export function useReplayDelivery() {
             ? `Idempotent replay matched (${result.value.replayId})`
             : `Delivery replay triggered (Audit: ${result.value.auditLogId})`,
         );
-        void queryClient.invalidateQueries({
-          queryKey: opsQueryKeys.deliveriesPrefix(scopeOu, scopeSub),
-        });
         void queryClient.invalidateQueries({
           queryKey: opsQueryKeys.batchesPrefix(scopeOu, scopeSub),
         });

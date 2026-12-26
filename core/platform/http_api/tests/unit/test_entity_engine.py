@@ -36,6 +36,7 @@ from runtime.entity_specs import (
     OrphanCheckRule,
     PiiMaskStrategy,
 )
+from runtime.read_model_contracts import empty_record_lineage_dict
 from seedwork import DomainError, JsonDict, OpsPage, Result
 
 _NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -316,7 +317,7 @@ async def test_platform_entity_catalog_lists_audits_unmasked_records() -> None:
     detail = detail_res.unwrap()
     assert detail.pii_masked is True
     assert detail.data["full_name"] == "A*** L***"
-    assert detail.lineage == {}
+    assert detail.lineage == empty_record_lineage_dict()
 
     orphan_res = await svc.get_orphan_quality_report()
     assert orphan_res.is_ok

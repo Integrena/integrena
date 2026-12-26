@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { DiagnosisSeverity } from '../../../domain';
 import {
   BatchStatusSchema,
-  DeliveryStatusSchema,
   ExtractionJobStatusSchema,
   ExtractionSliceStatusSchema,
   LineageBatchSummaryWireSchema,
@@ -169,40 +168,6 @@ export const SliceReplayWireSchema = z.object({
   slice_id: z.string(),
   replay_workflow_id: z.string(),
   audit_log_id: z.string(),
-});
-
-export const DeliveryLedgerWireSchema = z.object({
-  id: z.string(),
-  idempotency_key: z.string(),
-  target_system: z.string(),
-  transport: z.string(),
-  entity_type: z.string().nullable(),
-  entity_id: z.string().nullable(),
-  contains_pii: z.boolean(),
-  correlation_id: z.string().nullable(),
-  status: DeliveryStatusSchema,
-  attempt_count: z.number(),
-  http_status_code: z.number().nullable(),
-  external_ack_id: z.string().nullable(),
-  payload_sha256: z.string(),
-  outbound_payload_uri: z.string().nullable(),
-  error_code: z.string().nullable(),
-  error_detail: z.string().nullable(),
-  record_count: z.number(),
-  created_at_utc: z.string(),
-  delivered_at_utc: z.string().nullable(),
-});
-
-export const DeliveryDetailWireSchema = DeliveryLedgerWireSchema.extend({
-  updated_at_utc: z.string().nullable().optional(),
-  request_payload_json: z.record(z.string(), z.unknown()).nullable().optional(),
-  response_payload_json: z.record(z.string(), z.unknown()).nullable().optional(),
-  workflow_id: z.string().nullable().optional(),
-});
-
-export const DeliveriesListWireSchema = z.object({
-  items: z.array(DeliveryLedgerWireSchema),
-  total_count: z.number(),
 });
 
 export const DeliveryReplayWireSchema = z.object({

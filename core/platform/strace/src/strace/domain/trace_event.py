@@ -6,9 +6,16 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from seedwork import AggregateRoot, JsonDict, ReadOnlyJsonValue, freeze_json_mapping
+from seedwork import (
+    TRACE_ID_PREFIX as TRACE_ID_PREFIX,
+)
+from seedwork import (
+    AggregateRoot,
+    JsonDict,
+    ReadOnlyJsonValue,
+    freeze_json_mapping,
+)
 
-TRACE_ID_PREFIX = "ig_trc"
 TRACE_EVENT_ID_PREFIX = "ig_tev"
 
 

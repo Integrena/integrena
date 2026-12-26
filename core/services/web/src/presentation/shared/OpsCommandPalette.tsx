@@ -12,12 +12,13 @@ import {
   AlertTriangle,
   Bell,
   Cable,
+  CalendarDays,
   Database,
   FileSearch,
   Layers,
   Package,
+  Scale,
   Search,
-  Send,
   ShieldCheck,
   Workflow,
 } from 'lucide-react';
@@ -176,11 +177,18 @@ export function OpsCommandPalette({
             <span>Quarantine Workbench</span>
           </CommandItem>
           <CommandItem
-            value="outbound deliveries ledger"
-            onSelect={() => closeAndNavigate({ to: '/deliveries' })}
+            value="policies rules governance"
+            onSelect={() => closeAndNavigate({ to: '/policies' })}
           >
-            <Send aria-hidden="true" className="h-4 w-4" />
-            <span>Outbound Delivery Ledger</span>
+            <Scale aria-hidden="true" className="h-4 w-4" />
+            <span>Policies</span>
+          </CommandItem>
+          <CommandItem
+            value="calendar holidays moratoriums blackouts"
+            onSelect={() => closeAndNavigate({ to: '/calendar' })}
+          >
+            <CalendarDays aria-hidden="true" className="h-4 w-4" />
+            <span>Operational Calendar</span>
           </CommandItem>
           <CommandItem
             value="connections certificates catalog"

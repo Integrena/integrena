@@ -34,6 +34,7 @@ class _OpsOrdersMixin(_OpsReadBase):
                     ServiceOrderRecord.external_order_id == clean,
                     ServiceOrderRecord.service_point_id == clean,
                     ServiceOrderRecord.meter_serial == clean,
+                    ServiceOrderRecord.trace_id == clean,
                     ServiceOrderRecord.correlation_id == clean,
                 )
             )
@@ -58,6 +59,7 @@ class _OpsOrdersMixin(_OpsReadBase):
                     WorkOrderRecord.external_work_order_id == clean,
                     WorkOrderRecord.service_point_id == clean,
                     WorkOrderRecord.meter_serial == clean,
+                    WorkOrderRecord.trace_id == clean,
                     WorkOrderRecord.correlation_id == clean,
                 )
             )

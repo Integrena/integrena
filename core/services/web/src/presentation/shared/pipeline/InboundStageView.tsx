@@ -158,8 +158,17 @@ export function InboundStageView({
               ),
             },
             {
+              key: 'traceId',
+              label: 'Trace ID',
+              value: rawEvent.traceId ? (
+                <CopyableIdPill value={rawEvent.traceId} truncateLength={26} />
+              ) : (
+                <span className="text-xs text-muted-foreground">—</span>
+              ),
+            },
+            {
               key: 'correlationId',
-              label: 'Correlation / Batch ID',
+              label: 'External Correlation ID',
               value: rawEvent.correlationId ? (
                 <CopyableIdPill value={rawEvent.correlationId} truncateLength={26} />
               ) : (

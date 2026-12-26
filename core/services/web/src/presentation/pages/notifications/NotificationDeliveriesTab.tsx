@@ -110,6 +110,8 @@ export function NotificationDeliveriesTab({
 
       <DataTable
         variant="grid"
+        density="comfortable"
+        enableRowSelection
         columns={columns}
         data={deliveries}
         getRowId={(d) => d.id}
@@ -126,7 +128,7 @@ export function NotificationDeliveriesTab({
           <div className="flex flex-wrap items-center gap-2">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger
-                className="h-9 w-36 text-xs"
+                className="h-8 w-36 text-xs"
                 aria-label="Filter deliveries by status"
               >
                 <SelectValue />
@@ -140,7 +142,7 @@ export function NotificationDeliveriesTab({
             </Select>
             <Select value={channelFilter} onValueChange={setChannelFilter}>
               <SelectTrigger
-                className="h-9 w-40 text-xs"
+                className="h-8 w-40 text-xs"
                 aria-label="Filter deliveries by channel"
               >
                 <SelectValue />

@@ -113,9 +113,17 @@ async def _build_device_command_batch_context(
     raw_event = (
         await raw_repo.get_by_id(cmd_batch.raw_event_id)
         if cmd_batch.raw_event_id
-        else await raw_repo.get_by_correlation_id(fallback_corr_id)
+        else (
+            await raw_repo.get_by_trace_id(cmd_batch.trace_id)
+            if cmd_batch.trace_id
+            else await raw_repo.get_by_correlation_id(fallback_corr_id)
+        )
     )
     query_keys = [cmd_batch.id, clean_wf]
+    if cmd_batch.trace_id:
+        query_keys.append(cmd_batch.trace_id)
+    if raw_event is not None and raw_event.trace_id:
+        query_keys.append(raw_event.trace_id)
     if raw_event is not None and raw_event.correlation_id:
         query_keys.append(raw_event.correlation_id)
     candidate_deliveries = await delivery_repo.find_matching_queries(tuple(query_keys), limit=100)
@@ -163,12 +171,18 @@ async def _build_device_command_batch_context(
         )
         for cmd in commands
     )
+    effective_trace = (
+        cmd_batch.trace_id
+        or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
+        or next((d.trace_id for d in deliveries if d.trace_id), None)
+    )
     effective_corr = (
         raw_event.correlation_id
         if raw_event is not None and raw_event.correlation_id
         else fallback_corr_id
     )
     return WorkflowPipelineContext(
+        trace_id=effective_trace,
         correlation_id=effective_corr,
         raw_event=raw_event,
         deliveries=deliveries,
@@ -200,16 +214,81 @@ class EnergyWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
         )
         async with self._db_provider.read_only_snapshot_session() as session:
             ops_repo = SqlAlchemyOpsReadRepository(session)
+            delivery_repo = SqlAlchemyDeliveryLedgerRepository(session)
+            raw_repo = SqlAlchemyRawEventAuditRepository(session)
             cmd_batch = await ops_repo.get_device_command_batch_by_workflow_id(clean_wf)
-            if cmd_batch is None:
+            if cmd_batch is not None:
+                return await _build_device_command_batch_context(
+                    ops_repo=ops_repo,
+                    delivery_repo=delivery_repo,
+                    raw_repo=raw_repo,
+                    cmd_batch=cmd_batch,
+                    clean_wf=clean_wf,
+                    fallback_corr_id=fallback_corr,
+                )
+            matched_events = tuple(
+                ev
+                for ev in await ops_repo.find_meter_events_matching(
+                    clean_wf, limit=MAX_WORKFLOW_BATCH_RECORDS
+                )
+                if ev.escalation_group_workflow_id == clean_wf
+            )
+            if not matched_events:
                 return None
-            return await _build_device_command_batch_context(
-                ops_repo=ops_repo,
-                delivery_repo=SqlAlchemyDeliveryLedgerRepository(session),
-                raw_repo=SqlAlchemyRawEventAuditRepository(session),
-                cmd_batch=cmd_batch,
-                clean_wf=clean_wf,
-                fallback_corr_id=fallback_corr,
+            event_trace_id = next(
+                (ev.trace_id for ev in matched_events if ev.trace_id and ev.trace_id.strip()),
+                None,
+            )
+            raw_event = (
+                await raw_repo.get_by_trace_id(event_trace_id)
+                if event_trace_id
+                else await raw_repo.get_by_trace_id(clean_wf)
+            )
+            if raw_event is None:
+                raw_event = await raw_repo.get_by_correlation_id(clean_wf)
+            query_keys: list[str] = [clean_wf]
+            if event_trace_id and event_trace_id != clean_wf:
+                query_keys.append(event_trace_id)
+            if fallback_corr and fallback_corr != clean_wf:
+                query_keys.append(fallback_corr)
+            if raw_event is not None and raw_event.trace_id:
+                query_keys.append(raw_event.trace_id)
+            deliveries = tuple(
+                await delivery_repo.find_matching_queries(tuple(query_keys), limit=50)
+            )
+            dlv_status = deliveries[0].status.value if deliveries else None
+            ev_records = tuple(
+                WorkflowPipelineBatchRecord(
+                    entity_key=EnergyEntity.METER_EVENT.explorer_key,
+                    record_id=ev.id,
+                    display_key=ev.external_event_id,
+                    secondary_key=ev.meter_serial,
+                    summary=" · ".join(
+                        p
+                        for p in (
+                            ev.severity.value,
+                            ev.feeder_id or "",
+                            ev.transformer_id or "",
+                        )
+                        if p
+                    )
+                    or None,
+                    status=ev.status.value,
+                    delivery_status=dlv_status,
+                )
+                for ev in matched_events
+            )
+            resolved_trace = (
+                event_trace_id
+                or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
+                or next((d.trace_id for d in deliveries if d.trace_id), None)
+            )
+            return WorkflowPipelineContext(
+                trace_id=resolved_trace,
+                correlation_id=clean_wf,
+                raw_event=raw_event,
+                deliveries=deliveries,
+                batch_records=ev_records,
             )
 
     def extract_batch_records(

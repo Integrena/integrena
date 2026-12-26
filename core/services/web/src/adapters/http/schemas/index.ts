@@ -5,4 +5,5 @@ export * from './connections';
 export * from './workflows';
 export * from './notifications';
 export * from './policies';
+export * from './calendar';
 export * from './webhooks';

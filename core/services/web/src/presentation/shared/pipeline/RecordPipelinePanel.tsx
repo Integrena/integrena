@@ -35,7 +35,6 @@ export interface RecordPipelinePanelProps {
   readonly fallbackSourceSystem?: string | null;
   readonly fallbackReceivedAtUtc?: string | null;
   readonly showOpenBatchButton?: boolean;
-  readonly showOpenDeliveryLink?: boolean;
   readonly canReplay?: boolean;
   readonly onReplayDelivery?: (delivery: LineageDeliverySummary) => void;
   readonly onNavigate: CockpitNavigateFn;
@@ -124,7 +123,6 @@ export function RecordPipelinePanel({
   fallbackSourceSystem,
   fallbackReceivedAtUtc,
   showOpenBatchButton = false,
-  showOpenDeliveryLink = true,
   canReplay = false,
   onReplayDelivery,
   onNavigate,
@@ -239,10 +237,8 @@ export function RecordPipelinePanel({
             deliveries={deliveries}
             recordFocusId={recordFocusId}
             recordFocusExternalId={recordFocusExternalId}
-            showOpenDeliveryLink={showOpenDeliveryLink}
             canReplay={canReplay}
             onReplayDelivery={onReplayDelivery}
-            onNavigate={onNavigate}
           />
         ) : null}
       </div>

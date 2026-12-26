@@ -108,6 +108,7 @@ class ExtractionJob:
     failed_slices: int
     status: ExtractionJobStatus
     created_at_utc: datetime
+    trace_id: str | None = None
     completed_at_utc: datetime | None = None
 
 

@@ -22,10 +22,10 @@ const TONE_CARD_CLASSES: Readonly<Record<StatCardTone, string>> = {
 };
 
 const TONE_ICON_CLASSES: Readonly<Record<StatCardTone, string>> = {
-  default: 'bg-muted text-muted-foreground group-hover:text-foreground',
-  healthy: 'bg-muted text-status-healthy-fg',
-  warning: 'bg-muted text-status-warning-fg',
-  critical: 'bg-muted text-status-critical-fg',
+  default: 'bg-accent text-accent-foreground',
+  healthy: 'bg-status-healthy-bg text-status-healthy-fg',
+  warning: 'bg-status-warning-bg text-status-warning-fg',
+  critical: 'bg-status-critical-bg text-status-critical-fg',
 };
 
 export function StatCard({
@@ -70,18 +70,18 @@ export function StatCard({
       onClick={handleClick}
       onKeyDown={handleKeyDown}
       className={cn(
-        'group relative overflow-hidden transition-colors hover:border-foreground/20',
+        'group relative overflow-hidden transition-all duration-150 hover:border-border hover:shadow-md',
         TONE_CARD_CLASSES[tone],
         onClick &&
           'cursor-pointer focus-visible:ring-1 focus-visible:ring-ring focus-visible:outline-none',
         className,
       )}
     >
-      <CardContent className="flex items-center gap-3 p-4">
+      <CardContent className="flex items-center gap-3.5 p-4">
         {icon ? (
           <div
             className={cn(
-              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:size-4.5',
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg transition-colors [&_svg]:size-4',
               TONE_ICON_CLASSES[tone],
             )}
           >
@@ -90,7 +90,7 @@ export function StatCard({
         ) : null}
         <div className="min-w-0 flex-1">
           <div className="truncate text-xs font-medium text-muted-foreground">{title}</div>
-          <div className="mt-0.5 text-2xl font-semibold leading-tight tracking-tight text-foreground tabular-nums">
+          <div className="mt-0.5 text-xl font-semibold leading-tight tracking-tight text-foreground tabular-nums">
             {value}
           </div>
           {subtitle ? (

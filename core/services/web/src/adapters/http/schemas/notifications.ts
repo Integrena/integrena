@@ -38,26 +38,27 @@ const NotificationDeliveryStatusSchema = z.enum([
   NotificationDeliveryStatus.FAILED,
 ]);
 
+export const NotificationInboxItemWireSchema = z.object({
+  id: z.string(),
+  event_type: z.string(),
+  category: AlertCategorySchema,
+  severity: NotificationSeveritySchema,
+  title: z.string(),
+  body: z.string(),
+  dedup_key: z.string(),
+  source_service: z.string(),
+  trace_id: z.string().nullable().optional(),
+  correlation_id: z.string().nullable(),
+  deep_link_path: z.string().nullable(),
+  suppressed_count: z.number(),
+  created_at: z.string(),
+  is_read: z.boolean(),
+  read_at: z.string().nullable(),
+  acknowledged_at: z.string().nullable(),
+});
+
 export const NotificationInboxListWireSchema = z.object({
-  items: z.array(
-    z.object({
-      id: z.string(),
-      event_type: z.string(),
-      category: AlertCategorySchema,
-      severity: NotificationSeveritySchema,
-      title: z.string(),
-      body: z.string(),
-      dedup_key: z.string(),
-      source_service: z.string(),
-      correlation_id: z.string().nullable(),
-      deep_link_path: z.string().nullable(),
-      suppressed_count: z.number(),
-      created_at: z.string(),
-      is_read: z.boolean(),
-      read_at: z.string().nullable(),
-      acknowledged_at: z.string().nullable(),
-    }),
-  ),
+  items: z.array(NotificationInboxItemWireSchema),
   total: z.number(),
   unread_count: z.number(),
 });

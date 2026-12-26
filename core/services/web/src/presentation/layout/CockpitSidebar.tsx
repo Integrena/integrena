@@ -1,10 +1,12 @@
 import { Badge } from '@integrena/ui';
 import {
+  AlertTriangle,
   Bell,
   Cable,
+  CalendarDays,
   Database,
   LayoutDashboard,
-  Send,
+  Scale,
   ShieldCheck,
   Workflow,
 } from 'lucide-react';
@@ -29,13 +31,7 @@ export interface CockpitNavGroup {
   readonly items: readonly CockpitNavItem[];
 }
 
-const DATA_WORKSPACE_PREFIXES = [
-  '/explorer',
-  '/batches',
-  '/extractions',
-  '/quarantine',
-  '/lineage',
-] as const;
+const DATA_WORKSPACE_PREFIXES = ['/explorer', '/batches', '/extractions', '/lineage'] as const;
 
 export function buildCockpitNavGroups(options: {
   readonly unreadCount: number;
@@ -77,15 +73,25 @@ export function buildCockpitNavGroups(options: {
           icon: <Database aria-hidden="true" className="h-4 w-4" />,
           matchPrefixes: DATA_WORKSPACE_PREFIXES,
         },
+        {
+          target: { to: '/quarantine' },
+          label: 'Quarantine',
+          icon: <AlertTriangle aria-hidden="true" className="h-4 w-4" />,
+        },
       ],
     },
     {
       heading: 'Operations',
       items: [
         {
-          target: { to: '/deliveries' },
-          label: 'Deliveries',
-          icon: <Send aria-hidden="true" className="h-4 w-4" />,
+          target: { to: '/policies' },
+          label: 'Policies',
+          icon: <Scale aria-hidden="true" className="h-4 w-4" />,
+        },
+        {
+          target: { to: '/calendar' },
+          label: 'Calendar',
+          icon: <CalendarDays aria-hidden="true" className="h-4 w-4" />,
         },
         {
           target: { to: '/audit-log' },
@@ -150,8 +156,8 @@ export function CockpitSidebarNav({
           return null;
         }
         return (
-          <div key={group.heading} className="space-y-1">
-            <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground/75">
+          <div key={group.heading} className="space-y-0.5">
+            <div className="px-2.5 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground/75">
               {group.heading}
             </div>
             {visibleItems.map((item) => {
@@ -163,18 +169,29 @@ export function CockpitSidebarNav({
                   href={href}
                   aria-current={active ? 'page' : undefined}
                   onClick={(event) => handleLinkClick(event, item.target)}
-                  className={`flex w-full items-center justify-between gap-2.5 rounded-md px-3 py-2 text-left text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
+                  className={`group relative flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
                     active
-                      ? 'bg-sidebar-accent font-semibold text-sidebar-accent-foreground'
-                      : 'text-sidebar-foreground/80 hover:bg-muted/70 hover:text-foreground'
+                      ? 'bg-primary/20 font-semibold text-brand-ink before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary'
+                      : 'font-normal text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
                   }`}
                 >
                   <span className="flex min-w-0 items-center gap-2.5">
-                    {item.icon}
+                    <span
+                      className={
+                        active
+                          ? 'text-primary'
+                          : 'text-muted-foreground/85 transition-colors group-hover:text-foreground'
+                      }
+                    >
+                      {item.icon}
+                    </span>
                     <span className="truncate">{item.label}</span>
                   </span>
                   {item.badgeCount !== undefined ? (
-                    <Badge variant="destructive" className="h-5 min-w-5 justify-center px-1.5 text-xs">
+                    <Badge
+                      variant="destructive"
+                      className="h-4.5 min-w-4.5 shrink-0 justify-center rounded-full px-1.5 text-[0.6875rem]"
+                    >
                       {item.badgeCount > 99 ? '99+' : item.badgeCount}
                     </Badge>
                   ) : null}

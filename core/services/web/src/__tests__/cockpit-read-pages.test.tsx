@@ -8,7 +8,6 @@ import {
   buildQuarantineCsv,
   ConnectionsHealthPage,
   DataExplorerPage,
-  DeliveriesPage,
   ExtractionDetailPage,
   ExtractionsPage,
   HealthOverviewPage,
@@ -77,16 +76,6 @@ describe('Energy Operations Cockpit read screens', () => {
     expect(screen.getByText('NEGATIVE_CONSUMPTION_VALUE')).toBeInTheDocument();
   });
 
-  it('renders DeliveriesPage with external ACK and failed replay availability', async () => {
-    renderWithCockpit(<DeliveriesPage />);
-
-    expect(await screen.findByText('MDM_UPSTREAM_503')).toBeInTheDocument();
-    const replayButtons = screen.getAllByRole('button', { name: 'Replay' });
-    // First delivery is FAILED (enabled); second delivery is DELIVERED (disabled)
-    expect(replayButtons[0]).toBeEnabled();
-    expect(replayButtons[1]).toBeDisabled();
-  });
-
   it('renders Meter Events inside DataExplorerPage and opens RecordDetailPage on row click', async () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
@@ -106,8 +95,9 @@ describe('Energy Operations Cockpit read screens', () => {
   it('renders ConnectionsHealthPage Active Connections tab with clean connection cards', async () => {
     renderWithCockpit(<ConnectionsHealthPage initialTab="active" />);
 
-    expect(await screen.findByText('Landis+Gyr Command Center (North)')).toBeInTheDocument();
-    expect(screen.getAllByRole('button', { name: 'Manage Entities' }).length).toBeGreaterThanOrEqual(1);
+    expect(
+      await screen.findByRole('button', { name: 'Landis+Gyr Command Center (North)' }),
+    ).toBeInTheDocument();
   });
 
   it('blocks AuditLogPage when operator lacks security:auditor capability', async () => {

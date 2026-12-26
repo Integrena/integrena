@@ -97,6 +97,7 @@ class WorkOrder:
     meter_serial: str | None = None
     premise_id: str | None = None
     assigned_crew: str | None = None
+    trace_id: str | None = None
     correlation_id: str | None = None
     source_event_id: str | None = None
     source_connection_id: str | None = None
@@ -117,6 +118,7 @@ class WorkOrder:
         meter_serial: str | None = None,
         premise_id: str | None = None,
         assigned_crew: str | None = None,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         source_event_id: str | None = None,
         source_connection_id: str | None = None,
@@ -224,6 +226,7 @@ class WorkOrder:
                 assigned_crew=(
                     assigned_crew.strip() if assigned_crew and assigned_crew.strip() else None
                 ),
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
                     correlation_id.strip() if correlation_id and correlation_id.strip() else None
                 ),

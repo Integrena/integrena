@@ -52,6 +52,13 @@ class ListInboxQuery:
 
 
 @dataclass(frozen=True)
+class GetInboxItemQuery:
+    notification_id: str
+    user_subject: str
+    user_audiences: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class InboxPageDto:
     items: tuple[NotificationInboxItem, ...]
     total: int
@@ -115,6 +122,24 @@ class NotificationInboxService:
                 user_audiences=query.user_audiences,
             )
         return Result.ok(InboxPageDto(items=items, total=total, unread_count=unread))
+
+    async def get_inbox_item(
+        self, query: GetInboxItemQuery
+    ) -> Result[NotificationInboxItem, DomainError]:
+        async with self._uow_factory() as uow:
+            item = await uow.records.get_inbox_item(
+                notification_id=query.notification_id,
+                user_subject=query.user_subject,
+                user_audiences=query.user_audiences,
+            )
+        if item is None:
+            return Result.fail(
+                NotFoundError(
+                    code="NOTIFICATION_NOT_FOUND",
+                    message=f"Notification '{query.notification_id}' was not found.",
+                )
+            )
+        return Result.ok(item)
 
     async def unread_count(
         self, *, user_subject: str, user_audiences: Sequence[str]

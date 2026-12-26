@@ -197,6 +197,7 @@ class SyncRunRecord(Base):
         String(32), nullable=False, default="INCREMENTAL", server_default="INCREMENTAL"
     )
     temporal_workflow_id: Mapped[str | None] = mapped_column(String(256), index=True)
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     records_fetched: Mapped[int] = mapped_column(

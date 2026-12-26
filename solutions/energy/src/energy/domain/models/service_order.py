@@ -98,6 +98,7 @@ class ServiceOrder:
     premise_id: str | None = None
     scheduled_at_utc: datetime | None = None
     completed_at_utc: datetime | None = None
+    trace_id: str | None = None
     correlation_id: str | None = None
     source_event_id: str | None = None
     source_connection_id: str | None = None
@@ -117,6 +118,7 @@ class ServiceOrder:
         premise_id: str | None = None,
         scheduled_at_utc: datetime | None = None,
         completed_at_utc: datetime | None = None,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         source_event_id: str | None = None,
         source_connection_id: str | None = None,
@@ -209,6 +211,7 @@ class ServiceOrder:
                     scheduled_at_utc.astimezone(UTC) if scheduled_at_utc is not None else None
                 ),
                 completed_at_utc=utc_comp,
+                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
                     correlation_id.strip() if correlation_id and correlation_id.strip() else None
                 ),

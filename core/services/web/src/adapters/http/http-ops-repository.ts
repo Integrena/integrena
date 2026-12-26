@@ -24,7 +24,6 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
-  ListDeliveriesParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -35,6 +34,7 @@ import type {
   ListWorkflowsParams,
   OpsCockpitRepositoryPort,
 } from '../../ports';
+import { CalendarHttpClient } from './clients/calendar-client';
 import { ConnectionEntitiesHttpClient } from './clients/connection-entities-client';
 import { ConnectionsHttpClient } from './clients/connections-client';
 import { DataExplorerHttpClient } from './clients/data-explorer-client';
@@ -54,6 +54,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   private readonly workflows: WorkflowsHttpClient;
   private readonly notifications: NotificationsHttpClient;
   private readonly policies: PoliciesHttpClient;
+  private readonly calendar: CalendarHttpClient;
   private readonly webhooks: WebhooksHttpClient;
 
   constructor(http: HttpClientPort, logger?: FrontendLoggerPort) {
@@ -65,6 +66,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
     this.workflows = new WorkflowsHttpClient(http, logger);
     this.notifications = new NotificationsHttpClient(http, logger);
     this.policies = new PoliciesHttpClient(http, logger);
+    this.calendar = new CalendarHttpClient(http, logger);
     this.webhooks = new WebhooksHttpClient(http, logger);
   }
 
@@ -78,8 +80,6 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public getExtractionDetail(id: string, s?: AbortSignal) { return this.ops.getExtractionDetail(id, s); }
   public replayExtractionSlice(jobId: string, sliceId: string, reason: string) { return this.ops.replayExtractionSlice(jobId, sliceId, reason); }
 
-  public listDeliveries(p?: ListDeliveriesParams, s?: AbortSignal) { return this.deliveries.listDeliveries(p, s); }
-  public getDeliveryDetail(id: string, s?: AbortSignal) { return this.deliveries.getDeliveryDetail(id, s); }
   public replayDelivery(id: string, reason: string, idempotencyKey?: string) { return this.deliveries.replayDelivery(id, reason, idempotencyKey); }
   public searchLineage(query: string, s?: AbortSignal) { return this.deliveries.searchLineage(query, s); }
   public listAuditLog(p?: ListAuditLogParams, s?: AbortSignal) { return this.deliveries.listAuditLog(p, s); }
@@ -121,6 +121,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public triggerSchedule(id: string) { return this.workflows.triggerSchedule(id); }
 
   public listNotificationInbox(p?: ListNotificationInboxParams, s?: AbortSignal) { return this.notifications.listNotificationInbox(p, s); }
+  public getNotificationInboxItem(id: string, s?: AbortSignal) { return this.notifications.getNotificationInboxItem(id, s); }
   public getNotificationUnreadCount(s?: AbortSignal) { return this.notifications.getNotificationUnreadCount(s); }
   public markNotificationRead(id: string) { return this.notifications.markNotificationRead(id); }
   public markAllNotificationsRead() { return this.notifications.markAllNotificationsRead(); }
@@ -139,9 +140,9 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public createPolicy(cmd: CreatePolicyCommand) { return this.policies.createPolicy(cmd); }
   public updatePolicy(cmd: UpdatePolicyCommand) { return this.policies.updatePolicy(cmd); }
   public deletePolicy(id: string, reason: string) { return this.policies.deletePolicy(id, reason); }
-  public listCalendarEvents(p?: ListCalendarEventsParams, s?: AbortSignal) { return this.policies.listCalendarEvents(p, s); }
-  public createCalendarEvent(cmd: CreateCalendarEventCommand) { return this.policies.createCalendarEvent(cmd); }
-  public deleteCalendarEvent(id: string, reason: string) { return this.policies.deleteCalendarEvent(id, reason); }
+  public listCalendarEvents(p?: ListCalendarEventsParams, s?: AbortSignal) { return this.calendar.listCalendarEvents(p, s); }
+  public createCalendarEvent(cmd: CreateCalendarEventCommand) { return this.calendar.createCalendarEvent(cmd); }
+  public deleteCalendarEvent(id: string, reason: string) { return this.calendar.deleteCalendarEvent(id, reason); }
 
   public listWebhookEndpoints(boundConnectionId?: string, s?: AbortSignal) { return this.webhooks.listWebhookEndpoints(boundConnectionId, s); }
   public createWebhookEndpoint(cmd: CreateWebhookEndpointCommand) { return this.webhooks.createWebhookEndpoint(cmd); }

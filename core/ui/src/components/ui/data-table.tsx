@@ -11,14 +11,17 @@ import {
   type Table as ReactTable,
   type Row,
   type RowData,
+  type RowSelectionState,
   type SortingState,
   useReactTable,
 } from '@tanstack/react-table';
 import { AlertTriangle } from 'lucide-react';
 import type React from 'react';
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '../../lib/utils';
 import { Button } from './button';
+import { Checkbox } from './checkbox';
+import { DataTableColumnHeader } from './data-table-column-header';
 import { DataTablePagination, DEFAULT_PAGE_SIZE_OPTIONS } from './data-table-pagination';
 import { DataTableToolbar } from './data-table-toolbar';
 import { Skeleton } from './skeleton';
@@ -39,18 +42,18 @@ declare module '@tanstack/react-table' {
 }
 
 export const DATA_TABLE_GRID_WRAPPER_CLASS =
-  'overflow-hidden rounded-lg border border-border bg-card text-card-foreground shadow-2xs';
+  'overflow-hidden rounded-lg border border-border bg-card text-card-foreground';
 
 export const DATA_TABLE_GRID_CLASS =
-  'border-separate border-spacing-0 [&_thead_th]:border-b [&_thead_th]:border-r [&_thead_th]:border-border/80 [&_thead_th:last-child]:border-r-0 [&_thead_th]:bg-muted [&_tbody_td]:border-b [&_tbody_td]:border-r [&_tbody_td]:border-border/60 [&_tbody_td:last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0';
+  'border-separate border-spacing-0 [&_thead_th]:border-b [&_thead_th]:border-r [&_thead_th]:border-border/70 [&_thead_th:last-child]:border-r-0 [&_thead_th]:bg-muted [&_tbody_td]:border-b [&_tbody_td]:border-r [&_tbody_td]:border-border/55 [&_tbody_td:last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0';
 
 const DATA_TABLE_PLAIN_WRAPPER_CLASS =
   'overflow-hidden rounded-lg border border-border bg-card text-card-foreground';
 
 const DATA_TABLE_PLAIN_CLASS =
-  'border-separate border-spacing-0 [&_thead_th]:border-b [&_thead_th]:border-border [&_thead_th]:bg-muted [&_tbody_td]:border-b [&_tbody_td]:border-border/70 [&_tbody_tr:last-child_td]:border-b-0';
+  'border-separate border-spacing-0 [&_thead_th]:border-b [&_thead_th]:border-r [&_thead_th]:border-border/70 [&_thead_th:last-child]:border-r-0 [&_thead_th]:bg-muted [&_tbody_td]:border-b [&_tbody_td]:border-r [&_tbody_td]:border-border/55 [&_tbody_td:last-child]:border-r-0 [&_tbody_tr:last-child_td]:border-b-0';
 
-const DEFAULT_STICKY_MAX_HEIGHT = 'calc(100vh - 260px)';
+const DEFAULT_STICKY_MAX_HEIGHT = 'max(24rem, calc(100dvh - 20.5rem))';
 
 export type EmptyTableKind = 'none' | 'empty' | 'filtered_empty';
 
@@ -102,9 +105,9 @@ interface DataTableSharedProps<TData> {
   readonly variant?: 'grid' | 'plain';
   readonly density?: 'comfortable' | 'compact';
   /**
-   * Maximum scroll container height (defaults to `"calc(100vh - 260px)"` for a sticky,
-   * opaque header when content overflows). Pass `"none"` to disable vertical scrolling
-   * and sticky header behavior.
+   * Maximum scroll container height (defaults to `"max(24rem, calc(100dvh - 20.5rem))"` for a sticky,
+   * opaque header that fills the viewport cleanly down to a crisp bottom margin). Pass `"none"` to
+   * disable vertical scrolling and sticky header behavior for stacked detail tables.
    */
   readonly maxHeight?: string;
   readonly isLoading?: boolean;
@@ -180,6 +183,9 @@ export interface ManagedDataTableProps<TData> extends DataTableSharedProps<TData
   readonly manualPagination?: boolean;
   readonly totalRowCount?: number;
   readonly onRowClick?: (row: TData) => void;
+  readonly enableRowSelection?: boolean;
+  readonly rowSelection?: RowSelectionState;
+  readonly onRowSelectionChange?: OnChangeFn<RowSelectionState>;
 }
 
 export type DataTableProps<TData> = ControlledDataTableProps<TData> | ManagedDataTableProps<TData>;
@@ -244,8 +250,8 @@ function UnifiedDataTableView<TData>({
   const wrapperClass =
     variant === 'grid' ? DATA_TABLE_GRID_WRAPPER_CLASS : DATA_TABLE_PLAIN_WRAPPER_CLASS;
   const tableClass = variant === 'grid' ? DATA_TABLE_GRID_CLASS : DATA_TABLE_PLAIN_CLASS;
-  const headerPadding = density === 'compact' ? 'h-9 px-3' : 'px-4 py-2.5';
-  const cellPadding = density === 'compact' ? 'h-10 px-3 py-1.5' : 'px-4 py-3';
+  const headerPadding = density === 'compact' ? 'px-3 py-2' : 'px-3.5 py-2.5';
+  const cellPadding = density === 'compact' ? 'px-3 py-2' : 'px-3.5 py-2.5';
   const resolvedMaxHeight =
     maxHeight === 'none' ? undefined : (maxHeight ?? DEFAULT_STICKY_MAX_HEIGHT);
   const hasStickyHeader = Boolean(resolvedMaxHeight);
@@ -267,13 +273,13 @@ function UnifiedDataTableView<TData>({
       }
     }
 
-    if (renderExpandedRow) {
-      row.toggleExpanded();
+    if (onActivateRow) {
+      onActivateRow(row, event);
       return;
     }
 
-    if (onActivateRow) {
-      onActivateRow(row, event);
+    if (renderExpandedRow) {
+      row.toggleExpanded();
       return;
     }
 
@@ -285,19 +291,23 @@ function UnifiedDataTableView<TData>({
     }
   };
 
+  const hasToolbar = Boolean(onSearchChange || filterSlot || toolbarRight);
+
   return (
     <div className="space-y-3">
-      <DataTableToolbar
-        searchValue={searchValue}
-        onSearchChange={onSearchChange}
-        searchPlaceholder={searchPlaceholder}
-        searchAriaLabel={searchAriaLabel}
-        filterSlot={filterSlot}
-        hasActiveFilters={hasActiveFilters}
-        onClearFilters={onClearFilters}
-        rightSlot={toolbarRight}
-        disabled={controlsDisabled}
-      />
+      {hasToolbar ? (
+        <DataTableToolbar
+          searchValue={searchValue}
+          onSearchChange={onSearchChange}
+          searchPlaceholder={searchPlaceholder}
+          searchAriaLabel={searchAriaLabel}
+          filterSlot={filterSlot}
+          hasActiveFilters={hasActiveFilters}
+          onClearFilters={onClearFilters}
+          rightSlot={toolbarRight}
+          disabled={controlsDisabled}
+        />
+      ) : null}
 
       <div className={wrapperClass}>
         <div
@@ -315,7 +325,7 @@ function UnifiedDataTableView<TData>({
               {table.getHeaderGroups().map((headerGroup) => (
                 <tr
                   key={headerGroup.id}
-                  className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                  className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85"
                 >
                   {headerGroup.headers.map((header) => {
                     const meta = header.column.columnDef.meta;
@@ -342,14 +352,27 @@ function UnifiedDataTableView<TData>({
                         }
                         className={cn(
                           'whitespace-nowrap text-left align-middle',
-                          hasStickyHeader && 'sticky top-0 z-10',
+                          hasStickyHeader && 'sticky top-0 z-20',
                           headerPadding,
                           meta?.headerClassName ?? meta?.className,
                         )}
                       >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
+                        {header.isPlaceholder ? null : typeof header.column.columnDef.header ===
+                            'string' &&
+                          header.column.columnDef.header.trim().length > 0 &&
+                          header.column.getCanSort() ? (
+                          <DataTableColumnHeader
+                            column={header.column}
+                            title={header.column.columnDef.header}
+                            align={
+                              (meta?.headerClassName ?? meta?.className)?.includes('text-right')
+                                ? 'right'
+                                : 'left'
+                            }
+                          />
+                        ) : (
+                          flexRender(header.column.columnDef.header, header.getContext())
+                        )}
                       </th>
                     );
                   })}
@@ -415,11 +438,15 @@ function UnifiedDataTableView<TData>({
               ) : emptyKind === 'empty' ? (
                 <tr>
                   <td colSpan={visibleColSpan} className="px-6 py-14 text-center">
-                    <div className="flex flex-col items-center justify-center gap-2.5">
-                      {emptyIcon ? <div className="text-muted-foreground">{emptyIcon}</div> : null}
-                      <p className="text-sm font-medium text-foreground">{emptyTitle}</p>
+                    <div className="flex flex-col items-center justify-center gap-3">
+                      {emptyIcon ? (
+                        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border/70 bg-muted/50 text-muted-foreground shadow-2xs">
+                          {emptyIcon}
+                        </div>
+                      ) : null}
+                      <p className="text-base font-semibold text-foreground">{emptyTitle}</p>
                       {emptyDescription ? (
-                        <p className="max-w-sm text-xs text-muted-foreground">{emptyDescription}</p>
+                        <p className="max-w-sm text-sm text-muted-foreground">{emptyDescription}</p>
                       ) : null}
                       {emptyAction ? <div className="mt-1">{emptyAction}</div> : null}
                     </div>
@@ -459,8 +486,8 @@ function UnifiedDataTableView<TData>({
                         className={cn(
                           'group transition-colors duration-150',
                           isInteractive &&
-                            'cursor-pointer hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-                          isSelectedOrExpanded && 'bg-muted',
+                            'cursor-pointer hover:bg-accent/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+                          isSelectedOrExpanded && 'bg-accent/45',
                           extraClass,
                         )}
                       >
@@ -496,11 +523,11 @@ function UnifiedDataTableView<TData>({
             </tbody>
           </table>
         </div>
-
-        {!isLoading && !errorMessage && filteredCount > 0 && paginationFooter ? (
-          <DataTablePagination {...paginationFooter} />
-        ) : null}
       </div>
+
+      {!isLoading && !errorMessage && filteredCount > 0 && paginationFooter ? (
+        <DataTablePagination {...paginationFooter} />
+      ) : null}
     </div>
   );
 }
@@ -521,10 +548,14 @@ function ManagedDataTable<TData>({
   totalUnfilteredCount,
   filterResetKey,
   onRowClick,
+  enableRowSelection = false,
+  rowSelection: controlledRowSelection,
+  onRowSelectionChange: controlledOnRowSelectionChange,
   ...sharedProps
 }: ManagedDataTableProps<TData>) {
   const [internalSorting, setInternalSorting] = useState<SortingState>(initialSorting);
   const [internalExpanded, setInternalExpanded] = useState<ExpandedState>({});
+  const [internalRowSelection, setInternalRowSelection] = useState<RowSelectionState>({});
   const [internalPagination, setInternalPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize,
@@ -534,6 +565,50 @@ function ManagedDataTable<TData>({
   const setSorting = controlledOnSortingChange ?? setInternalSorting;
   const pagination = controlledPagination ?? internalPagination;
   const setPagination = controlledOnPaginationChange ?? setInternalPagination;
+  const rowSelection = controlledRowSelection ?? internalRowSelection;
+  const setRowSelection = controlledOnRowSelectionChange ?? setInternalRowSelection;
+
+  const effectiveColumns = useMemo<ColumnDef<TData, unknown>[]>(() => {
+    if (!enableRowSelection) {
+      return columns as ColumnDef<TData, unknown>[];
+    }
+    const selectColumn: ColumnDef<TData, unknown> = {
+      id: '_select',
+      size: 40,
+      enableSorting: false,
+      meta: {
+        stopRowClick: true,
+        headerClassName: 'w-10 px-3 text-center',
+        cellClassName: 'w-10 px-3 text-center',
+      },
+      header: ({ table: tbl }) => (
+        <div className="flex items-center justify-center">
+          <Checkbox
+            aria-label="Select all rows"
+            checked={
+              tbl.getIsAllPageRowsSelected()
+                ? true
+                : tbl.getIsSomePageRowsSelected()
+                  ? 'indeterminate'
+                  : false
+            }
+            onCheckedChange={(checked) => tbl.toggleAllPageRowsSelected(Boolean(checked))}
+          />
+        </div>
+      ),
+      cell: ({ row }) => (
+        <div className="flex items-center justify-center">
+          <Checkbox
+            aria-label={`Select row ${row.id}`}
+            checked={row.getIsSelected()}
+            disabled={!row.getCanSelect()}
+            onCheckedChange={(checked) => row.toggleSelected(Boolean(checked))}
+          />
+        </div>
+      ),
+    };
+    return [selectColumn, ...(columns as ColumnDef<TData, unknown>[])];
+  }, [columns, enableRowSelection]);
 
   // Reset to page 0 whenever search or filter criteria change
   const effectiveFilterKey = filterResetKey ?? sharedProps.searchValue ?? '';
@@ -561,15 +636,22 @@ function ManagedDataTable<TData>({
 
   const table = useReactTable({
     data: data as TData[],
-    columns: columns as ColumnDef<TData, unknown>[],
+    columns: effectiveColumns,
     getRowId,
     state: {
       sorting,
       pagination,
       ...(hasExpandableRows ? { expanded: internalExpanded } : {}),
+      ...(enableRowSelection ? { rowSelection } : {}),
     },
     onSortingChange: setSorting,
     onPaginationChange: setPagination,
+    ...(enableRowSelection
+      ? {
+          enableRowSelection: true,
+          onRowSelectionChange: setRowSelection,
+        }
+      : {}),
     ...(hasExpandableRows
       ? {
           onExpandedChange: setInternalExpanded,
@@ -597,7 +679,7 @@ function ManagedDataTable<TData>({
     <UnifiedDataTableView
       {...sharedProps}
       table={table}
-      columnCount={columns.length}
+      columnCount={effectiveColumns.length}
       filteredCount={totalItems}
       unfilteredCount={totalUnfilteredCount ?? totalItems}
       density={sharedProps.density ?? 'comfortable'}

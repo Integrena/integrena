@@ -2,7 +2,9 @@ import {
   Button,
   CopyableIdPill,
   DataTable,
+  DataTableColumnHeader,
   formatLocalTimestamp,
+  formatRelativeTime,
   formatUtcTimestamp,
   PageHeader,
   Select,
@@ -23,7 +25,7 @@ import {
   OperatorAuditAction,
   PlatformCapability,
 } from '../../domain';
-import { AccessRestrictedCard, ApiProblemBanner } from '../shared';
+import { AccessRestrictedCard, ApiProblemBanner, getCategoryBadgeClass } from '../shared';
 
 const ALL_ACTIONS = '__ALL__';
 
@@ -50,27 +52,25 @@ export function AuditLogPage(): React.JSX.Element {
   const columns = useMemo<readonly ColumnDef<AuditLogItem, unknown>[]>(
     () => [
       {
-        accessorKey: 'createdAtUtc',
-        header: 'Timestamp',
-        cell: ({ row }) => (
-          <span
-            title={formatUtcTimestamp(row.original.createdAtUtc)}
-            className="font-mono text-xs tabular-nums text-foreground"
-          >
-            {formatLocalTimestamp(row.original.createdAtUtc)}
-          </span>
-        ),
-      },
-      {
         accessorKey: 'actorSubject',
-        header: 'Actor Subject',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Actor" />,
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-medium">{row.original.actorSubject}</span>
+          <div className="min-w-0 max-w-52 space-y-0.5">
+            <div
+              title={row.original.actorSubject}
+              className="truncate text-sm font-semibold text-brand-ink"
+            >
+              {row.original.actorSubject}
+            </div>
+            <div title={row.original.id} className="truncate text-xs text-muted-foreground">
+              {row.original.id}
+            </div>
+          </div>
         ),
       },
       {
         accessorKey: 'action',
-        header: 'Action',
+        header: ({ column }) => <DataTableColumnHeader column={column} title="Action" />,
         cell: ({ row }) => {
           const action = row.original.action;
           const tone =
@@ -86,42 +86,54 @@ export function AuditLogPage(): React.JSX.Element {
         id: 'resource',
         header: 'Target Resource',
         cell: ({ row }) => (
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span
+              className={`inline-flex items-center whitespace-nowrap rounded-md border px-2 py-0.5 text-xs font-medium ${getCategoryBadgeClass(row.original.resourceType)}`}
+            >
               {row.original.resourceType}
             </span>
-            <CopyableIdPill value={row.original.resourceId} truncateLength={18} />
+            <CopyableIdPill value={row.original.resourceId} truncateLength={16} />
           </div>
         ),
       },
       {
         accessorKey: 'reason',
-        header: 'Audit Reason & Context',
+        header: 'Reason & Context',
         cell: ({ row }) => {
           const metaEntries = Object.entries(row.original.metadata);
+          const metaSummary = metaEntries
+            .slice(0, 3)
+            .map(([k, v]) => `${k}: ${v}`)
+            .join(' · ');
           return (
-            <div className="max-w-md space-y-1">
-              <p className="text-xs text-foreground">{row.original.reason}</p>
-              {metaEntries.length > 0 ? (
-                <div className="flex flex-wrap gap-1">
-                  {metaEntries.slice(0, 4).map(([k, v]) => (
-                    <span
-                      key={k}
-                      className="rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
-                    >
-                      {k}={v}
-                    </span>
-                  ))}
-                </div>
+            <div className="min-w-0 max-w-md space-y-0.5">
+              <p title={row.original.reason} className="truncate text-sm text-foreground">
+                {row.original.reason}
+              </p>
+              {metaSummary ? (
+                <p title={metaSummary} className="truncate text-xs text-muted-foreground">
+                  {metaSummary}
+                </p>
               ) : null}
             </div>
           );
         },
       },
       {
-        accessorKey: 'id',
-        header: 'Audit ID',
-        cell: ({ row }) => <CopyableIdPill value={row.original.id} truncateLength={16} />,
+        accessorKey: 'createdAtUtc',
+        size: 140,
+        header: ({ column }) => (
+          <DataTableColumnHeader column={column} title="Time" align="right" />
+        ),
+        meta: { headerClassName: 'w-36 text-right', cellClassName: 'w-36 text-right' },
+        cell: ({ row }) => (
+          <span
+            title={`${formatLocalTimestamp(row.original.createdAtUtc)} (${formatUtcTimestamp(row.original.createdAtUtc)})`}
+            className="whitespace-nowrap text-sm tabular-nums text-muted-foreground"
+          >
+            {formatRelativeTime(row.original.createdAtUtc)}
+          </span>
+        ),
       },
     ],
     [],
@@ -140,6 +152,7 @@ export function AuditLogPage(): React.JSX.Element {
     <div className="space-y-6">
       <PageHeader
         title="Audit Log"
+        description="Immutable trail of operator mutations, replays, policy updates, and administrative actions."
         actions={
           <Button
             type="button"
@@ -147,7 +160,7 @@ export function AuditLogPage(): React.JSX.Element {
             size="sm"
             disabled={auditQuery.isFetching}
             onClick={() => void auditQuery.refetch()}
-            className="gap-1.5"
+            className="h-8 gap-1.5 text-xs"
           >
             <RefreshCw
               aria-hidden="true"
@@ -165,6 +178,9 @@ export function AuditLogPage(): React.JSX.Element {
       />
 
       <DataTable
+        variant="grid"
+        density="comfortable"
+        enableRowSelection
         ariaLabel="Immutable operator audit log"
         data={auditQuery.data?.items ?? []}
         columns={columns}
@@ -186,7 +202,7 @@ export function AuditLogPage(): React.JSX.Element {
         }}
         filterSlot={
           <Select value={actionFilter} onValueChange={setActionFilter}>
-            <SelectTrigger aria-label="Filter audit action" className="h-9 w-56">
+            <SelectTrigger aria-label="Filter audit action" className="h-8 w-56 text-xs">
               <SelectValue placeholder="All Actions" />
             </SelectTrigger>
             <SelectContent>

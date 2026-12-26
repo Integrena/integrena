@@ -1,14 +1,10 @@
 import {
-  Button,
   DataTable,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
+  DataTableFacetedFilter,
+  type FacetedFilterOption,
 } from '@integrena/ui';
 import { Workflow } from 'lucide-react';
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useDebouncedValue, useOperatorSession, useWorkflows } from '../../../application';
 import { type WorkflowCatalogItem, WorkflowExecutionStatus } from '../../../domain';
 import { ApiProblemBanner, type CockpitNavigateFn, CursorPaginationBar } from '../../shared';
@@ -18,13 +14,40 @@ import {
   parseWorkflowCategoryFilter,
   parseWorkflowStatusFilter,
 } from './workflow-helpers';
-import { buildWorkflowRunColumns } from './workflow-run-columns';
+import { buildWorkflowRunColumns, getWorkflowRunRowClassName } from './workflow-run-columns';
 
 export interface WorkflowRunsTabProps {
   readonly catalogItems: readonly WorkflowCatalogItem[];
   readonly autoRefresh: boolean;
   readonly selectedWorkflowJump: { readonly workflowType: string; readonly nonce: number } | null;
   readonly onNavigate: CockpitNavigateFn;
+}
+
+const STATUS_FACET_OPTIONS: readonly FacetedFilterOption[] = [
+  { value: WorkflowExecutionStatus.RUNNING, label: 'Running' },
+  { value: WorkflowExecutionStatus.COMPLETED, label: 'Completed' },
+  { value: WorkflowExecutionStatus.FAILED, label: 'Failed' },
+  { value: WorkflowExecutionStatus.CANCELED, label: 'Canceled' },
+  { value: WorkflowExecutionStatus.TERMINATED, label: 'Terminated' },
+  { value: WorkflowExecutionStatus.TIMED_OUT, label: 'Timed Out' },
+];
+
+const QUEUE_FACET_OPTIONS: readonly FacetedFilterOption[] = [
+  { value: 'critical', label: 'critical' },
+  { value: 'default', label: 'default' },
+  { value: 'batch', label: 'batch' },
+];
+
+const CATEGORY_FACET_OPTIONS: readonly FacetedFilterOption[] = CATEGORY_FILTER_OPTIONS.filter(
+  (opt) => opt.value !== ALL_WORKFLOW_FILTER,
+).map((opt) => ({ value: opt.value, label: opt.label }));
+
+function singleSelectFromSet(next: Set<string>, current: string): string {
+  if (next.size === 0) return ALL_WORKFLOW_FILTER;
+  for (const val of next) {
+    if (val !== current) return val;
+  }
+  return Array.from(next)[0] ?? ALL_WORKFLOW_FILTER;
 }
 
 export function WorkflowRunsTab({
@@ -34,9 +57,6 @@ export function WorkflowRunsTab({
   onNavigate,
 }: WorkflowRunsTabProps): React.JSX.Element {
   const { orgUnitId, subject } = useOperatorSession();
-  const statusSelectId = useId();
-  const queueSelectId = useId();
-  const workflowSelectId = useId();
 
   const [categoryFilter, setCategoryFilter] = useState<string>(ALL_WORKFLOW_FILTER);
   const [statusFilter, setStatusFilter] = useState<string>(ALL_WORKFLOW_FILTER);
@@ -75,10 +95,16 @@ export function WorkflowRunsTab({
   const runs = workflowsQuery.data?.items ?? [];
   const nextRunToken = workflowsQuery.data?.nextPageToken ?? null;
 
-  const filteredCatalogItems = useMemo(() => {
+  const workflowFacetOptions = useMemo<readonly FacetedFilterOption[]>(() => {
     const activeCat = parseWorkflowCategoryFilter(categoryFilter);
-    if (!activeCat) return catalogItems;
-    return catalogItems.filter((item) => item.category === activeCat);
+    const items = activeCat
+      ? catalogItems.filter((item) => item.category === activeCat)
+      : catalogItems;
+    return items.map((item) => ({
+      value: item.workflowType,
+      label: item.displayName,
+      sublabel: item.taskQueue,
+    }));
   }, [catalogItems, categoryFilter]);
 
   const hasRunFilters =
@@ -89,6 +115,18 @@ export function WorkflowRunsTab({
     searchPrefix.trim().length > 0;
 
   const runColumns = useMemo(() => buildWorkflowRunColumns(), []);
+
+  const handleCategoryChange = (next: Set<string>): void => {
+    const nextCategory = singleSelectFromSet(next, categoryFilter);
+    setCategoryFilter(nextCategory);
+    if (nextCategory !== ALL_WORKFLOW_FILTER) {
+      const parsedCat = parseWorkflowCategoryFilter(nextCategory);
+      const matchesCurrent = catalogItems.some(
+        (item) => item.workflowType === workflowTypeFilter && item.category === parsedCat,
+      );
+      if (!matchesCurrent) setWorkflowTypeFilter(ALL_WORKFLOW_FILTER);
+    }
+  };
 
   const clearRunFilters = (): void => {
     setCategoryFilter(ALL_WORKFLOW_FILTER);
@@ -105,48 +143,19 @@ export function WorkflowRunsTab({
         onRetry={() => void workflowsQuery.refetch()}
       />
 
-      <div
-        className="flex flex-wrap items-center gap-1.5"
-        role="group"
-        aria-label="Filter by workflow category"
-      >
-        {CATEGORY_FILTER_OPTIONS.map((opt) => {
-          const isActive = categoryFilter === opt.value;
-          return (
-            <Button
-              key={opt.value}
-              type="button"
-              size="xs"
-              variant={isActive ? 'default' : 'outline'}
-              aria-pressed={isActive}
-              onClick={() => {
-                setCategoryFilter(opt.value);
-                if (opt.value !== ALL_WORKFLOW_FILTER) {
-                  const nextCat = parseWorkflowCategoryFilter(opt.value);
-                  const matchesCurrent = catalogItems.some(
-                    (item) =>
-                      item.workflowType === workflowTypeFilter && item.category === nextCat,
-                  );
-                  if (!matchesCurrent) setWorkflowTypeFilter(ALL_WORKFLOW_FILTER);
-                }
-              }}
-            >
-              {opt.label}
-            </Button>
-          );
-        })}
-      </div>
-
       <DataTable
         variant="grid"
+        density="comfortable"
+        enableRowSelection
         columns={runColumns}
         data={runs}
         getRowId={(r) => `${r.workflowId}-${r.runId}`}
+        getRowClassName={getWorkflowRunRowClassName}
         isLoading={workflowsQuery.isLoading}
         ariaLabel="Workflow execution runs"
         searchValue={searchPrefix}
         onSearchChange={setSearchPrefix}
-        searchPlaceholder="Search runs..."
+        searchPlaceholder="Search workflow ID, target, run..."
         searchAriaLabel="Search workflow runs"
         hasActiveFilters={hasRunFilters}
         onClearFilters={clearRunFilters}
@@ -155,60 +164,47 @@ export function WorkflowRunsTab({
         }
         filterSlot={
           <div className="flex flex-wrap items-center gap-2">
-            <Select value={workflowTypeFilter} onValueChange={setWorkflowTypeFilter}>
-              <SelectTrigger
-                id={workflowSelectId}
-                aria-label="Filter by workflow"
-                className="h-9 w-56 text-xs"
-              >
-                <SelectValue placeholder="All Workflows" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_WORKFLOW_FILTER}>All Workflows</SelectItem>
-                {filteredCatalogItems.map((item) => (
-                  <SelectItem key={item.workflowType} value={item.workflowType}>
-                    {item.displayName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger
-                id={statusSelectId}
-                aria-label="Filter workflows by status"
-                className="h-9 w-36 text-xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_WORKFLOW_FILTER}>All Statuses</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.RUNNING}>Running</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.COMPLETED}>Completed</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.FAILED}>Failed</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.CANCELED}>Canceled</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.TERMINATED}>Terminated</SelectItem>
-                <SelectItem value={WorkflowExecutionStatus.TIMED_OUT}>Timed Out</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={queueFilter} onValueChange={setQueueFilter}>
-              <SelectTrigger
-                id={queueSelectId}
-                aria-label="Filter workflows by queue"
-                className="h-9 w-32 text-xs"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL_WORKFLOW_FILTER}>All Queues</SelectItem>
-                <SelectItem value="critical">critical</SelectItem>
-                <SelectItem value="default">default</SelectItem>
-                <SelectItem value="batch">batch</SelectItem>
-              </SelectContent>
-            </Select>
+            <DataTableFacetedFilter
+              title="Category"
+              options={CATEGORY_FACET_OPTIONS}
+              selectedValues={
+                categoryFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([categoryFilter])
+              }
+              onChange={handleCategoryChange}
+            />
+            <DataTableFacetedFilter
+              title="Status"
+              options={STATUS_FACET_OPTIONS}
+              selectedValues={
+                statusFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([statusFilter])
+              }
+              onChange={(next) => setStatusFilter(singleSelectFromSet(next, statusFilter))}
+            />
+            <DataTableFacetedFilter
+              title="Workflow"
+              options={workflowFacetOptions}
+              selectedValues={
+                workflowTypeFilter === ALL_WORKFLOW_FILTER
+                  ? new Set()
+                  : new Set([workflowTypeFilter])
+              }
+              onChange={(next) =>
+                setWorkflowTypeFilter(singleSelectFromSet(next, workflowTypeFilter))
+              }
+            />
+            <DataTableFacetedFilter
+              title="Queue"
+              options={QUEUE_FACET_OPTIONS}
+              selectedValues={
+                queueFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([queueFilter])
+              }
+              onChange={(next) => setQueueFilter(singleSelectFromSet(next, queueFilter))}
+            />
           </div>
         }
         emptyIcon={<Workflow aria-hidden="true" className="h-6 w-6" />}
         emptyTitle="No workflow runs"
+        emptyDescription="Execution runs will appear here as connections sync or operational workflows trigger."
         noMatchesTitle="No workflow runs matched."
       />
 

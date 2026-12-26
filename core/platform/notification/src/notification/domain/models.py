@@ -253,6 +253,7 @@ class NotificationRecord:
     suppressed_count: int
     created_at: datetime
     non_suppressible: bool = False
+    trace_id: str | None = None
 
 
 @dataclass(frozen=True)

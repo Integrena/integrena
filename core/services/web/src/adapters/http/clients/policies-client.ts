@@ -1,24 +1,19 @@
 import type { ApiProblem, HttpClientPort, Result } from '@integrena/ui/network';
 import type { FrontendLoggerPort } from '@integrena/ui/observability';
 import type {
-  CreateCalendarEventCommand,
   CreatePolicyCommand,
   PolicyRecord,
   PolicyTypeDescriptor,
   UpdatePolicyCommand,
-  UtilityCalendarEvent,
 } from '../../../domain';
-import type { ListCalendarEventsParams, ListPoliciesParams } from '../../../ports';
+import type { ListPoliciesParams } from '../../../ports';
 import { parseAndMapResult } from '../parse-wire';
 import {
-  DeleteCalendarEventWireSchema,
   DeletePolicyWireSchema,
   PolicyListWireSchema,
   PolicyTypeListWireSchema,
   PolicyTypeWireSchema,
   PolicyWireSchema,
-  UtilityCalendarEventListWireSchema,
-  UtilityCalendarEventWireSchema,
 } from '../schemas';
 
 function mapPolicyType(w: ReturnType<typeof PolicyTypeWireSchema.parse>): PolicyTypeDescriptor {
@@ -58,20 +53,6 @@ function mapPolicyRecord(w: ReturnType<typeof PolicyWireSchema.parse>): PolicyRe
     updatedBy: w.updated_by,
     createdAtUtc: w.created_at_utc,
     updatedAtUtc: w.updated_at_utc,
-  };
-}
-
-function mapCalendarEvent(
-  ev: ReturnType<typeof UtilityCalendarEventWireSchema.parse>,
-): UtilityCalendarEvent {
-  return {
-    id: ev.id,
-    eventDate: ev.event_date,
-    kind: ev.kind,
-    name: ev.name,
-    scopeFeederId: ev.scope_feeder_id,
-    isActive: ev.is_active,
-    createdAtUtc: ev.created_at_utc,
   };
 }
 
@@ -169,65 +150,6 @@ export class PoliciesHttpClient {
       DeletePolicyWireSchema,
       () => undefined,
       'DELETE /api/v1/policies/{id}',
-      this.logger,
-    );
-  }
-
-  public async listCalendarEvents(
-    params?: ListCalendarEventsParams,
-    signal?: AbortSignal,
-  ): Promise<Result<readonly UtilityCalendarEvent[], ApiProblem>> {
-    const raw = await this.http.get<unknown>('/api/v1/energy/calendar', {
-      signal,
-      params: {
-        start_date: params?.startDate,
-        end_date: params?.endDate,
-        active_only: params?.activeOnly,
-      },
-    });
-    return parseAndMapResult(
-      raw,
-      UtilityCalendarEventListWireSchema,
-      (w) => w.items.map((ev) => mapCalendarEvent(ev)),
-      'GET /api/v1/energy/calendar',
-      this.logger,
-    );
-  }
-
-  public async createCalendarEvent(
-    command: CreateCalendarEventCommand,
-  ): Promise<Result<UtilityCalendarEvent, ApiProblem>> {
-    const raw = await this.http.post<unknown>('/api/v1/energy/calendar', {
-      event_date: command.eventDate,
-      kind: command.kind,
-      name: command.name,
-      scope_feeder_id: command.scopeFeederId ?? null,
-      is_active: command.isActive ?? true,
-      reason: command.reason,
-    });
-    return parseAndMapResult(
-      raw,
-      UtilityCalendarEventWireSchema,
-      (w) => mapCalendarEvent(w),
-      'POST /api/v1/energy/calendar',
-      this.logger,
-      201,
-    );
-  }
-
-  public async deleteCalendarEvent(
-    eventId: string,
-    reason: string,
-  ): Promise<Result<void, ApiProblem>> {
-    const raw = await this.http.delete<unknown>(
-      `/api/v1/energy/calendar/${encodeURIComponent(eventId)}`,
-      { params: { reason } },
-    );
-    return parseAndMapResult(
-      raw,
-      DeleteCalendarEventWireSchema,
-      () => undefined,
-      'DELETE /api/v1/energy/calendar/{id}',
       this.logger,
     );
   }

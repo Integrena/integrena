@@ -1,9 +1,14 @@
 import { Button, DataTable } from '@integrena/ui';
 import type { OnChangeFn, PaginationState } from '@tanstack/react-table';
 import { Database, X } from 'lucide-react';
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { type DataEntityColumn, DataEntityStorageTier } from '../../domain';
-import { buildEntityRecordColumns } from './entity-records-columns';
+import { EntityColumnsPopover } from './EntityColumnsPopover';
+import { EntityRecordInlinePreview } from './EntityRecordInlinePreview';
+import {
+  buildEntityRecordColumns,
+  resolveDefaultVisibleColumnKeys,
+} from './entity-records-columns';
 import type { CockpitNavigateFn } from './navigation';
 
 export interface EntityRecordsGridProps {
@@ -28,6 +33,25 @@ export interface EntityRecordsGridProps {
   readonly onRecordSelect?: (recordId: string, row: Readonly<Record<string, unknown>>) => void;
 }
 
+function getEntityRowClassName(row: Readonly<Record<string, unknown>>): string | undefined {
+  const raw = row['status'] ?? row['lifecycle_status'] ?? row['severity'];
+  if (typeof raw !== 'string') return undefined;
+  const upper = raw.toUpperCase();
+  if (
+    upper.includes('FAIL') ||
+    upper.includes('ERROR') ||
+    upper.includes('FAULT') ||
+    upper.includes('CRITICAL') ||
+    upper.includes('ESCALATED')
+  ) {
+    return 'bg-status-critical-bg/55 hover:bg-status-critical-bg/85';
+  }
+  if (upper.includes('QUARANTIN') || upper.includes('PARTIAL') || upper.includes('DEGRADED')) {
+    return 'bg-status-warning-bg/55 hover:bg-status-warning-bg/85';
+  }
+  return undefined;
+}
+
 export function EntityRecordsGrid({
   entityKey,
   entityLabel,
@@ -49,21 +73,76 @@ export function EntityRecordsGrid({
   onNavigate,
   onRecordSelect,
 }: EntityRecordsGridProps): React.JSX.Element {
+  const defaultVisibleKeys = useMemo(
+    () => new Set(resolveDefaultVisibleColumnKeys(columns)),
+    [columns],
+  );
+  const [customVisibility, setCustomVisibility] = useState<{
+    readonly scope: string;
+    readonly keys: ReadonlySet<string>;
+  } | null>(null);
+
+  const columnScope = `${entityKey}:${columns.map((c) => c.key).join(',')}`;
+  const visibleColumnKeys =
+    customVisibility && customVisibility.scope === columnScope
+      ? customVisibility.keys
+      : defaultVisibleKeys;
+
+  const handleToggleColumn = (key: string): void => {
+    const next = new Set(visibleColumnKeys);
+    if (next.has(key)) {
+      if (next.size <= 1) return;
+      next.delete(key);
+    } else {
+      next.add(key);
+    }
+    setCustomVisibility({ scope: columnScope, keys: next });
+  };
+
   const tableColumns = useMemo(
-    () => buildEntityRecordColumns(columns, piiMasked),
-    [columns, piiMasked],
+    () =>
+      buildEntityRecordColumns(columns, piiMasked, {
+        visibleColumnKeys,
+        enableRowExpand: true,
+      }),
+    [columns, piiMasked, visibleColumnKeys],
   );
 
   const isLakehouseParquet = storageTier === DataEntityStorageTier.LAKEHOUSE_PARQUET;
   const hasBatchChip = Boolean(batchIdFilter && batchIdFilter.trim().length > 0);
 
+  const openRecord = (row: Readonly<Record<string, unknown>>): void => {
+    if (isLakehouseParquet) {
+      const lookupKey = row[primaryKey] ?? row['id'];
+      if (typeof lookupKey === 'string' && lookupKey.trim().length > 0) {
+        onNavigate({ to: '/lineage', q: lookupKey.trim() });
+      }
+      return;
+    }
+    const rawId = row['id'] ?? row[primaryKey];
+    const recordId = typeof rawId === 'string' ? rawId : String(rawId ?? '');
+    if (recordId) {
+      if (onRecordSelect) {
+        onRecordSelect(recordId, row);
+      } else {
+        onNavigate({
+          to: '/explorer/$entityKey/$recordId',
+          entityKey,
+          recordId,
+        });
+      }
+    }
+  };
+
   return (
     <DataTable
       variant="grid"
-      density="compact"
-      maxHeight="560px"
+      density="comfortable"
+      enableRowSelection
+      maxHeight="max(24rem, calc(100dvh - 23rem))"
       columns={tableColumns}
       data={rows}
+      getRowClassName={getEntityRowClassName}
       getRowId={(row) => {
         const idVal = row['id'] ?? row[primaryKey];
         if (typeof idVal === 'string' && idVal.trim().length > 0) {
@@ -91,7 +170,7 @@ export function EntityRecordsGrid({
       }}
       filterSlot={
         hasBatchChip ? (
-          <div className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/60 px-2.5 py-1 text-xs">
+          <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-2.5 py-1 text-xs shadow-2xs">
             <span className="text-muted-foreground">Batch:</span>
             <span className="font-mono font-medium text-foreground">{batchIdFilter}</span>
             {onClearBatchFilter ? (
@@ -109,28 +188,23 @@ export function EntityRecordsGrid({
           </div>
         ) : undefined
       }
-      onRowClick={(row) => {
-        if (isLakehouseParquet) {
-          const lookupKey = row[primaryKey] ?? row['id'];
-          if (typeof lookupKey === 'string' && lookupKey.trim().length > 0) {
-            onNavigate({ to: '/lineage', q: lookupKey.trim() });
-          }
-          return;
-        }
-        const rawId = row['id'] ?? row[primaryKey];
-        const recordId = typeof rawId === 'string' ? rawId : String(rawId ?? '');
-        if (recordId) {
-          if (onRecordSelect) {
-            onRecordSelect(recordId, row);
-          } else {
-            onNavigate({
-              to: '/explorer/$entityKey/$recordId',
-              entityKey,
-              recordId,
-            });
-          }
-        }
-      }}
+      toolbarRight={
+        <EntityColumnsPopover
+          columns={columns}
+          visibleKeys={visibleColumnKeys}
+          onToggleColumn={handleToggleColumn}
+          onResetDefaults={() => setCustomVisibility(null)}
+        />
+      }
+      renderExpandedRow={(row) => (
+        <EntityRecordInlinePreview
+          columns={columns}
+          row={row.original}
+          actionLabel={isLakehouseParquet ? 'Open Lineage' : 'Inspect Full Record'}
+          onOpenDetail={() => openRecord(row.original)}
+        />
+      )}
+      onRowClick={openRecord}
       emptyIcon={<Database aria-hidden="true" className="h-6 w-6" />}
       emptyTitle={`No ${entityLabel.toLowerCase()} synced yet`}
       noMatchesTitle="No matching records found"

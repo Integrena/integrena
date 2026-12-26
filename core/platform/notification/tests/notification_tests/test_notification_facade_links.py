@@ -34,6 +34,7 @@ class _SinkDispatcher:
         dedup_key: str,
         idempotency_key: str,
         source_service: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         deep_link_path: str | None = None,
         payload: JsonDict | None = None,
@@ -48,6 +49,7 @@ class _SinkDispatcher:
             dedup_key,
             idempotency_key,
             source_service,
+            trace_id,
             correlation_id,
             recipient_subject,
         )

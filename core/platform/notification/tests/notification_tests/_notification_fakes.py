@@ -156,6 +156,19 @@ class _RecordRepo:
         )
         return items[offset : offset + limit], len(items)
 
+    async def get_inbox_item(
+        self,
+        *,
+        notification_id: str,
+        user_subject: str,
+        user_audiences: Sequence[str],
+    ) -> NotificationInboxItem | None:
+        _ = (user_subject, user_audiences)
+        rec = self._state.records.get(notification_id)
+        if rec is None:
+            return None
+        return NotificationInboxItem(rec, rec.id in self._state.read_ids, None, None, None)
+
     async def count_unread(self, *, user_subject: str, user_audiences: Sequence[str]) -> int:
         _ = (user_subject, user_audiences)
         return sum(1 for nid in self._state.records if nid not in self._state.read_ids)

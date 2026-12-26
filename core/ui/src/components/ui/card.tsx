@@ -11,7 +11,7 @@ const Card = React.forwardRef<
     data-slot="card"
     data-size={size}
     className={cn(
-      'group/card rounded-lg border border-border bg-card text-sm text-card-foreground shadow-xs',
+      'group/card rounded-lg border border-border bg-card text-sm text-card-foreground shadow-2xs',
       className,
     )}
     {...props}

@@ -11,7 +11,7 @@ from temporalio.client import Client
 
 from notification.facade import NotificationExecutionContext, bind_platform_notifier
 from notification.temporal.trigger import TemporalNotificationDispatchTrigger
-from seedwork import DomainError, Result
+from seedwork import TRACE_ID_PREFIX, DomainError, Result, generate_id
 from temporal import WorkflowTenantScopePort
 
 
@@ -29,24 +29,41 @@ def resolve_worker_notification_context(
         source = wf_type.split(".", 1)[0].strip().lower() if "." in wf_type else "worker"
         raw_wf_id = (info.workflow_id or "").strip()
         act_id = (info.activity_id or "").strip()
-        safe_corr: str | None = (
+        safe_wf_id: str | None = (
             (workflow_scope.strip_tenant_prefix(raw_wf_id) if workflow_scope else raw_wf_id)
             if raw_wf_id
             else None
         )
         seed = f"{raw_wf_id}:{act_id}" if raw_wf_id and act_id else (raw_wf_id or None)
+        ctx_vars = structlog.contextvars.get_contextvars()
+        raw_trace = ctx_vars.get("trace_id")
+        trace_id = (
+            raw_trace.strip()
+            if isinstance(raw_trace, str) and raw_trace.strip()
+            else generate_id(TRACE_ID_PREFIX)
+        )
+        raw_corr = ctx_vars.get("correlation_id")
+        external_corr = raw_corr.strip() if isinstance(raw_corr, str) and raw_corr.strip() else None
         return NotificationExecutionContext(
             source_service=source or "worker",
-            correlation_id=safe_corr,
+            trace_id=trace_id,
+            correlation_id=external_corr,
+            workflow_id=safe_wf_id,
             execution_seed=seed,
         )
 
-    raw_corr = structlog.contextvars.get_contextvars().get("correlation_id")
+    ctx_vars = structlog.contextvars.get_contextvars()
+    raw_trace = ctx_vars.get("trace_id")
+    ctx_trace_id: str | None = (
+        raw_trace.strip() if isinstance(raw_trace, str) and raw_trace.strip() else None
+    )
+    raw_corr = ctx_vars.get("correlation_id")
     corr = raw_corr.strip() if isinstance(raw_corr, str) and raw_corr.strip() else None
     return NotificationExecutionContext(
         source_service="worker",
+        trace_id=ctx_trace_id,
         correlation_id=corr,
-        execution_seed=corr,
+        execution_seed=ctx_trace_id or corr,
     )
 
 

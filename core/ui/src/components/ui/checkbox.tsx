@@ -16,7 +16,7 @@ export function Checkbox({ className, checked, ...props }: CheckboxProps): React
     <CheckboxPrimitive.Root
       checked={checked}
       className={cn(
-        'peer inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border border-ring shadow-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
+        'peer inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-[4px] border border-input bg-card shadow-2xs transition-colors outline-none hover:border-muted-foreground/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=checked]:text-primary-foreground data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary data-[state=indeterminate]:text-primary-foreground',
         className,
       )}
       {...props}

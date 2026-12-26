@@ -8,13 +8,12 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from temporalio.testing import WorkflowEnvironment
 
+from calendars.domain import CalendarEventKind, OperationalCalendarEvent
 from energy.domain.models import (
-    CalendarEventKind,
     DeviceCommandBatchStatus,
     DisconnectReasonCode,
     HappyHourBlackout,
     HesDispatchMode,
-    UtilityCalendarEvent,
 )
 from energy.use_cases.remote_disconnection.contracts import (
     CancelDisconnectBatchSignal,
@@ -34,6 +33,7 @@ from ._remote_disconnect_harness import (
     run_disconnect_workers,
 )
 from ._remote_disconnect_repos import (
+    InMemoryCalendarRepo,
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
     InMemoryPolicyRepo,
@@ -228,20 +228,18 @@ async def test_operator_cancel_signal_terminates_in_flight_batch() -> None:
 async def test_expired_before_window_marks_batch_expired() -> None:
     async with await WorkflowEnvironment.start_time_skipping() as env:
         wf_now = await env.get_current_time()
-        holiday_today = UtilityCalendarEvent.create(
+        holiday_today = OperationalCalendarEvent.create(
             event_date=wf_now.date(),
             kind=CalendarEventKind.PUBLIC_HOLIDAY,
             name="National Holiday",
         ).unwrap()
-        holiday_tomorrow = UtilityCalendarEvent.create(
+        holiday_tomorrow = OperationalCalendarEvent.create(
             event_date=wf_now.date() + timedelta(days=1),
             kind=CalendarEventKind.PUBLIC_HOLIDAY,
             name="National Holiday Day 2",
         ).unwrap()
-        policy_repo = InMemoryPolicyRepo(
-            open_policy(require_payment_recheck=False),
-            events=(holiday_today, holiday_tomorrow),
-        )
+        policy_repo = InMemoryPolicyRepo(open_policy(require_payment_recheck=False))
+        calendar_repo = InMemoryCalendarRepo(events=(holiday_today, holiday_tomorrow))
         cmd_repo = InMemoryDeviceCommandRepo()
         raw_repo = InMemoryRawEventRepo()
         raw_repo.seed_json(
@@ -263,6 +261,7 @@ async def test_expired_before_window_marks_batch_expired() -> None:
         )
         activities = build_disconnect_activities(
             policy_repo=policy_repo,
+            calendar_repo=calendar_repo,
             command_repo=cmd_repo,
             raw_event_repo=raw_repo,
             meter_asset_repo=InMemoryMeterAssetRepo([make_asset("M-HL-1")]),

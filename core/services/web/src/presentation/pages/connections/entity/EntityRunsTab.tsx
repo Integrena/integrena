@@ -104,7 +104,7 @@ export function EntityRunsTab({
 
         <DataTable
           variant="grid"
-          density="compact"
+          density="comfortable"
           columns={runColumns}
           data={ongoingSyncRuns}
           getRowId={(r) => r.id}

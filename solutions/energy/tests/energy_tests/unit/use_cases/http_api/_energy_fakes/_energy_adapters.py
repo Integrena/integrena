@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import date
 
 from energy.domain.models import (
     DeviceCommand,
@@ -12,7 +11,6 @@ from energy.domain.models import (
     DeviceCommandStatus,
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
-    UtilityCalendarEvent,
 )
 from http_api import IngressTemporalDispatcherPort
 from seedwork import DomainError, JsonDict, Result
@@ -23,7 +21,6 @@ class InMemoryDisconnectPolicyRepo(DisconnectPolicyRepositoryPort):
 
     def __init__(self) -> None:
         self.policies: dict[str, DisconnectPolicy] = {}
-        self.events: dict[str, UtilityCalendarEvent] = {}
 
     async def get_policy(
         self, policy_key: str = "credit_disconnect_default"
@@ -33,31 +30,6 @@ class InMemoryDisconnectPolicyRepo(DisconnectPolicyRepositoryPort):
     async def save_policy(self, policy: DisconnectPolicy) -> Result[DisconnectPolicy, DomainError]:
         self.policies[policy.policy_key] = policy
         return Result.ok(policy)
-
-    async def list_calendar_events(
-        self,
-        *,
-        start_date: date | None = None,
-        end_date: date | None = None,
-        active_only: bool = True,
-    ) -> tuple[UtilityCalendarEvent, ...]:
-        items = list(self.events.values())
-        if active_only:
-            items = [e for e in items if e.is_active]
-        if start_date is not None:
-            items = [e for e in items if e.event_date >= start_date]
-        if end_date is not None:
-            items = [e for e in items if e.event_date <= end_date]
-        return tuple(sorted(items, key=lambda e: (e.event_date, e.id)))
-
-    async def save_calendar_event(
-        self, event: UtilityCalendarEvent
-    ) -> Result[UtilityCalendarEvent, DomainError]:
-        self.events[event.id] = event
-        return Result.ok(event)
-
-    async def delete_calendar_event(self, event_id: str) -> Result[bool, DomainError]:
-        return Result.ok(self.events.pop(event_id, None) is not None)
 
 
 class InMemoryDeviceCommandRepo(DeviceCommandRepositoryPort):

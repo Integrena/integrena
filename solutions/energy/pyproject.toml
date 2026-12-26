@@ -11,6 +11,7 @@ dependencies = [
     "connections",
     "correlation",
     "policies",
+    "calendars",
     "temporal",
     "runtime",
     "audit",
@@ -58,6 +59,7 @@ connections = { workspace = true }
 connectors = { workspace = true }
 correlation = { workspace = true }
 policies = { workspace = true }
+calendars = { workspace = true }
 temporal = { workspace = true }
 runtime = { workspace = true }
 audit = { workspace = true }

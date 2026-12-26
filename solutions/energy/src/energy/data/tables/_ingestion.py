@@ -43,6 +43,7 @@ class BatchManifestRecord(Base):
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     hes_vendor: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     hes_endpoint_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     bronze_uri: Mapped[str] = mapped_column(String(1024), nullable=False)
     bronze_sha256: Mapped[str] = mapped_column(String(64), nullable=False, unique=True)
@@ -104,6 +105,7 @@ class ExtractionJobRecord(Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     correlation_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     temporal_workflow_id: Mapped[str] = mapped_column(String(256), nullable=False, unique=True)
     requested_by_system: Mapped[str] = mapped_column(String(64), nullable=False)
@@ -291,6 +293,7 @@ class MeterEventRecord(Base):
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    trace_id: Mapped[str | None] = mapped_column(String(128), index=True)
     external_event_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
     meter_serial: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     event_category: Mapped[str] = mapped_column(String(32), nullable=False, index=True)

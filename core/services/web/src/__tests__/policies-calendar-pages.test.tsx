@@ -1,23 +1,22 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { PlatformCapability } from '../domain';
-import { WorkflowsPage } from '../presentation/pages';
+import { CalendarPage, PoliciesPage } from '../presentation/pages';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
-describe('Workflows Generic Policies Registry Tab', () => {
+describe('Standalone PoliciesPage & CalendarPage', () => {
   it('creates a named policy with schema-driven fields', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<PoliciesPage />, {
       repository: repo,
       session: {
         capabilities: new Set([PlatformCapability.OPS_VIEWER, PlatformCapability.OPS_OPERATOR]),
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Residential Credit Disconnect')).toBeInTheDocument();
     });
@@ -52,14 +51,13 @@ describe('Workflows Generic Policies Registry Tab', () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<PoliciesPage />, {
       repository: repo,
       session: {
         capabilities: new Set([PlatformCapability.OPS_VIEWER, PlatformCapability.OPS_OPERATOR]),
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Residential Credit Disconnect')).toBeInTheDocument();
     });
@@ -86,14 +84,13 @@ describe('Workflows Generic Policies Registry Tab', () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<PoliciesPage />, {
       repository: repo,
       session: {
         capabilities: new Set([PlatformCapability.OPS_VIEWER, PlatformCapability.OPS_OPERATOR]),
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Residential Credit Disconnect')).toBeInTheDocument();
     });
@@ -110,11 +107,11 @@ describe('Workflows Generic Policies Registry Tab', () => {
     });
   });
 
-  it('requires audited confirmation dialog before deleting a calendar event', async () => {
+  it('creates and removes an operational calendar event with audited confirmation', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<CalendarPage />, {
       repository: repo,
       session: {
         capabilities: new Set([
@@ -125,20 +122,19 @@ describe('Workflows Generic Policies Registry Tab', () => {
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Independence Day')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /Add Calendar Event/i }));
-    await user.type(screen.getByLabelText('Event Name'), 'Diwali Festival');
+    await user.type(screen.getByLabelText('Event Name'), 'Regional Observance');
     await user.click(screen.getByRole('button', { name: /^Add Event$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText('Diwali Festival')).toBeInTheDocument();
+      expect(screen.getByText('Regional Observance')).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /Remove Diwali Festival/i }));
+    await user.click(screen.getByRole('button', { name: /Remove Regional Observance/i }));
     await user.type(
       screen.getByLabelText(/Audit Reason \/ Incident Ticket/i),
       'CHG-4410: Updated regional holiday schedule',
@@ -146,23 +142,21 @@ describe('Workflows Generic Policies Registry Tab', () => {
     await user.click(screen.getByRole('button', { name: /Confirm Remove/i }));
 
     await waitFor(() => {
-      expect(screen.queryByText('Diwali Festival')).not.toBeInTheDocument();
+      expect(screen.queryByText('Regional Observance')).not.toBeInTheDocument();
     });
   });
 
-  it('renders read-only view title for OPS_VIEWER without mutation controls', async () => {
+  it('renders read-only views for OPS_VIEWER without mutation controls', async () => {
     const user = userEvent.setup();
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<PoliciesPage />, {
       session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Residential Credit Disconnect')).toBeInTheDocument();
     });
 
     expect(screen.queryByRole('button', { name: /Create Policy/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Add Calendar Event/i })).not.toBeInTheDocument();
 
     await user.click(screen.getByText('Residential Credit Disconnect'));
     await waitFor(() => {
@@ -170,11 +164,11 @@ describe('Workflows Generic Policies Registry Tab', () => {
     });
   });
 
-  it('deletes a workflow policy after audited confirmation', async () => {
+  it('deletes a policy after audited confirmation', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
 
-    renderWithCockpit(<WorkflowsPage onNavigate={vi.fn()} />, {
+    renderWithCockpit(<PoliciesPage />, {
       repository: repo,
       session: {
         capabilities: new Set([
@@ -185,7 +179,6 @@ describe('Workflows Generic Policies Registry Tab', () => {
       },
     });
 
-    await user.click(screen.getByRole('tab', { name: /Policies/i }));
     await waitFor(() => {
       expect(screen.getByText('Residential Credit Disconnect')).toBeInTheDocument();
     });

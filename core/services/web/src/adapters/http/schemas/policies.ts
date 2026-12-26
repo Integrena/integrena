@@ -1,12 +1,5 @@
 import { z } from 'zod';
-import { CalendarEventKind, PolicyFieldType } from '../../../domain';
-
-const CalendarEventKindSchema = z.enum([
-  CalendarEventKind.PUBLIC_HOLIDAY,
-  CalendarEventKind.FESTIVAL,
-  CalendarEventKind.WEATHER_MORATORIUM,
-  CalendarEventKind.UTILITY_BLACKOUT,
-]);
+import { PolicyFieldType } from '../../../domain';
 
 const PolicyFieldTypeSchema = z.enum([
   PolicyFieldType.STRING,
@@ -67,23 +60,4 @@ export const PolicyListWireSchema = z.object({
 export const DeletePolicyWireSchema = z.object({
   deleted: z.boolean(),
   policy_id: z.string(),
-});
-
-export const UtilityCalendarEventWireSchema = z.object({
-  id: z.string(),
-  event_date: z.string(),
-  kind: CalendarEventKindSchema,
-  name: z.string(),
-  scope_feeder_id: z.string().nullable(),
-  is_active: z.boolean(),
-  created_at_utc: z.string(),
-});
-
-export const UtilityCalendarEventListWireSchema = z.object({
-  items: z.array(UtilityCalendarEventWireSchema),
-});
-
-export const DeleteCalendarEventWireSchema = z.object({
-  deleted: z.boolean(),
-  event_id: z.string(),
 });

@@ -136,6 +136,7 @@ export class WorkflowsHttpClient {
         })),
         historyTruncated: w.history_truncated,
         totalHistoryLength: w.total_history_length,
+        traceId: w.trace_id ?? null,
         correlationId: w.correlation_id ?? null,
         rawEvent: w.raw_event ? mapRawEventLineage(w.raw_event) : null,
         deliveries: (w.deliveries ?? []).map((d) => mapLineageDelivery(d)),
