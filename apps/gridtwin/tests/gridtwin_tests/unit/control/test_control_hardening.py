@@ -21,7 +21,7 @@ from gridtwin.chaos import (
 from gridtwin.control.registry import ComponentSimulatorRegistry
 from gridtwin.control.supervisor import SimulatorEmitterSupervisor
 from gridtwin.control.transports import HttpxWebhookTransportAdapter
-from gridtwin.systems.common.http_helpers import IdempotencyTracker
+from gridtwin.systems.common.http_parsing import IdempotencyTracker
 from gridtwin.world import (
     DEFAULT_LOCAL_SIMULATOR_SCALE,
     DEFAULT_LOCAL_SIMULATOR_SEED,

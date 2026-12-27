@@ -6,10 +6,10 @@ from types import MappingProxyType
 
 from gridtwin.chaos import ComponentModeUpdate, HealthProfile
 from gridtwin.domain.scenario_contracts import (
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioDescriptor,
     ScenarioId,
+    VerificationRecord,
 )
 from gridtwin.scenarios.context import (
     ScenarioExecutionContext,
@@ -30,7 +30,7 @@ class HesBrownoutScenario:
         default_params=MappingProxyType({"target_component": "hes_zonos"}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         target = str(ctx.params.get("target_component") or "hes_zonos")
         if ctx.configurator is not None:
             cfg = ctx.configurator.configure_component(
@@ -39,7 +39,7 @@ class HesBrownoutScenario:
             if cfg.is_err:
                 return Result.fail(cfg.unwrap_err())
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -57,7 +57,7 @@ class HesBrownoutScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         target = record.affected_asset_ids[0] if record.affected_asset_ids else "hes_zonos"
         if ctx.configurator is not None:
@@ -80,7 +80,7 @@ class DstFallbackPoisonPillScenario:
         default_params=MappingProxyType({"target_component": "hes_landis_gyr"}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         target = str(ctx.params.get("target_component") or "hes_landis_gyr")
         if ctx.configurator is not None:
             cfg = ctx.configurator.configure_component(
@@ -89,7 +89,7 @@ class DstFallbackPoisonPillScenario:
             if cfg.is_err:
                 return Result.fail(cfg.unwrap_err())
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -107,7 +107,7 @@ class DstFallbackPoisonPillScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         target = record.affected_asset_ids[0] if record.affected_asset_ids else "hes_landis_gyr"
         if ctx.configurator is not None:
@@ -130,7 +130,7 @@ class SapOauthExpirySyncScenario:
         default_params=MappingProxyType({"auth_expire_every_n": 2}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         expire_res = parse_int_param(
             ctx.params,
             "auth_expire_every_n",
@@ -148,7 +148,7 @@ class SapOauthExpirySyncScenario:
             if cfg.is_err:
                 return Result.fail(cfg.unwrap_err())
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -166,7 +166,7 @@ class SapOauthExpirySyncScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         del record
         if ctx.configurator is not None:
@@ -189,7 +189,7 @@ class CisPaymentRaceDisconnectScenario:
         default_params=MappingProxyType({}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         meters = ctx.world.causality.list_meters()
         if not meters:
             return Result.fail(
@@ -212,7 +212,7 @@ class CisPaymentRaceDisconnectScenario:
             target_meter.account_number, now_utc=ctx.now_utc
         )
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -230,7 +230,7 @@ class CisPaymentRaceDisconnectScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         del ctx, record
         return Result.ok(None)

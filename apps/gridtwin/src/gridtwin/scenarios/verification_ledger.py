@@ -1,4 +1,4 @@
-"""Thread-safe bounded GroundTruthLedger storing machine-verifiable CI eval oracles."""
+"""Thread-safe bounded VerificationLedger storing machine-verifiable CI eval oracles."""
 
 from __future__ import annotations
 
@@ -8,16 +8,16 @@ from dataclasses import replace
 from datetime import UTC, datetime
 
 from gridtwin.domain.scenario_contracts import (
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioRunStatus,
+    VerificationRecord,
 )
 from seedwork import DomainError, JsonDict, NotFoundError, Result
 
 DEFAULT_LEDGER_CAPACITY = 1_000
 
 
-class GroundTruthLedger:
+class VerificationLedger:
     """Bounded in-memory ledger of injected GridTwin scenarios & quantitative eval oracles."""
 
     def __init__(self, *, max_records: int = DEFAULT_LEDGER_CAPACITY) -> None:
@@ -26,7 +26,7 @@ class GroundTruthLedger:
         self._max_records = max_records
         self._lock = threading.RLock()
         self._seq = 0
-        self._records: OrderedDict[str, GroundTruthRecord] = OrderedDict()
+        self._records: OrderedDict[str, VerificationRecord] = OrderedDict()
 
     def next_run_id(self) -> str:
         """Generate a deterministic GridTwin scenario run identifier (ig_gtn_*)."""
@@ -34,7 +34,7 @@ class GroundTruthLedger:
             self._seq += 1
             return f"ig_gtn_{self._seq:06d}"
 
-    def append(self, record: GroundTruthRecord) -> GroundTruthRecord:
+    def append(self, record: VerificationRecord) -> VerificationRecord:
         with self._lock:
             self._records[record.scenario_run_id] = record
             self._records.move_to_end(record.scenario_run_id)
@@ -42,7 +42,7 @@ class GroundTruthLedger:
                 self._records.popitem(last=False)
             return record
 
-    def get(self, scenario_run_id: str) -> Result[GroundTruthRecord, DomainError]:
+    def get(self, scenario_run_id: str) -> Result[VerificationRecord, DomainError]:
         cleaned = scenario_run_id.strip()
         with self._lock:
             rec = self._records.get(cleaned)
@@ -51,7 +51,7 @@ class GroundTruthLedger:
                     NotFoundError(
                         code="SCENARIO_RUN_NOT_FOUND",
                         message=f"Unknown scenario_run_id '{scenario_run_id}'.",
-                        remediation_hint="Query GET /twin/ground-truth to inspect active/recent runs.",
+                        remediation_hint="Query GET /twin/verification to inspect active/recent runs.",
                     )
                 )
             return Result.ok(rec)
@@ -61,7 +61,7 @@ class GroundTruthLedger:
         scenario_run_id: str,
         *,
         cleared_at_utc: datetime,
-    ) -> Result[GroundTruthRecord, DomainError]:
+    ) -> Result[VerificationRecord, DomainError]:
         ts = cleared_at_utc.astimezone(UTC)
         cleaned = scenario_run_id.strip()
         with self._lock:
@@ -71,7 +71,7 @@ class GroundTruthLedger:
                     NotFoundError(
                         code="SCENARIO_RUN_NOT_FOUND",
                         message=f"Unknown scenario_run_id '{scenario_run_id}'.",
-                        remediation_hint="Query GET /twin/ground-truth to inspect active/recent runs.",
+                        remediation_hint="Query GET /twin/verification to inspect active/recent runs.",
                     )
                 )
             updated = replace(
@@ -88,10 +88,10 @@ class GroundTruthLedger:
         category: ScenarioCategory | None = None,
         utility_id: str | None = None,
         active_only: bool = False,
-    ) -> tuple[GroundTruthRecord, ...]:
+    ) -> tuple[VerificationRecord, ...]:
         with self._lock:
             items = list(self._records.values())
-        filtered: list[GroundTruthRecord] = []
+        filtered: list[VerificationRecord] = []
         for rec in items:
             if category is not None and rec.category is not category:
                 continue
@@ -127,4 +127,4 @@ class GroundTruthLedger:
             self._records.clear()
 
 
-__all__ = ["DEFAULT_LEDGER_CAPACITY", "GroundTruthLedger"]
+__all__ = ["DEFAULT_LEDGER_CAPACITY", "VerificationLedger"]

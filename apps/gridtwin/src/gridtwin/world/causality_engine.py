@@ -25,7 +25,7 @@ from gridtwin.world.asset_mutators import (
     meter_not_found,
 )
 from gridtwin.world.asset_registry import UtilityAssetRegistry
-from gridtwin.world.dynamic_state_helpers import (
+from gridtwin.world.meter_state_ops import (
     build_initial_dynamic_state,
     restore_topology_asset,
     trip_topology_asset,

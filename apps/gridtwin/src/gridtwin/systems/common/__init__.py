@@ -18,7 +18,7 @@ from gridtwin.systems.common.file_drop import (
     ObstoreBronzeFileDrop,
     validate_relative_drop_path,
 )
-from gridtwin.systems.common.http_helpers import (
+from gridtwin.systems.common.http_parsing import (
     IdempotencyReservation,
     IdempotencyTracker,
     evaluate_rest_chaos_response,

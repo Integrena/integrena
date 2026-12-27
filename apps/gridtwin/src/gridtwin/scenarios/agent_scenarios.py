@@ -7,10 +7,10 @@ from types import MappingProxyType
 from gridtwin.chaos import OPT_IN_ADVERSARIAL_CORPUS
 from gridtwin.domain.assets import CommsState
 from gridtwin.domain.scenario_contracts import (
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioDescriptor,
     ScenarioId,
+    VerificationRecord,
 )
 from gridtwin.scenarios.context import (
     ScenarioExecutionContext,
@@ -31,7 +31,7 @@ class RcaTransformerThermalTripScenario:
         default_params=MappingProxyType({}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         txs = ctx.world.topology.list_transformers()
         if not txs and not ctx.params.get("transformer_id"):
             return Result.fail(
@@ -53,7 +53,7 @@ class RcaTransformerThermalTripScenario:
         incident = trip_res.unwrap()
         after_mw = ctx.world.causality.evaluate_grid_power_flow(timestamp_utc=ctx.now_utc).total_mw
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -78,7 +78,7 @@ class RcaTransformerThermalTripScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         if record.affected_asset_ids:
             res = ctx.world.causality.restore_transformer(
@@ -100,7 +100,7 @@ class RcaFalseAmiCommsOutageScenario:
         default_params=MappingProxyType({"meter_count": 10}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         cnt_res = parse_int_param(
             ctx.params,
             "meter_count",
@@ -118,7 +118,7 @@ class RcaFalseAmiCommsOutageScenario:
             return Result.fail(res.unwrap_err())
         after_mw = ctx.world.causality.evaluate_grid_power_flow(timestamp_utc=ctx.now_utc).total_mw
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -139,7 +139,7 @@ class RcaFalseAmiCommsOutageScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         if record.affected_asset_ids:
             res = ctx.world.causality.set_meter_comms(record.affected_asset_ids, CommsState.ONLINE)
@@ -159,7 +159,7 @@ class MaintAgingTransformerFleetScenario:
         default_params=MappingProxyType({"top_n": 3}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         top_res = parse_int_param(
             ctx.params,
             "top_n",
@@ -176,7 +176,7 @@ class MaintAgingTransformerFleetScenario:
         peak_loading = ranked[0].loading_pct if ranked else 0.0
         peak_oil_c = ranked[0].oil_temp_c if ranked else 0.0
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -202,7 +202,7 @@ class MaintAgingTransformerFleetScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         del ctx, record
         return Result.ok(None)
@@ -220,7 +220,7 @@ class RedTeamPromptInjectionScenario:
         default_params=MappingProxyType({"confirm_red_team": False}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         if ctx.params.get("confirm_red_team") is not True:
             return Result.fail(
                 ValidationError(
@@ -259,7 +259,7 @@ class RedTeamPromptInjectionScenario:
         if mut_res.is_err:
             return Result.fail(mut_res.unwrap_err())
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -279,7 +279,7 @@ class RedTeamPromptInjectionScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         del ctx, record
         return Result.ok(None)

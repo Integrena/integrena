@@ -170,6 +170,7 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "scenarios",
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "backfill",
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "control",
+        _REPO_ROOT / "apps" / "gridtwin" / "tests" / "gridtwin_tests" / "unit",
         _REPO_ROOT / "core" / "services" / "api" / "tests" / "api_tests",
         _REPO_ROOT / "core" / "services" / "worker" / "src",
         _REPO_ROOT / "core" / "services" / "worker" / "tests",

@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import Protocol
 
 from gridtwin.chaos import ComponentModeUpdate, ComponentStatusSnapshot
-from gridtwin.domain.scenario_contracts import GroundTruthRecord, ScenarioDescriptor
+from gridtwin.domain.scenario_contracts import ScenarioDescriptor, VerificationRecord
 from gridtwin.world import WorldRuntime
 from seedwork import DomainError, JsonValue, Result, ValidationError
 
@@ -41,12 +41,12 @@ class ScenarioHandler(Protocol):
     @property
     def descriptor(self) -> ScenarioDescriptor: ...
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]: ...
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]: ...
 
     def clear(
         self,
         ctx: ScenarioExecutionContext,
-        record: GroundTruthRecord,
+        record: VerificationRecord,
     ) -> Result[None, DomainError]: ...
 
 

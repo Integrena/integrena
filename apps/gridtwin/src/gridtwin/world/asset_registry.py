@@ -7,7 +7,6 @@ from collections import OrderedDict, deque
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
-from gridtwin.domain.dirty_records import build_dirty_record
 from gridtwin.domain.entities import (
     DEFAULT_BASE_TIME_UTC,
     ENTITY_PRIMARY_KEYS,
@@ -22,6 +21,7 @@ from gridtwin.domain.entities import (
     decode_cursor,
     encode_cursor,
 )
+from gridtwin.domain.malformed_records import build_malformed_record
 from gridtwin.world.seed_factory import build_seeded_utility_world
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
@@ -189,7 +189,7 @@ class UtilityAssetRegistry:
             next_offset = offset + len(page_records)
             has_more = next_offset < len(filtered)
             if inject_dirty and page_records:
-                page_records.append(build_dirty_record(canonical, next_offset))
+                page_records.append(build_malformed_record(canonical, next_offset))
 
         return Result.ok(
             EntityPageSlice(

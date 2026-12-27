@@ -16,10 +16,10 @@ from gridtwin.domain import (
     BackfillRequest,
     ClockMode,
     FleetScale,
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioId,
     SimulationClock,
+    VerificationRecord,
 )
 from gridtwin.world import WorldRuntime, WorldRuntimeManager
 
@@ -28,9 +28,9 @@ def test_scenario_id_catalog_contains_all_twelve_flagship_scenarios() -> None:
     assert len(ScenarioId) == 12
 
 
-def test_ground_truth_record_serializes_cleanly() -> None:
+def test_verification_record_serializes_cleanly() -> None:
     ts = datetime(2026, 6, 15, 18, 0, tzinfo=UTC)
-    rec = GroundTruthRecord(
+    rec = VerificationRecord(
         scenario_run_id="ig_gtn_000001",
         utility_id="default",
         scenario_id=ScenarioId.PLANTED_FEEDER_THEFT_RING,
@@ -50,9 +50,9 @@ def test_ground_truth_record_serializes_cleanly() -> None:
     assert isinstance(rec.quantitative_oracle, MappingProxyType)
 
 
-def test_ground_truth_record_rejects_naive_timestamp_or_non_finite_oracle() -> None:
+def test_verification_record_rejects_naive_timestamp_or_non_finite_oracle() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
-        GroundTruthRecord(
+        VerificationRecord(
             scenario_run_id="ig_gtn_000001",
             utility_id="default",
             scenario_id=ScenarioId.HES_BROWNOUT_429_503,
@@ -67,7 +67,7 @@ def test_ground_truth_record_rejects_naive_timestamp_or_non_finite_oracle() -> N
         )
 
     with pytest.raises(ValueError, match="finite float"):
-        GroundTruthRecord(
+        VerificationRecord(
             scenario_run_id="ig_gtn_000001",
             utility_id="default",
             scenario_id=ScenarioId.HES_BROWNOUT_429_503,

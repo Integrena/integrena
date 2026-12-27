@@ -4,3 +4,4 @@ packages:
   - "core/services/api"
   - "core/services/worker"
   - "apps/gridtwin"
+  - "apps/gridtwin/web"

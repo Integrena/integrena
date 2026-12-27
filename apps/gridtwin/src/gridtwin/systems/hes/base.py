@@ -32,7 +32,7 @@ from gridtwin.domain.ports import CorrelationLane, FileDropPort
 from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import attach_entity_discovery_routes
 from gridtwin.systems.common.file_drop import ObstoreBronzeFileDrop
-from gridtwin.systems.common.http_helpers import IdempotencyTracker, validate_bronze_prefix
+from gridtwin.systems.common.http_parsing import IdempotencyTracker, validate_bronze_prefix
 from gridtwin.systems.common.ports import OutageBusPublisherPort
 from gridtwin.systems.hes.command_routes import (
     HesDeviceCommandState,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from seedwork import JsonDict
 
 
-def build_dirty_record(entity_name: str, seq: int) -> JsonDict:
+def build_malformed_record(entity_name: str, seq: int) -> JsonDict:
     """Synthesize a deliberately invalid record when HealthProfile.DEGRADED injects bad data."""
     if entity_name == "ServiceOrders":
         return {
@@ -33,4 +33,4 @@ def build_dirty_record(entity_name: str, seq: int) -> JsonDict:
     return {"corrupt_record": True, "entity": entity_name, "seq": seq}
 
 
-__all__ = ["build_dirty_record"]
+__all__ = ["build_malformed_record"]

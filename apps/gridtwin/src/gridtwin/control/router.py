@@ -20,7 +20,7 @@ from gridtwin.control.registry import ComponentSimulatorRegistry
 from gridtwin.control.scenario_routes import attach_scenario_routes
 from gridtwin.control.topology_handlers import domain_error_response
 from gridtwin.control.topology_routes import attach_topology_routes
-from gridtwin.systems.common.http_helpers import parse_json_object
+from gridtwin.systems.common.http_parsing import parse_json_object
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
 

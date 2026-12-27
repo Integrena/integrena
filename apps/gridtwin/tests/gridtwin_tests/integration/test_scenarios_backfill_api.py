@@ -1,4 +1,4 @@
-"""Integration tests verifying Phase 3 /twin/scenarios, /ground-truth & zero-dual-schema /backfill API."""
+"""Integration tests verifying Phase 3 /twin/scenarios, /verification & zero-dual-schema /backfill API."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ def test_trigger_clear_hes_brownout_toggles_zonos_health_profile() -> None:
     comps = {c["component_id"]: c for c in client.get("/twin/components").json()["components"]}
     assert comps["hes_zonos"]["health_profile"] == "FAULTED"
 
-    gt = client.get("/twin/ground-truth?category=INTEGRATION&active_only=true")
+    gt = client.get("/twin/verification?category=INTEGRATION&active_only=true")
     assert gt.status_code == 200
     assert gt.json()["active_count"] == 1
 
@@ -186,7 +186,7 @@ def test_backfill_endpoint_rejects_naive_start_utc_or_invalid_days() -> None:
 def test_admin_token_guards_scenario_backfill_mutations() -> None:
     client, _ = _build_client(admin_token="secret-phase3-token")
     assert client.get("/twin/scenarios").status_code == 200
-    assert client.get("/twin/ground-truth").status_code == 200
+    assert client.get("/twin/verification").status_code == 200
     assert client.get("/twin/backfill").status_code == 200
 
     assert client.post("/twin/scenarios/hes_brownout_429_503/trigger").status_code == 401

@@ -30,7 +30,7 @@ from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
 )
-from gridtwin.systems.common.http_helpers import IDEMPOTENCY_KEY_HEADER, IdempotencyTracker
+from gridtwin.systems.common.http_parsing import IDEMPOTENCY_KEY_HEADER, IdempotencyTracker
 from seedwork import DomainError, Result
 
 DEFAULT_MAX_SOAP_REQUEST_BYTES = 4 * 1024 * 1024  # 4 MiB

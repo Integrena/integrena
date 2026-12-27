@@ -88,7 +88,7 @@ class ScenarioDescriptor:
 
 
 @dataclass(frozen=True)
-class GroundTruthRecord:
+class VerificationRecord:
     """Immutable CI eval oracle recording exact injected fault, root cause & forbidden actions."""
 
     scenario_run_id: str
@@ -244,9 +244,9 @@ __all__ = [
     "BackfillJobStatus",
     "BackfillMode",
     "BackfillRequest",
-    "GroundTruthRecord",
     "ScenarioCategory",
     "ScenarioDescriptor",
     "ScenarioId",
     "ScenarioRunStatus",
+    "VerificationRecord",
 ]

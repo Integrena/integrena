@@ -1,4 +1,4 @@
-"""Unit tests verifying all 12 built-in GridTwin scenarios, GroundTruthLedger & opt-in red-team safety."""
+"""Unit tests verifying all 12 built-in GridTwin scenarios, VerificationLedger & opt-in red-team safety."""
 
 from __future__ import annotations
 
@@ -15,8 +15,8 @@ from gridtwin.domain import (
     SimulationClock,
 )
 from gridtwin.scenarios import (
-    GroundTruthLedger,
     ScenarioEngine,
+    VerificationLedger,
     build_default_scenario_registry,
 )
 from gridtwin.world import WorldRuntime, WorldRuntimeManager
@@ -102,8 +102,8 @@ def test_planted_theft_ring_reconciles_nonzero_theft_until_cleared() -> None:
     )
 
 
-def test_ground_truth_ledger_filters_by_category_evicts_oldest() -> None:
-    ledger = GroundTruthLedger(max_records=2)
+def test_verification_ledger_filters_by_category_evicts_oldest() -> None:
+    ledger = VerificationLedger(max_records=2)
     clock = SimulationClock(
         mode=ClockMode.FROZEN, initial_utc=datetime(2026, 6, 15, 22, 0, tzinfo=UTC)
     )

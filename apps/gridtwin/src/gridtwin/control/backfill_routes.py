@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from gridtwin.backfill import BackfillService
 from gridtwin.control.topology_handlers import bad_request, domain_error_response
 from gridtwin.domain.scenario_contracts import BackfillMode, BackfillRequest
-from gridtwin.systems.common.http_helpers import parse_json_object
+from gridtwin.systems.common.http_parsing import parse_json_object
 from gridtwin.world import DEFAULT_UTILITY_ID
 from seedwork import JsonDict
 

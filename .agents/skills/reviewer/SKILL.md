@@ -66,8 +66,9 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 - Reject any platform plumbing or UI-metaphor files/dirs inside `solutions/` (`worker.py`, `correlation.py`, `manifest_loader.py`, `gateways/`, `cockpit/`, `_shared/`, `data_explorer/`, `support_diagnostics/`, `extensions/`, top-level `api/`, `entities/`, `logic/`, `normalizers/`, `workflows/`, `contracts/`) and reject `sqlalchemy` imports anywhere outside `data/`.
 - **Platform-First Audit:** Flag as **MAJOR** any generic, industry-agnostic infrastructure shortcut embedded inside `solutions/` (e.g., hand-rolled TTL caches, SHA-256 request hashers, connection resolvers, Bronze archivers, Kafka delivery wrappers, or raw JSON body parsers) — require promoting it cleanly to `core/platform/*` (Root 1) with zero vertical vocabulary.
 
-### Criterion 9 — Zero Dual Taxonomy (`src/` vs `tests/` & Docs Parity) (MAJOR)
-- Verify `solutions/<vertical>/tests/<vertical>_tests/` mirrors the Option A `src/` taxonomy 1:1 (`unit/{architecture,domain,mappers,data,use_cases}`, `integration/{data,use_cases}`) — flag any leftover legacy top-level test directories (`entities/`, `gateways/`, `api/`, `worker/`, `workflows/`, `models/`, `vee/`).
+### Criterion 9 — Zero Dual Taxonomy, Functionality-Based Naming & Docs Parity (MAJOR)
+- Verify every package across `core/`, `connectors/`, `solutions/`, and `apps/` mirrors `src/` ↔ `tests/` 1:1 (zero flat unit-test dumps or leftover legacy `entities/`, `gateways/`, `api/`, `worker/`, `workflows/`, `models/`, `vee/` test directories).
+- **Functionality-Based Naming Gate:** Flag as **MAJOR** any module, UI page, route, nav label, or test file named with sprint/phase numbers (`test_phase2_*`, `phase3_*`), internal ML/testing jargon in user-facing UI (`GroundTruthLedgerPage`, `SystemsChaosPage`), conjoined multi-concern file names (`TimeBackfillPage`, `test_clock_and_auth_guard.py`), legacy migrated names (`*_simulator*.py`), informal slang (`dirty_records.py`), or vague catch-all names (`*_helpers.py`, `*_utils.py`).
 - Verify architecture docs (`docs/architecture/detailed-repo-structure.md`) and `.agents/` files match the live repository tree with zero stale pre-V0 paths.
 
 ### Criterion 10 — Zero Backward Compatibility / Pure V0 Refactoring Discipline (MAJOR)

@@ -16,7 +16,7 @@ from gridtwin.domain.clock import (
     ClockSnapshot,
     SimulationClock,
 )
-from gridtwin.systems.common.http_helpers import parse_json_object
+from gridtwin.systems.common.http_parsing import parse_json_object
 
 
 def _snapshot_payload(snap: ClockSnapshot) -> dict[str, object]:

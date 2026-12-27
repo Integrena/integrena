@@ -114,9 +114,12 @@ integrena/
 ├── scripts/
 │   └── check_coverage.py                            # Per-package coverage enforcer (>=90% pure domain, >=80% all other packages)
 │
-├── apps/gridtwin/                                      # Zero-external-dependency utility simulators & outage burst benchmarks
-│   ├── src/gridtwin/{domain,world,chaos,systems,control,replay_gate,benchmarks}/
-│   └── fixtures/temporal_histories/                 # Append-only golden Temporal replay history fixtures
+├── apps/gridtwin/                                   # Non-production Virtual Utility (10 systems, physics, scenarios, backfill & Studio UI)
+│   ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks}/
+│   ├── tests/
+│   │   ├── fixtures/temporal_histories/             # Append-only golden Temporal replay history fixtures
+│   │   └── gridtwin_tests/{unit,integration,e2e}/   # 1:1 src/ mirror
+│   └── web/                                         # @integrena/gridtwin-web (:5175, React 19 + @integrena/ui)
 │
 ├── docker/
 │   ├── Dockerfile.runtime                           # Base Python 3.13 worker & migrator OCI image
