@@ -1179,6 +1179,7 @@ dependencies = [
     { name = "storage" },
     { name = "structlog" },
     { name = "temporal" },
+    { name = "uvicorn" },
 ]
 
 [package.metadata]
@@ -1200,6 +1201,7 @@ requires-dist = [
     { name = "storage", editable = "core/platform/storage" },
     { name = "structlog", specifier = ">=24.4.0" },
     { name = "temporal", editable = "core/platform/temporal" },
+    { name = "uvicorn", specifier = ">=0.34.0" },
 ]
 
 [[package]]
