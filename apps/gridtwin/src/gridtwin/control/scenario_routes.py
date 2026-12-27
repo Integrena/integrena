@@ -1,4 +1,4 @@
-"""FastAPI Control Plane routes for /twin/scenarios and /twin/ground-truth eval oracles."""
+"""FastAPI Control Plane routes for /twin/scenarios and /twin/verification eval oracles."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse, Response
 from gridtwin.control.topology_handlers import bad_request, domain_error_response
 from gridtwin.domain.scenario_contracts import ScenarioCategory, ScenarioId
 from gridtwin.scenarios import ScenarioEngine
-from gridtwin.systems.common.http_helpers import parse_json_object
+from gridtwin.systems.common.http_parsing import parse_json_object
 from gridtwin.world import DEFAULT_UTILITY_ID
 from seedwork import JsonDict
 
@@ -23,7 +23,7 @@ def attach_scenario_routes(
     *,
     check_admin: _AdminCheck,
 ) -> None:
-    """Attach /scenarios and /ground-truth endpoints onto the /twin Control Plane app."""
+    """Attach /scenarios and /verification endpoints onto the /twin Control Plane app."""
 
     @app.get("/scenarios")
     async def list_scenarios() -> JSONResponse:
@@ -87,8 +87,8 @@ def attach_scenario_routes(
             return domain_error_response(res.unwrap_err())
         return JSONResponse(status_code=200, content=res.unwrap().to_json_dict())
 
-    @app.get("/ground-truth")
-    async def get_ground_truth(
+    @app.get("/verification")
+    async def get_verification_ledger(
         category: str | None = Query(default=None),
         utility_id: str | None = Query(default=None),
         active_only: bool = Query(default=False),

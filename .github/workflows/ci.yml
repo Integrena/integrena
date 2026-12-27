@@ -86,6 +86,7 @@ jobs:
               - 'core/services/api/package.json'
               - 'core/services/worker/package.json'
               - 'apps/gridtwin/package.json'
+              - 'apps/gridtwin/web/**'
             docker_runtime:
               - 'docker/Dockerfile.runtime'
               - '.dockerignore'
@@ -342,7 +343,7 @@ jobs:
 
       - name: Hygiene check (zero legacy brand, multi-tenant, or forbidden UI kit leaks)
         run: |
-          if grep -rniE "soopa|tenant_id|tenantId|@base-ui|axios" core/ui/src core/ui/package.json core/services/web/src core/services/web/package.json; then
+          if grep -rniE "soopa|tenant_id|tenantId|@base-ui|axios" core/ui/src core/ui/package.json core/services/web/src core/services/web/package.json apps/gridtwin/web/src apps/gridtwin/web/package.json; then
             echo "ERROR: Forbidden legacy brand, multi-tenant identifier, or banned library found!"
             exit 1
           fi

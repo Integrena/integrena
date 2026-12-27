@@ -17,7 +17,8 @@ All global laws in `.agents/AGENTS.md` apply automatically.
 ## Architecture, SOLID & Anti-GOD-File Standards
 - **Single UI Kit (Zero Dual-Architecture):** `@integrena/ui` (Radix UI + shadcn + Tailwind CSS v4 semantic tokens) only — never mix UI primitive libraries or arbitrary pixel/palette escape hatches.
 - **Hexagonal Layering:** `domain/` (pure models, capabilities, status mapping — zero React/HTTP imports) → `ports/` → `adapters/http/` (Zod schema validation + explicit mappers) → `application/` (TanStack Query keys & hooks) → `presentation/` → `routes/` (TanStack Router layout routes without polluting `__root.tsx`).
-- **Hard SRP & Component-Size Ceilings (Never Grow God Pages):**
+- **Hard SRP, Functionality-Based Naming & Component-Size Ceilings (Never Grow God Pages):**
+  - Name every React page, component, route, sidebar label, and test file strictly by **user-visible business functionality** (e.g., `VerificationPage`, `UtilitySystemsPage`, `HistoricalBackfillPage`) — never internal ML/testing jargon (`GroundTruthLedgerPage`, `SystemsChaosPage`), phase numbers, or conjoined two-thing mashups (`TimeBackfillPage`).
   - Keep every React page, tab, and dialog component `<= 250` LOC with localized form/modal state (so dialog typing never re-renders sibling tabs).
   - Split multi-tab pages into thin shells + feature folders (e.g., `pages/connections/`, `pages/workflows/`, `pages/notifications/`).
   - Split mutation hooks (`application/mutations/`), Zod wire schemas (`adapters/http/schemas/`), HTTP repository sub-clients (`adapters/http/`), and in-memory test fakes (`testing/`) by cockpit domain rather than stacking 30+ hooks or 2,500+ LOC in one file.

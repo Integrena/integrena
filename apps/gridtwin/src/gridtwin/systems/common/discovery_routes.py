@@ -13,7 +13,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
 from gridtwin.chaos import ChaosEngine
-from gridtwin.systems.common.http_helpers import evaluate_rest_chaos_response
+from gridtwin.systems.common.http_parsing import evaluate_rest_chaos_response
 from gridtwin.world import UtilityAssetRegistry, canonicalize_entity_name
 from seedwork import JsonValue
 

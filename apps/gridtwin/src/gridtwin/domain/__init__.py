@@ -16,7 +16,6 @@ from gridtwin.domain.clock import (
     ClockSnapshot,
     SimulationClock,
 )
-from gridtwin.domain.dirty_records import build_dirty_record
 from gridtwin.domain.entities import (
     DEFAULT_BASE_TIME_UTC,
     DEFAULT_LOCAL_SIMULATOR_SCALE,
@@ -35,6 +34,7 @@ from gridtwin.domain.entities import (
     decode_cursor,
     encode_cursor,
 )
+from gridtwin.domain.malformed_records import build_malformed_record
 from gridtwin.domain.payload_spec import (
     DstTransitionDates,
     ErrorInjectionProfile,
@@ -62,11 +62,11 @@ from gridtwin.domain.scenario_contracts import (
     BackfillJobStatus,
     BackfillMode,
     BackfillRequest,
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioDescriptor,
     ScenarioId,
     ScenarioRunStatus,
+    VerificationRecord,
 )
 from gridtwin.domain.telemetry import (
     IntervalReadingPoint,
@@ -118,7 +118,6 @@ __all__ = [
     "FileDropPort",
     "FileDropReceipt",
     "FleetScale",
-    "GroundTruthRecord",
     "IntervalGenerationSpec",
     "IntervalReadingPoint",
     "MeterBreakerState",
@@ -141,8 +140,9 @@ __all__ = [
     "TransformerPowerFlowPoint",
     "TransformerState",
     "TransformerStatus",
+    "VerificationRecord",
     "WeatherPoint",
-    "build_dirty_record",
+    "build_malformed_record",
     "build_meter_fleet",
     "canonicalize_entity_name",
     "decode_cursor",

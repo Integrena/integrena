@@ -34,7 +34,7 @@ from gridtwin.systems.common.discovery_routes import (
     attach_component_health_route,
     attach_entity_discovery_routes,
 )
-from gridtwin.systems.common.http_helpers import (
+from gridtwin.systems.common.http_parsing import (
     IDEMPOTENCY_KEY_HEADER,
     IdempotencyTracker,
     evaluate_rest_chaos_response,

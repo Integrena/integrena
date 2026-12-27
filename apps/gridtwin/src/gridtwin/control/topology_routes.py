@@ -15,7 +15,7 @@ from gridtwin.control.topology_handlers import (
     handle_update_meter_state,
     resolve_world,
 )
-from gridtwin.systems.common.http_helpers import parse_json_object
+from gridtwin.systems.common.http_parsing import parse_json_object
 from gridtwin.world import DEFAULT_UTILITY_ID, WorldRuntimeManager
 
 _AdminCheck = Callable[[Request], JSONResponse | None]

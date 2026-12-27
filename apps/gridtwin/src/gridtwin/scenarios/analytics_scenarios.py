@@ -7,10 +7,10 @@ from types import MappingProxyType
 
 from gridtwin.domain.assets import CommsState
 from gridtwin.domain.scenario_contracts import (
-    GroundTruthRecord,
     ScenarioCategory,
     ScenarioDescriptor,
     ScenarioId,
+    VerificationRecord,
 )
 from gridtwin.scenarios.context import (
     ScenarioExecutionContext,
@@ -32,7 +32,7 @@ class FeederRetieScd2HistoryScenario:
         default_params=MappingProxyType({"meter_count": 5, "target_feeder": "FDR-RETIE-02"}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         cnt_res = parse_int_param(
             ctx.params,
             "meter_count",
@@ -66,7 +66,7 @@ class FeederRetieScd2HistoryScenario:
             retied_sps.append(meter.service_point_code)
 
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -84,7 +84,7 @@ class FeederRetieScd2HistoryScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         del ctx, record
         return Result.ok(None)
@@ -101,7 +101,7 @@ class LateVeeReplacementWaveScenario:
         default_params=MappingProxyType({"affected_pct": 15}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         pct_res = parse_int_param(
             ctx.params,
             "affected_pct",
@@ -128,7 +128,7 @@ class LateVeeReplacementWaveScenario:
         if res.is_err:
             return Result.fail(res.unwrap_err())
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -146,7 +146,7 @@ class LateVeeReplacementWaveScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         if record.affected_asset_ids:
             res = ctx.world.causality.set_meter_comms(record.affected_asset_ids, CommsState.ONLINE)
@@ -166,7 +166,7 @@ class PlantedFeederTheftRingScenario:
         default_params=MappingProxyType({"bypass_ratio": 0.65, "meter_count": 6}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         ratio_res = parse_float_param(
             ctx.params,
             "bypass_ratio",
@@ -200,7 +200,7 @@ class PlantedFeederTheftRingScenario:
         flow = ctx.world.causality.evaluate_grid_power_flow(timestamp_utc=ctx.now_utc)
         interval_theft = flow.total_planted_theft_kwh
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -222,7 +222,7 @@ class PlantedFeederTheftRingScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         for serial in record.affected_asset_ids:
             res = ctx.world.causality.set_meter_theft(serial, 0.0)
@@ -242,7 +242,7 @@ class StormSaidiMajorEventScenario:
         default_params=MappingProxyType({"feeder_count": 2}),
     )
 
-    def trigger(self, ctx: ScenarioExecutionContext) -> Result[GroundTruthRecord, DomainError]:
+    def trigger(self, ctx: ScenarioExecutionContext) -> Result[VerificationRecord, DomainError]:
         fdr_res = parse_int_param(
             ctx.params,
             "feeder_count",
@@ -277,7 +277,7 @@ class StormSaidiMajorEventScenario:
             affected_customers += len(res.unwrap().affected_meter_serials)
 
         return Result.ok(
-            GroundTruthRecord(
+            VerificationRecord(
                 scenario_run_id=ctx.run_id,
                 utility_id=ctx.world.utility_id,
                 scenario_id=self.descriptor.scenario_id,
@@ -298,7 +298,7 @@ class StormSaidiMajorEventScenario:
         )
 
     def clear(
-        self, ctx: ScenarioExecutionContext, record: GroundTruthRecord
+        self, ctx: ScenarioExecutionContext, record: VerificationRecord
     ) -> Result[None, DomainError]:
         for fdr_id in record.affected_asset_ids:
             res = ctx.world.causality.restore_feeder(fdr_id, now_utc=ctx.now_utc)

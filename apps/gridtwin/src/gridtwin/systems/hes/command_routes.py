@@ -21,7 +21,7 @@ from gridtwin.domain.assets import MeterBreakerState
 from gridtwin.domain.ports import CorrelationLane
 from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import BoundedRingBuffer
-from gridtwin.systems.common.http_helpers import (
+from gridtwin.systems.common.http_parsing import (
     IDEMPOTENCY_KEY_HEADER,
     IdempotencyTracker,
     evaluate_rest_chaos_response,

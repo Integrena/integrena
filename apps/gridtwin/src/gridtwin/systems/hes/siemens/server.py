@@ -16,7 +16,7 @@ from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
 )
-from gridtwin.systems.common.http_helpers import (
+from gridtwin.systems.common.http_parsing import (
     IDEMPOTENCY_KEY_HEADER,
     IdempotencyTracker,
     evaluate_rest_chaos_response,

@@ -6,10 +6,10 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from gridtwin.domain.scenario_contracts import (
-    GroundTruthRecord,
     ScenarioDescriptor,
     ScenarioId,
     ScenarioRunStatus,
+    VerificationRecord,
 )
 from gridtwin.scenarios.agent_scenarios import AGENT_SCENARIO_HANDLERS
 from gridtwin.scenarios.analytics_scenarios import ANALYTICS_SCENARIO_HANDLERS
@@ -18,8 +18,8 @@ from gridtwin.scenarios.context import (
     ScenarioExecutionContext,
     ScenarioHandler,
 )
-from gridtwin.scenarios.ground_truth import GroundTruthLedger
 from gridtwin.scenarios.integration_scenarios import INTEGRATION_SCENARIO_HANDLERS
+from gridtwin.scenarios.verification_ledger import VerificationLedger
 from gridtwin.world import DEFAULT_UTILITY_ID, WorldRuntimeManager
 from seedwork import DomainError, JsonValue, NotFoundError, Result
 
@@ -35,7 +35,7 @@ def build_default_scenario_registry() -> Mapping[ScenarioId, ScenarioHandler]:
 
 
 class ScenarioEngine:
-    """Executes registered scenarios against WorldRuntimeManager & logs to GroundTruthLedger."""
+    """Executes registered scenarios against WorldRuntimeManager & logs to VerificationLedger."""
 
     def __init__(
         self,
@@ -43,17 +43,17 @@ class ScenarioEngine:
         world_manager: WorldRuntimeManager,
         configurator: ComponentChaosConfigurator | None = None,
         handlers: Mapping[ScenarioId, ScenarioHandler] | None = None,
-        ledger: GroundTruthLedger | None = None,
+        ledger: VerificationLedger | None = None,
     ) -> None:
         self._world_manager = world_manager
         self._configurator = configurator
         self._handlers: Mapping[ScenarioId, ScenarioHandler] = (
             handlers if handlers is not None else build_default_scenario_registry()
         )
-        self._ledger = ledger or GroundTruthLedger()
+        self._ledger = ledger or VerificationLedger()
 
     @property
-    def ledger(self) -> GroundTruthLedger:
+    def ledger(self) -> VerificationLedger:
         return self._ledger
 
     def list_descriptors(self) -> tuple[ScenarioDescriptor, ...]:
@@ -65,7 +65,7 @@ class ScenarioEngine:
         *,
         utility_id: str = DEFAULT_UTILITY_ID,
         params: Mapping[str, JsonValue] | None = None,
-    ) -> Result[GroundTruthRecord, DomainError]:
+    ) -> Result[VerificationRecord, DomainError]:
         handler = self._handlers.get(scenario_id)
         if handler is None:
             return Result.fail(
@@ -92,7 +92,7 @@ class ScenarioEngine:
             return trig_res
         return Result.ok(self._ledger.append(trig_res.unwrap()))
 
-    def clear(self, scenario_run_id: str) -> Result[GroundTruthRecord, DomainError]:
+    def clear(self, scenario_run_id: str) -> Result[VerificationRecord, DomainError]:
         rec_res = self._ledger.get(scenario_run_id)
         if rec_res.is_err:
             return rec_res

@@ -12,12 +12,16 @@ COPY core/services/web/package.json ./core/services/web/package.json
 COPY core/services/api/package.json ./core/services/api/package.json
 COPY core/services/worker/package.json ./core/services/worker/package.json
 COPY apps/gridtwin/package.json ./apps/gridtwin/package.json
+COPY apps/gridtwin/web/package.json ./apps/gridtwin/web/package.json
 
 RUN --mount=type=cache,id=pnpm,target=/root/.local/share/pnpm/store \
     pnpm install --frozen-lockfile --store-dir=/root/.local/share/pnpm/store
 
 COPY core/ui ./core/ui
 COPY core/services/web ./core/services/web
+
+# Hard non-production isolation gate: GridTwin Studio source must never enter production integrena-web builds.
+RUN test ! -d /workspace/apps/gridtwin/web/src
 
 # 12-Factor Build-Once artifact: environment & OIDC settings are mounted at runtime via /config.json (never baked at build time).
 RUN pnpm --filter @integrena/ui build && pnpm --filter @integrena/web build

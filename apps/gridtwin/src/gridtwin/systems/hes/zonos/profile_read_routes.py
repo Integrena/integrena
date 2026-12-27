@@ -17,7 +17,7 @@ from connectors.apps.zonos.entities.profiles import (
 )
 from energy.domain.models import ObisCode, ProfileCommandDestination
 from gridtwin.domain.assets import CommsState, MeterBreakerState
-from gridtwin.systems.common.http_helpers import (
+from gridtwin.systems.common.http_parsing import (
     evaluate_rest_chaos_response,
     parse_iso_utc,
     parse_json_object,
