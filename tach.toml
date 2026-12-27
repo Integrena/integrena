@@ -2526,6 +2526,30 @@ path = "gridtwin.world"
 depends_on = ["seedwork", "gridtwin.domain", "gridtwin.physics"]
 
 [[modules]]
+path = "gridtwin.scenarios"
+depends_on = [
+    "seedwork",
+    "gridtwin.domain",
+    "gridtwin.physics",
+    "gridtwin.chaos",
+    "gridtwin.world",
+]
+
+[[modules]]
+path = "gridtwin.backfill"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+    "energy.domain.vee",
+    "energy.domain.vee.engine_rules",
+    "energy.domain.vee.ports",
+    "energy.mappers.parsers",
+    "gridtwin.domain",
+    "gridtwin.physics",
+    "gridtwin.world",
+]
+
+[[modules]]
 path = "gridtwin.systems.common"
 depends_on = [
     "seedwork",
@@ -2648,6 +2672,8 @@ depends_on = [
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",
+    "gridtwin.scenarios",
+    "gridtwin.backfill",
     "gridtwin.systems.common",
     "gridtwin.systems.hes",
     "gridtwin.systems.cis",
@@ -2719,6 +2745,8 @@ depends_on = [
     "gridtwin.physics",
     "gridtwin.chaos",
     "gridtwin.world",
+    "gridtwin.scenarios",
+    "gridtwin.backfill",
     "gridtwin.systems",
     "gridtwin.systems.common",
     "gridtwin.systems.hes",

@@ -14,11 +14,14 @@ from gridtwin.chaos import (
     LoadProfile,
 )
 from gridtwin.control.auth_guard import verify_admin_bearer_token
+from gridtwin.control.backfill_routes import attach_backfill_routes
 from gridtwin.control.clock_routes import attach_clock_routes
 from gridtwin.control.registry import ComponentSimulatorRegistry
+from gridtwin.control.scenario_routes import attach_scenario_routes
+from gridtwin.control.topology_handlers import domain_error_response
 from gridtwin.control.topology_routes import attach_topology_routes
 from gridtwin.systems.common.http_helpers import parse_json_object
-from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
+from seedwork import DomainError, JsonDict, Result, ValidationError
 
 
 def _parse_mode_update(body: JsonDict) -> Result[ComponentModeUpdate, DomainError]:
@@ -150,18 +153,6 @@ def _parse_mode_update(body: JsonDict) -> Result[ComponentModeUpdate, DomainErro
     )
 
 
-def _error_response(err: DomainError) -> JSONResponse:
-    status = 404 if isinstance(err, NotFoundError) else 400
-    return JSONResponse(
-        status_code=status,
-        content={
-            "error": err.code,
-            "message": err.message,
-            "remediation_hint": err.remediation_hint,
-        },
-    )
-
-
 def create_control_plane_app(
     registry: ComponentSimulatorRegistry,
     *,
@@ -207,10 +198,10 @@ def create_control_plane_app(
             return body_res.unwrap_err()
         upd_res = _parse_mode_update(body_res.unwrap())
         if upd_res.is_err:
-            return _error_response(upd_res.unwrap_err())
+            return domain_error_response(upd_res.unwrap_err())
         cfg_res = registry.configure_component(component_id, upd_res.unwrap())
         if cfg_res.is_err:
-            return _error_response(cfg_res.unwrap_err())
+            return domain_error_response(cfg_res.unwrap_err())
         return JSONResponse(status_code=200, content=cfg_res.unwrap().to_json_dict())
 
     @app.post("/components/bulk-configure")
@@ -244,12 +235,12 @@ def create_control_plane_app(
                 )
             upd_res = _parse_mode_update(raw_cfg)
             if upd_res.is_err:
-                return _error_response(upd_res.unwrap_err())
+                return domain_error_response(upd_res.unwrap_err())
             parsed_updates[comp_id] = upd_res.unwrap()
 
         bulk_res = registry.bulk_configure(parsed_updates)
         if bulk_res.is_err:
-            return _error_response(bulk_res.unwrap_err())
+            return domain_error_response(bulk_res.unwrap_err())
         return JSONResponse(
             status_code=200,
             content={"components": [s.to_json_dict() for s in bulk_res.unwrap()]},
@@ -261,7 +252,7 @@ def create_control_plane_app(
             return denied
         tick_res = await registry.tick_component(component_id)
         if tick_res.is_err:
-            return _error_response(tick_res.unwrap_err())
+            return domain_error_response(tick_res.unwrap_err())
         return JSONResponse(status_code=200, content=tick_res.unwrap().to_json_dict())
 
     @app.get("/reconcile")
@@ -283,5 +274,7 @@ def create_control_plane_app(
 
     attach_clock_routes(app, registry.clock, check_admin=_check_admin)
     attach_topology_routes(app, registry.world_manager, check_admin=_check_admin)
+    attach_scenario_routes(app, registry.scenario_engine, check_admin=_check_admin)
+    attach_backfill_routes(app, registry.backfill_service, check_admin=_check_admin)
 
     return app

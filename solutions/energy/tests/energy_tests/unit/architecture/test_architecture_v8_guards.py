@@ -167,6 +167,8 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "domain",
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "physics",
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "world",
+        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "scenarios",
+        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "backfill",
         _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "control",
         _REPO_ROOT / "core" / "services" / "api" / "tests" / "api_tests",
         _REPO_ROOT / "core" / "services" / "worker" / "src",
@@ -205,6 +207,7 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
     models_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "domain" / "models"
     unit_data_dir = _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "data"
     strict_350_files = (
+        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "chaos" / "adversarial.py",
         unit_data_dir / "test_obis_catalog_provider.py",
         models_dir / "_obis_seed_static.py",
         models_dir / "obis_catalog.py",
