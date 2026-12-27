@@ -237,6 +237,54 @@ def test_dockerfiles_enforce_supply_chain_standards() -> None:
 
 
 @pytest.mark.unit
+def test_gridtwin_dockerfile_supply_chain_standards() -> None:
+    gridtwin_df_path = _REPO_ROOT / "apps" / "gridtwin" / "Dockerfile"
+    assert gridtwin_df_path.is_file(), "apps/gridtwin/Dockerfile must exist for local K8s testing"
+    gridtwin_df = gridtwin_df_path.read_text(encoding="utf-8")
+
+    from_lines = [
+        line.strip() for line in gridtwin_df.splitlines() if line.strip().startswith("FROM ")
+    ]
+    assert len(from_lines) == 2, "apps/gridtwin/Dockerfile must be a 2-stage build"
+    for line in from_lines:
+        assert "@sha256:" in line, f"apps/gridtwin/Dockerfile has unpinned FROM: {line}"
+
+    for expected in (
+        "--mount=type=cache",
+        "--package gridtwin",
+        "--no-editable",
+        "USER 10001:10001",
+        "STOPSIGNAL SIGTERM",
+        "org.opencontainers.image.source",
+    ):
+        assert expected in gridtwin_df, f"apps/gridtwin/Dockerfile missing guard token: {expected}"
+    assert "--no-cache" not in gridtwin_df, "Use BuildKit cache mount instead of --no-cache"
+
+
+@pytest.mark.unit
+def test_gridtwin_dockerfile_non_prod_isolation() -> None:
+    gridtwin_df = (_REPO_ROOT / "apps" / "gridtwin" / "Dockerfile").read_text(encoding="utf-8")
+    for expected in (
+        'GridTwinSettings(env="production")',
+        '"api"',
+        '"http_api"',
+        '"worker"',
+        '"sample_saas"',
+    ):
+        assert expected in gridtwin_df, (
+            f"apps/gridtwin/Dockerfile missing isolation guard: {expected}"
+        )
+
+    assert "--package api" not in gridtwin_df, "GridTwin image must not pull core/services/api"
+    release_wf = (_REPO_ROOT / ".github" / "workflows" / "release-images.yml").read_text(
+        encoding="utf-8"
+    )
+    assert "apps/gridtwin/Dockerfile" not in release_wf, (
+        "Non-production apps/gridtwin/Dockerfile must NEVER be published by release-images.yml"
+    )
+
+
+@pytest.mark.unit
 def test_platform_database_sharding_sandbox_boundaries() -> None:
     database_src = _REPO_ROOT / "core" / "platform" / "database" / "src" / "database"
     for py_file in sorted(database_src.rglob("*.py")):

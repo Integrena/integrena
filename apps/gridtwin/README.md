@@ -56,4 +56,7 @@ uv run python -m gridtwin.replay_gate.cli --history-dir apps/gridtwin/tests/fixt
 
 # Outage Burst + AMI Backfill Benchmark
 uv run python -m gridtwin.benchmarks.cli --preset ci
+
+# Build strictly non-production GridTwin container (for local kind cluster)
+docker build -f apps/gridtwin/Dockerfile -t integrena/gridtwin:local .
 ```

@@ -111,6 +111,7 @@ integrena/
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
 │   └── gridtwin/                                    # Non-production Virtual Utility (10 systems, physics, scenarios, backfill & Studio UI)
 │       ├── .env.example                             # Self-contained GRIDTWIN_* config template (ESO *_FILE secrets supported)
+│       ├── Dockerfile                               # Strictly non-prod 2-stage container (excluded from release-images.yml; rejects prod)
 │       ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks}/
 │       ├── tests/
 │       │   ├── fixtures/temporal_histories/         # Append-only golden Temporal replay history fixtures
