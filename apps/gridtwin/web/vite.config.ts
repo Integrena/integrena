@@ -4,12 +4,12 @@ import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 
 export default defineConfig(({ command, mode }) => {
-  const rootDir = path.resolve(__dirname, '../../../');
-  const env = loadEnv(mode, rootDir, ['VITE_']);
+  const appDir = path.resolve(__dirname, '..');
+  const env = loadEnv(mode, appDir, ['VITE_']);
   const proxyTarget = env.VITE_GRIDTWIN_API_PROXY_TARGET || 'http://127.0.0.1:9100';
 
   return {
-    envDir: rootDir,
+    envDir: appDir,
     envPrefix: ['VITE_'],
     plugins: [react(), tailwindcss()],
     resolve: {

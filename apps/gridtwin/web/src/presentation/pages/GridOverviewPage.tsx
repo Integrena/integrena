@@ -1,13 +1,16 @@
 /** Page 1: Live Utility Overview KPIs + interactive Electrical Topology Inspector. */
 
 import { Activity, AlertTriangle, Flame, RefreshCw, Zap } from 'lucide-react';
-import { Button, PageHeader, StatCard } from '@integrena/ui';
-import { useTwinOverview, useTwinTopology } from '@/application/use-twin-queries';
 import {
-  EmptyState,
-  ErrorBanner,
-  LoadingView,
-} from '@/presentation/components/StateViews';
+  Button,
+  PageEmptyState,
+  PageErrorBanner,
+  PageHeader,
+  PageLoadingSkeleton,
+  StatCard,
+} from '@integrena/ui';
+import { useTwinOverview, useTwinTopology } from '@/application/use-twin-queries';
+import { describeTwinError } from '@/ports/twin-client';
 import { TopologyInspectorCard } from '@/presentation/components/TopologyInspectorCard';
 
 export function GridOverviewPage() {
@@ -15,12 +18,15 @@ export function GridOverviewPage() {
   const topologyQuery = useTwinTopology(50);
 
   if (overviewQuery.isLoading || topologyQuery.isLoading) {
-    return <LoadingView label="Loading grid overview and topology" />;
+    return <PageLoadingSkeleton label="Loading grid overview and topology" />;
   }
   if (overviewQuery.isError) {
+    const err = describeTwinError(overviewQuery.error);
     return (
-      <ErrorBanner
-        error={overviewQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void overviewQuery.refetch();
           void topologyQuery.refetch();
@@ -29,9 +35,12 @@ export function GridOverviewPage() {
     );
   }
   if (topologyQuery.isError) {
+    const err = describeTwinError(topologyQuery.error);
     return (
-      <ErrorBanner
-        error={topologyQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void topologyQuery.refetch();
         }}
@@ -43,7 +52,7 @@ export function GridOverviewPage() {
   const topology = topologyQuery.data;
   if (!overview || !topology) {
     return (
-      <EmptyState
+      <PageEmptyState
         title="No utility snapshot available"
         description="GridTwin did not return an overview for the selected utility namespace."
       />

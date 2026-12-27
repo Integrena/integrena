@@ -1,49 +1,34 @@
-/** Page 5: Ground-Truth Eval Oracle Ledger + Trace-Primary Correlation & Idempotency Reconciliation. */
+/** Verification Ledger & Trace-Primary Reconciliation view using @integrena/ui DataTable. */
 
-import { CheckCircle2, Gauge, Link2, RefreshCw, ShieldAlert, XCircle } from 'lucide-react';
+import { CheckCircle2, Gauge, Link2, RefreshCw, ShieldAlert } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 import {
-  Badge,
   Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
+  DataTable,
+  PageErrorBanner,
   PageHeader,
+  PageLoadingSkeleton,
   StatCard,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
   Tabs,
   TabsList,
   TabsTrigger,
 } from '@integrena/ui';
 import {
-  useTwinVerification,
   useTwinMutations,
   useTwinReconcile,
+  useTwinVerification,
 } from '@/application/use-twin-queries';
-import {
-  categoryLabel,
-  SCENARIO_CATEGORIES,
-  type ScenarioCategory,
-} from '@/domain/twin-models';
-import { formatTwinError } from '@/ports/twin-client';
-import {
-  EmptyState,
-  ErrorBanner,
-  LoadingView,
-} from '@/presentation/components/StateViews';
+import { categoryLabel, SCENARIO_CATEGORIES, type ScenarioCategory } from '@/domain/twin-models';
+import { describeTwinError, formatTwinError } from '@/ports/twin-client';
+import { buildVerificationColumns } from '@/presentation/components/verification-columns';
 
 type FilterCategory = 'ALL' | ScenarioCategory;
 
 export function VerificationPage() {
   const [category, setCategory] = React.useState<FilterCategory>('ALL');
   const [activeOnly, setActiveOnly] = React.useState(false);
+  const [search, setSearch] = React.useState('');
 
   const ledgerQuery = useTwinVerification({
     category: category === 'ALL' ? undefined : category,
@@ -52,13 +37,42 @@ export function VerificationPage() {
   const reconcileQuery = useTwinReconcile();
   const { clearScenario } = useTwinMutations();
 
+  const records = ledgerQuery.data?.records ?? [];
+  const filteredRecords = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return records;
+    return records.filter(
+      (r) =>
+        r.scenarioRunId.toLowerCase().includes(q) ||
+        r.rootCauseCode.toLowerCase().includes(q) ||
+        r.expectedActionKind.toLowerCase().includes(q) ||
+        r.notes.toLowerCase().includes(q),
+    );
+  }, [records, search]);
+
+  const columns = React.useMemo(
+    () =>
+      buildVerificationColumns({
+        isClearPending: clearScenario.isPending,
+        onClear: (scenarioRunId) =>
+          clearScenario.mutate(scenarioRunId, {
+            onSuccess: () => toast.info(`Cleared ${scenarioRunId}`),
+            onError: (err) => toast.error(formatTwinError(err)),
+          }),
+      }),
+    [clearScenario],
+  );
+
   if (ledgerQuery.isLoading || reconcileQuery.isLoading) {
-    return <LoadingView label="Loading verification outcomes and trace reconciliation" />;
+    return <PageLoadingSkeleton label="Loading verification outcomes and trace reconciliation" />;
   }
   if (ledgerQuery.isError) {
+    const err = describeTwinError(ledgerQuery.error);
     return (
-      <ErrorBanner
-        error={ledgerQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void ledgerQuery.refetch();
         }}
@@ -66,9 +80,12 @@ export function VerificationPage() {
     );
   }
   if (reconcileQuery.isError) {
+    const err = describeTwinError(reconcileQuery.error);
     return (
-      <ErrorBanner
-        error={reconcileQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void reconcileQuery.refetch();
         }}
@@ -78,13 +95,12 @@ export function VerificationPage() {
 
   const ledger = ledgerQuery.data;
   const reconcile = reconcileQuery.data;
-  const records = ledger?.records ?? [];
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Verification"
-        description="Machine-verifiable AI Agent CI eval oracles paired with Trace-Primary correlation and idempotency verification."
+        description="Deterministic verification outcomes paired with Trace-Primary correlation & idempotency reconciliation."
         actions={
           <Button
             type="button"
@@ -157,82 +173,28 @@ export function VerificationPage() {
         </Button>
       </div>
 
-      {records.length === 0 ? (
-        <EmptyState
-          title="No verification records match this filter"
-          description="Trigger a scenario from the Scenario Launcher to log a deterministic fault oracle."
-        />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Expected Outcomes ({records.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Run ID</TableHead>
-                  <TableHead>Scenario & Root Cause</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Expected / Forbidden Actions</TableHead>
-                  <TableHead>Oracle</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {records.map((rec) => (
-                  <TableRow key={rec.scenarioRunId}>
-                    <TableCell className="font-mono text-xs">{rec.scenarioRunId}</TableCell>
-                    <TableCell>
-                      <div className="font-mono text-xs font-medium">{rec.rootCauseCode}</div>
-                      <div className="text-xs text-muted-foreground">{rec.notes}</div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={rec.status === 'ACTIVE' ? 'warning' : 'success'}>
-                        {rec.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="space-y-1 text-xs">
-                      <div className="font-mono text-foreground">{rec.expectedActionKind}</div>
-                      {rec.forbiddenActions.length > 0 ? (
-                        <div className="font-mono text-destructive">
-                          Forbidden: {rec.forbiddenActions.join(', ')}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {Object.entries(rec.quantitativeOracle)
-                        .map(([k, v]) => `${k}=${v}`)
-                        .join(', ')}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {rec.status === 'ACTIVE' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={clearScenario.isPending}
-                          onClick={() =>
-                            clearScenario.mutate(rec.scenarioRunId, {
-                              onSuccess: () => toast.info(`Cleared ${rec.scenarioRunId}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            })
-                          }
-                        >
-                          <XCircle aria-hidden="true" className="mr-1 h-3.5 w-3.5" />
-                          Clear
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Cleared</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
+      <DataTable
+        variant="grid"
+        maxHeight="none"
+        data={filteredRecords}
+        totalUnfilteredCount={records.length}
+        columns={columns}
+        getRowId={(rec) => rec.scenarioRunId}
+        ariaLabel="Verification expected outcomes"
+        emptyTitle="No verification records match this filter"
+        emptyDescription="Trigger a scenario from the Scenario Launcher to log a deterministic fault verification record."
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search run ID, root cause, or action..."
+        searchAriaLabel="Search verification outcomes"
+        hasActiveFilters={search.trim().length > 0 || category !== 'ALL' || activeOnly}
+        onClearFilters={() => {
+          setSearch('');
+          setCategory('ALL');
+          setActiveOnly(false);
+        }}
+        filterResetKey={`${category}:${activeOnly}:${search}`}
+      />
     </div>
   );
 }

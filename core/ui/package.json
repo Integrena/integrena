@@ -32,7 +32,8 @@
     "./testing": {
       "types": "./dist/testing/index.d.ts",
       "import": "./dist/testing/index.js"
-    }
+    },
+    "./theme.css": "./src/styles/theme.css"
   },
   "scripts": {
     "dev": "tsup --watch",

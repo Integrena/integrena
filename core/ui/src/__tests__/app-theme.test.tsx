@@ -1,17 +1,16 @@
+import '@testing-library/jest-dom/vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { AppThemeProvider, useAppTheme } from '../application/theme';
+import { AppThemeProvider, ThemeToggleButton, useAppTheme } from '../components/ui/app-theme';
 
 function ThemeProbe(): React.JSX.Element {
-  const { theme, setTheme, toggleTheme } = useAppTheme();
+  const { theme, setTheme } = useAppTheme();
   return (
     <div>
       <span data-testid="current-theme">{theme}</span>
-      <button type="button" onClick={toggleTheme}>
-        Toggle
-      </button>
+      <ThemeToggleButton />
       <button type="button" onClick={() => setTheme('light')}>
         Set Light
       </button>
@@ -39,7 +38,7 @@ describe('AppThemeProvider', () => {
     expect(document.documentElement.style.colorScheme).toBe('dark');
   });
 
-  it('persists theme changes on toggle and explicit setTheme without updater side effects', async () => {
+  it('persists theme changes on ThemeToggleButton click and explicit setTheme', async () => {
     const user = userEvent.setup();
     render(
       <AppThemeProvider defaultTheme="light">
@@ -50,7 +49,7 @@ describe('AppThemeProvider', () => {
     expect(screen.getByTestId('current-theme')).toHaveTextContent('light');
     expect(window.localStorage.getItem('integrena-theme')).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Toggle' }));
+    await user.click(screen.getByRole('button', { name: 'Toggle color theme' }));
     expect(screen.getByTestId('current-theme')).toHaveTextContent('dark');
     expect(window.localStorage.getItem('integrena-theme')).toBe('dark');
     expect(document.documentElement.classList.contains('dark')).toBe(true);

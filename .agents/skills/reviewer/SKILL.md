@@ -42,10 +42,11 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
   - Divergent PII audit or fail-closed operator guards across entities
   - Mixed SQLAlchemy ORM vs raw `text()` CRUD
   - Mixed UI primitive kits (must use `@integrena/ui` + Radix UI + shadcn only)
+  - Copy-pasted CSS theme tokens in any app's `index.css` (every web app MUST import `@integrena/ui/theme.css`), direct `next-themes` imports instead of `@integrena/ui`'s `<AppThemeProvider>`/`<ThemeToggleButton>`, custom hand-rolled sidebar/header app shells or duplicated `StateViews` instead of `@integrena/ui`'s `<AppShell>`/`<Page*>`, or raw `<Table>`/`<TableRow>` data grids / `.slice(0, N)` row-truncation shortcuts instead of `@integrena/ui`'s `<DataTable variant="grid">` + `<DataTableColumnHeader>`
   - Duplicate error/store-unavailable boilerplate instead of shared helpers.
 
 ### Criterion 4 — Zero Duplicates (Cross-Root Check) (MAJOR)
-- Actively scan across `core/`, `connectors/`, and `solutions/` for duplicated helper functions (e.g., `to_delivery_failure`, OData ID/token parsers), duplicated endpoint URL paths, duplicated enums/DTOs, or copy-pasted test harnesses. Consolidate to one single source of truth.
+- Actively scan across `core/`, `connectors/`, `solutions/`, and `apps/` for duplicated helper functions (e.g., `to_delivery_failure`, OData ID/token parsers), duplicated endpoint URL paths, duplicated enums/DTOs, duplicated CSS theme tokens or sidebar/header shells across web apps, or copy-pasted test harnesses. Consolidate to one single source of truth.
 
 ### Criterion 5 — Proper Decoupling & Acyclic DAG (CRITICAL)
 - Verify strict top-down subpackage DAGs (`tach check`), **zero** circular imports, **zero** inline imports (unless justified by Temporal sandbox constraints), **zero** sibling use-case cross-imports, **zero** adapter-to-adapter coupling, and **zero** static mutable singletons.

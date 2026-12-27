@@ -1,250 +1,172 @@
-/** Tabbed Live Electrical Topology Inspector (Transformers, Feeders, Meters) with 1-click fault actions. */
+/** Tabbed Live Electrical Topology Inspector using @integrena/ui DataTable grids. */
 
+import * as React from 'react';
 import { toast } from 'sonner';
 import {
-  Badge,
-  Button,
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
+  DataTable,
+  FormSection,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
 } from '@integrena/ui';
 import { useTwinMutations } from '@/application/use-twin-queries';
-import { healthBadgeVariant, type TopologySnapshot } from '@/domain/twin-models';
+import type { TopologySnapshot } from '@/domain/twin-models';
 import { formatTwinError } from '@/ports/twin-client';
+import {
+  buildFeederColumns,
+  buildMeterColumns,
+  buildTransformerColumns,
+} from '@/presentation/components/topology-columns';
 
 export function TopologyInspectorCard({ topology }: { readonly topology: TopologySnapshot }) {
   const { tripTransformer, restoreTransformer, tripFeeder, restoreFeeder, updateMeterState } =
     useTwinMutations();
+  const [meterSearch, setMeterSearch] = React.useState('');
+
+  const filteredMeters = React.useMemo(() => {
+    const query = meterSearch.trim().toLowerCase();
+    if (!query) return topology.meters;
+    return topology.meters.filter(
+      (m) =>
+        m.meterSerial.toLowerCase().includes(query) ||
+        m.hesVendor.toLowerCase().includes(query) ||
+        m.breakerState.toLowerCase().includes(query) ||
+        m.commsState.toLowerCase().includes(query),
+    );
+  }, [meterSearch, topology.meters]);
+
+  const transformerColumns = React.useMemo(
+    () =>
+      buildTransformerColumns({
+        isTripPending: tripTransformer.isPending,
+        isRestorePending: restoreTransformer.isPending,
+        onTrip: (id) =>
+          tripTransformer.mutate(id, {
+            onSuccess: () => toast.warning(`Tripped ${id}`),
+            onError: (err) => toast.error(formatTwinError(err)),
+          }),
+        onRestore: (id) =>
+          restoreTransformer.mutate(id, {
+            onSuccess: () => toast.success(`Restored ${id}`),
+            onError: (err) => toast.error(formatTwinError(err)),
+          }),
+      }),
+    [restoreTransformer, tripTransformer],
+  );
+
+  const feederColumns = React.useMemo(
+    () =>
+      buildFeederColumns({
+        isTripPending: tripFeeder.isPending,
+        isRestorePending: restoreFeeder.isPending,
+        onTrip: (id) =>
+          tripFeeder.mutate(id, {
+            onSuccess: () => toast.warning(`Tripped ${id}`),
+            onError: (err) => toast.error(formatTwinError(err)),
+          }),
+        onRestore: (id) =>
+          restoreFeeder.mutate(id, {
+            onSuccess: () => toast.success(`Restored ${id}`),
+            onError: (err) => toast.error(formatTwinError(err)),
+          }),
+      }),
+    [restoreFeeder, tripFeeder],
+  );
+
+  const meterColumns = React.useMemo(
+    () =>
+      buildMeterColumns({
+        isPending: updateMeterState.isPending,
+        onToggleComms: (meter) =>
+          updateMeterState.mutate(
+            {
+              meterSerial: meter.meterSerial,
+              commsState: meter.commsState === 'ONLINE' ? 'SILENT_DROP' : 'ONLINE',
+            },
+            {
+              onSuccess: () => toast.info(`Updated comms for ${meter.meterSerial}`),
+              onError: (err) => toast.error(formatTwinError(err)),
+            },
+          ),
+        onToggleTheft: (meter) =>
+          updateMeterState.mutate(
+            {
+              meterSerial: meter.meterSerial,
+              theftBypassRatio: meter.theftBypassRatio > 0 ? 0.0 : 0.65,
+            },
+            {
+              onSuccess: () => toast.info(`Toggled theft on ${meter.meterSerial}`),
+              onError: (err) => toast.error(formatTwinError(err)),
+            },
+          ),
+      }),
+    [updateMeterState],
+  );
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Live Electrical Topology Inspector</CardTitle>
-      </CardHeader>
-      <CardContent>
-        <Tabs defaultValue="transformers">
-          <TabsList variant="underline">
-            <TabsTrigger variant="underline" value="transformers">
-              Transformers ({topology.transformers.length})
-            </TabsTrigger>
-            <TabsTrigger variant="underline" value="feeders">
-              Feeders ({topology.feeders.length})
-            </TabsTrigger>
-            <TabsTrigger variant="underline" value="meters">
-              Meters ({topology.meters.length})
-            </TabsTrigger>
-          </TabsList>
+    <FormSection title="Live Electrical Topology Inspector">
+      <Tabs defaultValue="transformers">
+        <TabsList variant="underline">
+          <TabsTrigger variant="underline" value="transformers">
+            Transformers ({topology.transformers.length})
+          </TabsTrigger>
+          <TabsTrigger variant="underline" value="feeders">
+            Feeders ({topology.feeders.length})
+          </TabsTrigger>
+          <TabsTrigger variant="underline" value="meters">
+            Meters ({topology.meters.length})
+          </TabsTrigger>
+        </TabsList>
 
-          <TabsContent value="transformers" className="pt-4">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Transformer</TableHead>
-                  <TableHead>Feeder</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Loading</TableHead>
-                  <TableHead>Oil Temp</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topology.transformers.map((tx) => (
-                  <TableRow key={tx.transformerId}>
-                    <TableCell className="font-mono text-xs">{tx.transformerId}</TableCell>
-                    <TableCell className="font-mono text-xs">{tx.feederId}</TableCell>
-                    <TableCell>
-                      <Badge variant={healthBadgeVariant(tx.status)}>{tx.status}</Badge>
-                    </TableCell>
-                    <TableCell className="tabular-nums">{tx.loadingPct.toFixed(1)}%</TableCell>
-                    <TableCell className="tabular-nums">{tx.oilTempC.toFixed(1)} °C</TableCell>
-                    <TableCell className="text-right">
-                      {tx.status === 'TRIPPED' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={restoreTransformer.isPending}
-                          onClick={() =>
-                            restoreTransformer.mutate(tx.transformerId, {
-                              onSuccess: () => toast.success(`Restored ${tx.transformerId}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            })
-                          }
-                        >
-                          Restore
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={tripTransformer.isPending}
-                          onClick={() =>
-                            tripTransformer.mutate(tx.transformerId, {
-                              onSuccess: () => toast.warning(`Tripped ${tx.transformerId}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            })
-                          }
-                        >
-                          Trip
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TabsContent>
+        <TabsContent value="transformers" className="pt-4">
+          <DataTable
+            variant="grid"
+            maxHeight="none"
+            data={topology.transformers}
+            columns={transformerColumns}
+            getRowId={(tx) => tx.transformerId}
+            ariaLabel="Transformers topology table"
+            emptyTitle="No transformers found"
+            emptyDescription="No transformers exist in this utility namespace."
+          />
+        </TabsContent>
 
-          <TabsContent value="feeders" className="pt-4">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Feeder</TableHead>
-                  <TableHead>Substation</TableHead>
-                  <TableHead>Breaker</TableHead>
-                  <TableHead>Weather Zone</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topology.feeders.map((fdr) => (
-                  <TableRow key={fdr.feederId}>
-                    <TableCell className="font-mono text-xs">{fdr.feederId}</TableCell>
-                    <TableCell className="font-mono text-xs">{fdr.substationId}</TableCell>
-                    <TableCell>
-                      <Badge variant={healthBadgeVariant(fdr.breakerState)}>
-                        {fdr.breakerState}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-xs text-muted-foreground">
-                      {fdr.weatherZone}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      {fdr.breakerState === 'CLOSED' ? (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="destructive"
-                          disabled={tripFeeder.isPending}
-                          onClick={() =>
-                            tripFeeder.mutate(fdr.feederId, {
-                              onSuccess: () => toast.warning(`Tripped ${fdr.feederId}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            })
-                          }
-                        >
-                          Trip Feeder
-                        </Button>
-                      ) : (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="outline"
-                          disabled={restoreFeeder.isPending}
-                          onClick={() =>
-                            restoreFeeder.mutate(fdr.feederId, {
-                              onSuccess: () => toast.success(`Restored ${fdr.feederId}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            })
-                          }
-                        >
-                          Restore Feeder
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TabsContent>
+        <TabsContent value="feeders" className="pt-4">
+          <DataTable
+            variant="grid"
+            maxHeight="none"
+            data={topology.feeders}
+            columns={feederColumns}
+            getRowId={(fdr) => fdr.feederId}
+            ariaLabel="Feeders topology table"
+            emptyTitle="No feeders found"
+            emptyDescription="No feeders exist in this utility namespace."
+          />
+        </TabsContent>
 
-          <TabsContent value="meters" className="pt-4">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Meter Serial</TableHead>
-                  <TableHead>HES</TableHead>
-                  <TableHead>Breaker</TableHead>
-                  <TableHead>Comms</TableHead>
-                  <TableHead>True / Reported kWh</TableHead>
-                  <TableHead className="text-right">Quick Faults</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {topology.meters.slice(0, 20).map((m) => (
-                  <TableRow key={m.meterSerial}>
-                    <TableCell className="font-mono text-xs">{m.meterSerial}</TableCell>
-                    <TableCell className="text-xs">{m.hesVendor}</TableCell>
-                    <TableCell>
-                      <Badge variant={healthBadgeVariant(m.breakerState)}>{m.breakerState}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={healthBadgeVariant(m.commsState)}>{m.commsState}</Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {m.kwhTrue.toFixed(3)} / {m.kwhPrimaryReported.toFixed(3)}
-                    </TableCell>
-                    <TableCell className="space-x-2 text-right">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={updateMeterState.isPending}
-                        onClick={() =>
-                          updateMeterState.mutate(
-                            {
-                              meterSerial: m.meterSerial,
-                              commsState: m.commsState === 'ONLINE' ? 'SILENT_DROP' : 'ONLINE',
-                            },
-                            {
-                              onSuccess: () => toast.info(`Updated comms for ${m.meterSerial}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            },
-                          )
-                        }
-                      >
-                        {m.commsState === 'ONLINE' ? 'Drop Comms' : 'Restore Comms'}
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={updateMeterState.isPending}
-                        onClick={() =>
-                          updateMeterState.mutate(
-                            {
-                              meterSerial: m.meterSerial,
-                              theftBypassRatio: m.theftBypassRatio > 0 ? 0.0 : 0.65,
-                            },
-                            {
-                              onSuccess: () => toast.info(`Toggled theft on ${m.meterSerial}`),
-                              onError: (err) => toast.error(formatTwinError(err)),
-                            },
-                          )
-                        }
-                      >
-                        {m.theftBypassRatio > 0 ? 'Clear Theft' : 'Plant Theft'}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </TabsContent>
-        </Tabs>
-      </CardContent>
-    </Card>
+        <TabsContent value="meters" className="pt-4">
+          <DataTable
+            variant="grid"
+            maxHeight="none"
+            data={filteredMeters}
+            totalUnfilteredCount={topology.meters.length}
+            columns={meterColumns}
+            getRowId={(m) => m.meterSerial}
+            ariaLabel="Meters topology table"
+            emptyTitle="No meters found"
+            emptyDescription="No meters exist in this utility namespace."
+            searchValue={meterSearch}
+            onSearchChange={setMeterSearch}
+            searchPlaceholder="Search meter serial, HES, or status..."
+            searchAriaLabel="Search topology meters"
+            hasActiveFilters={meterSearch.trim().length > 0}
+            onClearFilters={() => setMeterSearch('')}
+            filterResetKey={meterSearch}
+            pageSize={15}
+          />
+        </TabsContent>
+      </Tabs>
+    </FormSection>
   );
 }

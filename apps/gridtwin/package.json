@@ -4,6 +4,6 @@
   "version": "0.1.0",
   "description": "Turborepo dev task manifest for GridTwin Virtual Utility backend (10 utility systems + Control Plane)",
   "scripts": {
-    "dev": "cd ../.. && uv run --no-sync --env-file .env uvicorn gridtwin.server:create_gridtwin_app --factory --reload --reload-dir apps/gridtwin/src --host 127.0.0.1 --port 9100"
+    "dev": "cd ../.. && if [ -f apps/gridtwin/.env ]; then uv run --no-sync --env-file apps/gridtwin/.env uvicorn gridtwin.server:create_gridtwin_app --factory --reload --reload-dir apps/gridtwin/src --host 127.0.0.1 --port 9100; else uv run --no-sync uvicorn gridtwin.server:create_gridtwin_app --factory --reload --reload-dir apps/gridtwin/src --host 127.0.0.1 --port 9100; fi"
   }
 }

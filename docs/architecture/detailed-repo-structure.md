@@ -72,7 +72,7 @@ integrena/
 │   │   ├── http_client/                             # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker), json_fetch & XXE-safe SoapMtlsClient
 │   │   └── olap/                                    # olap: OlapClientPort & ClickHouse HTTP ArrowStream adapter
 │   ├── control-plane/                               # Optional multi-tenant SaaS Control Plane (never shipped in Utility Cell images)
-│   ├── ui/                                          # @integrena/ui — Shared React 19 + Radix UI + shadcn + Tailwind v4 primitives
+│   ├── ui/                                          # @integrena/ui — Shared theme.css, AppShell, AppThemeProvider, PageState & Radix/shadcn primitives
 │   └── services/
 │       ├── api/                                     # Pure HTTP Operations Cockpit API Host (auto-wires enabled solutions via ModuleManifest)
 │       ├── worker/                                  # Dedicated Temporal workload-tier workers & Pub/Sub stream bridge (zero solution imports)
@@ -107,19 +107,19 @@ integrena/
 │               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, schemas.py, routes.py, slice.py
 │               └── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
 │
-├── apps/
-│   └── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
+├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
+│   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
+│   └── gridtwin/                                    # Non-production Virtual Utility (10 systems, physics, scenarios, backfill & Studio UI)
+│       ├── .env.example                             # Self-contained GRIDTWIN_* config template (ESO *_FILE secrets supported)
+│       ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks}/
+│       ├── tests/
+│       │   ├── fixtures/temporal_histories/         # Append-only golden Temporal replay history fixtures
+│       │   └── gridtwin_tests/{unit,integration,e2e}/ # 1:1 src/ mirror
+│       └── web/                                     # @integrena/gridtwin-web (:5175, React 19 + @integrena/ui AppShell & theme.css)
 │
 ├── migrations/                                      # Repo-root Utility Cell Alembic Composition Root
 ├── scripts/
 │   └── check_coverage.py                            # Per-package coverage enforcer (>=90% pure domain, >=80% all other packages)
-│
-├── apps/gridtwin/                                   # Non-production Virtual Utility (10 systems, physics, scenarios, backfill & Studio UI)
-│   ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks}/
-│   ├── tests/
-│   │   ├── fixtures/temporal_histories/             # Append-only golden Temporal replay history fixtures
-│   │   └── gridtwin_tests/{unit,integration,e2e}/   # 1:1 src/ mirror
-│   └── web/                                         # @integrena/gridtwin-web (:5175, React 19 + @integrena/ui)
 │
 ├── docker/
 │   ├── Dockerfile.runtime                           # Base Python 3.13 worker & migrator OCI image
@@ -129,7 +129,7 @@ integrena/
 │
 ├── .env.example                                     # Single Source of Truth local & CI environment config
 ├── pyproject.toml                                   # uv workspace root + ruff + mypy --strict + pytest config
-├── pnpm-workspace.yaml                              # pnpm workspace for core/services/web + core/ui
+├── pnpm-workspace.yaml                              # pnpm workspace for core/ui, core/services/web & apps/gridtwin/web
 └── tach.toml                                        # Enforced acyclic 2-layer dependency graph across all Python packages
 ```
 

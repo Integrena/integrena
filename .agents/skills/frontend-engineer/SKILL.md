@@ -1,6 +1,6 @@
 ---
 name: frontend-engineer
-description: Enterprise Frontend Engineer for Integrena Operations Cockpit (core/services/web & core/ui) using React 19, TypeScript, TanStack Router/Query/Table, Tailwind CSS v4, Radix UI + shadcn, and strict SRP component/domain decomposition.
+description: Enterprise Frontend Engineer for all Integrena web apps (core/ui, core/services/web, and apps/<app>/web) using React 19, TypeScript, TanStack Router/Query/Table, Tailwind CSS v4, Radix UI + shadcn, shared @integrena/ui theme & AppShell, and strict SRP component/domain decomposition.
 ---
 
 # Integrena Frontend Engineer Playbook
@@ -15,7 +15,16 @@ All global laws in `.agents/AGENTS.md` apply automatically.
   3. **Surgical 4-Stage Replay + Dry-Run Preview Diff:** Always preview side-by-side diffs before executing Source, Bronze, Quarantine, or Silver replays, capturing an audited reason string.
 
 ## Architecture, SOLID & Anti-GOD-File Standards
-- **Single UI Kit (Zero Dual-Architecture):** `@integrena/ui` (Radix UI + shadcn + Tailwind CSS v4 semantic tokens) only — never mix UI primitive libraries or arbitrary pixel/palette escape hatches.
+- **Pre-Implementation Parity Gate (Zero Re-Invention & Zero Shortcuts):**
+  - Before writing ANY new page, table, shell, or component in `core/services/web` or `apps/<app>/web`, ALWAYS inspect `core/ui/src/index.ts` AND at least one equivalent existing page in `core/services/web/src/presentation/pages/` so spacing, table grid lines, typography, badges, and toolbars match 1:1.
+  - **Platform-First UI Law:** Whenever two apps need a shared pattern (theme, shell, error banner, table helper, filter bar), build and test it in `core/ui` (`@integrena/ui`) FIRST — never copy-paste between apps.
+- **Single Design System & Zero Duplicated Chrome (`@integrena/ui` — Enforced by `test_architecture_web_guards.py`):**
+  - **Layer 1 — Theme (`@integrena/ui/theme.css` + `AppThemeProvider`):** Every web app (`core/services/web`, `apps/gridtwin/web`, and every future `apps/<app>/web`) MUST keep a 4-line `index.css` importing `@import "@integrena/ui/theme.css";` and wrap its root in `<AppThemeProvider>` from `@integrena/ui`. **NEVER** copy-paste `:root`/`.dark` CSS tokens or import `next-themes` directly in app code.
+  - **Layer 2 — Shared Chrome, Grids & Page States (`@integrena/ui`):**
+    - App Chrome: `<AppShell>`, `<AppSidebarNav>`, `<ThemeToggleButton>` — NEVER hand-roll `<aside>` or custom top bars.
+    - Tabular Data: **`<DataTable variant="grid">` + `<DataTableColumnHeader>`** (with sorting, search/clear-filters, and real pagination) — **NEVER** hand-roll raw `<Table>`/`<TableRow>` loops, **NEVER** silently truncate rows with `.slice(0, 20)`, and **NEVER** double-nest `<DataTable>` inside `<Card><CardContent>` (render directly or wrap in `<FormSection>`).
+    - Page Anatomy: `<PageHeader>`, `<StatCard>`, `<FormSection>`, `<CopyableIdPill>`, `<ConfirmActionDialog>`, `<PageLoadingSkeleton>`, `<PageEmptyState>`, `<PageErrorBanner>` — NEVER build app-local `StateViews.tsx` duplicates.
+  - **Layer 3 — Primitives:** Use `@integrena/ui` (Radix UI + shadcn + Tailwind CSS v4 semantic tokens) exclusively — never mix UI primitive libraries or arbitrary pixel/palette escape hatches. (Future white-label/B2C consumer apps requiring a non-sidebar layout still import `@integrena/ui/theme.css`, `<AppThemeProvider>`, and `@integrena/ui` primitives.)
 - **Hexagonal Layering:** `domain/` (pure models, capabilities, status mapping — zero React/HTTP imports) → `ports/` → `adapters/http/` (Zod schema validation + explicit mappers) → `application/` (TanStack Query keys & hooks) → `presentation/` → `routes/` (TanStack Router layout routes without polluting `__root.tsx`).
 - **Hard SRP, Functionality-Based Naming & Component-Size Ceilings (Never Grow God Pages):**
   - Name every React page, component, route, sidebar label, and test file strictly by **user-visible business functionality** (e.g., `VerificationPage`, `UtilitySystemsPage`, `HistoricalBackfillPage`) — never internal ML/testing jargon (`GroundTruthLedgerPage`, `SystemsChaosPage`), phase numbers, or conjoined two-thing mashups (`TimeBackfillPage`).

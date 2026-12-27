@@ -75,7 +75,7 @@ def resolve_startup_tenancy(
 def build_authz_runtime(
     *,
     resolved: RuntimeSettings,
-    is_local: bool,
+    ssrf_policy: SsrfPolicy,
     module_catalog: ApiModuleCatalog,
     directory: AuthzDirectoryPort,
     policy_rules: Sequence[PolicyRuleDTO],
@@ -96,9 +96,7 @@ def build_authz_runtime(
     )
     token_verifier = OidcJwksTokenVerifierAdapter(
         catalog=catalog,
-        options=OidcTokenVerifierOptions(
-            ssrf_policy=SsrfPolicy(allow_http=is_local, allow_loopback=is_local),
-        ),
+        options=OidcTokenVerifierOptions(ssrf_policy=ssrf_policy),
     )
     scoped_root_org = (
         None if resolved.tenancy_mode is TenancyMode.MULTI_TENANT else resolved.cell_org_unit_id

@@ -1,18 +1,13 @@
-import React, {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { Moon, Sun } from 'lucide-react';
+import * as React from 'react';
+import { cn } from '../../lib/utils';
+import { Button } from './button';
 
 export type AppTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'integrena-theme';
 
-interface AppThemeContextValue {
+export interface AppThemeContextValue {
   readonly theme: AppTheme;
   readonly resolvedTheme: AppTheme;
   readonly setTheme: (next: AppTheme) => void;
@@ -26,7 +21,7 @@ const DEFAULT_THEME_VALUE: AppThemeContextValue = {
   toggleTheme: () => undefined,
 };
 
-const AppThemeContext = createContext<AppThemeContextValue>(DEFAULT_THEME_VALUE);
+const AppThemeContext = React.createContext<AppThemeContextValue>(DEFAULT_THEME_VALUE);
 
 function readPersistedTheme(): AppTheme | null {
   if (typeof window === 'undefined') {
@@ -77,12 +72,12 @@ export function AppThemeProvider({
   readonly defaultTheme?: AppTheme;
   readonly children: React.ReactNode;
 }): React.JSX.Element {
-  const [theme, setThemeState] = useState<AppTheme>(
+  const [theme, setThemeState] = React.useState<AppTheme>(
     () => defaultTheme ?? readPersistedTheme() ?? detectSystemTheme(),
   );
-  const pendingPersistRef = useRef(false);
+  const pendingPersistRef = React.useRef(false);
 
-  useEffect(() => {
+  React.useEffect(() => {
     applyThemeToDocument(theme);
     if (pendingPersistRef.current) {
       pendingPersistRef.current = false;
@@ -90,17 +85,17 @@ export function AppThemeProvider({
     }
   }, [theme]);
 
-  const setTheme = useCallback((next: AppTheme) => {
+  const setTheme = React.useCallback((next: AppTheme) => {
     pendingPersistRef.current = true;
     setThemeState(next);
   }, []);
 
-  const toggleTheme = useCallback(() => {
+  const toggleTheme = React.useCallback(() => {
     pendingPersistRef.current = true;
     setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
 
-  const value = useMemo<AppThemeContextValue>(
+  const value = React.useMemo<AppThemeContextValue>(
     () => ({
       theme,
       resolvedTheme: theme,
@@ -114,5 +109,30 @@ export function AppThemeProvider({
 }
 
 export function useAppTheme(): AppThemeContextValue {
-  return useContext(AppThemeContext);
+  return React.useContext(AppThemeContext);
+}
+
+export function ThemeToggleButton({
+  className,
+}: {
+  readonly className?: string;
+}): React.JSX.Element {
+  const { resolvedTheme, toggleTheme } = useAppTheme();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      aria-label="Toggle color theme"
+      title={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+      onClick={toggleTheme}
+      className={cn('h-8 w-8', className)}
+    >
+      {resolvedTheme === 'dark' ? (
+        <Sun aria-hidden="true" className="h-4 w-4" />
+      ) : (
+        <Moon aria-hidden="true" className="h-4 w-4" />
+      )}
+    </Button>
+  );
 }

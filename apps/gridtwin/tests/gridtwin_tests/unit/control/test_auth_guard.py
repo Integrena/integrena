@@ -19,10 +19,14 @@ from gridtwin.world import FleetScale
 
 @pytest.mark.unit
 def test_production_guard_refuses_boot_in_production_env() -> None:
-    assert_non_production_environment({"INTEGRENA_ENV": "local"})
-    with pytest.raises(RuntimeError, match="strictly non-production"):
+    assert_non_production_environment({"GRIDTWIN_ENV": "local", "INTEGRENA_ENV": "local"})
+    with pytest.raises(RuntimeError, match="GRIDTWIN_ENV"):
+        assert_non_production_environment({"GRIDTWIN_ENV": "production"})
+    with pytest.raises(RuntimeError, match="GRIDTWIN_ENV"):
+        assert_non_production_environment({"GRIDTWIN_ENV": "PROD"})
+    with pytest.raises(RuntimeError, match="INTEGRENA_ENV"):
         assert_non_production_environment({"INTEGRENA_ENV": "production"})
-    with pytest.raises(RuntimeError, match="strictly non-production"):
+    with pytest.raises(RuntimeError, match="INTEGRENA_ENV"):
         assert_non_production_environment({"INTEGRENA_ENV": "PROD"})
 
 

@@ -2733,7 +2733,7 @@ depends_on = [
 [[modules]]
 path = "gridtwin"
 depends_on = [
-    "config",
+    "security",
     "storage",
     "storage.ports",
     "storage.adapters",

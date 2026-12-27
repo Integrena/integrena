@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import os
-
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 
@@ -159,10 +157,7 @@ def create_control_plane_app(
     admin_token: str | None = None,
 ) -> FastAPI:
     """Create the FastAPI Control Plane sub-application mounted at /twin."""
-    raw_token = (
-        admin_token if admin_token is not None else os.environ.get("GRIDTWIN_ADMIN_TOKEN", "")
-    )
-    expected_token = raw_token.strip() or None
+    expected_token = admin_token.strip() if admin_token else None
     app = FastAPI(title="GridTwin Virtual Utility Control Plane")
 
     def _check_admin(request: Request) -> JSONResponse | None:
