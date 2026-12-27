@@ -55,6 +55,7 @@ def build_default_utility_suite(
         clock=resolved_clock,
         world=world,
         correlation_tracker=correlation_tracker,
+        file_drop=file_drop,
     )
 
     for hes_comp in create_all_hes_components(

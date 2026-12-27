@@ -9,14 +9,17 @@ from datetime import UTC, datetime
 
 from fastapi import FastAPI
 
+from gridtwin.backfill import BackfillService
 from gridtwin.chaos import (
     ComponentModeUpdate,
     ComponentStatusSnapshot,
     ComponentTickResult,
 )
 from gridtwin.domain.clock import ClockMode, SimulationClock
-from gridtwin.domain.ports import TraceCorrelationSummary
+from gridtwin.domain.ports import FileDropPort, TraceCorrelationSummary
+from gridtwin.scenarios import ScenarioEngine
 from gridtwin.systems.common.correlation_tracker import CorrelationTracker
+from gridtwin.systems.common.file_drop import InMemoryFileDrop
 from gridtwin.systems.common.ports import UtilitySimulatorComponentPort
 from gridtwin.world import (
     UtilityAssetRegistry,
@@ -84,6 +87,7 @@ class ComponentSimulatorRegistry:
         clock: SimulationClock | None = None,
         world: WorldRuntime | None = None,
         correlation_tracker: CorrelationTracker | None = None,
+        file_drop: FileDropPort | None = None,
     ) -> None:
         self._clock = clock or (
             world.clock if world is not None else SimulationClock(mode=ClockMode.LIVE_REALTIME)
@@ -95,6 +99,14 @@ class ComponentSimulatorRegistry:
         self._world_manager = WorldRuntimeManager(default_world=self._world)
         self._asset_registry = self._world.registry
         self._correlation_tracker = correlation_tracker or CorrelationTracker()
+        self._scenario_engine = ScenarioEngine(
+            world_manager=self._world_manager,
+            configurator=self,
+        )
+        self._backfill_service = BackfillService(
+            world_manager=self._world_manager,
+            file_drop=file_drop or InMemoryFileDrop(),
+        )
         self._lock = threading.RLock()
         self._entries: dict[str, RegisteredComponent] = {}
 
@@ -113,6 +125,14 @@ class ComponentSimulatorRegistry:
     @property
     def correlation_tracker(self) -> CorrelationTracker:
         return self._correlation_tracker
+
+    @property
+    def scenario_engine(self) -> ScenarioEngine:
+        return self._scenario_engine
+
+    @property
+    def backfill_service(self) -> BackfillService:
+        return self._backfill_service
 
     @property
     def clock(self) -> SimulationClock:
@@ -256,6 +276,8 @@ class ComponentSimulatorRegistry:
         with self._lock:
             self._world_manager.reset_all()
             self._correlation_tracker.reset()
+            self._scenario_engine.reset()
+            self._backfill_service.reset()
             for entry in self._entries.values():
                 entry.component.reset()
 
