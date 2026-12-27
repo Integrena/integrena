@@ -25,6 +25,9 @@ from gridtwin.chaos import (
     resolve_default_profile,
     resolve_updated_profile,
 )
+from gridtwin.domain.assets import BillingAccountState
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     OAuthTokenState,
@@ -39,7 +42,7 @@ from gridtwin.systems.common.http_helpers import (
 )
 from gridtwin.systems.common.ports import WebhookTransportPort
 from gridtwin.systems.common.webhook_dispatcher import SignedWebhookDispatcher
-from gridtwin.world import UtilityAssetRegistry
+from gridtwin.world import UtilityAssetRegistry, WorldRuntime
 from seedwork import DomainError, JsonDict, Result
 
 _ODATA_KEY_RE = re.compile(r"\A\('((?:[^']|'')+)'\)\Z")
@@ -166,6 +169,7 @@ def create_sap_isu_simulator_app(
     *,
     chaos_policy: ChaosPolicy | None = None,
     registry: UtilityAssetRegistry | None = None,
+    world: WorldRuntime | None = None,
     require_auth: bool = False,
     auth_expire_every_n: int = 0,
     default_page_size_fn: Callable[[], int] | None = None,
@@ -471,6 +475,21 @@ def create_sap_isu_simulator_app(
                         ),
                     }
                 )
+            elif (
+                world is not None
+                and (world_acct := world.causality.get_billing_account(acct)) is not None
+            ):
+                results.append(
+                    {
+                        "account_number": acct,
+                        "is_paid_in_full": world_acct.is_paid_in_full,
+                        "is_life_support": world_acct.is_life_support,
+                        "is_critical_infrastructure": world_acct.is_critical_infrastructure,
+                        "has_active_dispute_or_payment_plan": (
+                            world_acct.has_active_dispute_or_payment_plan
+                        ),
+                    }
+                )
             else:
                 results.append(
                     {
@@ -547,6 +566,17 @@ def create_sap_isu_simulator_app(
             )
         for ov in parsed_overrides:
             state.set_billing_override(ov)
+            if world is not None:
+                world.causality.set_billing_account(
+                    BillingAccountState(
+                        account_number=ov.account_number,
+                        arrears_usd=0.0 if ov.is_paid_in_full else 120.0,
+                        is_paid_in_full=ov.is_paid_in_full,
+                        is_life_support=ov.is_life_support,
+                        is_critical_infrastructure=ov.is_critical_infrastructure,
+                        has_active_dispute_or_payment_plan=ov.has_active_dispute_or_payment_plan,
+                    )
+                )
         return JSONResponse(status_code=200, content={"applied": len(parsed_overrides)})
 
     @app.get("/twin/stats")
@@ -574,6 +604,8 @@ class SapIsuCisComponent:
         self,
         *,
         registry: UtilityAssetRegistry,
+        world: WorldRuntime | None = None,
+        correlation_tracker: CorrelationTracker | None = None,
         webhook_transport: WebhookTransportPort | None = None,
         target_webhook_url: str | None = None,
         webhook_secret: str | None = None,
@@ -583,6 +615,8 @@ class SapIsuCisComponent:
         seed: int = 101,
     ) -> None:
         self._registry = registry
+        self._world = world
+        self._correlation_tracker = correlation_tracker
         self._webhook_transport = webhook_transport
         self._initial_target_webhook_url = target_webhook_url
         self._initial_webhook_secret = webhook_secret
@@ -609,6 +643,7 @@ class SapIsuCisComponent:
         app, state = create_sap_isu_simulator_app(
             chaos_policy=self._profile.chaos_policy,
             registry=self._registry,
+            world=self._world,
             require_auth=require_auth,
             auth_expire_every_n=self._profile.auth_expire_every_n,
             default_page_size_fn=lambda: self._profile.page_size,
@@ -755,6 +790,11 @@ class SapIsuCisComponent:
 
         errors: list[str] = []
         webhook_deliveries = 0
+        wh_corr_id = (
+            self._correlation_tracker.next_correlation_id(prefix="gtn-corr-cis")
+            if self._correlation_tracker is not None
+            else None
+        )
         dispatch_res = await self._webhook_dispatcher.dispatch(
             component_id=self.component_id,
             transport=self._webhook_transport,
@@ -762,12 +802,20 @@ class SapIsuCisComponent:
             secret=webhook_secret,
             records=records,
             now_utc=ts,
+            correlation_id=wh_corr_id,
         )
         if dispatch_res.is_err:
             err = dispatch_res.unwrap_err()
             errors.append(f"webhook:{err.code}:{err.message}")
         elif dispatch_res.unwrap() is not None:
             webhook_deliveries = 1
+            if self._correlation_tracker is not None and wh_corr_id is not None:
+                self._correlation_tracker.record_emitted(
+                    wh_corr_id,
+                    component_id=self.component_id,
+                    lane=CorrelationLane.WEBHOOK,
+                    recorded_at_utc=ts,
+                )
 
         with self._lock:
             self._emitted_total += len(records)

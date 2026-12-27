@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from enum import StrEnum
@@ -16,6 +17,9 @@ from energy.domain.models import (
     HesDispatchMode,
 )
 from gridtwin.chaos import ChaosEngine
+from gridtwin.domain.assets import MeterBreakerState
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import BoundedRingBuffer
 from gridtwin.systems.common.http_helpers import (
     IDEMPOTENCY_KEY_HEADER,
@@ -24,6 +28,7 @@ from gridtwin.systems.common.http_helpers import (
     parse_json_object,
     parse_optional_str,
 )
+from gridtwin.world.causality_engine import CausalityEngine
 from seedwork import JsonDict
 
 logger = structlog.get_logger(__name__)
@@ -172,12 +177,16 @@ def attach_hes_device_command_routes(
     chaos: ChaosEngine,
     idempotency: IdempotencyTracker,
     command_state: HesDeviceCommandState | None = None,
+    causality: CausalityEngine | None = None,
+    correlation_tracker: CorrelationTracker | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> HesDeviceCommandState:
     """Attach canonical UC-02 `/commands` and `/commands/{id}/cancel` endpoints to a HES app."""
     state = command_state or HesDeviceCommandState(
         hes_vendor=hes_vendor,
         default_behavior=default_command_behavior_for_vendor(hes_vendor),
     )
+    resolved_clock = clock or (lambda: datetime.now(UTC))
     vendor_label = f"HES_{hes_vendor.upper()}"
     prefix = f"{hes_vendor[:3]}-cmd"
 
@@ -242,7 +251,20 @@ def attach_hes_device_command_routes(
             prefix=prefix,
         )
         hes_cmd_id = reservation.ack_id
+        now_utc = resolved_clock().astimezone(UTC)
+        corr_id = corr_res.unwrap() or request.headers.get("x-correlation-id", "").strip()
+        trace_id = request.headers.get("x-trace-id", "").strip() or None
         if reservation.is_duplicate:
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id=f"hes_{hes_vendor}",
+                    lane=CorrelationLane.DEVICE_COMMAND,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=True,
+                )
             return _build_command_response(
                 hes_command_id=hes_cmd_id,
                 behavior=behavior,
@@ -251,6 +273,7 @@ def attach_hes_device_command_routes(
                 duplicate=True,
             )
 
+        command_type = (type_res.unwrap() or "REMOTE_DISCONNECT").strip().upper()
         try:
             state.dispatched_commands.append(
                 HesDispatchedCommandRecord(
@@ -260,14 +283,46 @@ def attach_hes_device_command_routes(
                     batch_id=batch_id_res.unwrap(),
                     meter_serial=meter_serial,
                     hes_device_id=dev_res.unwrap(),
-                    command_type=type_res.unwrap() or "REMOTE_DISCONNECT",
+                    command_type=command_type,
                     behavior=behavior,
                     dispatch_mode=dispatch_mode,
                     idempotency_key=idempotency_key,
-                    correlation_id=corr_res.unwrap(),
-                    received_at_utc=datetime.now(UTC),
+                    correlation_id=corr_id,
+                    received_at_utc=now_utc,
                 )
             )
+            if causality is not None and behavior is HesCommandBehavior.SYNC_TERMINAL:
+                target_breaker = (
+                    MeterBreakerState.OPEN_REMOTE
+                    if command_type == "REMOTE_DISCONNECT"
+                    else MeterBreakerState.CLOSED
+                    if command_type == "REMOTE_CONNECT"
+                    else None
+                )
+                if target_breaker is not None:
+                    breaker_res = causality.set_meter_breaker(
+                        meter_serial,
+                        target_breaker,
+                        now_utc=now_utc,
+                    )
+                    if breaker_res.is_err:
+                        err = breaker_res.unwrap_err()
+                        logger.warning(
+                            "hes_sim_breaker_causality_skipped",
+                            hes_vendor=hes_vendor,
+                            meter_serial=meter_serial,
+                            error_code=err.code,
+                        )
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id=f"hes_{hes_vendor}",
+                    lane=CorrelationLane.DEVICE_COMMAND,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=False,
+                )
             await idempotency.commit(
                 idempotency_key=idempotency_key,
                 ack_id=hes_cmd_id,

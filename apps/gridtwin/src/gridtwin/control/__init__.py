@@ -4,9 +4,9 @@ from gridtwin.control.registry import (
     ComponentSimulatorRegistry,
     ReconciliationReport,
     RegisteredComponent,
-    build_default_utility_suite,
 )
 from gridtwin.control.router import create_control_plane_app
+from gridtwin.control.suite_factory import build_default_utility_suite
 from gridtwin.control.supervisor import (
     SimulatorEmitterSupervisor,
     compute_tick_interval_seconds,

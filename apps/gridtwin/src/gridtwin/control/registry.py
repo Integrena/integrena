@@ -13,25 +13,17 @@ from gridtwin.chaos import (
     ComponentModeUpdate,
     ComponentStatusSnapshot,
     ComponentTickResult,
-    HealthProfile,
-    LoadProfile,
 )
 from gridtwin.domain.clock import ClockMode, SimulationClock
-from gridtwin.systems.cis.sap_isu import SapIsuCisComponent
-from gridtwin.systems.common.ports import (
-    ExtractionTriggerPort,
-    OutageBusPublisherPort,
-    UtilitySimulatorComponentPort,
-    WebhookTransportPort,
+from gridtwin.domain.ports import TraceCorrelationSummary
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
+from gridtwin.systems.common.ports import UtilitySimulatorComponentPort
+from gridtwin.world import (
+    UtilityAssetRegistry,
+    WorldRuntime,
+    WorldRuntimeManager,
 )
-from gridtwin.systems.eam.maximo import MaximoEamComponent
-from gridtwin.systems.gis.esri import EsriGisComponent
-from gridtwin.systems.hes import create_all_hes_components
-from gridtwin.systems.mdm import ItronEeMdmComponent, OracleMdmComponent
-from gridtwin.systems.oms import CoreOmsComponent
-from gridtwin.world import FleetScale, UtilityAssetRegistry
 from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
-from storage.ports import ObjectStoragePort
 
 
 @dataclass(frozen=True)
@@ -58,9 +50,10 @@ class ReconciliationReport:
     max_detection_latency_ms: float
     zero_duplicates_verified: bool
     healthy_reconciliation: bool
+    correlation: TraceCorrelationSummary | None = None
 
     def to_json_dict(self) -> JsonDict:
-        return {
+        payload: JsonDict = {
             "lanes": {
                 "outages_emitted": self.outages_emitted,
                 "oms_outages_received": self.oms_outages_received,
@@ -76,6 +69,9 @@ class ReconciliationReport:
             "healthy_reconciliation": self.healthy_reconciliation,
             "components": [snap.to_json_dict() for snap in self.components],
         }
+        if self.correlation is not None:
+            payload["correlation"] = self.correlation.to_json_dict()
+        return payload
 
 
 class ComponentSimulatorRegistry:
@@ -86,15 +82,37 @@ class ComponentSimulatorRegistry:
         *,
         asset_registry: UtilityAssetRegistry,
         clock: SimulationClock | None = None,
+        world: WorldRuntime | None = None,
+        correlation_tracker: CorrelationTracker | None = None,
     ) -> None:
-        self._asset_registry = asset_registry
-        self._clock = clock or SimulationClock(mode=ClockMode.LIVE_REALTIME)
+        self._clock = clock or (
+            world.clock if world is not None else SimulationClock(mode=ClockMode.LIVE_REALTIME)
+        )
+        self._world = world or WorldRuntime(
+            asset_registry=asset_registry,
+            clock=self._clock,
+        )
+        self._world_manager = WorldRuntimeManager(default_world=self._world)
+        self._asset_registry = self._world.registry
+        self._correlation_tracker = correlation_tracker or CorrelationTracker()
         self._lock = threading.RLock()
         self._entries: dict[str, RegisteredComponent] = {}
 
     @property
     def asset_registry(self) -> UtilityAssetRegistry:
         return self._asset_registry
+
+    @property
+    def world(self) -> WorldRuntime:
+        return self._world
+
+    @property
+    def world_manager(self) -> WorldRuntimeManager:
+        return self._world_manager
+
+    @property
+    def correlation_tracker(self) -> CorrelationTracker:
+        return self._correlation_tracker
 
     @property
     def clock(self) -> SimulationClock:
@@ -231,94 +249,19 @@ class ComponentSimulatorRegistry:
             max_detection_latency_ms=max_latency,
             zero_duplicates_verified=total_dups == 0,
             healthy_reconciliation=(total_dups == 0 and total_errors == 0 and outage_lane_balanced),
+            correlation=self._correlation_tracker.summarize(),
         )
 
     def reset_all(self) -> None:
         with self._lock:
-            self._asset_registry.reset()
+            self._world_manager.reset_all()
+            self._correlation_tracker.reset()
             for entry in self._entries.values():
                 entry.component.reset()
 
 
-def build_default_utility_suite(
-    *,
-    scale: FleetScale = FleetScale.STANDARD,
-    seed: int = 42,
-    bronze_storage: ObjectStoragePort | None = None,
-    claim_storage: ObjectStoragePort | None = None,
-    outage_publisher: OutageBusPublisherPort | None = None,
-    webhook_transport: WebhookTransportPort | None = None,
-    extraction_trigger: ExtractionTriggerPort | None = None,
-    require_cis_auth: bool = False,
-    initial_load: LoadProfile = LoadProfile.NORMAL,
-    initial_health: HealthProfile = HealthProfile.HEALTHY,
-    clock: SimulationClock | None = None,
-) -> ComponentSimulatorRegistry:
-    """Build the complete 10-component GridTwin Utility Suite backed by one UtilityAssetRegistry."""
-    resolved_clock = clock or SimulationClock(mode=ClockMode.LIVE_REALTIME)
-    asset_registry = UtilityAssetRegistry(scale=scale, seed=seed, clock=resolved_clock)
-    suite = ComponentSimulatorRegistry(asset_registry=asset_registry, clock=resolved_clock)
-
-    for hes_comp in create_all_hes_components(
-        registry=asset_registry,
-        bronze_storage=bronze_storage,
-        outage_publisher=outage_publisher,
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed,
-    ):
-        suite.register(hes_comp, hes_comp.app).unwrap()
-
-    cis = SapIsuCisComponent(
-        registry=asset_registry,
-        webhook_transport=webhook_transport,
-        require_auth=require_cis_auth,
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 100,
-    )
-    suite.register(cis, cis.app).unwrap()
-
-    gis = EsriGisComponent(
-        registry=asset_registry,
-        webhook_transport=webhook_transport,
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 200,
-    )
-    suite.register(gis, gis.app).unwrap()
-
-    eam = MaximoEamComponent(
-        registry=asset_registry,
-        webhook_transport=webhook_transport,
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 300,
-    )
-    suite.register(eam, eam.app).unwrap()
-
-    mdm_oracle = OracleMdmComponent(
-        registry=asset_registry,
-        claim_storage=claim_storage or bronze_storage,
-        extraction_trigger=extraction_trigger,
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 400,
-    )
-    suite.register(mdm_oracle, mdm_oracle.app).unwrap()
-
-    mdm_itron_ee = ItronEeMdmComponent(
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 401,
-    )
-    suite.register(mdm_itron_ee, mdm_itron_ee.app).unwrap()
-
-    oms = CoreOmsComponent(
-        initial_load=initial_load,
-        initial_health=initial_health,
-        seed=seed + 500,
-    )
-    suite.register(oms, oms.app).unwrap()
-
-    return suite
+__all__ = [
+    "ComponentSimulatorRegistry",
+    "ReconciliationReport",
+    "RegisteredComponent",
+]

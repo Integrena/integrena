@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -21,6 +22,8 @@ from gridtwin.chaos import (
     resolve_default_profile,
     resolve_updated_profile,
 )
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
@@ -90,9 +93,12 @@ class OmsCoreSimulatorState:
 def create_oms_core_simulator_app(
     *,
     chaos_policy: ChaosPolicy | None = None,
+    correlation_tracker: CorrelationTracker | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[FastAPI, OmsCoreSimulatorState]:
     """Build a standalone FastAPI ASGI simulator for OMS outage alert reception."""
     state = OmsCoreSimulatorState(chaos=ChaosEngine(chaos_policy))
+    resolved_clock = clock or (lambda: datetime.now(UTC))
     app = FastAPI(title="Integrena OMS Core Simulator")
     attach_component_health_route(app, component_id="oms_core", chaos=state.chaos)
 
@@ -108,7 +114,7 @@ def create_oms_core_simulator_app(
         if fault is not None:
             return fault
 
-        now_utc = datetime.now(UTC)
+        now_utc = resolved_clock().astimezone(UTC)
         body_res = await parse_json_object(request)
         if body_res.is_err:
             return body_res.unwrap_err()
@@ -156,7 +162,25 @@ def create_oms_core_simulator_app(
             idempotency_key=idempotency_key,
             prefix="oms-ack",
         )
+        corr_id = (
+            request.headers.get("x-correlation-id", "").strip()
+            or str(body.get("correlationId") or "").strip()
+            or (cluster_raw or "")
+        )
+        trace_id = request.headers.get("x-trace-id", "").strip() or None
+        max_lat = max(latencies) if latencies else None
         if reservation.is_duplicate:
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="oms_core",
+                    lane=CorrelationLane.OUTAGE,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    latency_ms=max_lat,
+                    is_duplicate=True,
+                )
             return JSONResponse(
                 status_code=200,
                 content={"ackId": reservation.ack_id, "duplicate": True},
@@ -171,9 +195,20 @@ def create_oms_core_simulator_app(
                     outage_count=len(raw_outages),
                     received_at_utc=now_utc,
                     detection_latencies_ms=tuple(latencies),
-                    max_detection_latency_ms=max(latencies) if latencies else 0.0,
+                    max_detection_latency_ms=max_lat or 0.0,
                 )
             )
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="oms_core",
+                    lane=CorrelationLane.OUTAGE,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    latency_ms=max_lat,
+                    is_duplicate=False,
+                )
             await state.idempotency.commit(
                 idempotency_key=idempotency_key,
                 ack_id=reservation.ack_id,
@@ -215,6 +250,8 @@ class CoreOmsComponent:
     def __init__(
         self,
         *,
+        correlation_tracker: CorrelationTracker | None = None,
+        clock: Callable[[], datetime] | None = None,
         initial_load: LoadProfile = LoadProfile.NORMAL,
         initial_health: HealthProfile = HealthProfile.HEALTHY,
         seed: int = 501,
@@ -230,7 +267,11 @@ class CoreOmsComponent:
             seed=seed,
         )
         self._last_tick_at_utc: datetime | None = None
-        app, state = create_oms_core_simulator_app(chaos_policy=self._profile.chaos_policy)
+        app, state = create_oms_core_simulator_app(
+            chaos_policy=self._profile.chaos_policy,
+            correlation_tracker=correlation_tracker,
+            clock=clock,
+        )
         self._app = app
         self._state = state
 

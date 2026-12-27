@@ -36,6 +36,7 @@ from gridtwin.systems.hes.zonos.profile_read_routes import (
     ZonosProfileReadRecord,
     attach_zonos_profile_read_routes,
 )
+from gridtwin.world.world_runtime import WorldRuntime
 from seedwork import utc_now
 from storage.ports import ObjectStoragePort
 
@@ -91,13 +92,14 @@ def create_zonos_simulator_app(
     bronze_storage: ObjectStoragePort | None = None,
     bronze_prefix: str = "bronze/zonos",
     clock: Callable[[], datetime] = utc_now,
+    world: WorldRuntime | None = None,
 ) -> tuple[FastAPI, ZonosSimulatorState]:
     """Build a standalone ZONOS FastAPI ASGI simulator matching ``ZonosHesConnector``."""
     clean_prefix = validate_bronze_prefix(bronze_prefix)
     state = ZonosSimulatorState(chaos=ChaosEngine(chaos_policy))
     app = FastAPI(title="Integrena ZONOS HES Simulator")
     attach_component_health_route(app, component_id="hes_zonos", chaos=state.chaos)
-    attach_zonos_profile_read_routes(app, state=state, clock=clock)
+    attach_zonos_profile_read_routes(app, state=state, clock=clock, world=world)
 
     @app.post("/api/dbread/profiles/extract")
     async def dispatch_extract(

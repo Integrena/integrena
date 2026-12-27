@@ -1,11 +1,22 @@
-"""Shared wire-facade transport, discovery, HTTP helper, and webhook primitives."""
+"""Shared wire-facade transport, discovery, HTTP helper, file-drop, correlation & webhook primitives."""
 
 from gridtwin.systems.common.asgi_transport import AsgiHttpClientAdapter
+from gridtwin.systems.common.correlation_tracker import (
+    DEFAULT_CORRELATION_BUFFER_SIZE,
+    DEFAULT_SLA_BUDGET_MS,
+    CorrelationTracker,
+)
 from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     OAuthTokenState,
     attach_component_health_route,
     attach_entity_discovery_routes,
+)
+from gridtwin.systems.common.file_drop import (
+    InMemoryFileDrop,
+    LocalDirectoryFileDrop,
+    ObstoreBronzeFileDrop,
+    validate_relative_drop_path,
 )
 from gridtwin.systems.common.http_helpers import (
     IdempotencyReservation,
@@ -31,13 +42,19 @@ from gridtwin.systems.common.ports import (
 from gridtwin.systems.common.webhook_dispatcher import SignedWebhookDispatcher
 
 __all__ = [
+    "DEFAULT_CORRELATION_BUFFER_SIZE",
+    "DEFAULT_SLA_BUDGET_MS",
     "AsgiHttpClientAdapter",
     "BoundedRingBuffer",
+    "CorrelationTracker",
     "ExtractionTriggerPort",
     "ExtractionTriggerReceipt",
     "IdempotencyReservation",
     "IdempotencyTracker",
+    "InMemoryFileDrop",
+    "LocalDirectoryFileDrop",
     "OAuthTokenState",
+    "ObstoreBronzeFileDrop",
     "OutageBusPublishReceipt",
     "OutageBusPublisherPort",
     "SignedWebhookDispatcher",
@@ -53,5 +70,6 @@ __all__ = [
     "parse_optional_str",
     "parse_optional_str_list",
     "validate_bronze_prefix",
+    "validate_relative_drop_path",
     "validate_safe_key_segment",
 ]

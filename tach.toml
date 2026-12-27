@@ -2514,18 +2514,24 @@ path = "gridtwin.domain"
 depends_on = ["seedwork", "energy.domain.models"]
 
 [[modules]]
+path = "gridtwin.physics"
+depends_on = ["seedwork", "gridtwin.domain"]
+
+[[modules]]
 path = "gridtwin.chaos"
 depends_on = ["seedwork", "gridtwin.domain"]
 
 [[modules]]
 path = "gridtwin.world"
-depends_on = ["seedwork", "gridtwin.domain"]
+depends_on = ["seedwork", "gridtwin.domain", "gridtwin.physics"]
 
 [[modules]]
 path = "gridtwin.systems.common"
 depends_on = [
     "seedwork",
     "security",
+    "storage",
+    "storage.ports",
     "http_client",
     "http_client.retry",
     "connectors.runtime.outbound",
@@ -2710,6 +2716,7 @@ depends_on = [
     "energy.domain.vee.schemas",
     "energy.mappers.parsers",
     "gridtwin.domain",
+    "gridtwin.physics",
     "gridtwin.chaos",
     "gridtwin.world",
     "gridtwin.systems",

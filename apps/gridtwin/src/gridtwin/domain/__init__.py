@@ -1,6 +1,21 @@
 """Pure deterministic GridTwin domain models, SimulationClock, entity schemas & DST specs."""
 
-from gridtwin.domain.clock import ClockMode, ClockSnapshot, SimulationClock
+from gridtwin.domain.assets import (
+    BillingAccountState,
+    CommsState,
+    MeterBreakerState,
+    MeterDynamicState,
+    OutageAssetType,
+    OutageIncidentRecord,
+    PremiseClass,
+)
+from gridtwin.domain.clock import (
+    MAX_ADVANCE_SECONDS,
+    MAX_SPEED_MULTIPLIER,
+    ClockMode,
+    ClockSnapshot,
+    SimulationClock,
+)
 from gridtwin.domain.dirty_records import build_dirty_record
 from gridtwin.domain.entities import (
     DEFAULT_BASE_TIME_UTC,
@@ -32,6 +47,29 @@ from gridtwin.domain.payload_spec import (
     iter_utc_interval_timestamps,
     resolve_dst_injection_times,
 )
+from gridtwin.domain.ports import (
+    CorrelationDirection,
+    CorrelationLane,
+    CorrelationRecord,
+    FileDropPort,
+    FileDropReceipt,
+    TraceCorrelationSummary,
+)
+from gridtwin.domain.telemetry import (
+    IntervalReadingPoint,
+    ReliabilityMetrics,
+    SubstationPowerFlowPoint,
+    TransformerPowerFlowPoint,
+    WeatherPoint,
+)
+from gridtwin.domain.topology import (
+    FeederBreakerState,
+    FeederState,
+    Scd2TopologyEdge,
+    SubstationState,
+    TransformerState,
+    TransformerStatus,
+)
 
 __all__ = [
     "DEFAULT_BASE_TIME_UTC",
@@ -40,20 +78,46 @@ __all__ = [
     "ENTITY_PRIMARY_KEYS",
     "ENTITY_SCHEMAS",
     "HES_VENDORS_ROTATION",
+    "MAX_ADVANCE_SECONDS",
     "MAX_DYNAMIC_ORDERS_PER_ENTITY",
+    "MAX_SPEED_MULTIPLIER",
     "MUTATION_HISTORY_LIMIT",
     "UPSERT_ENTITIES",
     "VENDOR_META",
+    "BillingAccountState",
     "ClockMode",
     "ClockSnapshot",
+    "CommsState",
+    "CorrelationDirection",
+    "CorrelationLane",
+    "CorrelationRecord",
     "DstTransitionDates",
     "EntityPageSlice",
     "ErrorInjectionProfile",
+    "FeederBreakerState",
+    "FeederState",
+    "FileDropPort",
+    "FileDropReceipt",
     "FleetScale",
     "IntervalGenerationSpec",
+    "IntervalReadingPoint",
+    "MeterBreakerState",
+    "MeterDynamicState",
     "MeterFleetSpec",
     "MutationEvent",
+    "OutageAssetType",
+    "OutageIncidentRecord",
+    "PremiseClass",
+    "ReliabilityMetrics",
+    "Scd2TopologyEdge",
     "SimulationClock",
+    "SubstationPowerFlowPoint",
+    "SubstationState",
+    "TraceCorrelationSummary",
+    "TransformerPowerFlowPoint",
+    "TransformerState",
+    "TransformerStatus",
+    "WeatherPoint",
     "build_dirty_record",
     "build_meter_fleet",
     "canonicalize_entity_name",

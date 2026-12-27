@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import structlog
 from fastapi import FastAPI
@@ -27,6 +28,8 @@ from gridtwin.control import (
 )
 from gridtwin.control.auth_guard import assert_non_production_environment
 from gridtwin.domain.clock import SimulationClock
+from gridtwin.domain.ports import FileDropPort
+from gridtwin.systems.common.file_drop import LocalDirectoryFileDrop, ObstoreBronzeFileDrop
 from gridtwin.systems.common.ports import (
     ExtractionTriggerPort,
     OutageBusPublisherPort,
@@ -90,11 +93,33 @@ def _is_auto_emit_enabled(explicit: bool | None) -> bool:
     return os.environ.get("GRIDTWIN_AUTO_TICK", "").strip().lower() in ("1", "true", "yes")
 
 
+def _resolve_checkpoint_path(explicit: Path | None) -> Path | None:
+    if explicit is not None:
+        return explicit
+    raw = os.environ.get("GRIDTWIN_STATE_PATH", "").strip()
+    return Path(raw) if raw else None
+
+
+def _resolve_file_drop(
+    explicit: FileDropPort | None,
+    bronze_storage: ObjectStoragePort | None,
+) -> FileDropPort | None:
+    if explicit is not None:
+        return explicit
+    sftp_dir = os.environ.get("GRIDTWIN_SFTP_DROP_DIR", "").strip()
+    if sftp_dir:
+        return LocalDirectoryFileDrop(Path(sftp_dir))
+    if bronze_storage is not None:
+        return ObstoreBronzeFileDrop(bronze_storage)
+    return None
+
+
 def create_gridtwin_app(
     *,
     scale: FleetScale = DEFAULT_LOCAL_SIMULATOR_SCALE,
     seed: int = DEFAULT_LOCAL_SIMULATOR_SEED,
     bronze_storage: ObjectStoragePort | None = None,
+    file_drop: FileDropPort | None = None,
     claim_storage: ObjectStoragePort | None = None,
     outage_publisher: OutageBusPublisherPort | None = None,
     webhook_transport: WebhookTransportPort | None = None,
@@ -105,12 +130,15 @@ def create_gridtwin_app(
     auto_emit: bool | None = None,
     clock: SimulationClock | None = None,
     admin_token: str | None = None,
+    checkpoint_path: Path | None = None,
 ) -> FastAPI:
     """Build and mount all 10 isolated utility system facades plus the GridTwin Control Plane."""
     assert_non_production_environment()
     resolved_bronze = (
         bronze_storage if bronze_storage is not None else _resolve_local_bronze_storage()
     )
+    resolved_file_drop = _resolve_file_drop(file_drop, resolved_bronze)
+    resolved_checkpoint = _resolve_checkpoint_path(checkpoint_path)
     owned_kafka_adapter: PubSubOutageBusPublisherAdapter | None = None
     resolved_outage_pub = outage_publisher
     if resolved_outage_pub is None:
@@ -129,6 +157,7 @@ def create_gridtwin_app(
         scale=scale,
         seed=seed,
         bronze_storage=resolved_bronze,
+        file_drop=resolved_file_drop,
         claim_storage=claim_storage or resolved_bronze,
         outage_publisher=resolved_outage_pub,
         webhook_transport=resolved_webhooks,
@@ -137,6 +166,7 @@ def create_gridtwin_app(
         initial_load=initial_load,
         initial_health=initial_health,
         clock=clock,
+        checkpoint_path=resolved_checkpoint,
     )
     supervisor = SimulatorEmitterSupervisor(registry)
     run_supervisor = _is_auto_emit_enabled(auto_emit)

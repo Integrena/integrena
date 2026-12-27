@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
@@ -23,6 +24,8 @@ from gridtwin.chaos import (
     resolve_default_profile,
     resolve_updated_profile,
 )
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
@@ -123,12 +126,15 @@ def create_itron_ee_mdm_simulator_app(
     *,
     chaos_policy: ChaosPolicy | None = None,
     max_request_bytes: int = DEFAULT_MAX_SOAP_REQUEST_BYTES,
+    correlation_tracker: CorrelationTracker | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[FastAPI, ItronEeMdmSimulatorState]:
     """Build a standalone FastAPI ASGI simulator for Itron EE SOAP receiver."""
     state = ItronEeMdmSimulatorState(
         chaos=ChaosEngine(chaos_policy),
         max_request_bytes=max_request_bytes,
     )
+    resolved_clock = clock or (lambda: datetime.now(UTC))
     app = FastAPI(title="Integrena Itron EE MDM SOAP Simulator")
     attach_component_health_route(app, component_id="mdm_itron_ee", chaos=state.chaos)
 
@@ -185,7 +191,20 @@ def create_itron_ee_mdm_simulator_app(
             idempotency_key=idempotency_key,
             prefix="ITRON-EE-ACK",
         )
+        corr_id = request.headers.get("x-correlation-id", "").strip()
+        trace_id = request.headers.get("x-trace-id", "").strip() or None
+        now_utc = resolved_clock().astimezone(UTC)
         if reservation.is_duplicate:
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="mdm_itron_ee",
+                    lane=CorrelationLane.MDM_BATCH,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=True,
+                )
             xml_body = _ITRON_EE_SOAP_ACK_TEMPLATE.format(ack_id=reservation.ack_id)
             return Response(
                 content=xml_body,
@@ -198,9 +217,19 @@ def create_itron_ee_mdm_simulator_app(
                     ack_id=reservation.ack_id,
                     idempotency_key=idempotency_key,
                     payload_bytes_len=len(raw_body),
-                    received_at_utc=datetime.now(UTC),
+                    received_at_utc=now_utc,
                 )
             )
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="mdm_itron_ee",
+                    lane=CorrelationLane.MDM_BATCH,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=False,
+                )
             await state.idempotency.commit(
                 idempotency_key=idempotency_key,
                 ack_id=reservation.ack_id,
@@ -242,6 +271,8 @@ class ItronEeMdmComponent:
     def __init__(
         self,
         *,
+        correlation_tracker: CorrelationTracker | None = None,
+        clock: Callable[[], datetime] | None = None,
         initial_load: LoadProfile = LoadProfile.NORMAL,
         initial_health: HealthProfile = HealthProfile.HEALTHY,
         seed: int = 402,
@@ -257,7 +288,11 @@ class ItronEeMdmComponent:
             seed=seed,
         )
         self._last_tick_at_utc: datetime | None = None
-        app, state = create_itron_ee_mdm_simulator_app(chaos_policy=self._profile.chaos_policy)
+        app, state = create_itron_ee_mdm_simulator_app(
+            chaos_policy=self._profile.chaos_policy,
+            correlation_tracker=correlation_tracker,
+            clock=clock,
+        )
         self._app = app
         self._state = state
 

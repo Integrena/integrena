@@ -7,6 +7,7 @@ import binascii
 import hashlib
 import re
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from urllib.parse import unquote, urlparse
@@ -27,6 +28,8 @@ from gridtwin.chaos import (
     resolve_default_profile,
     resolve_updated_profile,
 )
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
@@ -222,9 +225,12 @@ def create_oracle_mdm_simulator_app(
     *,
     chaos_policy: ChaosPolicy | None = None,
     claim_storage: ObjectStoragePort | None = None,
+    correlation_tracker: CorrelationTracker | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> tuple[FastAPI, OracleMdmSimulatorState]:
     """Build a standalone FastAPI ASGI simulator for Oracle Utilities MDM REST batch delivery."""
     state = OracleMdmSimulatorState(chaos=ChaosEngine(chaos_policy))
+    resolved_clock = clock or (lambda: datetime.now(UTC))
     app = FastAPI(title="Integrena Oracle MDM Simulator")
     attach_component_health_route(app, component_id="mdm_oracle", chaos=state.chaos)
 
@@ -375,7 +381,24 @@ def create_oracle_mdm_simulator_app(
             idempotency_key=idempotency_key,
             prefix="mdm-ack",
         )
+        corr_id = (
+            request.headers.get("x-correlation-id", "").strip()
+            or str(body.get("correlationId") or "").strip()
+            or batch_id
+        )
+        trace_id = request.headers.get("x-trace-id", "").strip() or None
+        now_utc = resolved_clock().astimezone(UTC)
         if reservation.is_duplicate:
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="mdm_oracle",
+                    lane=CorrelationLane.MDM_BATCH,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=True,
+                )
             return JSONResponse(
                 status_code=200,
                 content={"ackId": reservation.ack_id, "duplicate": True},
@@ -393,6 +416,16 @@ def create_oracle_mdm_simulator_app(
                 claim_check_verified=claim_verified,
             )
             state.mdm_batches.append(record)
+            if correlation_tracker is not None:
+                correlation_tracker.record_received(
+                    corr_id,
+                    component_id="mdm_oracle",
+                    lane=CorrelationLane.MDM_BATCH,
+                    recorded_at_utc=now_utc,
+                    trace_id=trace_id,
+                    idempotency_key=idempotency_key,
+                    is_duplicate=False,
+                )
             await state.idempotency.commit(
                 idempotency_key=idempotency_key,
                 ack_id=reservation.ack_id,
@@ -586,12 +619,15 @@ class OracleMdmComponent:
         registry: UtilityAssetRegistry,
         claim_storage: ObjectStoragePort | None = None,
         extraction_trigger: ExtractionTriggerPort | None = None,
+        correlation_tracker: CorrelationTracker | None = None,
+        clock: Callable[[], datetime] | None = None,
         initial_load: LoadProfile = LoadProfile.NORMAL,
         initial_health: HealthProfile = HealthProfile.HEALTHY,
         seed: int = 401,
     ) -> None:
         self._registry = registry
         self._extraction_trigger = extraction_trigger
+        self._correlation_tracker = correlation_tracker
         self._initial_load = initial_load
         self._initial_health = initial_health
         self._seed = seed
@@ -610,6 +646,8 @@ class OracleMdmComponent:
         app, state = create_oracle_mdm_simulator_app(
             chaos_policy=self._profile.chaos_policy,
             claim_storage=claim_storage,
+            correlation_tracker=correlation_tracker,
+            clock=clock,
         )
         self._app = app
         self._state = state

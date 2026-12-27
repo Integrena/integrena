@@ -19,6 +19,8 @@ from gridtwin.chaos import (
     resolve_default_profile,
     resolve_updated_profile,
 )
+from gridtwin.domain.ports import CorrelationLane
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import (
     OAuthTokenState,
     attach_component_health_route,
@@ -40,6 +42,7 @@ class MaximoEamComponent:
         self,
         *,
         registry: UtilityAssetRegistry,
+        correlation_tracker: CorrelationTracker | None = None,
         webhook_transport: WebhookTransportPort | None = None,
         target_webhook_url: str | None = None,
         webhook_secret: str | None = None,
@@ -49,6 +52,7 @@ class MaximoEamComponent:
         seed: int = 301,
     ) -> None:
         self._registry = registry
+        self._correlation_tracker = correlation_tracker
         self._webhook_transport = webhook_transport
         self._initial_target_webhook_url = target_webhook_url
         self._initial_webhook_secret = webhook_secret
@@ -235,6 +239,11 @@ class MaximoEamComponent:
 
         errors: list[str] = []
         webhook_deliveries = 0
+        wh_corr_id = (
+            self._correlation_tracker.next_correlation_id(prefix="gtn-corr-eam")
+            if self._correlation_tracker is not None
+            else None
+        )
         dispatch_res = await self._webhook_dispatcher.dispatch(
             component_id=self.component_id,
             transport=self._webhook_transport,
@@ -242,12 +251,20 @@ class MaximoEamComponent:
             secret=webhook_secret,
             records=records,
             now_utc=ts,
+            correlation_id=wh_corr_id,
         )
         if dispatch_res.is_err:
             err = dispatch_res.unwrap_err()
             errors.append(f"webhook:{err.code}:{err.message}")
         elif dispatch_res.unwrap() is not None:
             webhook_deliveries = 1
+            if self._correlation_tracker is not None and wh_corr_id is not None:
+                self._correlation_tracker.record_emitted(
+                    wh_corr_id,
+                    component_id=self.component_id,
+                    lane=CorrelationLane.WEBHOOK,
+                    recorded_at_utc=ts,
+                )
 
         with self._lock:
             self._emitted_total += len(records)

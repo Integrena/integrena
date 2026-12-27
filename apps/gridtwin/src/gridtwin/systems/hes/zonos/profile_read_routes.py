@@ -16,6 +16,7 @@ from connectors.apps.zonos.entities.profiles import (
     ZONOS_METER_PROFILE_READ_PATH,
 )
 from energy.domain.models import ObisCode, ProfileCommandDestination
+from gridtwin.domain.assets import CommsState, MeterBreakerState
 from gridtwin.systems.common.http_helpers import (
     evaluate_rest_chaos_response,
     parse_iso_utc,
@@ -23,6 +24,7 @@ from gridtwin.systems.common.http_helpers import (
     parse_optional_str,
 )
 from gridtwin.systems.hes.zonos.profile_read_fixtures import build_zonos_profile_captures
+from gridtwin.world.world_runtime import WorldRuntime
 from seedwork import JsonDict, utc_now
 
 if TYPE_CHECKING:
@@ -56,8 +58,10 @@ def attach_zonos_profile_read_routes(
     *,
     state: ZonosSimulatorState,
     clock: Callable[[], datetime] = utc_now,
+    world: WorldRuntime | None = None,
 ) -> None:
     """Attach HESDB and live-meter on-demand profile read endpoints to the ZONOS ASGI app."""
+    resolved_clock = world.clock if world is not None else clock
 
     async def _handle_profile_read(
         request: Request,
@@ -114,7 +118,7 @@ def attach_zonos_profile_read_routes(
             )
         canonical_obis = parsed_obis.unwrap().canonical
 
-        now_utc = clock()
+        now_utc = resolved_clock()
         from_utc: datetime | None = None
         if raw_body.get("fromUtc") is not None:
             from_res = parse_iso_utc(
@@ -149,6 +153,17 @@ def attach_zonos_profile_read_routes(
                 },
             )
 
+        live_meter = world.causality.get_meter(device_id) if world is not None else None
+        if live_meter is not None and live_meter.comms_state is CommsState.SILENT_DROP:
+            return JSONResponse(
+                status_code=503,
+                content={
+                    "success": False,
+                    "error": _ZonosProfileError.METER_UNREACHABLE.value,
+                    "message": f"Meter '{device_id}' is in SILENT_DROP comms state.",
+                },
+            )
+
         captures: list[JsonDict] = (
             []
             if device_id.upper().startswith(_NODATA_PREFIX)
@@ -160,6 +175,19 @@ def attach_zonos_profile_read_routes(
                 now_utc=now_utc,
             )
         )
+        if live_meter is not None and world is not None and captures:
+            reading_res = world.causality.sample_meter_reading(
+                live_meter.meter_serial,
+                timestamp_utc=now_utc,
+            )
+            if reading_res.is_ok:
+                reading = reading_res.unwrap()
+                if reading.breaker_state is not MeterBreakerState.CLOSED:
+                    for cap in captures:
+                        cap["relayState"] = "RELAY_OPEN"
+                        for key, val in list(cap.items()):
+                            if isinstance(val, (int, float)) and not isinstance(val, bool):
+                                cap[key] = 0.0
         state.profile_read_requests.append(
             ZonosProfileReadRecord(
                 destination=destination,
