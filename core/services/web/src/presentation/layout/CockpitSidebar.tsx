@@ -1,4 +1,4 @@
-import { Badge } from '@integrena/ui';
+import type { AppNavGroup } from '@integrena/ui';
 import {
   AlertTriangle,
   Bell,
@@ -118,89 +118,23 @@ function isNavActive(activePath: string, item: CockpitNavItem): boolean {
   return matchesPrefix(activePath, item.target.to);
 }
 
-export interface CockpitSidebarNavProps {
-  readonly navAriaLabel: string;
-  readonly navGroups: readonly CockpitNavGroup[];
-  readonly activePath: string;
-  readonly onNavigate: CockpitNavigateFn;
-  readonly onItemSelected?: () => void;
-}
-
-export function CockpitSidebarNav({
-  navAriaLabel,
-  navGroups,
-  activePath,
-  onNavigate,
-  onItemSelected,
-}: CockpitSidebarNavProps): React.JSX.Element {
-  const handleLinkClick = (
-    event: React.MouseEvent<HTMLAnchorElement>,
-    target: CockpitNavTarget,
-  ) => {
-    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    onItemSelected?.();
-    onNavigate(target);
-  };
-
-  return (
-    <nav
-      aria-label={navAriaLabel}
-      className="scrollbar-thin flex-1 space-y-5 overflow-y-auto px-3 py-4"
-    >
-      {navGroups.map((group) => {
-        const visibleItems = group.items.filter((item) => !item.hidden);
-        if (visibleItems.length === 0) {
-          return null;
-        }
-        return (
-          <div key={group.heading} className="space-y-0.5">
-            <div className="px-2.5 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground/75">
-              {group.heading}
-            </div>
-            {visibleItems.map((item) => {
-              const href = cockpitTargetToHref(item.target);
-              const active = isNavActive(activePath, item);
-              return (
-                <a
-                  key={item.target.to}
-                  href={href}
-                  aria-current={active ? 'page' : undefined}
-                  onClick={(event) => handleLinkClick(event, item.target)}
-                  className={`group relative flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm leading-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring ${
-                    active
-                      ? 'bg-primary/20 font-semibold text-brand-ink before:absolute before:inset-y-1 before:left-0 before:w-[3px] before:rounded-r-full before:bg-primary'
-                      : 'font-normal text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={
-                        active
-                          ? 'text-primary'
-                          : 'text-muted-foreground/85 transition-colors group-hover:text-foreground'
-                      }
-                    >
-                      {item.icon}
-                    </span>
-                    <span className="truncate">{item.label}</span>
-                  </span>
-                  {item.badgeCount !== undefined ? (
-                    <Badge
-                      variant="destructive"
-                      className="h-4.5 min-w-4.5 shrink-0 justify-center rounded-full px-1.5 text-[0.6875rem]"
-                    >
-                      {item.badgeCount > 99 ? '99+' : item.badgeCount}
-                    </Badge>
-                  ) : null}
-                </a>
-              );
-            })}
-          </div>
-        );
-      })}
-    </nav>
-  );
+/** Map Cockpit navigation definitions onto the shared @integrena/ui AppNavGroup contract. */
+export function toAppNavGroups(
+  navGroups: readonly CockpitNavGroup[],
+  activePath: string,
+  onNavigate: CockpitNavigateFn,
+): readonly AppNavGroup[] {
+  return navGroups.map((group) => ({
+    heading: group.heading,
+    items: group.items.map((item) => ({
+      id: item.target.to,
+      label: item.label,
+      icon: item.icon,
+      href: cockpitTargetToHref(item.target),
+      active: isNavActive(activePath, item),
+      hidden: item.hidden,
+      badgeCount: item.badgeCount,
+      onSelect: () => onNavigate(item.target),
+    })),
+  }));
 }

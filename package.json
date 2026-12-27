@@ -21,6 +21,8 @@
     "dev": "uv run --no-sync python scripts/local_dev.py preflight && turbo run dev dev:stream --concurrency=10 --filter=@integrena/api --filter=@integrena/worker --filter=@integrena/gridtwin-api --filter=@integrena/gridtwin-web --filter=@integrena/web",
     "dev:backend": "uv run --no-sync python scripts/local_dev.py preflight && turbo run dev dev:stream --concurrency=10 --filter=@integrena/api --filter=@integrena/worker --filter=@integrena/gridtwin-api",
     "ui": "turbo run dev --filter=@integrena/web",
+    "gridtwin": "turbo run dev --concurrency=4 --filter=@integrena/gridtwin-api --filter=@integrena/gridtwin-web",
+    "gridtwin:api": "turbo run dev --filter=@integrena/gridtwin-api",
     "gridtwin:ui": "turbo run dev --filter=@integrena/gridtwin-web",
     "status": "uv run --no-sync python scripts/local_dev.py status",
     "debug:temporal": "docker compose -f docker/docker-compose.local.yml --profile debug up -d temporal-ui",

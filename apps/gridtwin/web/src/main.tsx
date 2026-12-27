@@ -1,6 +1,6 @@
 import '@fontsource-variable/inter';
+import { AppThemeProvider } from '@integrena/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { ThemeProvider } from 'next-themes';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { TwinClientProvider } from '@/application/twin-context';
@@ -23,12 +23,12 @@ if (!rootElement) {
 
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
-    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
+    <AppThemeProvider>
       <QueryClientProvider client={queryClient}>
         <TwinClientProvider>
           <GridTwinApp />
         </TwinClientProvider>
       </QueryClientProvider>
-    </ThemeProvider>
+    </AppThemeProvider>
   </React.StrictMode>,
 );

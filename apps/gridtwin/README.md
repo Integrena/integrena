@@ -27,12 +27,22 @@ Strictly non-production stateful Virtual Utility consolidating all 10 external u
 - `apps/gridtwin/tests/gridtwin_tests/` — 1:1 mirror of `src/gridtwin/` (`unit/{domain,physics,world,chaos,scenarios,systems,control}/`, `integration/`, `e2e/`).
 - `apps/gridtwin/web/` — GridTwin Studio UI (`@integrena/gridtwin-web`, React 19 + `@integrena/ui`, port `5175`) with 5 functional views: **Grid Overview**, **Utility Systems**, **Scenarios**, **Historical Backfill**, and **Verification**.
 
-## Local Usage
+## Local Usage (Shopify-Style Standalone App)
+
+GridTwin is a self-contained app under `apps/gridtwin/`. It reads **only `GRIDTWIN_*` environment variables** (see [`.env.example`](.env.example)) and never borrows Integrena Core's `.env` or `INTEGRENA_*` infrastructure settings. By default it boots in pure in-memory mode with zero external dependencies.
 
 ```bash
-# Run GridTwin backend (http://127.0.0.1:9100) and Studio UI (http://localhost:5175)
-pnpm --filter @integrena/gridtwin-api dev
-pnpm --filter @integrena/gridtwin-web dev
+# Run GridTwin standalone (API http://127.0.0.1:9100 + Studio UI http://localhost:5175)
+pnpm run gridtwin
+
+# Or run API / UI individually
+pnpm run gridtwin:api
+pnpm run gridtwin:ui
+
+# Optional: connect GridTwin to a running cell's Kafka & Object Store (Docker Compose or K8s)
+GRIDTWIN_KAFKA_BOOTSTRAP_SERVERS=localhost:19092 \
+GRIDTWIN_OBJECT_STORE_ENDPOINT=http://localhost:9000 \
+  pnpm run gridtwin
 
 # Inspect and control utility systems via CLI
 uv run python -m gridtwin.control.cli status

@@ -1,12 +1,12 @@
-"""Unified local ASGI simulator server mounting all 10 isolated utility components + Control Plane.
+"""Unified standalone ASGI server mounting all 10 isolated utility systems + Control Plane.
 
-Run locally via ``pnpm dev`` (or ``pnpm --filter @integrena/gridtwin-api dev``, default ``http://127.0.0.1:9100``).
-Strictly non-production tooling; never imported by production runtime modules.
+Run standalone via ``pnpm run gridtwin`` (or ``pnpm run gridtwin:api``, default
+``http://127.0.0.1:9100``). Reads exclusively ``GRIDTWIN_*`` configuration with zero
+external dependencies required by default; never imported by production runtime modules.
 """
 
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -15,10 +15,10 @@ import structlog
 from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
-from config import RuntimeSettings
 from gridtwin.chaos import HealthProfile, LoadProfile
 from gridtwin.control import (
     ComponentSimulatorRegistry,
+    GridTwinSettings,
     HttpxWebhookTransportAdapter,
     PubSubOutageBusPublisherAdapter,
     SimulatorEmitterSupervisor,
@@ -35,23 +35,19 @@ from gridtwin.systems.common.ports import (
     OutageBusPublisherPort,
     WebhookTransportPort,
 )
-from gridtwin.world import (
-    DEFAULT_LOCAL_SIMULATOR_SCALE,
-    DEFAULT_LOCAL_SIMULATOR_SEED,
-    FleetScale,
-)
+from gridtwin.world import FleetScale
+from security import scrub_string_value
 from storage.adapters import ObstoreObjectStorage
 from storage.ports import ObjectStoragePort
 
 logger = structlog.get_logger(__name__)
 
 
-def _resolve_local_bronze_storage() -> ObjectStoragePort | None:
-    """Wire ObstoreObjectStorage from RuntimeSettings when local object-store env is configured."""
-    if not os.environ.get("INTEGRENA_OBJECT_STORE_ENDPOINT"):
+def _resolve_bronze_storage(settings: GridTwinSettings) -> ObjectStoragePort | None:
+    """Wire ObstoreObjectStorage when GRIDTWIN_OBJECT_STORE_ENDPOINT is explicitly configured."""
+    if not settings.object_store_endpoint:
         return None
     try:
-        settings = RuntimeSettings.from_env()
         return ObstoreObjectStorage.from_cell_config(
             scheme=settings.object_store_scheme.value,
             endpoint=settings.object_store_endpoint,
@@ -62,53 +58,41 @@ def _resolve_local_bronze_storage() -> ObjectStoragePort | None:
             region=settings.object_store_region,
         )
     except ValueError as exc:
-        logger.warning(
-            "simulator_local_bronze_storage_skipped",
-            reason=str(exc),
+        logger.error(
+            "gridtwin_bronze_storage_config_invalid",
+            reason=scrub_string_value(str(exc)),
         )
-        return None
+        raise
 
 
-def _resolve_local_outage_publisher() -> PubSubOutageBusPublisherAdapter | None:
-    """Wire Kafka-backed OutageBusPublisherPort when INTEGRENA_KAFKA_BOOTSTRAP_SERVERS is set."""
-    if not os.environ.get("INTEGRENA_KAFKA_BOOTSTRAP_SERVERS"):
+def _resolve_outage_publisher(
+    settings: GridTwinSettings,
+) -> PubSubOutageBusPublisherAdapter | None:
+    """Wire Kafka-backed OutageBusPublisherPort when GRIDTWIN_KAFKA_BOOTSTRAP_SERVERS is set."""
+    if not settings.kafka_bootstrap_servers:
         return None
     try:
-        settings = RuntimeSettings.from_env()
         return build_kafka_outage_bus_publisher(
             bootstrap_servers=settings.kafka_bootstrap_servers,
-            client_id="integrena-gridtwin",
+            client_id=settings.kafka_client_id,
         )
     except ValueError as exc:
-        logger.warning(
-            "simulator_local_kafka_publisher_skipped",
-            reason=str(exc),
+        logger.error(
+            "gridtwin_kafka_publisher_config_invalid",
+            reason=scrub_string_value(str(exc)),
         )
-        return None
-
-
-def _is_auto_emit_enabled(explicit: bool | None) -> bool:
-    if explicit is not None:
-        return explicit
-    return os.environ.get("GRIDTWIN_AUTO_TICK", "").strip().lower() in ("1", "true", "yes")
-
-
-def _resolve_checkpoint_path(explicit: Path | None) -> Path | None:
-    if explicit is not None:
-        return explicit
-    raw = os.environ.get("GRIDTWIN_STATE_PATH", "").strip()
-    return Path(raw) if raw else None
+        raise
 
 
 def _resolve_file_drop(
     explicit: FileDropPort | None,
+    settings: GridTwinSettings,
     bronze_storage: ObjectStoragePort | None,
 ) -> FileDropPort | None:
     if explicit is not None:
         return explicit
-    sftp_dir = os.environ.get("GRIDTWIN_SFTP_DROP_DIR", "").strip()
-    if sftp_dir:
-        return LocalDirectoryFileDrop(Path(sftp_dir))
+    if settings.sftp_drop_dir is not None:
+        return LocalDirectoryFileDrop(settings.sftp_drop_dir)
     if bronze_storage is not None:
         return ObstoreBronzeFileDrop(bronze_storage)
     return None
@@ -116,8 +100,9 @@ def _resolve_file_drop(
 
 def create_gridtwin_app(
     *,
-    scale: FleetScale = DEFAULT_LOCAL_SIMULATOR_SCALE,
-    seed: int = DEFAULT_LOCAL_SIMULATOR_SEED,
+    settings: GridTwinSettings | None = None,
+    scale: FleetScale | None = None,
+    seed: int | None = None,
     bronze_storage: ObjectStoragePort | None = None,
     file_drop: FileDropPort | None = None,
     claim_storage: ObjectStoragePort | None = None,
@@ -134,15 +119,21 @@ def create_gridtwin_app(
 ) -> FastAPI:
     """Build and mount all 10 isolated utility system facades plus the GridTwin Control Plane."""
     assert_non_production_environment()
+    resolved_settings = settings if settings is not None else GridTwinSettings.from_env()
+    assert_non_production_environment({"GRIDTWIN_ENV": resolved_settings.env})
+    resolved_scale = scale if scale is not None else resolved_settings.scale
+    resolved_seed = seed if seed is not None else resolved_settings.seed
     resolved_bronze = (
-        bronze_storage if bronze_storage is not None else _resolve_local_bronze_storage()
+        bronze_storage if bronze_storage is not None else _resolve_bronze_storage(resolved_settings)
     )
-    resolved_file_drop = _resolve_file_drop(file_drop, resolved_bronze)
-    resolved_checkpoint = _resolve_checkpoint_path(checkpoint_path)
+    resolved_file_drop = _resolve_file_drop(file_drop, resolved_settings, resolved_bronze)
+    resolved_checkpoint = (
+        checkpoint_path if checkpoint_path is not None else resolved_settings.state_path
+    )
     owned_kafka_adapter: PubSubOutageBusPublisherAdapter | None = None
     resolved_outage_pub = outage_publisher
     if resolved_outage_pub is None:
-        owned_kafka_adapter = _resolve_local_outage_publisher()
+        owned_kafka_adapter = _resolve_outage_publisher(resolved_settings)
         resolved_outage_pub = owned_kafka_adapter
 
     owned_httpx_transport: HttpxWebhookTransportAdapter | None = None
@@ -154,8 +145,8 @@ def create_gridtwin_app(
         resolved_webhooks = owned_httpx_transport
 
     registry: ComponentSimulatorRegistry = build_default_utility_suite(
-        scale=scale,
-        seed=seed,
+        scale=resolved_scale,
+        seed=resolved_seed,
         bronze_storage=resolved_bronze,
         file_drop=resolved_file_drop,
         claim_storage=claim_storage or resolved_bronze,
@@ -169,7 +160,8 @@ def create_gridtwin_app(
         checkpoint_path=resolved_checkpoint,
     )
     supervisor = SimulatorEmitterSupervisor(registry)
-    run_supervisor = _is_auto_emit_enabled(auto_emit)
+    run_supervisor = auto_emit if auto_emit is not None else resolved_settings.auto_tick
+    resolved_admin_token = admin_token if admin_token is not None else resolved_settings.admin_token
 
     @asynccontextmanager
     async def _lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -194,6 +186,8 @@ def create_gridtwin_app(
     )
     app.state.simulator_registry = registry
     app.state.simulator_supervisor = supervisor
+    app.state.gridtwin_settings = resolved_settings
+    app.state.kafka_configured = owned_kafka_adapter is not None
 
     @app.get("/health")
     async def health() -> JSONResponse:
@@ -206,11 +200,19 @@ def create_gridtwin_app(
                     for entry in registry.entries()
                 },
                 "control_plane": "/twin",
+                "integrations": {
+                    "kafka": owned_kafka_adapter is not None,
+                    "object_store": resolved_bronze is not None,
+                    "sftp_drop": resolved_settings.sftp_drop_dir is not None,
+                },
             }
         )
 
     for entry in registry.entries():
         app.mount(entry.component.mount_path, entry.app)
 
-    app.mount("/twin", create_control_plane_app(registry, admin_token=admin_token))
+    app.mount(
+        "/twin",
+        create_control_plane_app(registry, admin_token=resolved_admin_token),
+    )
     return app

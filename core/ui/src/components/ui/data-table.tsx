@@ -68,6 +68,7 @@ export function resolveEmptyTableKind(
 }
 
 export { DataTableColumnHeader, type DataTableColumnHeaderProps } from './data-table-column-header';
+export type { ColumnDef } from '@tanstack/react-table';
 
 export function isSafeNavigationHref(href: string): boolean {
   const trimmed = href.trim();

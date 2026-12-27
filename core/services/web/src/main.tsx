@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter';
+import { AppThemeProvider } from '@integrena/ui';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createRouter, RouterProvider } from '@tanstack/react-router';
-import { AppThemeProvider } from './application';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { CockpitAuthRoot, FailClosedOidcMisconfiguredScreen } from './app/OidcAuthBridge';

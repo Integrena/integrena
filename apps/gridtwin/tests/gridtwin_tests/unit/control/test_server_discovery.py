@@ -29,6 +29,11 @@ def test_dev_simulator_health_lists_all_ten_isolated_components() -> None:
         "oms_core",
     }
     assert body["control_plane"] == "/twin"
+    assert body["integrations"] == {
+        "kafka": False,
+        "object_store": False,
+        "sftp_drop": False,
+    }
 
 
 @pytest.mark.unit

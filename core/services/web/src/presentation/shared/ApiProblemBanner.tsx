@@ -1,12 +1,4 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  type ApiProblem,
-  Button,
-  CopyableIdPill,
-} from '@integrena/ui';
-import { AlertCircle, Lightbulb, RefreshCw } from 'lucide-react';
+import { type ApiProblem, CopyableIdPill, PageErrorBanner } from '@integrena/ui';
 import React from 'react';
 
 export interface ApiProblemBannerProps {
@@ -51,42 +43,19 @@ export function ApiProblemBanner({
   const isAuthzUnavailable =
     problem.status === 503 &&
     (codeDisplay === 'AUTHZ_UNAVAILABLE' || codeDisplay === 'SERVICE_UNAVAILABLE');
+  const heading = isAuthzUnavailable
+    ? 'Authorization Runtime Unavailable (Fail-Closed)'
+    : titlePrefix;
 
   return (
-    <Alert
-      variant="destructive"
-      className="rounded-lg border-status-critical-border bg-status-critical-bg text-status-critical-fg"
+    <PageErrorBanner
+      title={`${heading} (${codeDisplay})`}
+      message={problem.message}
+      remediationHint={problem.remediationHint}
+      onRetry={onRetry}
     >
-      <AlertCircle aria-hidden="true" className="h-4 w-4" />
-      <AlertTitle className="flex flex-wrap items-center justify-between gap-2 font-semibold">
-        <span>
-          {isAuthzUnavailable ? 'Authorization Runtime Unavailable (Fail-Closed)' : titlePrefix} (
-          {codeDisplay})
-        </span>
-        {onRetry ? (
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onRetry}
-            className="h-7 gap-1.5 text-xs"
-          >
-            <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
-            <span>Retry</span>
-          </Button>
-        ) : null}
-      </AlertTitle>
-      <AlertDescription className="mt-1 space-y-2">
-        <p>{problem.message}</p>
-        {problem.remediationHint ? (
-          <div className="flex items-start gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
-            <Lightbulb aria-hidden="true" className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            <span>
-              <strong>Remediation:</strong> {problem.remediationHint}
-            </span>
-          </div>
-        ) : null}
-        <FieldErrorList fieldErrors={problem.fieldErrors} />
+      <FieldErrorList fieldErrors={problem.fieldErrors} />
+      {problem.correlationId || problem.retryAfterSeconds !== undefined ? (
         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
           {problem.correlationId ? (
             <CopyableIdPill value={problem.correlationId} prefixLabel="Correlation" />
@@ -97,7 +66,7 @@ export function ApiProblemBanner({
             </span>
           ) : null}
         </div>
-      </AlertDescription>
-    </Alert>
+      ) : null}
+    </PageErrorBanner>
   );
 }

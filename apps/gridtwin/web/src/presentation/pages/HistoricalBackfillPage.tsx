@@ -1,30 +1,27 @@
-/** Page 4: Deterministic SimulationClock controls + Fast-Forward Historical Backfill Studio. */
+/** Historical Backfill page: SimulationClock controls + backfill launcher + DataTable job ledger. */
 
 import { Database } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
 import {
-  Badge,
   Button,
   Card,
   CardContent,
   CardDescription,
   CardHeader,
   CardTitle,
+  DataTable,
+  FormSection,
   Input,
   Label,
+  PageErrorBanner,
   PageHeader,
+  PageLoadingSkeleton,
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
 } from '@integrena/ui';
 import {
   useTwinBackfillJobs,
@@ -32,13 +29,9 @@ import {
   useTwinMutations,
 } from '@/application/use-twin-queries';
 import type { BackfillMode } from '@/domain/twin-models';
-import { formatTwinError } from '@/ports/twin-client';
+import { describeTwinError, formatTwinError } from '@/ports/twin-client';
+import { BACKFILL_JOB_COLUMNS } from '@/presentation/components/backfill-columns';
 import { SimulationClockCard } from '@/presentation/components/SimulationClockCard';
-import {
-  EmptyState,
-  ErrorBanner,
-  LoadingView,
-} from '@/presentation/components/StateViews';
 
 export function HistoricalBackfillPage() {
   const clockQuery = useTwinClock();
@@ -51,12 +44,15 @@ export function HistoricalBackfillPage() {
   const [poisonRows, setPoisonRows] = React.useState('0');
 
   if (clockQuery.isLoading || jobsQuery.isLoading) {
-    return <LoadingView label="Loading clock and backfill studio" />;
+    return <PageLoadingSkeleton label="Loading clock and backfill studio" />;
   }
   if (clockQuery.isError) {
+    const err = describeTwinError(clockQuery.error);
     return (
-      <ErrorBanner
-        error={clockQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void clockQuery.refetch();
         }}
@@ -64,9 +60,12 @@ export function HistoricalBackfillPage() {
     );
   }
   if (jobsQuery.isError) {
+    const err = describeTwinError(jobsQuery.error);
     return (
-      <ErrorBanner
-        error={jobsQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void jobsQuery.refetch();
         }}
@@ -74,28 +73,33 @@ export function HistoricalBackfillPage() {
     );
   }
 
+  const clock = clockQuery.data;
   const jobs = jobsQuery.data ?? [];
 
-  const handleRunBackfill = (e: React.FormEvent) => {
+  const handleBackfillSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedDays = Number.parseInt(days, 10);
-    const parsedMeters = maxMeters.trim() ? Number.parseInt(maxMeters, 10) : undefined;
-    const parsedPoison = Number.parseInt(poisonRows, 10);
+    const parsedDays = Math.max(1, Number.parseInt(days, 10) || 1);
+    const parsedMeters = Math.max(1, Number.parseInt(maxMeters, 10) || 10);
+    const parsedPoison = Math.max(0, Number.parseInt(poisonRows, 10) || 0);
     runBackfill.mutate(
       {
         mode,
-        days: Number.isFinite(parsedDays) ? parsedDays : 7,
+        days: parsedDays,
         intervalMinutes: 15,
-        chunkRows: 50_000,
-        maxMeters: parsedMeters && Number.isFinite(parsedMeters) ? parsedMeters : undefined,
-        injectPoisonRows: Number.isFinite(parsedPoison) ? parsedPoison : 0,
+        chunkRows: 10000,
+        maxMeters: parsedMeters,
+        includeLateArrivals: false,
+        injectPoisonRows: parsedPoison,
       },
       {
-        onSuccess: (result) =>
+        onSuccess: (res) => {
           toast.success(
-            `Backfill ${result.jobId} completed: ${result.intervalsGenerated.toLocaleString()} intervals`,
-          ),
-        onError: (err) => toast.error(formatTwinError(err)),
+            `Backfill ${res.jobId} completed: ${res.intervalsGenerated.toLocaleString()} intervals.`,
+          );
+        },
+        onError: (err) => {
+          toast.error(formatTwinError(err));
+        },
       },
     );
   };
@@ -104,40 +108,42 @@ export function HistoricalBackfillPage() {
     <div className="space-y-6">
       <PageHeader
         title="Historical Backfill"
-        description="Control GridTwin's deterministic SimulationClock and run Zero-Dual-Schema historical AMI backfills."
+        description="Control deterministic SimulationClock time progression and generate physics-consistent multi-day AMI datasets."
       />
 
-      {runBackfill.isError ? (
-        <ErrorBanner title="Backfill Job Failed" error={runBackfill.error} />
-      ) : null}
+      {clock ? <SimulationClockCard clock={clock} /> : null}
 
-      <SimulationClockCard clock={clockQuery.data} />
+      {runBackfill.isError ? (
+        <PageErrorBanner title="Backfill Job Failed" {...describeTwinError(runBackfill.error)} />
+      ) : null}
 
       <Card>
         <CardHeader>
-          <CardTitle>Fast-Forward Historical Backfill</CardTitle>
+          <CardTitle>Fast-Forward Historical AMI Backfill</CardTitle>
           <CardDescription>
-            Emits authentic Landis+Gyr CMEP CSV Bronze batches or passes chunks directly through
-            Integrena&apos;s real Pre-VEE engine (zero dual Silver schema).
+            Streams bounded-memory CMEP chunks through Bronze file drops or direct solutions/energy
+            Pre-VEE normalization (zero dual Silver schema).
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <form onSubmit={handleRunBackfill} className="grid grid-cols-1 gap-4 sm:grid-cols-5">
+          <form onSubmit={handleBackfillSubmit} className="grid grid-cols-1 gap-4 sm:grid-cols-5">
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="backfill-mode-select">Output Mode</Label>
+              <Label htmlFor="backfill-mode-select">Backfill Mode</Label>
               <Select value={mode} onValueChange={(v) => setMode(v as BackfillMode)}>
                 <SelectTrigger id="backfill-mode-select">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="BRONZE_DROP">Authentic Bronze Drop</SelectItem>
-                  <SelectItem value="IN_PROCESS_NORMALIZER">In-Process Pre-VEE Normalizer</SelectItem>
+                  <SelectItem value="BRONZE_DROP">BRONZE_DROP (Authentic Ingestion)</SelectItem>
+                  <SelectItem value="IN_PROCESS_NORMALIZER">
+                    IN_PROCESS_NORMALIZER (Pre-VEE)
+                  </SelectItem>
                 </SelectContent>
               </Select>
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="backfill-days-input">Days (1-365)</Label>
+              <Label htmlFor="backfill-days-input">Days</Label>
               <Input
                 id="backfill-days-input"
                 type="number"
@@ -180,54 +186,18 @@ export function HistoricalBackfillPage() {
         </CardContent>
       </Card>
 
-      {jobs.length === 0 ? (
-        <EmptyState
-          title="No backfill jobs recorded yet"
-          description="Submit a Fast-Forward Historical Backfill above to generate physics-consistent AMI datasets."
+      <FormSection title={`Recent Backfill Jobs (${jobs.length})`}>
+        <DataTable
+          variant="grid"
+          maxHeight="none"
+          data={jobs}
+          columns={BACKFILL_JOB_COLUMNS}
+          getRowId={(job) => job.jobId}
+          ariaLabel="Recent backfill jobs"
+          emptyTitle="No backfill jobs recorded yet"
+          emptyDescription="Submit a Fast-Forward Historical Backfill above to generate physics-consistent AMI datasets."
         />
-      ) : (
-        <Card>
-          <CardHeader>
-            <CardTitle>Recent Backfill Jobs ({jobs.length})</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Job ID</TableHead>
-                  <TableHead>Mode</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Intervals / Chunks</TableHead>
-                  <TableHead>Valid / Quarantined</TableHead>
-                  <TableHead>True / Theft kWh</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {jobs.map((job) => (
-                  <TableRow key={job.jobId}>
-                    <TableCell className="font-mono text-xs">{job.jobId}</TableCell>
-                    <TableCell className="text-xs">{job.mode}</TableCell>
-                    <TableCell>
-                      <Badge variant={job.status === 'COMPLETED' ? 'success' : 'destructive'}>
-                        {job.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {job.intervalsGenerated.toLocaleString()} ({job.chunksEmitted})
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {job.normalizerValidRows} / {job.normalizerQuarantinedRows}
-                    </TableCell>
-                    <TableCell className="font-mono text-xs tabular-nums">
-                      {job.totalTrueKwh.toFixed(1)} / {job.totalPlantedTheftKwh.toFixed(1)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
-      )}
+      </FormSection>
     </div>
   );
 }

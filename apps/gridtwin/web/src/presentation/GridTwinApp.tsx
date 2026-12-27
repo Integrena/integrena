@@ -1,18 +1,22 @@
-/** Root GridTwin Studio shell composing Sidebar, HeaderBar, and active Studio page. */
+/** Root GridTwin application composing the shared @integrena/ui AppShell and 5 functional views. */
 
+import { Activity, Clock, FlaskConical, Scale, ServerCog, Zap } from 'lucide-react';
 import * as React from 'react';
 import { toast } from 'sonner';
-import { Toaster } from '@integrena/ui';
+import { type AppNavGroup, AppShell, Badge, Toaster, useAppTheme } from '@integrena/ui';
 import { useTwinMutations } from '@/application/use-twin-queries';
 import type { StudioView } from '@/domain/twin-models';
 import { formatTwinError } from '@/ports/twin-client';
-import { AppHeaderBar } from '@/presentation/components/AppHeaderBar';
-import { AppSidebar } from '@/presentation/components/AppSidebar';
+import {
+  GridTwinClockPill,
+  GridTwinHeaderActions,
+} from '@/presentation/components/GridTwinHeaderControls';
+import { GridTwinSidebarFooter } from '@/presentation/components/GridTwinSidebarFooter';
 import { GridOverviewPage } from '@/presentation/pages/GridOverviewPage';
-import { VerificationPage } from '@/presentation/pages/VerificationPage';
+import { HistoricalBackfillPage } from '@/presentation/pages/HistoricalBackfillPage';
 import { ScenariosPage } from '@/presentation/pages/ScenariosPage';
 import { UtilitySystemsPage } from '@/presentation/pages/UtilitySystemsPage';
-import { HistoricalBackfillPage } from '@/presentation/pages/HistoricalBackfillPage';
+import { VerificationPage } from '@/presentation/pages/VerificationPage';
 
 const VALID_VIEWS: readonly StudioView[] = [
   'overview',
@@ -32,10 +36,27 @@ function readInitialView(): StudioView {
   return isStudioView(param) ? param : 'overview';
 }
 
+function GridTwinBrandLockup(): React.JSX.Element {
+  return (
+    <div className="flex min-w-0 items-center gap-2">
+      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground">
+        <Zap aria-hidden="true" className="h-3.5 w-3.5" />
+      </span>
+      <span className="truncate text-sm font-semibold tracking-tight text-foreground">
+        GridTwin
+      </span>
+      <Badge variant="warning" className="shrink-0 px-1.5 py-0 text-[10px]">
+        SANDBOX
+      </Badge>
+    </div>
+  );
+}
+
 export function GridTwinApp({ initialView }: { readonly initialView?: StudioView }) {
   const [activeView, setActiveView] = React.useState<StudioView>(
     () => initialView ?? readInitialView(),
   );
+  const { resolvedTheme } = useAppTheme();
   const { resetAll } = useTwinMutations();
 
   const handleSelectView = (view: StudioView) => {
@@ -59,27 +80,82 @@ export function GridTwinApp({ initialView }: { readonly initialView?: StudioView
     });
   };
 
-  return (
-    <div className="flex min-h-screen bg-background text-foreground">
-      <AppSidebar
-        activeView={activeView}
-        onSelectView={handleSelectView}
-        onResetAll={handleReset}
-        isResetting={resetAll.isPending}
-        resetError={resetAll.error instanceof Error ? resetAll.error.message : null}
-      />
+  const navGroups: readonly AppNavGroup[] = [
+    {
+      heading: 'Overview',
+      items: [
+        {
+          id: 'overview',
+          label: 'Grid Overview',
+          icon: <Activity aria-hidden="true" className="h-4 w-4" />,
+          active: activeView === 'overview',
+          onSelect: () => handleSelectView('overview'),
+        },
+      ],
+    },
+    {
+      heading: 'Simulation',
+      items: [
+        {
+          id: 'systems',
+          label: 'Utility Systems',
+          icon: <ServerCog aria-hidden="true" className="h-4 w-4" />,
+          active: activeView === 'systems',
+          onSelect: () => handleSelectView('systems'),
+        },
+        {
+          id: 'scenarios',
+          label: 'Scenarios',
+          icon: <FlaskConical aria-hidden="true" className="h-4 w-4" />,
+          active: activeView === 'scenarios',
+          onSelect: () => handleSelectView('scenarios'),
+        },
+        {
+          id: 'backfill',
+          label: 'Historical Backfill',
+          icon: <Clock aria-hidden="true" className="h-4 w-4" />,
+          active: activeView === 'backfill',
+          onSelect: () => handleSelectView('backfill'),
+        },
+      ],
+    },
+    {
+      heading: 'Verification',
+      items: [
+        {
+          id: 'verification',
+          label: 'Verification',
+          icon: <Scale aria-hidden="true" className="h-4 w-4" />,
+          active: activeView === 'verification',
+          onSelect: () => handleSelectView('verification'),
+        },
+      ],
+    },
+  ];
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <AppHeaderBar />
-        <main className="mx-auto w-full max-w-7xl flex-1 p-6">
-          {activeView === 'overview' ? <GridOverviewPage /> : null}
-          {activeView === 'scenarios' ? <ScenariosPage /> : null}
-          {activeView === 'systems' ? <UtilitySystemsPage /> : null}
-          {activeView === 'backfill' ? <HistoricalBackfillPage /> : null}
-          {activeView === 'verification' ? <VerificationPage /> : null}
-        </main>
-      </div>
-      <Toaster richColors position="bottom-right" />
-    </div>
+  return (
+    <AppShell
+      brand={<GridTwinBrandLockup />}
+      navGroups={navGroups}
+      navAriaLabel="GridTwin Navigation"
+      mobileNavAriaLabel="Mobile GridTwin Navigation"
+      mobileNavDescription="Mobile navigation for GridTwin"
+      headerLeft={<GridTwinClockPill />}
+      headerRight={<GridTwinHeaderActions />}
+      sidebarFooter={
+        <GridTwinSidebarFooter
+          onResetAll={handleReset}
+          isResetting={resetAll.isPending}
+          resetError={resetAll.error instanceof Error ? resetAll.error.message : null}
+        />
+      }
+      overlay={<Toaster richColors position="bottom-right" theme={resolvedTheme} />}
+    >
+      {activeView === 'overview' ? <GridOverviewPage /> : null}
+      {activeView === 'scenarios' ? <ScenariosPage /> : null}
+      {activeView === 'systems' ? <UtilitySystemsPage /> : null}
+      {activeView === 'backfill' ? <HistoricalBackfillPage /> : null}
+      {activeView === 'verification' ? <VerificationPage /> : null}
+    </AppShell>
   );
 }

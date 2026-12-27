@@ -275,7 +275,7 @@ def build_production_lifespan(
 
             token_verifier, authz_runtime = build_authz_runtime(
                 resolved=resolved,
-                is_local=is_local,
+                ssrf_policy=ssrf_policy,
                 module_catalog=module_catalog,
                 directory=directory,
                 policy_rules=policy_rules,

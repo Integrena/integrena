@@ -13,7 +13,10 @@ import {
   CardHeader,
   CardTitle,
   ConfirmActionDialog,
+  PageEmptyState,
+  PageErrorBanner,
   PageHeader,
+  PageLoadingSkeleton,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -29,12 +32,7 @@ import {
   type ScenarioCategory,
   type ScenarioDescriptor,
 } from '@/domain/twin-models';
-import { formatTwinError } from '@/ports/twin-client';
-import {
-  EmptyState,
-  ErrorBanner,
-  LoadingView,
-} from '@/presentation/components/StateViews';
+import { describeTwinError, formatTwinError } from '@/ports/twin-client';
 
 type FilterCategory = 'ALL' | ScenarioCategory;
 
@@ -46,12 +44,15 @@ export function ScenariosPage() {
   const { triggerScenario, clearScenario } = useTwinMutations();
 
   if (scenariosQuery.isLoading) {
-    return <LoadingView label="Loading GridTwin scenarios" />;
+    return <PageLoadingSkeleton label="Loading GridTwin scenarios" />;
   }
   if (scenariosQuery.isError) {
+    const err = describeTwinError(scenariosQuery.error);
     return (
-      <ErrorBanner
-        error={scenariosQuery.error}
+      <PageErrorBanner
+        title="GridTwin Control Plane Error"
+        message={err.message}
+        remediationHint={err.remediationHint}
         onRetry={() => {
           void scenariosQuery.refetch();
         }}
@@ -62,7 +63,7 @@ export function ScenariosPage() {
   const allScenarios = scenariosQuery.data ?? [];
   if (allScenarios.length === 0) {
     return (
-      <EmptyState
+      <PageEmptyState
         title="No scenarios registered"
         description="GridTwin Control Plane returned an empty scenario catalog."
       />
@@ -105,7 +106,10 @@ export function ScenariosPage() {
       />
 
       {triggerScenario.isError ? (
-        <ErrorBanner title="Scenario Trigger Failed" error={triggerScenario.error} />
+        <PageErrorBanner
+          title="Scenario Trigger Failed"
+          {...describeTwinError(triggerScenario.error)}
+        />
       ) : null}
 
       <Tabs

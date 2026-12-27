@@ -6,6 +6,7 @@ from gridtwin.control.registry import (
     RegisteredComponent,
 )
 from gridtwin.control.router import create_control_plane_app
+from gridtwin.control.settings import GridTwinObjectStoreScheme, GridTwinSettings
 from gridtwin.control.suite_factory import build_default_utility_suite
 from gridtwin.control.supervisor import (
     SimulatorEmitterSupervisor,
@@ -26,6 +27,8 @@ from gridtwin.control.transports import (
 __all__ = [
     "AsgiWebhookTransportAdapter",
     "ComponentSimulatorRegistry",
+    "GridTwinObjectStoreScheme",
+    "GridTwinSettings",
     "HttpxWebhookTransportAdapter",
     "InMemoryExtractionTrigger",
     "InMemoryOutageBusPublisher",

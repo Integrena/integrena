@@ -45,6 +45,22 @@ export function formatTwinError(err: unknown): string {
   return err instanceof Error ? err.message : 'Unexpected GridTwin error.';
 }
 
+export function describeTwinError(err: unknown): {
+  readonly message: string;
+  readonly remediationHint: string;
+} {
+  if (err instanceof TwinApiError) {
+    return {
+      message: `${err.code}: ${err.message}`,
+      remediationHint: err.remediationHint,
+    };
+  }
+  return {
+    message: err instanceof Error ? err.message : 'Unexpected error communicating with GridTwin.',
+    remediationHint: 'Confirm GridTwin is running on http://127.0.0.1:9100 and retry.',
+  };
+}
+
 export interface UpdateMeterInput {
   readonly utilityId: string;
   readonly meterSerial: string;

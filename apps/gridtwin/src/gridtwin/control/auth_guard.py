@@ -9,15 +9,19 @@ from collections.abc import Mapping
 _FORBIDDEN_PRODUCTION_ENVS: frozenset[str] = frozenset({"production", "prod"})
 
 
+_PRODUCTION_ENV_VARS: tuple[str, ...] = ("GRIDTWIN_ENV", "INTEGRENA_ENV")
+
+
 def assert_non_production_environment(env: Mapping[str, str] | None = None) -> None:
     """Fail closed if GridTwin is ever started in a production environment."""
     source = env if env is not None else os.environ
-    raw_env = source.get("INTEGRENA_ENV", "").strip().lower()
-    if raw_env in _FORBIDDEN_PRODUCTION_ENVS:
-        raise RuntimeError(
-            "GridTwin is strictly non-production tooling and refuses to boot when "
-            f"INTEGRENA_ENV={raw_env!r}."
-        )
+    for var_name in _PRODUCTION_ENV_VARS:
+        raw_env = source.get(var_name, "").strip().lower()
+        if raw_env in _FORBIDDEN_PRODUCTION_ENVS:
+            raise RuntimeError(
+                "GridTwin is strictly non-production tooling and refuses to boot when "
+                f"{var_name}={raw_env!r}."
+            )
 
 
 def verify_admin_bearer_token(
