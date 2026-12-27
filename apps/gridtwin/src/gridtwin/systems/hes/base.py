@@ -28,7 +28,10 @@ from gridtwin.chaos import (
     resolve_updated_profile,
 )
 from gridtwin.domain.payload_spec import ErrorInjectionProfile, IntervalGenerationSpec
+from gridtwin.domain.ports import CorrelationLane, FileDropPort
+from gridtwin.systems.common.correlation_tracker import CorrelationTracker
 from gridtwin.systems.common.discovery_routes import attach_entity_discovery_routes
+from gridtwin.systems.common.file_drop import ObstoreBronzeFileDrop
 from gridtwin.systems.common.http_helpers import IdempotencyTracker, validate_bronze_prefix
 from gridtwin.systems.common.ports import OutageBusPublisherPort
 from gridtwin.systems.hes.command_routes import (
@@ -57,7 +60,7 @@ from gridtwin.systems.hes.zonos import (
     create_zonos_simulator_app,
     generate_zonos_profile_bytes,
 )
-from gridtwin.world import UtilityAssetRegistry
+from gridtwin.world import UtilityAssetRegistry, WorldRuntime
 from seedwork import DomainError, JsonDict, Result
 from storage.ports import ObjectStoragePort
 
@@ -177,7 +180,10 @@ class HesComponentSimulator:
         hes_vendor: str,
         registry: UtilityAssetRegistry,
         bronze_storage: ObjectStoragePort | None = None,
+        file_drop: FileDropPort | None = None,
         outage_publisher: OutageBusPublisherPort | None = None,
+        world: WorldRuntime | None = None,
+        correlation_tracker: CorrelationTracker | None = None,
         initial_load: LoadProfile = LoadProfile.NORMAL,
         initial_health: HealthProfile = HealthProfile.HEALTHY,
         seed: int = 42,
@@ -189,8 +195,15 @@ class HesComponentSimulator:
         self._bronze_prefix = validate_bronze_prefix(desc.bronze_prefix)
         self._builder = desc.builder
         self._registry = registry
+        self._world = world
         self._bronze_storage = bronze_storage
+        self._file_drop: FileDropPort | None = (
+            file_drop
+            if file_drop is not None
+            else (ObstoreBronzeFileDrop(bronze_storage) if bronze_storage is not None else None)
+        )
         self._outage_publisher = outage_publisher
+        self._correlation_tracker = correlation_tracker
         self._seed = seed
         self._initial_load = initial_load
         self._initial_health = initial_health
@@ -229,6 +242,9 @@ class HesComponentSimulator:
             hes_vendor=self._hes_vendor,
             chaos=self._chaos(),
             idempotency=self._idempotency(),
+            causality=self._world.causality if self._world is not None else None,
+            correlation_tracker=self._correlation_tracker,
+            clock=self._world.clock if self._world is not None else None,
         )
 
     def _build_vendor_app(self) -> tuple[FastAPI, HesVendorState]:
@@ -254,6 +270,7 @@ class HesComponentSimulator:
             chaos_policy=self._profile.chaos_policy,
             bronze_storage=self._bronze_storage,
             bronze_prefix=self._bronze_prefix,
+            world=self._world,
         )
 
     def _chaos(self) -> ChaosEngine:
@@ -401,7 +418,7 @@ class HesComponentSimulator:
         errors: list[str] = []
         emitted_count = 0
 
-        if self._bronze_storage is not None:
+        if self._file_drop is not None:
             drop_meters = vendor_meters[: min(len(vendor_meters), max(1, profile.batch_size))]
             payload_bytes, content_type, ext = await asyncio.to_thread(
                 self._builder,
@@ -412,13 +429,13 @@ class HesComponentSimulator:
             drop_key = (
                 f"{self._bronze_prefix}/{ts:%Y/%m/%d}/sim_{self._hes_vendor}_{tick_seq:06d}.{ext}"
             )
-            put_res = await self._bronze_storage.put_bytes(
-                drop_key,
-                payload_bytes,
+            drop_res = await self._file_drop.drop_file(
+                relative_path=drop_key,
+                payload_bytes=payload_bytes,
                 content_type=content_type,
             )
-            if put_res.is_err:
-                err = put_res.unwrap_err()
+            if drop_res.is_err:
+                err = drop_res.unwrap_err()
                 errors.append(f"bronze_drop:{err.code}:{err.message}")
                 logger.error(
                     "hes_sim_bronze_tick_failed",
@@ -426,8 +443,16 @@ class HesComponentSimulator:
                     error_code=err.code,
                 )
             else:
-                bronze_uris.append(put_res.unwrap())
+                bronze_uris.append(drop_res.unwrap().uri)
                 emitted_count += len(drop_meters)
+                if self._correlation_tracker is not None:
+                    corr_id = self._correlation_tracker.next_correlation_id(prefix="gtn-corr-brz")
+                    self._correlation_tracker.record_emitted(
+                        corr_id,
+                        component_id=self._component_id,
+                        lane=CorrelationLane.BRONZE_FILE,
+                        recorded_at_utc=ts,
+                    )
 
         outages_published = 0
         if self._outage_publisher is not None:
@@ -439,10 +464,15 @@ class HesComponentSimulator:
                 now_utc=ts,
                 is_critical=profile.load_profile is LoadProfile.CRITICAL,
             )
+            outage_corr_id = (
+                self._correlation_tracker.next_correlation_id(prefix="gtn-corr")
+                if self._correlation_tracker is not None
+                else f"{self._component_id}-tick-{tick_seq:06d}"
+            )
             pub_res = await self._outage_publisher.publish_outage_batch(
                 topic=UtilityTopic.OUTAGES_REALTIME.value,
                 payloads=outage_payloads,
-                correlation_id=f"{self._component_id}-tick-{tick_seq:06d}",
+                correlation_id=outage_corr_id,
             )
             if pub_res.is_err:
                 err = pub_res.unwrap_err()
@@ -455,6 +485,13 @@ class HesComponentSimulator:
             else:
                 outages_published = pub_res.unwrap().published_count
                 emitted_count += outages_published
+                if self._correlation_tracker is not None:
+                    self._correlation_tracker.record_emitted(
+                        outage_corr_id,
+                        component_id=self._component_id,
+                        lane=CorrelationLane.OUTAGE,
+                        recorded_at_utc=ts,
+                    )
 
         with self._lock:
             self._emitted_total += emitted_count
@@ -569,7 +606,10 @@ def create_all_hes_components(
     *,
     registry: UtilityAssetRegistry,
     bronze_storage: ObjectStoragePort | None = None,
+    file_drop: FileDropPort | None = None,
     outage_publisher: OutageBusPublisherPort | None = None,
+    world: WorldRuntime | None = None,
+    correlation_tracker: CorrelationTracker | None = None,
     initial_load: LoadProfile = LoadProfile.NORMAL,
     initial_health: HealthProfile = HealthProfile.HEALTHY,
     seed: int = 42,
@@ -580,7 +620,10 @@ def create_all_hes_components(
             hes_vendor=vendor,
             registry=registry,
             bronze_storage=bronze_storage,
+            file_drop=file_drop,
             outage_publisher=outage_publisher,
+            world=world,
+            correlation_tracker=correlation_tracker,
             initial_load=initial_load,
             initial_health=initial_health,
             seed=seed + idx,

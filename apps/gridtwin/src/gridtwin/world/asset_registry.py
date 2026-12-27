@@ -69,6 +69,10 @@ class UtilityAssetRegistry:
         return self._seed
 
     @property
+    def base_time_utc(self) -> datetime:
+        return self._base_time_utc
+
+    @property
     def mutation_count(self) -> int:
         with self._lock:
             return self._mutation_seq
@@ -291,6 +295,25 @@ class UtilityAssetRegistry:
             )
             self._mutations.append(event)
             return Result.ok(event)
+
+    def update_meter_lifecycle(
+        self,
+        meter_serial: str,
+        *,
+        lifecycle_status: str,
+        recorded_at_utc: datetime | None = None,
+    ) -> bool:
+        """Update an existing MeterAsset record's lifecycle_status cleanly in-place."""
+        ts = (recorded_at_utc or self._clock()).astimezone(UTC)
+        with self._lock:
+            idx = self._entity_pk_index["MeterAssets"].get(meter_serial)
+            if idx is None:
+                return False
+            updated = dict(self._entities["MeterAssets"][idx])
+            updated["lifecycle_status"] = lifecycle_status
+            updated["updated_at_utc"] = ts.isoformat()
+        mut_res = self.record_mutation("MeterAssets", updated, recorded_at_utc=ts)
+        return mut_res.is_ok
 
     def seed_alignment_records(self, *, count: int = 4) -> dict[str, tuple[JsonDict, ...]]:
         """Expose the first N deterministic records per entity for local cell seed parity."""

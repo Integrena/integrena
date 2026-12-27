@@ -30,6 +30,7 @@ class SignedWebhookDispatcher:
         secret: str | None,
         records: Sequence[JsonDict],
         now_utc: datetime,
+        correlation_id: str | None = None,
     ) -> Result[WebhookDeliveryReceipt | None, DomainError]:
         """Sign and send records if transport/target/secret are configured; never logs secrets."""
         if transport is None or not target_url or not secret or not records:
@@ -50,14 +51,18 @@ class SignedWebhookDispatcher:
             )
             return Result.fail(err)
 
+        headers: dict[str, str] = {
+            "Content-Type": "application/json",
+            "X-Integrena-Timestamp": str(ts_unix),
+            "X-Integrena-Signature": f"sha256={sign_res.unwrap()}",
+        }
+        if correlation_id and correlation_id.strip():
+            headers["X-Correlation-Id"] = correlation_id.strip()
+
         send_res = await transport.send_webhook(
             url=target_url,
             body_bytes=body_bytes,
-            headers={
-                "Content-Type": "application/json",
-                "X-Integrena-Timestamp": str(ts_unix),
-                "X-Integrena-Signature": f"sha256={sign_res.unwrap()}",
-            },
+            headers=headers,
             record_count=len(records),
         )
         if send_res.is_err:

@@ -1,4 +1,4 @@
-"""FastAPI Control Plane router mounted at /sim exposing live component configuration & reconciliation."""
+"""FastAPI Control Plane router mounted at /twin exposing live component configuration & reconciliation."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from gridtwin.chaos import (
 from gridtwin.control.auth_guard import verify_admin_bearer_token
 from gridtwin.control.clock_routes import attach_clock_routes
 from gridtwin.control.registry import ComponentSimulatorRegistry
+from gridtwin.control.topology_routes import attach_topology_routes
 from gridtwin.systems.common.http_helpers import parse_json_object
 from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
 
@@ -227,6 +228,7 @@ def create_control_plane_app(
                 content={
                     "error": "INVALID_BULK_PAYLOAD",
                     "message": "Field 'components' must be a non-empty object mapping component_id -> config.",
+                    "remediation_hint": "Provide {'components': {'hes_zonos': {'preset': 'NORMAL'}}}.",
                 },
             )
         parsed_updates: dict[str, ComponentModeUpdate] = {}
@@ -237,6 +239,7 @@ def create_control_plane_app(
                     content={
                         "error": "INVALID_BULK_ENTRY",
                         "message": f"Configuration for '{comp_id}' must be a JSON object.",
+                        "remediation_hint": f"Pass a JSON object for components['{comp_id}'].",
                     },
                 )
             upd_res = _parse_mode_update(raw_cfg)
@@ -279,5 +282,6 @@ def create_control_plane_app(
         )
 
     attach_clock_routes(app, registry.clock, check_admin=_check_admin)
+    attach_topology_routes(app, registry.world_manager, check_admin=_check_admin)
 
     return app

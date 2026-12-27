@@ -74,6 +74,7 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("sample-saas-domain", "apps/sample_saas/src/sample_saas/domain.py", 90.0),
     PackageCoverageTarget("sample-saas", "apps/sample_saas/src/", 80.0),
     PackageCoverageTarget("gridtwin-domain", "apps/gridtwin/src/gridtwin/domain/", 90.0),
+    PackageCoverageTarget("gridtwin-physics", "apps/gridtwin/src/gridtwin/physics/", 90.0),
     PackageCoverageTarget("gridtwin", "apps/gridtwin/src/", 80.0),
 )
 
