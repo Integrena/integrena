@@ -30,6 +30,7 @@ from audit.ports import (
     AuditLogRepositoryPort,
     RawEventAuditQueryPort,
     RawEventAuditRepositoryPort,
+    RawEventSourceScope,
 )
 
 __all__ = [
@@ -46,6 +47,7 @@ __all__ = [
     "RawEventAuditQueryPort",
     "RawEventAuditRecord",
     "RawEventAuditRepositoryPort",
+    "RawEventSourceScope",
     "RawEventStatus",
     "SqlAlchemyAuditLogRepository",
     "SqlAlchemyRawEventAuditRepository",

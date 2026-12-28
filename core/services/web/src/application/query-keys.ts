@@ -4,6 +4,7 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -52,6 +53,39 @@ export const opsQueryKeys = {
     ['integrena-ops', orgUnitId, subject, 'connections', 'runs', connectionId] as const,
   entityRuns: (orgUnitId: string, subject: string, connectionId: string, entityId: string) =>
     ['integrena-ops', orgUnitId, subject, 'connections', 'entity-runs', connectionId, entityId] as const,
+  entityInboundEventsPrefix: (
+    orgUnitId: string,
+    subject: string,
+    connectionId: string,
+    entityId: string,
+  ) =>
+    [
+      'integrena-ops',
+      orgUnitId,
+      subject,
+      'connections',
+      'entity-events',
+      connectionId,
+      entityId,
+    ] as const,
+  entityInboundEvents: (
+    orgUnitId: string,
+    subject: string,
+    params: ListEntityInboundEventsParams,
+  ) =>
+    [
+      'integrena-ops',
+      orgUnitId,
+      subject,
+      'connections',
+      'entity-events',
+      params.connectionId,
+      params.entityId,
+      params.status ?? '',
+      params.query ?? '',
+      params.limit ?? 50,
+      params.offset ?? 0,
+    ] as const,
   connectionEntityRecordsPrefix: (
     orgUnitId: string,
     subject: string,

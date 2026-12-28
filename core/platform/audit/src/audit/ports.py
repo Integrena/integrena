@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
-from audit.domain import OperatorAuditEntry, RawEventAudit
+from audit.domain import OperatorAuditEntry, RawEventAudit, RawEventStatus
 from seedwork import DomainError, Result
 
 
@@ -66,6 +67,16 @@ class RawEventAuditRepositoryPort(Protocol):
 
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]: ...
 
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]: ...
+
+
+@dataclass(frozen=True, slots=True)
+class RawEventSourceScope:
+    """Scoped filter pairing a webhook source_system slug with an optional exact event_type."""
+
+    source_system: str
+    event_type: str | None = None
+
 
 class RawEventAuditQueryPort(Protocol):
     """CQRS read-side query port for inbound raw event audit correlation lookups."""
@@ -77,3 +88,20 @@ class RawEventAuditQueryPort(Protocol):
     async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None: ...
 
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None: ...
+
+    async def list_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+        trace_id_query: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[tuple[RawEventAudit, ...], int]: ...
+
+    async def count_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+    ) -> int: ...

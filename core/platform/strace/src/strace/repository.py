@@ -9,7 +9,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import SessionProviderPort, run_db_read, run_db_write_result
+from database import DatabaseError, SessionProviderPort, run_db_read, run_db_write_result
 from seedwork import DomainError, Result, TransientError, unfreeze_json_mapping
 from strace.domain.enums import TraceStatus
 from strace.domain.lineage import (
@@ -328,8 +328,11 @@ class DatabaseProviderTraceRepository(TraceRepositoryPort):
     async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
         if not events:
             return
-        async with self._db.transaction() as session:
-            await self._repo(session).save_all_trace_events(events)
+        try:
+            async with self._db.transaction() as session:
+                await self._repo(session).save_all_trace_events(events)
+        except SQLAlchemyError as exc:
+            raise DatabaseError(f"Failed to batch-persist {len(events)} trace events") from exc
 
     async def resolve_root_trace_id(self, trace_id: str) -> str:
         return await run_db_read(self._db, lambda s: self._repo(s).resolve_root_trace_id(trace_id))

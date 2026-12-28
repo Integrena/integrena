@@ -1,8 +1,14 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { ListConnectionEntityRecordsParams } from '../ports';
-import { ExecutionEngine, SyncRunStatus, SyncStrategy, SyncTriggerType } from '../domain';
+import type { ListConnectionEntityRecordsParams, ListEntityInboundEventsParams } from '../ports';
+import {
+  ExecutionEngine,
+  SyncMode,
+  SyncRunStatus,
+  SyncStrategy,
+  SyncTriggerType,
+} from '../domain';
 import { EntityDetailPage, RecordDetailPage } from '../presentation/pages';
 import { cockpitTargetToHref, parseCockpitDeepLink } from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
@@ -239,5 +245,116 @@ describe('EntityDetailPage', () => {
       entityId: 'ig_ent_local_meter_assets',
       workflowId: 'ig_run_stream_direct_001',
     });
+  });
+
+  it('renders Inbound Events and Quarantine tabs without Runs tab for WEBHOOK entities', async () => {
+    class WebhookEntityRepository extends InMemoryOpsCockpitRepository {
+      public readonly runsCalls: string[] = [];
+
+      public override async getConnectionDetail(
+        connectionId: string,
+      ): ReturnType<InMemoryOpsCockpitRepository['getConnectionDetail']> {
+        const res = await super.getConnectionDetail(connectionId);
+        if (!res.ok) return res;
+        return {
+          ok: true,
+          value: {
+            ...res.value,
+            entities: res.value.entities.map((ent) =>
+              ent.id === 'ig_ent_local_meter_assets'
+                ? { ...ent, syncMode: SyncMode.WEBHOOK }
+                : ent,
+            ),
+          },
+        };
+      }
+
+      public override async listEntityRuns(
+        connectionId: string,
+        entityId: string,
+      ): ReturnType<InMemoryOpsCockpitRepository['listEntityRuns']> {
+        this.runsCalls.push(`${connectionId}:${entityId}`);
+        return super.listEntityRuns(connectionId, entityId);
+      }
+
+      public override async listEntityInboundEvents(
+        params: ListEntityInboundEventsParams,
+      ): ReturnType<InMemoryOpsCockpitRepository['listEntityInboundEvents']> {
+        const all = [
+          {
+            id: 'ig_raw_wh_bad',
+            sourceSystem: 'sap-isu-realtime',
+            eventType: 'consumer.updated',
+            status: 'QUARANTINED',
+            quarantineReasonCode: 'MISSING_CONSUMER_KEYS',
+            payloadSha256: 'b'.repeat(64),
+            payloadBytes: 84,
+            bronzeUri: null,
+            traceId: 'ig_trc_wh_bad',
+            receivedAtUtc: '2026-12-28T10:01:00Z',
+            requestPayloadJson: { account_number: 'ACCT-BAD', full_name: '' },
+            responsePayloadJson: {
+              error_code: 'MISSING_CONSUMER_KEYS',
+              error: 'full_name required',
+              remediation_hint: 'Supply full_name',
+              record_key: 'ACCT-BAD',
+            },
+          },
+          {
+            id: 'ig_raw_wh_ok',
+            sourceSystem: 'sap-isu-realtime',
+            eventType: 'consumer.updated',
+            status: 'NORMALIZED',
+            quarantineReasonCode: null,
+            payloadSha256: 'a'.repeat(64),
+            payloadBytes: 112,
+            bronzeUri: null,
+            traceId: 'ig_trc_wh_ok',
+            receivedAtUtc: '2026-12-28T10:00:00Z',
+            requestPayloadJson: { account_number: 'ACCT-100', full_name: 'Ada Lovelace' },
+            responsePayloadJson: null,
+          },
+        ];
+        const filtered = params.status ? all.filter((ev) => ev.status === params.status) : all;
+        return {
+          ok: true,
+          value: {
+            items: filtered,
+            totalCount: filtered.length,
+            quarantinedCount: 1,
+          },
+        };
+      }
+    }
+
+    const repo = new WebhookEntityRepository();
+    const onNavigate = vi.fn();
+    renderWithCockpit(
+      <EntityDetailPage
+        connectionId="ig_con_local_sap_isu"
+        entityId="ig_ent_local_meter_assets"
+        onNavigate={onNavigate}
+      />,
+      { repository: repo },
+    );
+
+    expect(await screen.findByRole('tab', { name: /Inbound Events \(2\)/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Quarantine \(1\)/ })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /^Runs \(/ })).not.toBeInTheDocument();
+    expect(screen.getByText('Stream Status')).toBeInTheDocument();
+    expect(screen.getByText('Live')).toBeInTheDocument();
+    expect(screen.getByText('1 quarantined')).toBeInTheDocument();
+    expect(repo.runsCalls).toHaveLength(0);
+
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('tab', { name: /Inbound Events \(2\)/ }));
+    expect(await screen.findByText('ig_trc_wh_ok')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /ig_trc_wh_ok/ }));
+    await user.click(await screen.findByRole('button', { name: /Open Pipeline/ }));
+    expect(onNavigate).toHaveBeenCalledWith({ to: '/lineage', q: 'ig_trc_wh_ok' });
+
+    await user.click(screen.getByRole('tab', { name: /Quarantine \(1\)/ }));
+    expect(await screen.findByText('Quarantined Inbound Events (1)')).toBeInTheDocument();
+    expect(screen.getByText('full_name required')).toBeInTheDocument();
   });
 });

@@ -6,7 +6,18 @@ import {
   PageHeader,
   StatCard,
 } from '@integrena/ui';
-import { Clock, Database, History, Layers, Loader2, Pause, Play, RefreshCw, Square } from 'lucide-react';
+import {
+  Clock,
+  Database,
+  History,
+  Layers,
+  Loader2,
+  Pause,
+  Play,
+  Radio,
+  RefreshCw,
+  Square,
+} from 'lucide-react';
 import React from 'react';
 import {
   type ConnectionEntityConfig,
@@ -29,6 +40,7 @@ export interface EntityDetailHeaderProps {
   readonly entity: ConnectionEntityConfig | null;
   readonly latestRun: SyncRun | null;
   readonly entityTotalCount: number;
+  readonly quarantinedEventsCount?: number;
   readonly isFetching: boolean;
   readonly canOperate: boolean;
   readonly canStop: boolean;
@@ -50,6 +62,7 @@ export function EntityDetailHeader({
   entity,
   latestRun,
   entityTotalCount,
+  quarantinedEventsCount = 0,
   isFetching,
   canOperate,
   canStop,
@@ -138,7 +151,8 @@ export function EntityDetailHeader({
                 <Button
                   type="button"
                   variant={
-                    !hasCompletedInitialSync(entity) || entity.syncMode === SyncMode.MANUAL
+                    entity.syncMode !== SyncMode.WEBHOOK &&
+                    (!hasCompletedInitialSync(entity) || entity.syncMode === SyncMode.MANUAL)
                       ? 'default'
                       : 'outline'
                   }
@@ -155,11 +169,13 @@ export function EntityDetailHeader({
                   <span>
                     {hasActiveRun
                       ? 'Syncing'
-                      : !hasCompletedInitialSync(entity)
-                        ? 'Initial Sync'
-                        : entity.syncMode === SyncMode.MANUAL
-                          ? 'Sync Now'
-                          : 'Run Catch-Up'}
+                      : entity.syncMode === SyncMode.WEBHOOK
+                        ? 'Run Backfill'
+                        : !hasCompletedInitialSync(entity)
+                          ? 'Initial Sync'
+                          : entity.syncMode === SyncMode.MANUAL
+                            ? 'Sync Now'
+                            : 'Run Catch-Up'}
                   </span>
                 </Button>
               ) : null}
@@ -170,34 +186,54 @@ export function EntityDetailHeader({
 
       {entity ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard
-            title="Initial Load"
-            value={
-              !entity.isEnabled
-                ? 'Paused'
-                : hasCompletedInitialSync(entity)
-                  ? 'Loaded'
-                  : 'Not Synced'
-            }
-            subtitle={SYNC_FROM_LABELS[entity.syncFrom]}
-            icon={<Layers aria-hidden="true" />}
-            tone={
-              !entity.isEnabled
-                ? 'default'
-                : latestRun?.status === SyncRunStatus.FAILED
-                  ? 'critical'
+          {entity.syncMode === SyncMode.WEBHOOK ? (
+            <StatCard
+              title="Stream Status"
+              value={!entity.isEnabled ? 'Paused' : 'Live'}
+              subtitle={
+                quarantinedEventsCount > 0
+                  ? `${formatInteger(quarantinedEventsCount)} quarantined`
+                  : 'Kafka-First Push'
+              }
+              icon={<Radio aria-hidden="true" />}
+              tone={
+                !entity.isEnabled
+                  ? 'default'
+                  : quarantinedEventsCount > 0
+                    ? 'warning'
+                    : 'healthy'
+              }
+            />
+          ) : (
+            <StatCard
+              title="Initial Load"
+              value={
+                !entity.isEnabled
+                  ? 'Paused'
                   : hasCompletedInitialSync(entity)
-                    ? 'healthy'
-                    : 'default'
-            }
-          />
+                    ? 'Loaded'
+                    : 'Not Synced'
+              }
+              subtitle={SYNC_FROM_LABELS[entity.syncFrom]}
+              icon={<Layers aria-hidden="true" />}
+              tone={
+                !entity.isEnabled
+                  ? 'default'
+                  : latestRun?.status === SyncRunStatus.FAILED
+                    ? 'critical'
+                    : hasCompletedInitialSync(entity)
+                      ? 'healthy'
+                      : 'default'
+              }
+            />
+          )}
           <StatCard
             title="Records Synced"
             value={formatInteger(entityTotalCount)}
             icon={<Database aria-hidden="true" />}
           />
           <StatCard
-            title="Last Synced"
+            title={entity.syncMode === SyncMode.WEBHOOK ? 'Last Event' : 'Last Synced'}
             value={entity.lastSyncedAtUtc ? formatRelativeTime(entity.lastSyncedAtUtc) : 'Never'}
             subtitle={
               entity.lastSyncedAtUtc ? formatLocalTimestamp(entity.lastSyncedAtUtc) : undefined

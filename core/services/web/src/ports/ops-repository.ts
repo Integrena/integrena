@@ -20,6 +20,7 @@ import type {
   DataEntityRecordsPage,
   DeliveryReplayResult,
   DiscoveredEntity,
+  EntityInboundEventsPage,
   ExtractionJob,
   ExtractionJobDetail,
   ExtractionJobStatusValue,
@@ -249,6 +250,10 @@ export interface OpsCockpitRepositoryPort {
     entityId: string,
     signal?: AbortSignal,
   ): Promise<Result<readonly SyncRun[], ApiProblem>>;
+  listEntityInboundEvents(
+    params: ListEntityInboundEventsParams,
+    signal?: AbortSignal,
+  ): Promise<Result<EntityInboundEventsPage, ApiProblem>>;
   listConnectionEntityRecords(
     params: ListConnectionEntityRecordsParams,
     signal?: AbortSignal,
@@ -413,6 +418,15 @@ export interface ListNotificationInboxParams {
   readonly category?: AlertCategoryValue;
   readonly unreadOnly?: boolean;
   readonly search?: string;
+  readonly limit?: number;
+  readonly offset?: number;
+}
+
+export interface ListEntityInboundEventsParams {
+  readonly connectionId: string;
+  readonly entityId: string;
+  readonly status?: string;
+  readonly query?: string;
   readonly limit?: number;
   readonly offset?: number;
 }

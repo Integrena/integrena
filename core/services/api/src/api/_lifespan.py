@@ -313,6 +313,7 @@ def build_production_lifespan(
                 connection_repo=connection_repo,
                 sync_run_repo=sync_run_repo,
                 raw_event_repo=raw_event_repo,
+                raw_event_query=raw_event_repo,
                 webhook_endpoint_repo=webhook_endpoint_repo,
                 webhook_directory=(
                     tenancy_bundle.webhook_directory if tenancy_bundle is not None else None

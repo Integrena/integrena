@@ -17,13 +17,8 @@ from connections import (
     ConnectionRepositoryPort,
     ConnectionSpec,
     EntityRecordIngestorRegistry,
-    ExecutionEngine,
     IngestedRecordRef,
     SyncMode,
-    SyncRun,
-    SyncRunRepositoryPort,
-    SyncRunStatus,
-    SyncTriggerType,
 )
 from pubsub import DATA_WEBHOOK_INGRESS_TOPIC, ConsumerVerdict, ReceivedMessage
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
@@ -64,6 +59,7 @@ class _FakeConnectionRepo:
 class _FakeRawEventRepo:
     def __init__(self) -> None:
         self.by_id: dict[str, RawEventAudit] = {}
+        self.batch_save_calls = 0
 
     async def get_by_source_and_dedup_key(
         self, *, source_system: str, external_dedup_key: str
@@ -77,23 +73,21 @@ class _FakeRawEventRepo:
         self.by_id[event.id] = event
         return Result.ok(event)
 
-
-class _FakeSyncRunRepo:
-    def __init__(self) -> None:
-        self.runs: list[SyncRun] = []
-
-    async def save_run(self, run: SyncRun) -> Result[SyncRun, DomainError]:
-        self.runs.append(run)
-        return Result.ok(run)
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        self.batch_save_calls += 1
+        for event in events:
+            self.by_id[event.id] = event
+        return Result.ok(len(events))
 
 
 class _FakeTraceRepo:
     def __init__(self) -> None:
         self.events: list[TraceEvent] = []
+        self.batch_save_calls = 0
 
-    async def save_trace_event(self, event: TraceEvent) -> Result[TraceEvent, DomainError]:
-        self.events.append(event)
-        return Result.ok(event)
+    async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
+        self.batch_save_calls += 1
+        self.events.extend(events)
 
 
 class _FakeTraceLinkRepo:
@@ -157,8 +151,8 @@ def _make_harness(
     WebhookDataStreamHandler,
     ConnectionSpec,
     ConnectionEntityConfig,
+    _FakeConnectionRepo,
     _FakeRawEventRepo,
-    _FakeSyncRunRepo,
     _FakeTraceRepo,
     _FakeTraceLinkRepo,
     _FakeIngestor,
@@ -179,14 +173,13 @@ def _make_harness(
         sync_mode=SyncMode.WEBHOOK,
         now_utc=_NOW,
     ).unwrap()
+    conn_repo = _FakeConnectionRepo(conn, entity)
     raw_repo = _FakeRawEventRepo()
-    run_repo = _FakeSyncRunRepo()
     trace_repo = _FakeTraceRepo()
     link_repo = _FakeTraceLinkRepo()
     ingestor = _FakeIngestor(fail_key=fail_key, retryable_error=retryable_error)
     handler = WebhookDataStreamHandler(
-        connection_repo=cast("ConnectionRepositoryPort", _FakeConnectionRepo(conn, entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", run_repo),
+        connection_repo=cast("ConnectionRepositoryPort", conn_repo),
         raw_event_repo=cast("RawEventAuditRepositoryPort", raw_repo),
         entity_ingestors=EntityRecordIngestorRegistry((ingestor,)),
         object_storage=cast("ObjectStoragePort | None", object_storage),
@@ -194,7 +187,7 @@ def _make_harness(
         trace_record_link_repo=cast("TraceRecordLinkRepositoryPort", link_repo),
         clock=lambda: _NOW,
     )
-    return handler, conn, entity, raw_repo, run_repo, trace_repo, link_repo, ingestor
+    return handler, conn, entity, conn_repo, raw_repo, trace_repo, link_repo, ingestor
 
 
 def _frame(
@@ -244,8 +237,8 @@ def _frame(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_stream_handler_persists_untouched_audit_stream_direct_run_a06() -> None:
-    handler, conn, entity, raw_repo, run_repo, trace_repo, link_repo, ingestor = _make_harness()
+async def test_stream_handler_persists_untouched_audit_without_fake_runs_a06() -> None:
+    handler, conn, entity, conn_repo, raw_repo, trace_repo, link_repo, ingestor = _make_harness()
     raw_bytes = b'{"external_id":"REC-1","name":"Alice"}'
     msg = _frame(conn.id, entity.id, raw_bytes, offset=1, trace_id="ig_trc_exact", dedup_key="dk-1")
 
@@ -257,22 +250,19 @@ async def test_stream_handler_persists_untouched_audit_stream_direct_run_a06() -
     assert saved_raw.payload_sha256 == hashlib.sha256(raw_bytes).hexdigest()
     assert saved_raw.status is RawEventStatus.NORMALIZED
 
-    assert len(run_repo.runs) == 1
-    run = run_repo.runs[0]
-    assert run.execution_engine is ExecutionEngine.STREAM_DIRECT
-    assert run.temporal_workflow_id is None
-    assert run.trigger_type is SyncTriggerType.WEBHOOK
-    assert run.status is SyncRunStatus.COMPLETED
-    assert run.records_synced == 1
+    assert conn_repo.progress_deltas == [1]
     assert len(link_repo.links) == 1
     assert link_repo.links[0].trace_id == "ig_trc_exact"
     assert len(trace_repo.events) == 1
+    assert trace_repo.events[0].trace_id == "ig_trc_exact"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_stream_handler_isolates_poison_frame_in_500_batch_k02() -> None:
-    handler, conn, entity, raw_repo, run_repo, _, _, ingestor = _make_harness(fail_key="REC-250")
+    handler, conn, entity, conn_repo, raw_repo, trace_repo, _, ingestor = _make_harness(
+        fail_key="REC-250"
+    )
     batch: list[ReceivedMessage] = []
     for i in range(500):
         body = json.dumps({"external_id": f"REC-{i}"}).encode()
@@ -283,19 +273,15 @@ async def test_stream_handler_isolates_poison_frame_in_500_batch_k02() -> None:
     assert disp.verdict_for(batch[0]) is ConsumerVerdict.ACK
     assert disp.verdict_for(batch[499]) is ConsumerVerdict.ACK
     assert len(ingestor.ingested) == 499
-    assert run_repo.runs[0].status is SyncRunStatus.PARTIAL
-    assert run_repo.runs[0].records_synced == 499
-    assert run_repo.runs[0].records_failed == 1
-    q_audits = [
-        e
-        for e in raw_repo.by_id.values()
-        if e.status is RawEventStatus.QUARANTINED and e.event_type != "webhook.micro_batch"
-    ]
+    assert conn_repo.progress_deltas == [499]
+    assert len(raw_repo.by_id) == 500
+    q_audits = [e for e in raw_repo.by_id.values() if e.status is RawEventStatus.QUARANTINED]
     assert len(q_audits) == 1 and q_audits[0].quarantine_reason_code == "POISON_RECORD"
-    rollups = [e for e in raw_repo.by_id.values() if e.event_type == "webhook.micro_batch"]
-    assert len(rollups) == 1 and rollups[0].trace_id == run_repo.runs[0].trace_id
-    assert rollups[0].request_payload_json is not None
-    assert rollups[0].request_payload_json["quarantined_raw_event_ids"] == [q_audits[0].id]
+    assert q_audits[0].trace_id == "ig_trc_250"
+    assert len(trace_repo.events) == 500
+    # Zero N+1 commits: 500 frames finalized in 1 RawEventAudit batch + 1 TraceEvent batch!
+    assert raw_repo.batch_save_calls == 1
+    assert trace_repo.batch_save_calls == 1
 
 
 @pytest.mark.unit

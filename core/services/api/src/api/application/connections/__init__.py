@@ -17,6 +17,11 @@ from api.application.connections.list_connections import (
     ListConnectionsUseCase,
     ListConnectorCatalogUseCase,
 )
+from api.application.connections.list_entity_events import (
+    EntityInboundEventsPageDto,
+    ListEntityInboundEventsQuery,
+    ListEntityInboundEventsUseCase,
+)
 from api.application.connections.list_runs import (
     ListConnectionRunsQuery,
     ListConnectionRunsUseCase,
@@ -68,12 +73,15 @@ __all__ = [
     "DeleteConnectionUseCase",
     "DiscoverConnectionEntitiesUseCase",
     "DiscoveredEntitySelectionDto",
+    "EntityInboundEventsPageDto",
     "EntityStopScope",
     "GetConnectionDetailUseCase",
     "ListConnectionRunsQuery",
     "ListConnectionRunsUseCase",
     "ListConnectionsUseCase",
     "ListConnectorCatalogUseCase",
+    "ListEntityInboundEventsQuery",
+    "ListEntityInboundEventsUseCase",
     "ListEntityRunsQuery",
     "ListEntityRunsUseCase",
     "ProbeOutcome",

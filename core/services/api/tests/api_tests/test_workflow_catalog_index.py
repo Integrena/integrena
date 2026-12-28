@@ -30,6 +30,7 @@ from temporal import (
     WorkflowScheduleSummary,
 )
 
+from ._connection_test_fakes import InMemoryConnectionRepo
 from ._workflow_index_fakes import (
     InMemoryWorkflowIndex,
     OfflineTemporalOps,
@@ -182,3 +183,55 @@ async def test_write_through_updates_index_tolerates_db_errors() -> None:
     await wt.note_schedule_upserted("sched-wt-2", "energy.ReplayWorkflow", "5m")
     await wt.note_schedule_paused("sched-wt-2", paused=True, note="paused")
     await wt.note_schedule_deleted("sched-wt-2")
+
+
+@pytest.mark.unit
+def test_workflow_catalog_excludes_continuous_webhook_data_entities() -> None:
+    now = datetime(2026, 12, 28, 16, 15, tzinfo=UTC)
+    conn = ConnectionSpec.create(
+        slug="sap-mixed",
+        name="SAP Mixed",
+        category="ERP",
+        vendor="sap_isu",
+        protocol=ConnectionProtocol.REST,
+        endpoint_url="http://localhost:9100/sap",
+        auth_type=ConnectionAuthType.NONE,
+        now_utc=now,
+    ).unwrap()
+    scheduled_ent = ConnectionEntityConfig.create(
+        connection_id=conn.id,
+        source_entity_name="MeterAssets",
+        canonical_entity_type="meter_asset",
+        sync_mode=SyncMode.SCHEDULED,
+        schedule_interval="15m",
+        now_utc=now,
+    ).unwrap()
+    webhook_ent = ConnectionEntityConfig.create(
+        connection_id=conn.id,
+        source_entity_name="Consumers",
+        canonical_entity_type="consumer",
+        sync_mode=SyncMode.WEBHOOK,
+        now_utc=now,
+    ).unwrap()
+    conn_repo = InMemoryConnectionRepo()
+    conn_repo.connections[conn.id] = conn
+    conn_repo.entities[scheduled_ent.id] = scheduled_ent
+    conn_repo.entities[webhook_ent.id] = webhook_ent
+
+    app = create_app(
+        settings=RuntimeSettings.from_env(
+            {"INTEGRENA_ENV": "local", "INTEGRENA_ENABLED_MODULES": "energy"}
+        ),
+        runtime=ApiRuntime(
+            authz_runtime=StubAuthzRuntime({PlatformCapability.OPS_VIEWER}),
+            platform_ops_store=StubOpsStore(),
+            workflow_ops=OfflineTemporalOps(),
+            workflow_index=InMemoryWorkflowIndex(),
+            connection_repo=cast(ConnectionRepositoryPort, conn_repo),
+        ),
+    )
+    resp = TestClient(app).get("/api/v1/workflows/catalog", headers={"Authorization": "Bearer tok"})
+    assert resp.status_code == 200
+    entity_ids = {item["connection_entity_id"] for item in resp.json()["items"]}
+    assert scheduled_ent.id in entity_ids
+    assert webhook_ent.id not in entity_ids

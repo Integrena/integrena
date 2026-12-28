@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 from audit import OperatorAuditEntry, RawEventAudit, RawEventAuditRepositoryPort
@@ -210,6 +211,9 @@ class NullRawEventRepo(RawEventAuditRepositoryPort):
 
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
         return Result.ok(event)
+
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        return Result.ok(len(events))
 
 
 class NullConnectionRepo(ConnectionRepositoryPort):

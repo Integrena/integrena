@@ -10,7 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from audit import RawEventAuditRepositoryPort
+from audit import RawEventAuditQueryPort, RawEventAuditRepositoryPort
 from calendars import CalendarRepositoryPort
 from connections import (
     ConnectionRepositoryPort,
@@ -202,6 +202,7 @@ class ApiRuntime(ApiHostServices):
     connection_repo: ConnectionRepositoryPort | None = None
     sync_run_repo: SyncRunRepositoryPort | None = None
     raw_event_repo: RawEventAuditRepositoryPort | None = None
+    raw_event_query: RawEventAuditQueryPort | None = None
     webhook_endpoint_repo: WebhookEndpointRepositoryPort | None = None
     webhook_directory: WebhookIngressDirectoryPort | None = None
     ingress_tenant_binder: Callable[[str, str], AbstractContextManager[None]] | None = None

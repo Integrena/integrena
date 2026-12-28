@@ -124,17 +124,17 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
         traceId: 'ig_trc_batch_1',
         correlationId: 'ig_trc_batch_1',
         rawEvent: {
-          id: 'ig_raw_rollup_1',
+          id: 'ig_raw_event_1',
           sourceSystem: 'gridtwin-sap-isu-realtime',
-          eventType: 'webhook.micro_batch',
-          status: 'QUARANTINED',
-          quarantineReasonCode: 'PARTIAL_BATCH_QUARANTINED',
+          eventType: 'consumer.updated',
+          status: 'NORMALIZED',
+          quarantineReasonCode: null,
           payloadSha256: 'a'.repeat(64),
           payloadBytes: 512,
           bronzeUri: null,
           traceId: 'ig_trc_batch_1',
           receivedAtUtc: '2026-06-01T12:00:00Z',
-          requestPayloadJson: { event_count: 3, quarantined_count: 1, events: [] },
+          requestPayloadJson: { account_number: 'ACCT-100', full_name: 'Ada Lovelace' },
         },
         quarantinedEvents: [
           {

@@ -5,9 +5,13 @@ import {
   type ConnectorCatalogItem,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
+  type EntityInboundEventsPage,
   type SyncRun,
 } from '../../domain';
-import type { ListConnectionEntityRecordsParams } from '../../ports';
+import type {
+  ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
+} from '../../ports';
 import { opsQueryKeys } from '../query-keys';
 import {
   ACTIVE_SYNC_RUN_POLL_MS,
@@ -63,13 +67,14 @@ export function useConnectionRuns(
 export function useEntityRuns(
   connectionId: string,
   entityId: string,
-  options?: { readonly watchSchedule?: boolean },
+  options?: { readonly watchSchedule?: boolean; readonly enabled?: boolean },
 ): PlatformResultQueryView<readonly SyncRun[]> {
   const cleanConn = connectionId.trim();
   const cleanEnt = entityId.trim();
   const watchSchedule = options?.watchSchedule ?? false;
+  const enabled = options?.enabled ?? true;
   return useScopedResultQuery({
-    enabled: cleanConn.length > 0 && cleanEnt.length > 0,
+    enabled: enabled && cleanConn.length > 0 && cleanEnt.length > 0,
     queryKey: (orgUnitId, subject) =>
       opsQueryKeys.entityRuns(orgUnitId, subject, cleanConn, cleanEnt),
     queryFn: (repo, signal) => repo.listEntityRuns(cleanConn, cleanEnt, signal),
@@ -80,6 +85,29 @@ export function useEntityRuns(
       }
       return watchSchedule ? SCHEDULED_RUNS_POLL_MS : false;
     },
+  });
+}
+
+export function useEntityInboundEvents(
+  params: ListEntityInboundEventsParams,
+  options?: { readonly enabled?: boolean },
+): PlatformResultQueryView<EntityInboundEventsPage> {
+  const cleanConn = params.connectionId.trim();
+  const cleanEnt = params.entityId.trim();
+  const enabled = options?.enabled ?? true;
+  const normalizedParams: ListEntityInboundEventsParams = {
+    ...params,
+    connectionId: cleanConn,
+    entityId: cleanEnt,
+  };
+  return useScopedResultQuery({
+    enabled: enabled && cleanConn.length > 0 && cleanEnt.length > 0,
+    queryKey: (orgUnitId, subject) =>
+      opsQueryKeys.entityInboundEvents(orgUnitId, subject, normalizedParams),
+    queryFn: (repo, signal) => repo.listEntityInboundEvents(normalizedParams, signal),
+    staleMs: 5_000,
+    keepPrevious: true,
+    matchPreviousKey: (prevKey) => prevKey[5] === cleanConn && prevKey[6] === cleanEnt,
   });
 }
 

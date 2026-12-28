@@ -5,23 +5,29 @@ import type {
   DataEntityRecordDetail,
   DataEntityRecordsPage,
   DiscoveredEntity,
+  EntityInboundEventsPage,
   SaveConnectionEntityInput,
   StopEntitySyncResult,
   SyncRun,
   SyncStrategyValue,
 } from '../../../domain';
-import type { ListConnectionEntityRecordsParams } from '../../../ports';
+import type {
+  ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
+} from '../../../ports';
 import { parseAndMapResult } from '../parse-wire';
 import {
   ConnectionEntitiesWireSchema,
   ConnectionEntityWireSchema,
   DiscoverEntitiesWireSchema,
+  EntityInboundEventsWireSchema,
   StopEntitySyncWireSchema,
   SyncRunsListWireSchema,
   SyncRunWireSchema,
 } from '../schemas';
 import { mapConnectionEntity, mapSyncRun } from './connections-mappers';
 import {
+  mapRawEventLineage,
   mapVoidResult,
   parseEntityRecordDetailResponse,
   parseEntityRecordsResponse,
@@ -193,6 +199,35 @@ export class ConnectionEntitiesHttpClient {
       SyncRunsListWireSchema,
       (w) => w.items.map((r) => mapSyncRun(r)),
       'GET /api/v1/connections/{connection_id}/entities/{entity_id}/runs',
+      this.logger,
+    );
+  }
+
+  public async listEntityInboundEvents(
+    params: ListEntityInboundEventsParams,
+    signal?: AbortSignal,
+  ): Promise<Result<EntityInboundEventsPage, ApiProblem>> {
+    const raw = await this.http.get<unknown>(
+      `/api/v1/connections/${encodeURIComponent(params.connectionId)}/entities/${encodeURIComponent(params.entityId)}/events`,
+      {
+        signal,
+        params: {
+          status: params.status,
+          q: params.query,
+          limit: params.limit,
+          offset: params.offset,
+        },
+      },
+    );
+    return parseAndMapResult(
+      raw,
+      EntityInboundEventsWireSchema,
+      (w) => ({
+        items: w.items.map((ev) => mapRawEventLineage(ev)),
+        totalCount: w.total_count,
+        quarantinedCount: w.quarantined_count,
+      }),
+      'GET /api/v1/connections/{connection_id}/entities/{entity_id}/events',
       this.logger,
     );
   }

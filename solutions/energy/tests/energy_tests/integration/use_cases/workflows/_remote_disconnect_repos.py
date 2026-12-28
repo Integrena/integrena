@@ -261,6 +261,11 @@ class InMemoryRawEventRepo:
         self.events[event.id] = event
         return Result.ok(event)
 
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for ev in events:
+            self.events[ev.id] = ev
+        return Result.ok(len(events))
+
 
 class InMemoryHesBindingRepo:
     def __init__(self, bindings: Sequence[MeterHesBinding] = ()) -> None:

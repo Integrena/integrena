@@ -41,6 +41,17 @@ export function useEntityDetailActions(args: {
     });
   }, [connectionId, entityId, queryClient, session.orgUnitId, session.subject]);
 
+  const invalidateEntityInboundEvents = useCallback((): void => {
+    void queryClient.invalidateQueries({
+      queryKey: opsQueryKeys.entityInboundEventsPrefix(
+        session.orgUnitId,
+        session.subject,
+        connectionId,
+        entityId,
+      ),
+    });
+  }, [connectionId, entityId, queryClient, session.orgUnitId, session.subject]);
+
   const { mutateAsync: syncMutateAsync } = syncMutation;
   const { mutateAsync: stopMutateAsync } = stopMutation;
 
@@ -127,6 +138,7 @@ export function useEntityDetailActions(args: {
       stopMutation.reset();
     },
     invalidateEntityRecords,
+    invalidateEntityInboundEvents,
     handleSyncNow,
     handleStopSync,
     handleTogglePaused,

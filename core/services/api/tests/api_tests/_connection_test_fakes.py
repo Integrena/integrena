@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime
 
@@ -169,6 +169,11 @@ class InMemoryRawEventRepo:
                 return Result.ok(event)
         self.events.append(event)
         return Result.ok(event)
+
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for ev in events:
+            await self.save(ev)
+        return Result.ok(len(events))
 
 
 class FakeDiscoveryConnector:

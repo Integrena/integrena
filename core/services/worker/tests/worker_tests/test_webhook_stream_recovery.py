@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
 from typing import cast
 
@@ -18,8 +19,6 @@ from connections import (
     EntityRecordIngestorRegistry,
     IngestedRecordRef,
     SyncMode,
-    SyncRun,
-    SyncRunRepositoryPort,
 )
 from pubsub import (
     DATA_WEBHOOK_INGRESS_TOPIC,
@@ -82,14 +81,12 @@ class _StubRawRepo:
         self.by_id[event.id] = event
         return Result.ok(event)
 
-
-class _StubSyncRunRepo:
-    def __init__(self) -> None:
-        self.runs: list[SyncRun] = []
-
-    async def save_run(self, run: SyncRun) -> Result[SyncRun, DomainError]:
-        self.runs.append(run)
-        return Result.ok(run)
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for event in events:
+            res = await self.save(event)
+            if res.is_err:
+                return Result.fail(res.unwrap_err())
+        return Result.ok(len(events))
 
 
 class _FlakyThenHealthyIngestor:
@@ -154,7 +151,6 @@ def _make_setup(
     raw_repo = _StubRawRepo(fail_normalized_save=fail_normalized_save)
     handler = WebhookDataStreamHandler(
         connection_repo=cast("ConnectionRepositoryPort", _StubConnRepo(conn, entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", _StubSyncRunRepo()),
         raw_event_repo=cast("RawEventAuditRepositoryPort", raw_repo),
         entity_ingestors=EntityRecordIngestorRegistry((ingestor,)),
         clock=lambda: _NOW,
@@ -254,15 +250,13 @@ async def test_stream_handler_falls_back_to_prior_valid_frame_when_coalesced_win
     assert disp.verdict_for(f_poison) is ConsumerVerdict.REJECT
     assert disp.verdict_for(f_valid) is ConsumerVerdict.ACK
     assert [r["name"] for r in ingestor.ingested] == ["Alice"]
-    individual = [ev for ev in raw_repo.by_id.values() if ev.event_type != "webhook.micro_batch"]
-    statuses = sorted(ev.status.value for ev in individual)
+    assert len(raw_repo.by_id) == 2
+    statuses = sorted(ev.status.value for ev in raw_repo.by_id.values())
     assert statuses == [RawEventStatus.NORMALIZED.value, RawEventStatus.QUARANTINED.value]
-    quarantined = [ev for ev in individual if ev.status is RawEventStatus.QUARANTINED]
+    quarantined = [ev for ev in raw_repo.by_id.values() if ev.status is RawEventStatus.QUARANTINED]
     assert quarantined[0].quarantine_reason_code == "POISON_NAME"
-    rollups = [ev for ev in raw_repo.by_id.values() if ev.event_type == "webhook.micro_batch"]
-    assert len(rollups) == 1
-    assert rollups[0].request_payload_json is not None
-    assert rollups[0].request_payload_json["quarantined_raw_event_ids"] == [quarantined[0].id]
+    assert quarantined[0].response_payload_json is not None
+    assert quarantined[0].response_payload_json["error_code"] == "POISON_NAME"
 
 
 @pytest.mark.unit

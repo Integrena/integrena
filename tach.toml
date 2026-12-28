@@ -746,8 +746,12 @@ path = "audit.models"
 depends_on = ["seedwork", "database"]
 
 [[modules]]
-path = "audit.adapters"
+path = "audit._raw_event_queries"
 depends_on = ["seedwork", "database", "audit.domain", "audit.models", "audit.ports"]
+
+[[modules]]
+path = "audit.adapters"
+depends_on = ["seedwork", "database", "audit.domain", "audit.models", "audit.ports", "audit._raw_event_queries"]
 
 [[modules]]
 path = "audit"
