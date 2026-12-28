@@ -154,6 +154,7 @@ export class WorkflowsHttpClient {
         traceId: w.trace_id ?? null,
         correlationId: w.correlation_id ?? null,
         rawEvent: w.raw_event ? mapRawEventLineage(w.raw_event) : null,
+        quarantinedEvents: (w.quarantined_events ?? []).map((q) => mapRawEventLineage(q)),
         deliveries: (w.deliveries ?? []).map((d) => mapLineageDelivery(d)),
         batchRecords: (w.batch_records ?? []).map((rec) => ({
           entityKey: rec.entity_key,

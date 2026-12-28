@@ -165,6 +165,7 @@ class WorkflowDetailResponse(BaseModel):
     trace_id: str | None = None
     correlation_id: str | None = None
     raw_event: RecordRawEventLineageResponse | None = None
+    quarantined_events: list[RecordRawEventLineageResponse] = Field(default_factory=list)
     deliveries: list[RecordLineageDeliveryResponse] = Field(default_factory=list)
     batch_records: list[WorkflowBatchRecordResponse] = Field(default_factory=list)
     batch_records_total: int = 0

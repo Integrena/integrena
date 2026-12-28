@@ -25,7 +25,7 @@ _SYNC_RUN_STATUS_TO_WF_STATUS: dict[SyncRunStatus, WorkflowExecutionStatus] = {
     SyncRunStatus.QUEUED: WorkflowExecutionStatus.RUNNING,
     SyncRunStatus.RUNNING: WorkflowExecutionStatus.RUNNING,
     SyncRunStatus.COMPLETED: WorkflowExecutionStatus.COMPLETED,
-    SyncRunStatus.PARTIAL: WorkflowExecutionStatus.COMPLETED,
+    SyncRunStatus.PARTIAL: WorkflowExecutionStatus.PARTIAL,
     SyncRunStatus.FAILED: WorkflowExecutionStatus.FAILED,
     SyncRunStatus.CANCELED: WorkflowExecutionStatus.CANCELED,
 }

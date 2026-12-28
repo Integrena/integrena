@@ -81,7 +81,7 @@ services:
       timeout: 5s
       retries: 10
 
-  # Topic names mirror solutions/energy/src/energy/workflows/contracts/queues.py (UtilityTopic)
+  # Topic names mirror pubsub.topics.DATA_WEBHOOK_INGRESS_TOPIC, solutions/energy/.../contracts/queues.py (UtilityTopic),
   # and DLQ naming from core/platform/pubsub/src/pubsub/topics.py (dlq_topic_for).
   redpanda-init:
     image: redpandadata/redpanda:v24.2.10
@@ -95,7 +95,7 @@ services:
       - |
         set -eu
         existing="$$(rpk topic list --brokers redpanda:9092 | awk 'NR>1 {print $$1}')"
-        for topic in energy.outages.realtime energy.outages.realtime.dlq energy.commands.inbound energy.commands.inbound.dlq energy.hes.command_responses energy.hes.command_responses.dlq; do
+        for topic in integrena.webhooks.data.ingress integrena.webhooks.data.ingress.dlq energy.outages.realtime energy.outages.realtime.dlq energy.commands.inbound energy.commands.inbound.dlq energy.hes.command_responses energy.hes.command_responses.dlq; do
           if printf '%s\n' "$$existing" | grep -Fxq "$$topic"; then
             echo "Topic $$topic already exists"
           else

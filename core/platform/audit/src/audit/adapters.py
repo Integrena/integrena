@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
 import structlog
@@ -449,6 +450,18 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if row is None else raw_event_audit_to_domain(row)
 
+    async def list_by_ids(self, event_ids: Sequence[str]) -> tuple[RawEventAudit, ...]:
+        cleaned = tuple(dict.fromkeys(eid.strip() for eid in event_ids if eid and eid.strip()))
+        if not cleaned:
+            return ()
+        stmt = (
+            select(RawEventAuditRecord)
+            .where(RawEventAuditRecord.id.in_(cleaned))
+            .order_by(desc(RawEventAuditRecord.received_at_utc), desc(RawEventAuditRecord.id))
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return tuple(raw_event_audit_to_domain(row) for row in rows)
+
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None:
         clean = correlation_id.strip()
         if not clean:
@@ -558,6 +571,11 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
     async def get_by_id(self, event_id: str) -> RawEventAudit | None:
         return await run_db_read(
             self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).get_by_id(event_id)
+        )
+
+    async def list_by_ids(self, event_ids: Sequence[str]) -> tuple[RawEventAudit, ...]:
+        return await run_db_read(
+            self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).list_by_ids(event_ids)
         )
 
     async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None:

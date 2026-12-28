@@ -254,8 +254,15 @@ async def test_stream_handler_falls_back_to_prior_valid_frame_when_coalesced_win
     assert disp.verdict_for(f_poison) is ConsumerVerdict.REJECT
     assert disp.verdict_for(f_valid) is ConsumerVerdict.ACK
     assert [r["name"] for r in ingestor.ingested] == ["Alice"]
-    statuses = sorted(ev.status.value for ev in raw_repo.by_id.values())
-    assert statuses == [RawEventStatus.FAILED.value, RawEventStatus.NORMALIZED.value]
+    individual = [ev for ev in raw_repo.by_id.values() if ev.event_type != "webhook.micro_batch"]
+    statuses = sorted(ev.status.value for ev in individual)
+    assert statuses == [RawEventStatus.NORMALIZED.value, RawEventStatus.QUARANTINED.value]
+    quarantined = [ev for ev in individual if ev.status is RawEventStatus.QUARANTINED]
+    assert quarantined[0].quarantine_reason_code == "POISON_NAME"
+    rollups = [ev for ev in raw_repo.by_id.values() if ev.event_type == "webhook.micro_batch"]
+    assert len(rollups) == 1
+    assert rollups[0].request_payload_json is not None
+    assert rollups[0].request_payload_json["quarantined_raw_event_ids"] == [quarantined[0].id]
 
 
 @pytest.mark.unit

@@ -15,6 +15,7 @@ class WorkflowExecutionStatus(StrEnum):
 
     RUNNING = "RUNNING"
     COMPLETED = "COMPLETED"
+    PARTIAL = "PARTIAL"
     FAILED = "FAILED"
     CANCELED = "CANCELED"
     TERMINATED = "TERMINATED"

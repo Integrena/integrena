@@ -378,6 +378,7 @@ export interface DataRecordRawEventLineage {
   readonly sourceSystem: string;
   readonly eventType: string;
   readonly status: string;
+  readonly quarantineReasonCode?: string | null;
   readonly payloadSha256: string;
   readonly payloadBytes: number;
   readonly bronzeUri: string | null;
@@ -659,6 +660,7 @@ export interface WorkflowExecutionDetail {
   readonly traceId?: string | null;
   readonly correlationId?: string | null;
   readonly rawEvent?: DataRecordRawEventLineage | null;
+  readonly quarantinedEvents?: readonly DataRecordRawEventLineage[];
   readonly deliveries?: readonly LineageDeliverySummary[];
   readonly batchRecords?: readonly WorkflowBatchRecord[];
   readonly batchRecordsTotal?: number;

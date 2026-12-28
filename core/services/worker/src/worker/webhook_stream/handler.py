@@ -38,17 +38,13 @@ from worker.webhook_stream._audit_loader import (
     PreparedWebhookFrame,
     prepare_and_audit_frame,
 )
-from worker.webhook_stream._observability import (
-    finalize_webhook_batch_observability,
-    mark_raw_event_failed,
-    mark_raw_event_normalized,
+from worker.webhook_stream._batch_audit import (
+    QuarantinedFrameFailure,
+    build_coalesced_items,
+    finalize_frame_and_batch_audits,
 )
-from worker.webhook_stream.coalescer import (
-    CoalescedRecordItem,
-    coalesce_and_sort_records,
-    extract_natural_key,
-    extract_record_timestamp_epoch,
-)
+from worker.webhook_stream._observability import finalize_webhook_batch_observability
+from worker.webhook_stream.coalescer import coalesce_and_sort_records
 
 logger = structlog.get_logger(__name__)
 
@@ -222,29 +218,7 @@ class WebhookDataStreamHandler:
         verdicts: dict[str, ConsumerVerdict],
         now_utc: datetime,
     ) -> bool:
-        items: list[CoalescedRecordItem] = []
-        seq = 0
-        for frame in ready_frames:
-            if frame.raw_event is None:
-                continue
-            corr = frame.envelope.correlation_id or frame.envelope.trace_id
-            for rec in frame.records:
-                seq += 1
-                items.append(
-                    CoalescedRecordItem(
-                        ack_token=frame.ack_token,
-                        raw_event_id=frame.raw_event.id,
-                        trace_id=frame.envelope.trace_id,
-                        correlation_id=corr,
-                        record=rec,
-                        natural_key=extract_natural_key(rec),
-                        updated_at_epoch=extract_record_timestamp_epoch(
-                            rec, fallback_utc=frame.envelope.received_at_utc
-                        ),
-                        sequence_no=seq,
-                    )
-                )
-
+        items = build_coalesced_items(ready_frames)
         coalesced = coalesce_and_sort_records(items)
         batch_trace_id = (
             ready_frames[0].envelope.trace_id
@@ -253,7 +227,7 @@ class WebhookDataStreamHandler:
         )
         batch_corr_id = ready_frames[0].envelope.correlation_id or batch_trace_id
 
-        failed_tokens: dict[str, str] = {}
+        failed_tokens: dict[str, QuarantinedFrameFailure] = {}
         ingested_links: list[tuple[str, IngestedRecordRef]] = []
         records_synced = 0
         records_failed = 0
@@ -286,24 +260,28 @@ class WebhookDataStreamHandler:
                     )
                     return True
                 records_failed += 1
-                safe_msg = f"{err.code}: {scrub_string_value(err.message)}"
-                first_error = first_error or safe_msg
-                failed_tokens.setdefault(item.ack_token, safe_msg)
+                safe_msg = scrub_string_value(err.message)
+                first_error = first_error or f"{err.code}: {safe_msg}"
+                failed_tokens.setdefault(
+                    item.ack_token,
+                    QuarantinedFrameFailure(
+                        reason_code=err.code,
+                        message=safe_msg,
+                        remediation_hint=scrub_string_value(err.remediation_hint),
+                        record_key=item.natural_key,
+                    ),
+                )
 
-        for frame in ready_frames:
-            err_msg = failed_tokens.get(frame.ack_token)
-            verdicts[frame.ack_token] = (
-                ConsumerVerdict.REJECT if err_msg is not None else ConsumerVerdict.ACK
-            )
-            if frame.raw_event is None:
-                continue
-            retry_audit = (
-                await mark_raw_event_failed(self._raw_events, frame.raw_event, err_msg, now_utc)
-                if err_msg is not None
-                else await mark_raw_event_normalized(self._raw_events, frame.raw_event, now_utc)
-            )
-            if retry_audit:
-                return True
+        if await finalize_frame_and_batch_audits(
+            raw_event_repo=self._raw_events,
+            ready_frames=ready_frames,
+            quarantined_by_token=failed_tokens,
+            verdicts=verdicts,
+            batch_trace_id=batch_trace_id,
+            batch_corr_id=batch_corr_id,
+            now_utc=now_utc,
+        ):
+            return True
 
         return await finalize_webhook_batch_observability(
             connection_repo=self._connections,

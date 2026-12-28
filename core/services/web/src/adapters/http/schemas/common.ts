@@ -67,6 +67,7 @@ export const RecordRawEventLineageWireSchema = z.object({
   source_system: z.string(),
   event_type: z.string(),
   status: z.string(),
+  quarantine_reason_code: z.string().nullable().optional(),
   payload_sha256: z.string(),
   payload_bytes: z.number(),
   bronze_uri: z.string().nullable(),

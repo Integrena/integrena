@@ -16,7 +16,7 @@ import {
   useOperatorSession,
   useReprocessQuarantine,
 } from '../../../application';
-import type { LineageBatchSummary } from '../../../domain';
+import type { DataRecordRawEventLineage, LineageBatchSummary } from '../../../domain';
 import {
   AuditedActionDialog,
   RawSnippetSheet,
@@ -25,15 +25,18 @@ import {
 import { buildQuarantineColumns } from '../quarantine/quarantine-columns';
 import { ALL_QUARANTINE_REASONS, buildQuarantineCsv } from '../quarantine/quarantine-csv';
 import { QuarantineRowsCard } from '../quarantine/QuarantineRowsCard';
+import { QuarantinedInboundEventsCard } from './QuarantinedInboundEventsCard';
 
 export interface WorkflowQuarantineTabProps {
   readonly batches: readonly LineageBatchSummary[];
+  readonly quarantinedEvents?: readonly DataRecordRawEventLineage[];
   readonly isLoadingBatches: boolean;
   readonly canOperate: boolean;
 }
 
 export function WorkflowQuarantineTab({
   batches,
+  quarantinedEvents = [],
   isLoadingBatches,
   canOperate,
 }: WorkflowQuarantineTabProps): React.JSX.Element {
@@ -95,6 +98,9 @@ export function WorkflowQuarantineTab({
   }
 
   if (!selectedBatch) {
+    if (quarantinedEvents.length > 0) {
+      return <QuarantinedInboundEventsCard events={quarantinedEvents} />;
+    }
     return (
       <Card>
         <CardContent className="flex flex-col items-center justify-center gap-2 py-12 text-center">
@@ -115,6 +121,9 @@ export function WorkflowQuarantineTab({
 
   return (
     <div className="space-y-4">
+      {quarantinedEvents.length > 0 ? (
+        <QuarantinedInboundEventsCard events={quarantinedEvents} />
+      ) : null}
       {batches.length > 1 ? (
         <div className="flex items-center gap-2">
           <span className="text-xs font-medium text-muted-foreground">Linked Batch:</span>

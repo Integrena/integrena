@@ -313,14 +313,14 @@ async def get_workflow_detail(
             if pipeline_ctx is not None and pipeline_ctx.raw_event is not None
             else None
         ),
-        deliveries=(
-            [
-                serialize_delivery_lineage(d, visibility_mode=pipeline_visibility)
-                for d in pipeline_ctx.deliveries
-            ]
-            if pipeline_ctx is not None
-            else []
-        ),
+        quarantined_events=[
+            serialize_raw_event_lineage(q, visibility_mode=pipeline_visibility)
+            for q in (pipeline_ctx.quarantined_events if pipeline_ctx is not None else ())
+        ],
+        deliveries=[
+            serialize_delivery_lineage(d, visibility_mode=pipeline_visibility)
+            for d in (pipeline_ctx.deliveries if pipeline_ctx is not None else ())
+        ],
         batch_records=(
             [
                 WorkflowBatchRecordResponse(

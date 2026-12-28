@@ -13,6 +13,7 @@ import {
 const WorkflowStatusSchema = z.enum([
   WorkflowExecutionStatus.RUNNING,
   WorkflowExecutionStatus.COMPLETED,
+  WorkflowExecutionStatus.PARTIAL,
   WorkflowExecutionStatus.FAILED,
   WorkflowExecutionStatus.CANCELED,
   WorkflowExecutionStatus.TERMINATED,
@@ -110,6 +111,7 @@ export const WorkflowDetailWireSchema = z.object({
   trace_id: z.string().nullable().optional(),
   correlation_id: z.string().nullable().optional(),
   raw_event: RecordRawEventLineageWireSchema.nullable().optional(),
+  quarantined_events: z.array(RecordRawEventLineageWireSchema).optional(),
   deliveries: z.array(LineageDeliverySummaryWireSchema).optional(),
   batch_records: z.array(WorkflowBatchRecordWireSchema).optional(),
   batch_records_total: z.number().int().nonnegative().optional(),

@@ -47,6 +47,9 @@ function resolveInboundState(
 ): PipelineStepState {
   if (rawEvent) {
     const upper = rawEvent.status.toUpperCase();
+    if (upper === 'QUARANTINED' && rawEvent.eventType === 'webhook.micro_batch') {
+      return 'warning';
+    }
     if (
       upper === 'FAILED' ||
       upper === 'QUARANTINED' ||
@@ -69,6 +72,7 @@ function resolveWorkflowState(
   if (workflowDetail) {
     const st = workflowDetail.summary.status;
     if (st === WorkflowExecutionStatus.COMPLETED) return 'completed';
+    if (st === WorkflowExecutionStatus.PARTIAL) return 'warning';
     if (
       st === WorkflowExecutionStatus.FAILED ||
       st === WorkflowExecutionStatus.TERMINATED ||
