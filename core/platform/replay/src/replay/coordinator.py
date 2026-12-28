@@ -1,10 +1,11 @@
-"""Idempotent, reason-audited 4-Stage Pipeline Replay Coordinator."""
+"""Idempotent, reason-audited Universal 3-Checkpoint Pipeline Replay Coordinator."""
 
 from __future__ import annotations
 
 import hashlib
 import json
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import datetime
 
 import structlog
 
@@ -22,18 +23,19 @@ from replay.ports import (
     StageReplayProcessorPort,
 )
 from seedwork import (
+    TRACE_ID_PREFIX,
     ConflictError,
     DomainError,
     ErrorCategory,
     Result,
     ValidationError,
     generate_id,
+    utc_now,
 )
 
 logger = structlog.get_logger(__name__)
 
 REPLAY_ID_PREFIX = "ig_rpl"
-_TRACE_ID_PREFIX = "ig_trc"
 
 
 def _compute_replay_payload_sha256(command: ExecuteReplayCommandDTO) -> str:
@@ -52,10 +54,16 @@ def _compute_replay_payload_sha256(command: ExecuteReplayCommandDTO) -> str:
 
 
 class UniversalReplayCoordinator(ReplayCoordinatorPort):
-    """Orchestrates dry-run previews and idempotent, audited 4-stage pipeline replays."""
+    """Orchestrates dry-run previews and idempotent, audited universal 3-checkpoint replays."""
 
-    def __init__(self, ledger_repo: ReplayLedgerRepositoryPort) -> None:
+    def __init__(
+        self,
+        ledger_repo: ReplayLedgerRepositoryPort,
+        *,
+        clock: Callable[[], datetime] = utc_now,
+    ) -> None:
         self._ledger_repo = ledger_repo
+        self._clock = clock
         self._processors: dict[ReplayStage, StageReplayProcessorPort] = {}
 
     def register_processor(self, processor: StageReplayProcessorPort) -> None:
@@ -168,9 +176,9 @@ class UniversalReplayCoordinator(ReplayCoordinatorPort):
             )
 
         replay_id = generate_id(REPLAY_ID_PREFIX)
-        trace_id = generate_id(_TRACE_ID_PREFIX)
+        trace_id = generate_id(TRACE_ID_PREFIX)
         parent_trace_id = command.original_trace_id or f"parent_{command.target_id}"
-        initiated_at = datetime.now(UTC)
+        initiated_at = self._clock()
 
         create_res = await self._ledger_repo.create_record(
             ReplayAuditRecord(
@@ -246,6 +254,7 @@ class UniversalReplayCoordinator(ReplayCoordinatorPort):
             actor=command.actor,
             reason=command.reason.strip(),
             modified_payload=command.payload_override,
+            replay_id=replay_id,
         )
         if replay_res.is_err:
             err = replay_res.unwrap_err()

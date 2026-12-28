@@ -38,8 +38,9 @@ class _StubReplayProcessor:
         actor: str,
         reason: str,
         modified_payload: JsonDict | None = None,
+        replay_id: str | None = None,
     ) -> Result[bool, DomainError]:
-        _ = (target_id, new_trace_id, parent_trace_id, actor, reason, modified_payload)
+        _ = (target_id, new_trace_id, parent_trace_id, actor, reason, modified_payload, replay_id)
         raise NotImplementedError
 
 
@@ -59,12 +60,8 @@ class _StubMetricsProvider:
 
 @pytest.mark.unit
 def test_compose_extensions_fails_closed_on_duplicate_replay_stage() -> None:
-    ext_a = ApiModuleExtensions(
-        replay_processors=(_StubReplayProcessor(ReplayStage.STAGE_3_SILVER_EGRESS),)
-    )
-    ext_b = ApiModuleExtensions(
-        replay_processors=(_StubReplayProcessor(ReplayStage.STAGE_3_SILVER_EGRESS),)
-    )
+    ext_a = ApiModuleExtensions(replay_processors=(_StubReplayProcessor(ReplayStage.EGRESS),))
+    ext_b = ApiModuleExtensions(replay_processors=(_StubReplayProcessor(ReplayStage.EGRESS),))
     with pytest.raises(ValueError, match="Duplicate replay processor"):
         compose_api_module_extensions([("alpha", ext_a), ("beta", ext_b)])
 

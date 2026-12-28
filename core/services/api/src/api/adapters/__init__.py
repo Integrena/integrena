@@ -10,6 +10,7 @@ from api.adapters.cert_health import (
 from api.adapters.data_webhook_ingress import KafkaDataWebhookIngressAdapter
 from api.adapters.object_storage_factory import build_object_storage_from_settings
 from api.adapters.pipeline_catalog import DeclarativePipelineCatalogAdapter
+from api.adapters.raw_event_replay_dispatcher import KafkaRawEventReplayDispatcher
 from api.adapters.sqlalchemy_platform_ops_store import SqlAlchemyPlatformOpsStore
 from api.adapters.sqlalchemy_replay_ledger import DatabaseProviderReplayLedgerAdapter
 from api.adapters.temporal_ops import TemporalOpsAdapter
@@ -19,6 +20,7 @@ __all__ = [
     "DatabaseProviderReplayLedgerAdapter",
     "DeclarativePipelineCatalogAdapter",
     "KafkaDataWebhookIngressAdapter",
+    "KafkaRawEventReplayDispatcher",
     "RepositoryConnectionHealthAdapter",
     "SqlAlchemyPlatformOpsStore",
     "TemporalOpsAdapter",

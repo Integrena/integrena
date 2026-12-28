@@ -53,6 +53,11 @@ class KafkaDataWebhookIngressAdapter(DataWebhookIngressPort):
         self._started = False
         self._start_lock = asyncio.Lock()
 
+    @property
+    def publisher(self) -> MessagePublisherPort:
+        """Expose underlying producer-only publisher for shared API Kafka dispatch."""
+        return self._publisher
+
     @classmethod
     def from_settings(
         cls,

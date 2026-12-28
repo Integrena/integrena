@@ -1,4 +1,4 @@
-"""4-Stage Surgical Replay enums."""
+"""Universal 3-checkpoint surgical replay enums."""
 
 from __future__ import annotations
 
@@ -8,21 +8,22 @@ from seedwork import ReplayKind
 
 
 class ReplayStage(StrEnum):
-    """Integrena 4-stage surgical replay entrypoints (Source / Bronze / Quarantine / Silver)."""
+    """Universal 3-checkpoint surgical replay entrypoints across all data-flow categories."""
 
-    STAGE_0_SOURCE_REFETCH = "STAGE_0_SOURCE_REFETCH"
-    STAGE_1_BRONZE_RAW = "STAGE_1_BRONZE_RAW"
-    STAGE_2_QUARANTINE = "STAGE_2_QUARANTINE"
-    STAGE_3_SILVER_EGRESS = "STAGE_3_SILVER_EGRESS"
+    INGRESS = "INGRESS"
+    QUARANTINE = "QUARANTINE"
+    EGRESS = "EGRESS"
 
 
 class ReplayTargetType(StrEnum):
-    """Scope of a surgical replay operation."""
+    """Scope of a surgical or filtered bulk replay operation."""
 
     BATCH = "BATCH"
     SLICE = "SLICE"
     METER = "METER"
     RECORD = "RECORD"
+    RAW_EVENT = "RAW_EVENT"
+    BULK_FILTER = "BULK_FILTER"
 
 
 class ReplayStatus(StrEnum):
@@ -34,4 +35,17 @@ class ReplayStatus(StrEnum):
     FAILED = "FAILED"
 
 
-__all__ = ["ReplayKind", "ReplayStage", "ReplayStatus", "ReplayTargetType"]
+class ReplayExecutionEngine(StrEnum):
+    """Execution runtime carrying out a universal replay dispatch."""
+
+    KAFKA_STREAM = "KAFKA_STREAM"
+    TEMPORAL_WORKFLOW = "TEMPORAL_WORKFLOW"
+
+
+__all__ = [
+    "ReplayExecutionEngine",
+    "ReplayKind",
+    "ReplayStage",
+    "ReplayStatus",
+    "ReplayTargetType",
+]

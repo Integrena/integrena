@@ -200,7 +200,7 @@ def test_platform_pipelines_replay_preview_execute_audit_log() -> None:
 
     preview = client.post(
         "/api/v1/replay/preview",
-        json={"target_stage": "STAGE_1_BRONZE_RAW", "target_id": "bat-1"},
+        json={"target_stage": "INGRESS", "target_id": "bat-1"},
         headers=op_h,
     )
     assert preview.status_code == 200
@@ -209,7 +209,7 @@ def test_platform_pipelines_replay_preview_execute_audit_log() -> None:
     executed = client.post(
         "/api/v1/replay/execute",
         json={
-            "target_stage": "STAGE_1_BRONZE_RAW",
+            "target_stage": "INGRESS",
             "target_id": "bat-1",
             "reason": "INC-22: re-ingest batch",
             "idempotency_key": "idem-stage-1",

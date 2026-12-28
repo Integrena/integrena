@@ -54,7 +54,11 @@ from notification import (
     UserNotificationPreference,
 )
 from policies import PolicyRepositoryPort, PolicyTypeRegistry
-from replay import ReplayCoordinatorPort
+from replay import (
+    RawEventReplayDispatcherPort,
+    ReplayCoordinatorPort,
+    ReplayLedgerRepositoryPort,
+)
 from runtime.catalog import ApiModuleCatalog
 from secret_store import SecretProviderPort
 from security import SsrfPolicy
@@ -191,6 +195,8 @@ class ApiRuntime(ApiHostServices):
 
     object_storage: ObjectStoragePort | None = None
     replay_coordinator: ReplayCoordinatorPort | None = None
+    replay_ledger_repo: ReplayLedgerRepositoryPort | None = None
+    raw_event_replayer: RawEventReplayDispatcherPort | None = None
     workflow_query: TemporalWorkflowQueryPort | None = None
     workflow_ops: WorkflowOperationsPort | None = None
     workflow_index: WorkflowIndexReadPort | None = None

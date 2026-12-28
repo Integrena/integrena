@@ -238,8 +238,8 @@ export function BatchesPage({ onNavigate }: BatchesPageProps): React.JSX.Element
                     targetType: ReplayTargetType.BATCH,
                     targetStage:
                       b.quarantinedRowCount > 0
-                        ? ReplayStage.STAGE_2_QUARANTINE
-                        : ReplayStage.STAGE_1_BRONZE_RAW,
+                        ? ReplayStage.QUARANTINE
+                        : ReplayStage.INGRESS,
                     correlationId: b.correlationId,
                   })
                 }

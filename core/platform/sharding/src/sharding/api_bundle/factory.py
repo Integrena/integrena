@@ -25,7 +25,11 @@ from sharding.application.request_scope import (
 )
 from sharding.application.tenant_shard_resolver import TenantShardResolver
 from sharding.application.workflow_scope import PrefixTenantWorkflowScope
-from sharding.domain.context import TenantContext, bound_tenant_context
+from sharding.domain.context import (
+    TenantContext,
+    bound_tenant_context,
+    current_tenant_context,
+)
 
 
 class _ControlPlaneReadinessProbe(ReadinessProbePort):
@@ -96,6 +100,10 @@ def build_api_tenancy_bundle(context: ApiTenancyContext) -> ApiTenancyBundle:
         with bound_tenant_context(ctx):
             yield
 
+    def _read_active_tenant_scope() -> tuple[str, str] | None:
+        ctx = current_tenant_context()
+        return (ctx.tenant_id, ctx.app_slug) if ctx is not None else None
+
     return ApiTenancyBundle(
         db_provider=tenant_db,
         object_storage=tenant_storage,
@@ -107,6 +115,7 @@ def build_api_tenancy_bundle(context: ApiTenancyContext) -> ApiTenancyBundle:
         webhook_directory=webhook_directory,
         secret_provider=tenant_secrets,
         ingress_tenant_binder=_bind_ingress_tenant,
+        active_tenant_scope=_read_active_tenant_scope,
         temporal_client_interceptors=(TenantContextClientInterceptor(),),
         oauth2_db_provider=tenant_db,
         closers=(("sharding_database_router", router.close_all),),

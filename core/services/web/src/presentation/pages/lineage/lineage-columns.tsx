@@ -128,8 +128,8 @@ export function buildLineageBatchColumns({
                   targetType: ReplayTargetType.BATCH,
                   targetStage:
                     batch.quarantinedRowCount > 0
-                      ? ReplayStage.STAGE_2_QUARANTINE
-                      : ReplayStage.STAGE_1_BRONZE_RAW,
+                      ? ReplayStage.QUARANTINE
+                      : ReplayStage.INGRESS,
                   correlationId: verifiedCorrelationId,
                   originalTraceId: primaryTraceId,
                 })
@@ -214,7 +214,7 @@ export function buildLineageDeliveryColumns({
             onReplaySeed({
               targetId: row.original.id,
               targetType: ReplayTargetType.RECORD,
-              targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
+              targetStage: ReplayStage.EGRESS,
               correlationId: verifiedCorrelationId,
               originalTraceId: primaryTraceId,
             })

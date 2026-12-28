@@ -247,7 +247,7 @@ export class InMemoryOperationsStore {
       windowStartUtc: '2026-12-08T11:00:00Z',
       windowEndUtc: '2026-12-08T12:00:00Z',
       estimatedDurationSeconds: 18,
-      willDeliverToEgress: request.targetStage === 'STAGE_3_SILVER_EGRESS',
+      willDeliverToEgress: request.targetStage === 'EGRESS',
       requiresIdempotencyKey: true,
     });
   }

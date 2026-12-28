@@ -105,3 +105,18 @@ class RawEventAuditQueryPort(Protocol):
         *,
         status: RawEventStatus | None = None,
     ) -> int: ...
+
+    async def list_for_replay_filter(
+        self,
+        *,
+        source_system: str | None = None,
+        event_type: str | None = None,
+        statuses: Sequence[RawEventStatus] = (
+            RawEventStatus.QUARANTINED,
+            RawEventStatus.FAILED,
+        ),
+        quarantine_reason_code: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 500,
+    ) -> tuple[tuple[RawEventAudit, ...], int]: ...

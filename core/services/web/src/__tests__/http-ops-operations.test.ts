@@ -103,7 +103,7 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
       return buildJsonResponse({
         replay_id: 'ig_rpl_1',
         trace_id: 'ig_trc_1',
-        target_stage: ReplayStage.STAGE_3_SILVER_EGRESS,
+        target_stage: ReplayStage.EGRESS,
         target_type: ReplayTargetType.RECORD,
         target_id: 'ig_dlv_1',
         status: ReplayStatus.INITIATED,
@@ -114,7 +114,7 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
     });
 
     const res = await repo.executeReplay({
-      targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
+      targetStage: ReplayStage.EGRESS,
       targetType: ReplayTargetType.RECORD,
       targetId: 'ig_dlv_1',
       reason: 'INC-101: MDM recovered',

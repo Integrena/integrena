@@ -43,6 +43,7 @@ class EnergyTemporalOpsPort(Protocol):
         correlation_id: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]: ...
 
@@ -53,6 +54,7 @@ class EnergyTemporalOpsPort(Protocol):
         quarantine_uri: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]: ...
 
@@ -131,6 +133,7 @@ class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
         correlation_id: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]:
         if self._replay_dispatcher is None:
@@ -147,6 +150,7 @@ class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
             correlation_id=correlation_id or job_id,
             actor_subject=actor_subject,
             reason=reason,
+            trace_id=trace_id,
             payload_override=payload_override,
         )
 
@@ -157,6 +161,7 @@ class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
         quarantine_uri: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]:
         if self._replay_dispatcher is None:
@@ -174,6 +179,7 @@ class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
             actor_subject=actor_subject,
             reason=reason,
             artifact_uri=quarantine_uri,
+            trace_id=trace_id,
             payload_override=payload_override,
         )
 

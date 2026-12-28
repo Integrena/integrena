@@ -198,7 +198,7 @@ export function WorkflowDetailPage({
                 setReplaySeed({
                   targetId: dlv.id,
                   targetType: ReplayTargetType.RECORD,
-                  targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
+                  targetStage: ReplayStage.EGRESS,
                   correlationId: dlv.correlationId ?? detail.correlationId ?? null,
                   originalTraceId: dlv.traceId ?? detail.traceId ?? null,
                 })

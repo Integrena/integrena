@@ -122,7 +122,7 @@ export function WorkflowDefinitionBulkView({
                   setReplaySeed({
                     targetId: row.original.id,
                     targetType: ReplayTargetType.BATCH,
-                    targetStage: ReplayStage.STAGE_1_BRONZE_RAW,
+                    targetStage: ReplayStage.INGRESS,
                     correlationId: row.original.correlationId,
                   })
                 }

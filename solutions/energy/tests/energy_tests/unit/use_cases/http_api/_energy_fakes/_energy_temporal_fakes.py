@@ -59,9 +59,10 @@ class FakeEnergyTemporalOps(EnergyTemporalOpsPort):
         correlation_id: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]:
-        _ = (correlation_id, actor_subject, payload_override)
+        _ = (correlation_id, actor_subject, trace_id, payload_override)
         self.slice_replays.append((job_id, slice_id, reason))
         return Result.ok(f"wf-slice-replay-{slice_id}")
 
@@ -72,9 +73,10 @@ class FakeEnergyTemporalOps(EnergyTemporalOpsPort):
         quarantine_uri: str,
         actor_subject: str,
         reason: str,
+        trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]:
-        _ = (actor_subject, reason, payload_override)
+        _ = (actor_subject, reason, trace_id, payload_override)
         self.quarantine_reprocesses.append((batch_id, quarantine_uri))
         return Result.ok(f"wf-quarantine-reprocess-{batch_id}")
 
@@ -177,7 +179,7 @@ def sample_replay_records() -> tuple[
     DeliveryLedgerEntry,
     DeliveryLedgerEntry,
 ]:
-    """Build deterministic records for 4-stage Energy StageReplayProcessor tests."""
+    """Build deterministic records for universal 3-checkpoint Energy StageReplayProcessor tests."""
     now = datetime.now(UTC)
     bronze_sha = hashlib.sha256(b"<xml/>").hexdigest()
     batch = BatchManifest(

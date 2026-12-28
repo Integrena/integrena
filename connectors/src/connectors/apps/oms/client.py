@@ -9,6 +9,7 @@ from connectors.runtime.context import ConnectorClientBuildContext
 from connectors.runtime.rest_client import RestProtocolConnectorClient
 from seedwork import DomainError, Result
 
+OMS_TARGET_SYSTEM = "oms"
 OMS_INCIDENTS_PATH = "/oms/v1/outages"
 
 _OMS_OPERATIONS = MappingProxyType(
@@ -32,4 +33,4 @@ def build_client(ctx: ConnectorClientBuildContext) -> Result[ConnectorClientPort
     )
 
 
-__all__ = ["OMS_INCIDENTS_PATH", "build_client"]
+__all__ = ["OMS_INCIDENTS_PATH", "OMS_TARGET_SYSTEM", "build_client"]

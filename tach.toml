@@ -609,7 +609,7 @@ depends_on = [
     "strace.retention",
 ]
 
-# Replay (4-stage surgical replay coordinator)
+# Replay (universal 3-checkpoint surgical replay coordinator)
 [[modules]]
 path = "replay.domain"
 depends_on = ["seedwork"]
@@ -1980,7 +1980,12 @@ depends_on = ["seedwork", "energy.domain.models"]
 
 [[modules]]
 path = "energy.use_cases.outage_detection.ports"
-depends_on = ["seedwork", "connectors.runtime.outbound", "energy.domain.models"]
+depends_on = [
+    "seedwork",
+    "connectors.apps.oms.client",
+    "connectors.runtime.outbound",
+    "energy.domain.models",
+]
 
 [[modules]]
 path = "energy.use_cases.outage_detection.stream_ingestion"
@@ -2352,6 +2357,7 @@ depends_on = [
 path = "energy.use_cases.replay.processors"
 depends_on = [
     "seedwork",
+    "audit",
     "delivery_ledger",
     "http_api",
     "replay",
@@ -2366,6 +2372,7 @@ path = "energy.use_cases.replay"
 depends_on = [
     "seedwork",
     "security",
+    "secret_store",
     "runtime.worker",
     "temporal",
     "temporal.errors",
@@ -2374,10 +2381,12 @@ depends_on = [
     "delivery_ledger",
     "entity_map",
     "http_client",
+    "http_client.response_parsing",
     "replay",
     "storage",
     "storage.ports",
     "storage.codecs",
+    "connectors.apps.oms.client",
     "connectors.runtime.manifest_loader",
     "connectors.runtime.outbound",
     "energy.domain.models",
@@ -2386,6 +2395,7 @@ depends_on = [
     "energy.domain.vee.schemas",
     "energy.data.erp",
     "energy.data.repositories",
+    "energy.mappers.ingestors",
     "energy.mappers.parsers",
     "energy.use_cases.replay.contracts",
 ]

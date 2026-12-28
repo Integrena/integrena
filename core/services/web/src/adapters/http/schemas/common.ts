@@ -42,10 +42,9 @@ export const DeliveryStatusSchema = z.enum([
 ]);
 
 export const ReplayStageSchema = z.enum([
-  ReplayStage.STAGE_0_SOURCE_REFETCH,
-  ReplayStage.STAGE_1_BRONZE_RAW,
-  ReplayStage.STAGE_2_QUARANTINE,
-  ReplayStage.STAGE_3_SILVER_EGRESS,
+  ReplayStage.INGRESS,
+  ReplayStage.QUARANTINE,
+  ReplayStage.EGRESS,
 ]);
 
 export const ReplayTargetTypeSchema = z.enum([
@@ -53,6 +52,8 @@ export const ReplayTargetTypeSchema = z.enum([
   ReplayTargetType.SLICE,
   ReplayTargetType.METER,
   ReplayTargetType.RECORD,
+  ReplayTargetType.RAW_EVENT,
+  ReplayTargetType.BULK_FILTER,
 ]);
 
 export const ReplayStatusSchema = z.enum([
