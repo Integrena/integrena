@@ -53,6 +53,10 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild"
-    ]
+    ],
+    "overrides": {
+      "dompurify": ">=3.5.0",
+      "esbuild@>=0.27.3 <0.28.1": ">=0.28.1"
+    }
   }
 }

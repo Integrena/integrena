@@ -5,7 +5,7 @@ description = "Cloud-agnostic SSRF protection, constant-time HMAC webhook signin
 requires-python = ">=3.13"
 dependencies = [
     "seedwork",
-    "cryptography>=44.0.0,<47.0.0",
+    "cryptography>=50.0.0,<51.0.0",
     "httpx>=0.28.0",
     "httpcore>=1.0.0",
     "structlog>=25.1.0",
