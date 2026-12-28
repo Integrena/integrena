@@ -13,6 +13,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     first_present_value,
     parse_strenum_result,
@@ -39,7 +40,7 @@ class ServicePointRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         sp_code = first_non_empty_str(record, "service_point_code", "service_point_id")
         if sp_code is None:
@@ -85,7 +86,17 @@ class ServicePointRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._service_points.upsert(sp_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+                record_id=saved.id,
+                display_key=saved.service_point_code,
+                secondary_key=saved.commodity_type.value,
+                summary=saved.service_class or saved.voltage_level,
+                status=saved.lifecycle_status.value,
+            )
+        )
 
 
 __all__ = ["ServicePointRecordIngestor"]

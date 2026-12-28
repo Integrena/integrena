@@ -164,6 +164,16 @@ export function WorkflowDefinitionDataTab({
             filterResetKey={`${orgUnitId}::${workflow.workflowType}::${workflow.connectionId ?? ''}::${activeEntityKey}`}
             ariaLabel={`${workflow.displayName} data records`}
             onNavigate={onNavigate}
+            onRecordSelect={(recordId) =>
+              onNavigate({
+                to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
+                workflowType: workflow.workflowType,
+                entityKey: activeEntityKey,
+                recordId,
+                ...(workflow.connectionId ? { connectionId: workflow.connectionId } : {}),
+                ...(workflow.connectionEntityId ? { entityId: workflow.connectionEntityId } : {}),
+              })
+            }
           />
         </div>
       )}

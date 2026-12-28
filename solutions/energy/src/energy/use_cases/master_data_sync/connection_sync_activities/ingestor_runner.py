@@ -39,6 +39,7 @@ from secret_store import SecretProviderPort
 from security import scrub_string_value
 from seedwork import Result
 from storage import ObjectStoragePort
+from strace import TraceEventType, TraceRecordLinkRepositoryPort
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -63,6 +64,7 @@ async def execute_pull_sync(
     totals: SyncBatchTotals,
     now_utc: datetime,
     clock: Callable[[], datetime],
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
 ) -> ConnectionEntitySyncOutcomeDto | None:
     """Resolve auth, paginate external connector, audit pages, and ingest records."""
     auth_res = await resolve_connection_auth(
@@ -91,6 +93,12 @@ async def execute_pull_sync(
             completed_at_utc=clock().astimezone(UTC),
         )
         await lifecycle.save_failed_run_best_effort(failed_run)
+        await lifecycle.emit_trace_event(
+            trace_id=failed_run.trace_id,
+            correlation_id=failed_run.correlation_id,
+            event_type=TraceEventType.FAILED,
+            metadata={"sync_run_id": failed_run.id, "error_code": err.code},
+        )
         return ConnectionEntitySyncOutcomeDto(
             sync_run_id=failed_run.id,
             connection_id=connection.id,
@@ -101,6 +109,7 @@ async def execute_pull_sync(
             records_failed=0,
             next_cursor=totals.next_cursor,
             error_detail=failed_run.error_detail,
+            trace_id=failed_run.trace_id,
         )
 
     resolved_auth = auth_res.unwrap()
@@ -165,6 +174,18 @@ async def execute_pull_sync(
                 completed_at_utc=clock().astimezone(UTC),
             )
             await lifecycle.save_failed_run_best_effort(failed_run)
+            await lifecycle.emit_trace_event(
+                trace_id=failed_run.trace_id,
+                correlation_id=failed_run.correlation_id,
+                event_type=TraceEventType.FAILED,
+                metadata={
+                    "sync_run_id": failed_run.id,
+                    "error_code": err.code,
+                    "records_fetched": totals.records_fetched,
+                    "records_synced": totals.records_synced,
+                    "records_failed": totals.records_failed,
+                },
+            )
             return ConnectionEntitySyncOutcomeDto(
                 sync_run_id=failed_run.id,
                 connection_id=connection.id,
@@ -175,6 +196,7 @@ async def execute_pull_sync(
                 records_failed=totals.records_failed,
                 next_cursor=totals.next_cursor,
                 error_detail=failed_run.error_detail,
+                trace_id=failed_run.trace_id,
             )
 
         page = batch_res.unwrap()
@@ -204,6 +226,8 @@ async def execute_pull_sync(
             now_utc=now_utc,
             source_event_id=page_event.id if page_event is not None else None,
             totals=totals,
+            run_trace_id=run.trace_id,
+            trace_record_link_repo=trace_record_link_repo,
         )
         if page_event is not None and err_n == 0:
             await mark_raw_event_normalized(page_event, raw_event_repo=raw_event_repo, clock=clock)

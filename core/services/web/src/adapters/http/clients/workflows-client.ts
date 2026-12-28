@@ -17,7 +17,12 @@ import {
   WorkflowListWireSchema,
   type WorkflowSummaryWireSchema,
 } from '../schemas';
-import { encodePathSegments, mapLineageDelivery, mapRawEventLineage } from './mappers';
+import {
+  encodePathSegments,
+  mapLineageDelivery,
+  mapLineageTrace,
+  mapRawEventLineage,
+} from './mappers';
 
 function mapWorkflowSummary(
   item: ReturnType<typeof WorkflowSummaryWireSchema.parse>,
@@ -159,6 +164,8 @@ export class WorkflowsHttpClient {
           status: rec.status ?? null,
           deliveryStatus: rec.delivery_status ?? null,
         })),
+        batchRecordsTotal: w.batch_records_total ?? (w.batch_records?.length ?? 0),
+        traces: (w.traces ?? []).map((t) => mapLineageTrace(t)),
       }),
       'GET /api/v1/workflows/{workflow_id}',
       this.logger,

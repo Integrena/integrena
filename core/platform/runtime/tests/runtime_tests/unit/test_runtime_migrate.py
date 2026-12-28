@@ -153,11 +153,11 @@ def test_build_alembic_config_loads_enabled_modules_via_entry_points(tmp_path: P
 def test_build_alembic_config_parses_real_multi_branch_script_directory() -> None:
     alembic_ini = _REPO_ROOT / "migrations" / "alembic.ini"
     cfg_platform, _ = build_alembic_config(alembic_ini=alembic_ini, enabled_modules=())
-    assert ScriptDirectory.from_config(cfg_platform).get_heads() == ["platform_0006"]
+    assert ScriptDirectory.from_config(cfg_platform).get_heads() == ["platform_0007"]
 
     cfg_energy, _ = build_alembic_config(alembic_ini=alembic_ini, enabled_modules=("energy",))
     assert set(ScriptDirectory.from_config(cfg_energy).get_heads()) == {
-        "platform_0006",
+        "platform_0007",
         "energy_0006",
     }
 

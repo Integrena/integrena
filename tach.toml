@@ -500,7 +500,7 @@ depends_on = ["seedwork"]
 
 [[modules]]
 path = "strace.ports"
-depends_on = ["strace.domain"]
+depends_on = ["seedwork", "strace.domain"]
 
 [[modules]]
 path = "strace.models"
@@ -512,7 +512,11 @@ depends_on = ["strace.domain"]
 
 [[modules]]
 path = "strace.repository"
-depends_on = ["seedwork", "strace.domain", "strace.models", "strace.orm", "strace.ports"]
+depends_on = ["seedwork", "database", "strace.domain", "strace.models", "strace.orm", "strace.ports"]
+
+[[modules]]
+path = "strace.record_link_repository"
+depends_on = ["seedwork", "database", "strace.domain", "strace.models", "strace.ports"]
 
 [[modules]]
 path = "strace.retention"
@@ -528,6 +532,7 @@ depends_on = [
     "strace.models",
     "strace.orm",
     "strace.repository",
+    "strace.record_link_repository",
     "strace.retention",
 ]
 
@@ -1087,6 +1092,7 @@ depends_on = [
     "delivery_ledger",
     "policies.ports",
     "storage.ports",
+    "strace.domain",
     "temporal.tenancy_contracts",
     "runtime.entity_specs",
     "runtime.record_lineage_contracts",
@@ -1195,6 +1201,7 @@ depends_on = [
     "sftp.ports",
     "storage.bronze",
     "storage.ports",
+    "strace",
 ]
 
 [[modules]]
@@ -2214,6 +2221,7 @@ depends_on = [
     "http_client",
     "storage",
     "storage.ports",
+    "strace",
     "connectors.contracts",
     "connectors.runtime",
     "connectors.runtime.outbound",
@@ -2470,6 +2478,7 @@ depends_on = [
     "runtime.catalog",
     "storage",
     "storage.adapters",
+    "strace",
     "http_client",
 ]
 
@@ -2502,6 +2511,7 @@ depends_on = [
     "storage.ports",
     "storage.claim_check",
     "storage.adapters",
+    "strace",
     "http_client",
 ]
 

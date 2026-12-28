@@ -11,6 +11,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     str_or_default,
     str_or_none,
 )
@@ -35,7 +36,7 @@ class MeterHesBindingRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         serial = str_or_none(record.get("meter_serial"))
         hes_vendor = str_or_none(record.get("hes_vendor"))
@@ -65,7 +66,17 @@ class MeterHesBindingRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._hes_bindings.upsert(binding_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.METER_HES_BINDING.explorer_key,
+                record_id=saved.id,
+                display_key=saved.meter_serial,
+                secondary_key=saved.hes_vendor,
+                summary=saved.hes_endpoint_key,
+                status=saved.protocol,
+            )
+        )
 
 
 __all__ = ["MeterHesBindingRecordIngestor"]

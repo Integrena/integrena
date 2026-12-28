@@ -33,29 +33,39 @@ import {
   resolveRecordDisplayTitle,
   resolveRecordFallbackMeta,
 } from './record-detail/record-detail-helpers';
+import {
+  type RecordDetailConnectionScope,
+  type RecordDetailWorkflowDefinitionScope,
+  type RecordDetailWorkflowScope,
+  resolveRecordDetailBackButton,
+} from './record-detail/record-detail-navigation';
 
-export interface RecordDetailConnectionScope {
-  readonly connectionId: string;
-  readonly entityId: string;
-  readonly entityLabel?: string;
-}
+export type {
+  RecordDetailConnectionScope,
+  RecordDetailWorkflowDefinitionScope,
+  RecordDetailWorkflowScope,
+};
 
 export type RecordDetailPageProps =
   | {
       readonly entityKey: string;
       readonly recordId: string;
       readonly connectionScope?: undefined;
+      readonly workflowScope?: RecordDetailWorkflowScope;
+      readonly workflowDefinitionScope?: RecordDetailWorkflowDefinitionScope;
       readonly onNavigate: CockpitNavigateFn;
     }
   | {
       readonly entityKey?: undefined;
       readonly recordId: string;
       readonly connectionScope: RecordDetailConnectionScope;
+      readonly workflowScope?: undefined;
+      readonly workflowDefinitionScope?: undefined;
       readonly onNavigate: CockpitNavigateFn;
     };
 
 export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Element {
-  const { recordId, connectionScope, onNavigate } = props;
+  const { recordId, connectionScope, workflowScope, workflowDefinitionScope, onNavigate } = props;
   const entityKey = props.connectionScope ? '' : props.entityKey;
   const { capabilities } = useOperatorSession();
   const canReplay = canOperateCockpit(capabilities);
@@ -98,29 +108,18 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
             ) : null}
           </span>
         }
-        backButton={
-          connectionScope
-            ? {
-                label: connectionScope.entityLabel
-                  ? `Back to ${connectionScope.entityLabel}`
-                  : 'Back to Entity',
-                onClick: () =>
-                  onNavigate({
-                    to: '/connections/$connectionId/entities/$entityId',
-                    connectionId: connectionScope.connectionId,
-                    entityId: connectionScope.entityId,
-                  }),
-              }
-            : {
-                label: 'Back to Data Explorer',
-                onClick: () =>
-                  onNavigate({ to: '/explorer', entityKey: detail?.entityKey ?? entityKey }),
-              }
-        }
+        backButton={resolveRecordDetailBackButton({
+          connectionScope,
+          workflowScope,
+          workflowDefinitionScope,
+          resolvedEntityKey: detail?.entityKey ?? entityKey,
+          onNavigate,
+        })}
         actions={
           <RecordDetailHeaderActions
             workflowType={workflowDetailQuery.data?.summary.workflowType ?? null}
             linkedWorkflowId={linkedWorkflowId}
+            connectionScope={connectionScope}
             isFetching={detailQuery.isFetching}
             onRefresh={() => void detailQuery.refetch()}
             onNavigate={onNavigate}

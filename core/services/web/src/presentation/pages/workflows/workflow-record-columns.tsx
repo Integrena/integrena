@@ -2,10 +2,10 @@ import { Button, CopyableIdPill, StatusBadge } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
 import { ArrowUpRight } from 'lucide-react';
 import type { WorkflowBatchRecord } from '../../../domain';
-import { type CockpitNavigateFn, mapOpsStatusTone } from '../../shared';
+import { mapOpsStatusTone } from '../../shared';
 
 export function buildWorkflowRecordColumns(
-  onNavigate: CockpitNavigateFn,
+  onSelectRecord: (record: WorkflowBatchRecord) => void,
 ): readonly ColumnDef<WorkflowBatchRecord, unknown>[] {
   return [
     {
@@ -66,13 +66,7 @@ export function buildWorkflowRecordColumns(
           variant="ghost"
           size="xs"
           className="gap-1"
-          onClick={() =>
-            onNavigate({
-              to: '/explorer/$entityKey/$recordId',
-              entityKey: row.original.entityKey,
-              recordId: row.original.recordId,
-            })
-          }
+          onClick={() => onSelectRecord(row.original)}
         >
           <span>Inspect</span>
           <ArrowUpRight aria-hidden="true" className="h-3 w-3" />

@@ -13,6 +13,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     first_present_value,
     parse_bool_result,
@@ -42,7 +43,7 @@ class MeterAssetRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         serial = str_or_none(record.get("meter_serial"))
         if serial is None:
@@ -115,7 +116,18 @@ class MeterAssetRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._meter_assets.upsert_scd2(asset_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        hardware = " ".join(part for part in (saved.manufacturer, saved.model_code) if part)
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.METER_ASSET.explorer_key,
+                record_id=saved.id,
+                display_key=saved.meter_serial,
+                secondary_key=saved.service_point_code,
+                summary=hardware or None,
+                status=saved.lifecycle_status.value,
+            )
+        )
 
 
 __all__ = ["MeterAssetRecordIngestor"]

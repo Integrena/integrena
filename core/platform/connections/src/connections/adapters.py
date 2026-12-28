@@ -599,6 +599,45 @@ class SqlAlchemySyncRunRepository(SyncRunRepositoryPort, SyncRunQueryPort):
         )
         return (await self._session.execute(stmt)).scalar_one_or_none()
 
+    async def get_run_by_workflow_id(self, temporal_workflow_id: str) -> SyncRun | None:
+        clean = temporal_workflow_id.strip()
+        if not clean:
+            return None
+        stmt = (
+            select(SyncRunRecord)
+            .where(SyncRunRecord.temporal_workflow_id == clean)
+            .order_by(desc(SyncRunRecord.started_at_utc), desc(SyncRunRecord.id))
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if row is None else sync_run_to_domain(row)
+
+    async def get_run_by_trace_id(self, trace_id: str) -> SyncRun | None:
+        clean = trace_id.strip()
+        if not clean:
+            return None
+        stmt = (
+            select(SyncRunRecord)
+            .where(SyncRunRecord.trace_id == clean)
+            .order_by(desc(SyncRunRecord.started_at_utc), desc(SyncRunRecord.id))
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if row is None else sync_run_to_domain(row)
+
+    async def get_run_by_correlation_id(self, correlation_id: str) -> SyncRun | None:
+        clean = correlation_id.strip()
+        if not clean:
+            return None
+        stmt = (
+            select(SyncRunRecord)
+            .where(SyncRunRecord.correlation_id == clean)
+            .order_by(desc(SyncRunRecord.started_at_utc), desc(SyncRunRecord.id))
+            .limit(1)
+        )
+        row = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if row is None else sync_run_to_domain(row)
+
 
 class SqlAlchemyOAuth2TokenRepository(OAuth2TokenStorePort):
     """PostgreSQL-backed cross-pod OAuth2 token store using advisory + row locks."""
@@ -911,6 +950,24 @@ class DatabaseProviderSyncRunRepository(SyncRunRepositoryPort, SyncRunQueryPort)
             lambda s: SqlAlchemySyncRunRepository(s).get_correlation_id_by_workflow_id(
                 temporal_workflow_id
             ),
+        )
+
+    async def get_run_by_workflow_id(self, temporal_workflow_id: str) -> SyncRun | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemySyncRunRepository(s).get_run_by_workflow_id(temporal_workflow_id),
+        )
+
+    async def get_run_by_trace_id(self, trace_id: str) -> SyncRun | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemySyncRunRepository(s).get_run_by_trace_id(trace_id),
+        )
+
+    async def get_run_by_correlation_id(self, correlation_id: str) -> SyncRun | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemySyncRunRepository(s).get_run_by_correlation_id(correlation_id),
         )
 
 

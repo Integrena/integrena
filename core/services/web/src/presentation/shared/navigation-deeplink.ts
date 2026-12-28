@@ -99,6 +99,36 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
   }
   if (pathname.startsWith('/connections/')) {
     const parts = pathname.slice('/connections/'.length).split('/').filter(Boolean);
+    if (parts.length === 7 && parts[1] === 'entities' && parts[3] === 'runs' && parts[5] === 'records') {
+      const connectionId = safeDecodePathParam(parts[0] ?? '');
+      const entityId = safeDecodePathParam(parts[2] ?? '');
+      const workflowId = safeDecodePathParam(parts[4] ?? '');
+      const recordId = safeDecodePathParam(parts[6] ?? '');
+      if (connectionId && entityId && workflowId && recordId) {
+        return {
+          to: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId',
+          connectionId,
+          entityId,
+          workflowId,
+          recordId,
+        };
+      }
+      return null;
+    }
+    if (parts.length === 5 && parts[1] === 'entities' && parts[3] === 'runs') {
+      const connectionId = safeDecodePathParam(parts[0] ?? '');
+      const entityId = safeDecodePathParam(parts[2] ?? '');
+      const workflowId = safeDecodePathParam(parts[4] ?? '');
+      if (connectionId && entityId && workflowId) {
+        return {
+          to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+          connectionId,
+          entityId,
+          workflowId,
+        };
+      }
+      return null;
+    }
     if (parts.length === 5 && parts[1] === 'entities' && parts[3] === 'records') {
       const connectionId = safeDecodePathParam(parts[0] ?? '');
       const entityId = safeDecodePathParam(parts[2] ?? '');
@@ -117,10 +147,14 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
       const connectionId = safeDecodePathParam(parts[0] ?? '');
       const entityId = safeDecodePathParam(parts[2] ?? '');
       if (connectionId && entityId) {
+        const rawTab = params.get('tab');
+        const tab =
+          rawTab === 'schema' || rawTab === 'runs' || rawTab === 'settings' ? rawTab : undefined;
         return {
           to: '/connections/$connectionId/entities/$entityId',
           connectionId,
           entityId,
+          ...(tab ? { tab } : {}),
         };
       }
       return null;
@@ -136,18 +170,53 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
     return { to: '/workflows' };
   }
   if (pathname.startsWith('/workflows/definitions/')) {
-    const workflowType = safeDecodePathParam(pathname.slice('/workflows/definitions/'.length));
-    if (!workflowType) return null;
+    const defRest = pathname.slice('/workflows/definitions/'.length).split('/').filter(Boolean);
     const connectionId = params.get('connectionId') ?? undefined;
     const entityId = params.get('entityId') ?? undefined;
+    if (defRest.length === 4 && defRest[1] === 'records') {
+      const workflowType = safeDecodePathParam(defRest[0] ?? '');
+      const entityKey = parseExplorerEntityKey(safeDecodePathParam(defRest[2] ?? ''));
+      const recordId = safeDecodePathParam(defRest[3] ?? '');
+      if (workflowType && entityKey && recordId) {
+        return {
+          to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
+          workflowType,
+          entityKey,
+          recordId,
+          ...(connectionId ? { connectionId } : {}),
+          ...(entityId ? { entityId } : {}),
+        };
+      }
+      return null;
+    }
+    const workflowType = safeDecodePathParam(pathname.slice('/workflows/definitions/'.length));
+    if (!workflowType) return null;
+    const rawTab = params.get('tab');
+    const tab = rawTab === 'data' || rawTab === 'runs' ? rawTab : undefined;
     return {
       to: '/workflows/definitions/$workflowType',
       workflowType,
       ...(connectionId ? { connectionId } : {}),
       ...(entityId ? { entityId } : {}),
+      ...(tab ? { tab } : {}),
     };
   }
   if (pathname.startsWith('/workflows/')) {
+    const wfRest = pathname.slice('/workflows/'.length).split('/').filter(Boolean);
+    if (wfRest.length === 4 && wfRest[1] === 'records') {
+      const workflowId = safeDecodePathParam(wfRest[0] ?? '');
+      const entityKey = parseExplorerEntityKey(safeDecodePathParam(wfRest[2] ?? ''));
+      const recordId = safeDecodePathParam(wfRest[3] ?? '');
+      if (workflowId && entityKey && recordId) {
+        return {
+          to: '/workflows/$workflowId/records/$entityKey/$recordId',
+          workflowId,
+          entityKey,
+          recordId,
+        };
+      }
+      return null;
+    }
     const workflowId = safeDecodePathParam(pathname.slice('/workflows/'.length));
     return workflowId ? { to: '/workflows/$workflowId', workflowId } : null;
   }

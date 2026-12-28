@@ -25,7 +25,14 @@ from connections import (
     SyncTriggerType,
 )
 from security import scrub_string_value
-from seedwork import DomainError, NotFoundError, Result, TransientError, generate_id
+from seedwork import (
+    TRACE_ID_PREFIX,
+    DomainError,
+    NotFoundError,
+    Result,
+    TransientError,
+    generate_id,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -95,12 +102,14 @@ class TriggerEntitySyncUseCase:
             return Result.fail(now_res.unwrap_err())
         now = now_res.unwrap()
         effective_strategy = cmd.sync_strategy or entity.sync_strategy
+        trace_id = generate_id(TRACE_ID_PREFIX)
         correlation_id = f"sync:{conn.slug}:{generate_id(ConnectionsIdPrefix.SYNC_RUN)}"
         run = SyncRun.queued(
             connection_entity_id=entity.id,
             trigger_type=SyncTriggerType.MANUAL,
             sync_strategy=effective_strategy,
             correlation_id=correlation_id,
+            trace_id=trace_id,
             now_utc=now,
         )
         audit_res = await append_connection_audit(
@@ -113,6 +122,7 @@ class TriggerEntitySyncUseCase:
             metadata={
                 "connection_id": conn.id,
                 "sync_run_id": run.id,
+                "trace_id": trace_id,
                 "correlation_id": correlation_id,
             },
             now=now,
@@ -132,6 +142,7 @@ class TriggerEntitySyncUseCase:
             correlation_id=correlation_id,
             sync_run_id=saved_run.id,
             sync_strategy=effective_strategy.value,
+            trace_id=trace_id,
         )
         if wf_res.is_err:
             err = wf_res.unwrap_err()

@@ -222,6 +222,7 @@ class FakeSyncOrchestrator:
         self.schedules: dict[str, str] = {}
         self.triggered: list[tuple[str, str, str, str | None]] = []
         self.triggered_strategies: list[str | None] = []
+        self.triggered_trace_ids: list[str | None] = []
         self.canceled_workflows: list[str] = []
 
     async def upsert_sync_schedule(
@@ -250,12 +251,14 @@ class FakeSyncOrchestrator:
         sync_run_id: str | None = None,
         raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
+        trace_id: str | None = None,
     ) -> Result[str, DomainError]:
         _ = (correlation_id, sync_run_id)
         self.triggered.append(
             (connection_id, connection_entity_id, trigger_type, raw_event_audit_id)
         )
         self.triggered_strategies.append(sync_strategy)
+        self.triggered_trace_ids.append(trace_id)
         return Result.ok(f"wf-sync-{connection_entity_id}")
 
     async def cancel_entity_sync(self, *, workflow_id: str) -> Result[None, DomainError]:

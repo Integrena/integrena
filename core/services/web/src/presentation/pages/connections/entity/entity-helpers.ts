@@ -10,7 +10,6 @@ export interface ParsedSchemaField {
 }
 
 export const DEFAULT_PAGE_SIZE = 50;
-export const ENTITY_RUNS_PAGE_CAP = 50;
 
 export const STRATEGY_LABELS: Record<SyncStrategyValue, string> = {
   INCREMENTAL: 'Incremental',

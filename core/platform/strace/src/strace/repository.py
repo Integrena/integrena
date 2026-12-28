@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+import structlog
 from sqlalchemy import or_, select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from seedwork import unfreeze_json_mapping
+from database import SessionProviderPort, run_db_read, run_db_write_result
+from seedwork import DomainError, Result, TransientError, unfreeze_json_mapping
 from strace.domain.enums import TraceStatus
 from strace.domain.lineage import (
     TraceLineageItemDTO,
@@ -18,6 +21,8 @@ from strace.domain.trace_event import TraceEvent
 from strace.models import TraceEventRecord
 from strace.orm import TraceStageSpecPort
 from strace.ports import TraceRepositoryPort
+
+logger = structlog.get_logger(__name__)
 
 
 def trace_event_to_domain(record: TraceEventRecord) -> TraceEvent:
@@ -89,9 +94,24 @@ class SqlAlchemyTraceRepository(TraceRepositoryPort):
             grouped.setdefault(event.trace_id, []).append(event)
         return grouped
 
-    async def save_trace_event(self, event: TraceEvent) -> None:
-        self._session.add(trace_event_to_record(event))
-        await self._session.flush()
+    async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]:
+        try:
+            self._session.add(trace_event_to_record(event))
+            await self._session.flush()
+            return Result.ok(None)
+        except SQLAlchemyError as exc:
+            logger.exception(
+                "trace_event_save_failed",
+                trace_id=event.trace_id,
+                event_type=event.event_type,
+            )
+            return Result.fail(
+                TransientError(
+                    code="TRACE_EVENT_STORE_ERROR",
+                    message=f"Failed to persist trace event: {exc}",
+                    remediation_hint="Verify PostgreSQL availability and trace_events schema.",
+                )
+            )
 
     async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
         if not events:
@@ -272,3 +292,71 @@ class SqlAlchemyTraceRepository(TraceRepositoryPort):
             and (min_replay_count is None or item.replay_count >= min_replay_count)
         ]
         return sorted(filtered, key=lambda item: str(item.created_at or ""), reverse=True)[:limit]
+
+
+class DatabaseProviderTraceRepository(TraceRepositoryPort):
+    """Session-per-operation TraceRepositoryPort backed by SessionProviderPort."""
+
+    def __init__(
+        self,
+        db_provider: SessionProviderPort,
+        *,
+        stage_specs: Sequence[TraceStageSpecPort] = (),
+    ) -> None:
+        self._db = db_provider
+        self._stage_specs = tuple(stage_specs)
+
+    def _repo(self, session: AsyncSession) -> SqlAlchemyTraceRepository:
+        return SqlAlchemyTraceRepository(session, stage_specs=self._stage_specs)
+
+    async def list_trace_events(self, trace_id: str) -> list[TraceEvent]:
+        return await run_db_read(self._db, lambda s: self._repo(s).list_trace_events(trace_id))
+
+    async def list_trace_events_by_trace_ids(
+        self, trace_ids: Sequence[str]
+    ) -> dict[str, list[TraceEvent]]:
+        return await run_db_read(
+            self._db, lambda s: self._repo(s).list_trace_events_by_trace_ids(trace_ids)
+        )
+
+    async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: self._repo(s).save_trace_event(event),
+        )
+
+    async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
+        if not events:
+            return
+        async with self._db.transaction() as session:
+            await self._repo(session).save_all_trace_events(events)
+
+    async def resolve_root_trace_id(self, trace_id: str) -> str:
+        return await run_db_read(self._db, lambda s: self._repo(s).resolve_root_trace_id(trace_id))
+
+    async def get_trace_lineage(self, trace_id: str) -> list[TraceLineageItemDTO]:
+        return await run_db_read(self._db, lambda s: self._repo(s).get_trace_lineage(trace_id))
+
+    async def find_traces_by_correlation_id(
+        self, correlation_id: str, *, limit: int = 50
+    ) -> list[TraceLineageItemDTO]:
+        return await run_db_read(
+            self._db,
+            lambda s: self._repo(s).find_traces_by_correlation_id(correlation_id, limit=limit),
+        )
+
+    async def list_recent_traces(
+        self,
+        *,
+        status: TraceStatus | str | None = None,
+        min_replay_count: int | None = None,
+        limit: int = 50,
+    ) -> list[TraceLineageItemDTO]:
+        return await run_db_read(
+            self._db,
+            lambda s: self._repo(s).list_recent_traces(
+                status=status,
+                min_replay_count=min_replay_count,
+                limit=limit,
+            ),
+        )

@@ -45,6 +45,8 @@ class GetWorkflowPipelineContextUseCase:
                 correlation_id=corr_id,
             )
             if enriched is not None:
+                if enriched.batch_records and enriched.batch_records_total == 0:
+                    return replace(enriched, batch_records_total=len(enriched.batch_records))
                 return enriched
 
         base = await self._platform_ops_store.get_platform_workflow_context(
@@ -52,6 +54,8 @@ class GetWorkflowPipelineContextUseCase:
             workflow_type=query.workflow_type,
         )
         if self._enricher is None or base.batch_records:
+            if base.batch_records and base.batch_records_total == 0:
+                return replace(base, batch_records_total=len(base.batch_records))
             return base
 
         records = self._enricher.extract_batch_records(
@@ -61,4 +65,4 @@ class GetWorkflowPipelineContextUseCase:
         )
         if not records:
             return base
-        return replace(base, batch_records=records)
+        return replace(base, batch_records=records, batch_records_total=len(records))

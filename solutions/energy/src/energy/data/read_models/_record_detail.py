@@ -7,6 +7,7 @@ from types import MappingProxyType
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit import SqlAlchemyRawEventAuditRepository
+from connections import SqlAlchemySyncRunRepository
 from delivery_ledger import DeliveryLedgerEntry, SqlAlchemyDeliveryLedgerRepository
 from energy.data.read_models._record_detail_ops import (
     RecordDetailLoader,
@@ -30,7 +31,11 @@ from energy.domain.models import (
     ServicePoint,
 )
 from entity_map import SqlAlchemyGlobalEntityMapRepository
-from strace import SqlAlchemyTraceRepository, TraceLineageItemDTO
+from strace import (
+    SqlAlchemyTraceRecordLinkRepository,
+    SqlAlchemyTraceRepository,
+    TraceLineageItemDTO,
+)
 
 
 async def _load_consumer_detail(
@@ -279,18 +284,37 @@ async def get_record_detail_snapshot(
         return None
     traces: tuple[TraceLineageItemDTO, ...] = ()
     trace_repo = SqlAlchemyTraceRepository(session)
+    link_repo = SqlAlchemyTraceRecordLinkRepository(session)
+    sync_repo = SqlAlchemySyncRunRepository(session)
     effective_trace_id = (
         loaded.trace_id
         or (loaded.raw_event.trace_id if loaded.raw_event is not None else None)
         or next((d.trace_id for d in loaded.deliveries if d.trace_id), None)
         or next((b.trace_id for b in loaded.batches if b.trace_id), None)
     )
+    if not effective_trace_id:
+        record_links = await link_repo.list_by_record(clean_type, loaded.resolved_id, limit=1)
+        if record_links:
+            effective_trace_id = record_links[0].trace_id
     if effective_trace_id:
         traces = tuple(await trace_repo.get_trace_lineage(effective_trace_id))
     if not traces and loaded.correlation_key:
         traces = tuple(
             await trace_repo.find_traces_by_correlation_id(loaded.correlation_key, limit=50)
         )
+    resolved_workflow_id = loaded.workflow_id
+    if resolved_workflow_id is None and effective_trace_id:
+        sync_run = await sync_repo.get_run_by_trace_id(effective_trace_id)
+        if sync_run is not None and sync_run.temporal_workflow_id:
+            resolved_workflow_id = sync_run.temporal_workflow_id
+    if (
+        resolved_workflow_id is None
+        and loaded.raw_event is not None
+        and loaded.raw_event.correlation_id
+    ):
+        sync_run = await sync_repo.get_run_by_correlation_id(loaded.raw_event.correlation_id)
+        if sync_run is not None and sync_run.temporal_workflow_id:
+            resolved_workflow_id = sync_run.temporal_workflow_id
     return RecordDetailSnapshot(
         entity_type=clean_type,
         record_id=loaded.resolved_id,
@@ -310,5 +334,5 @@ async def get_record_detail_snapshot(
         deliveries=loaded.deliveries,
         gem_entries=loaded.gem_entries,
         traces=traces,
-        workflow_id=loaded.workflow_id,
+        workflow_id=resolved_workflow_id,
     )

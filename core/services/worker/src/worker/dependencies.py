@@ -45,6 +45,7 @@ from security import SsrfPolicy, resolve_token_cipher
 from storage.adapters import ObstoreObjectStorage
 from storage.claim_check import ClaimCheckRouter
 from storage.ports import ObjectStoragePort
+from strace import DatabaseProviderTraceRecordLinkRepository, DatabaseProviderTraceRepository
 from worker._identity import unique_runtime_identity
 from worker.catalog import (
     build_cell_passthrough_modules,
@@ -181,6 +182,8 @@ async def build_worker_dependencies(
         policy_repo = DatabaseProviderPolicyRepository(db_provider)
         sync_run_repo = DatabaseProviderSyncRunRepository(db_provider)
         raw_event_repo = DatabaseProviderRawEventRepository(db_provider)
+        trace_repo = DatabaseProviderTraceRepository(db_provider)
+        trace_record_link_repo = DatabaseProviderTraceRecordLinkRepository(db_provider)
         token_cipher = resolve_token_cipher(secret_lookup=base_secret_provider, environ=environ)
         oauth2_token_store: DatabaseProviderOAuth2TokenRepository | None = None
         if token_cipher is not None:
@@ -250,6 +253,8 @@ async def build_worker_dependencies(
             connector_manifest_path=manifest_path,
             correlation_repo=correlation_repo,
             policy_repo=policy_repo,
+            trace_repo=trace_repo,
+            trace_record_link_repo=trace_record_link_repo,
             secret_provider=secret_provider,
             oauth2_token_manager=oauth2_token_manager,
             environ=environ,

@@ -5,10 +5,17 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
-from typing import Protocol
 
-from energy.domain.models import EnergyEntity
-from seedwork import DomainError, JsonDict, Result, ValidationError
+from energy.mappers.ingestors.contracts import (
+    EntityRecordIngestorPort as EntityRecordIngestorPort,
+)
+from energy.mappers.ingestors.contracts import (
+    EntityRecordIngestorRegistry as EntityRecordIngestorRegistry,
+)
+from energy.mappers.ingestors.contracts import (
+    IngestedRecordRef as IngestedRecordRef,
+)
+from seedwork import JsonDict, Result, ValidationError
 
 
 def str_or_none(raw: object) -> str | None:
@@ -299,42 +306,12 @@ def parse_bool_result(
     )
 
 
-class EntityRecordIngestorPort(Protocol):
-    """Strategy port normalizing and persisting one entity type into its canonical table."""
-
-    @property
-    def entity_type(self) -> EnergyEntity: ...
-
-    async def ingest_record(
-        self,
-        *,
-        record: JsonDict,
-        correlation_id: str,
-        now_utc: datetime,
-        source_connection_id: str | None = None,
-        source_event_id: str | None = None,
-    ) -> Result[None, DomainError]: ...
-
-
-class EntityRecordIngestorRegistry:
-    """Open/Closed Strategy registry routing records to entity-specific normalized table handlers."""
-
-    def __init__(self, ingestors: tuple[EntityRecordIngestorPort, ...] = ()) -> None:
-        self._handlers: dict[str, EntityRecordIngestorPort] = {}
-        for ingestor in ingestors:
-            self.register(ingestor)
-
-    def register(self, ingestor: EntityRecordIngestorPort) -> None:
-        self._handlers[str(ingestor.entity_type).strip().upper()] = ingestor
-
-    def resolve(self, entity_type: str) -> EntityRecordIngestorPort | None:
-        return self._handlers.get(str(entity_type).strip().upper())
-
-
 __all__ = [
     "EntityRecordIngestorPort",
     "EntityRecordIngestorRegistry",
+    "IngestedRecordRef",
     "first_non_empty_str",
+    "first_present_value",
     "parse_bool_result",
     "parse_datetime",
     "parse_decimal",

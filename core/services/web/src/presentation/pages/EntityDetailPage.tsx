@@ -3,7 +3,12 @@ import { Database, History, Settings2, Table2 } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useConnectionDetail, useEntityRuns, useOperatorSession } from '../../application';
 import { canExecuteReplay, canOperateCockpit, SyncMode, SyncStrategy } from '../../domain';
-import { ApiProblemBanner, type CockpitNavigateFn, formatInteger } from '../shared';
+import {
+  ApiProblemBanner,
+  type CockpitNavigateFn,
+  type EntityDetailTab,
+  formatInteger,
+} from '../shared';
 import { parseEntitySchema } from './connections/entity/entity-helpers';
 import { EntityDataTab } from './connections/entity/EntityDataTab';
 import { EntityDetailHeader } from './connections/entity/EntityDetailHeader';
@@ -15,12 +20,14 @@ import { useEntityDetailActions } from './connections/entity/use-entity-detail-a
 export interface EntityDetailPageProps {
   readonly connectionId: string;
   readonly entityId: string;
+  readonly initialTab?: EntityDetailTab;
   readonly onNavigate: CockpitNavigateFn;
 }
 
 export function EntityDetailPage({
   connectionId,
   entityId,
+  initialTab,
   onNavigate,
 }: EntityDetailPageProps): React.JSX.Element {
   const detailQuery = useConnectionDetail(connectionId);
@@ -37,12 +44,12 @@ export function EntityDetailPage({
   const canAdmin = canExecuteReplay(session.capabilities);
   const runs = runsQuery.data ?? [];
 
-  const [activeTab, setActiveTab] = useState<'data' | 'schema' | 'runs' | 'settings'>('data');
+  const [activeTab, setActiveTab] = useState<EntityDetailTab>(initialTab ?? 'data');
   const [unfilteredRecordsTotal, setUnfilteredRecordsTotal] = useState<number | null>(null);
   useEffect(() => {
-    setActiveTab('data');
+    setActiveTab(initialTab ?? 'data');
     setUnfilteredRecordsTotal(null);
-  }, [connectionId, entityId]);
+  }, [connectionId, entityId, initialTab]);
 
   const parsedSchema = useMemo(
     () =>
@@ -144,13 +151,13 @@ export function EntityDetailPage({
               <Database aria-hidden="true" className="h-4 w-4" />
               <span>Data ({formatInteger(entityTotalCount)})</span>
             </TabsTrigger>
-            <TabsTrigger value="schema" variant="underline" className="gap-1.5">
-              <Table2 aria-hidden="true" className="h-4 w-4" />
-              <span>Schema ({parsedSchema.fields.length})</span>
-            </TabsTrigger>
             <TabsTrigger value="runs" variant="underline" className="gap-1.5">
               <History aria-hidden="true" className="h-4 w-4" />
               <span>Runs ({runs.length})</span>
+            </TabsTrigger>
+            <TabsTrigger value="schema" variant="underline" className="gap-1.5">
+              <Table2 aria-hidden="true" className="h-4 w-4" />
+              <span>Schema ({parsedSchema.fields.length})</span>
             </TabsTrigger>
             <TabsTrigger value="settings" variant="underline" className="gap-1.5">
               <Settings2 aria-hidden="true" className="h-4 w-4" />

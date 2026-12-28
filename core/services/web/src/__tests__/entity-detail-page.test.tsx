@@ -73,9 +73,14 @@ describe('EntityDetailPage', () => {
     expect(screen.getAllByText('Primary Key').length).toBeGreaterThanOrEqual(1);
 
     await user.click(screen.getByRole('tab', { name: /^Runs \(/ }));
-    expect(await screen.findByText('1. Initial Sync (Historical Backfill)')).toBeInTheDocument();
-    expect(screen.getByText('2. Ongoing Sync Runs')).toBeInTheDocument();
-    expect(screen.getByText('ig_run_local_001')).toBeInTheDocument();
+    expect(await screen.findByText('ig_run_local_001')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /View pipeline and data for run ig_run_local_001/i }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+      connectionId: 'ig_con_local_sap_isu',
+      entityId: 'ig_ent_local_meter_assets',
+      workflowId: 'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
+    });
 
     await user.click(screen.getByRole('tab', { name: /Settings & Watermark/ }));
     expect(await screen.findByText('1. Initial Load (Historical Backfill)')).toBeInTheDocument();

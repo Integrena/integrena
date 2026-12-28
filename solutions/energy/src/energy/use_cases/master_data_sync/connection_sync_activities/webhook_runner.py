@@ -32,6 +32,7 @@ from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
 )
 from seedwork import JsonDict
 from storage import ObjectStoragePort
+from strace import TraceRecordLinkRepositoryPort
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -51,6 +52,7 @@ async def execute_webhook_sync(
     totals: SyncBatchTotals,
     now_utc: datetime,
     clock: Callable[[], datetime],
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
 ) -> None:
     """Load a webhook Claim-Check payload (inline or spilled) and ingest records."""
     if raw_event_repo is None:
@@ -156,6 +158,8 @@ async def execute_webhook_sync(
         now_utc=now_utc,
         source_event_id=raw_event.id,
         totals=totals,
+        run_trace_id=run.trace_id,
+        trace_record_link_repo=trace_record_link_repo,
     )
     f_n += malformed_count
     err_n += malformed_count

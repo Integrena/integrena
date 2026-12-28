@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import NoReturn
 
@@ -20,6 +21,7 @@ from http_api import (
 )
 from runtime.catalog import ApiModuleCatalog
 from seedwork import TransientError
+from strace import TraceLineageItemDTO, TraceStatus
 from temporal import (
     WorkflowExecutionSummary,
     WorkflowScheduleSummary,
@@ -124,6 +126,37 @@ class WorkflowBatchRecordResponse(BaseModel):
     delivery_status: str | None = None
 
 
+class WorkflowTraceLineageResponse(BaseModel):
+    trace_id: str
+    parent_trace_id: str | None = None
+    original_trace_id: str | None = None
+    correlation_id: str | None = None
+    status: str
+    primary_layer: str
+    replay_count: int = 0
+    created_at: str | None = None
+
+
+def serialize_workflow_traces(
+    traces: Sequence[TraceLineageItemDTO],
+) -> list[WorkflowTraceLineageResponse]:
+    return [
+        WorkflowTraceLineageResponse(
+            trace_id=t.trace_id,
+            parent_trace_id=t.parent_trace_id,
+            original_trace_id=t.original_trace_id,
+            correlation_id=t.correlation_id,
+            status=(t.status.value if isinstance(t.status, TraceStatus) else str(t.status)),
+            primary_layer=t.primary_layer,
+            replay_count=t.replay_count,
+            created_at=(
+                t.created_at.isoformat() if isinstance(t.created_at, datetime) else t.created_at
+            ),
+        )
+        for t in traces
+    ]
+
+
 class WorkflowDetailResponse(BaseModel):
     summary: WorkflowSummaryResponse
     steps: list[WorkflowTimelineStepResponse]
@@ -134,6 +167,8 @@ class WorkflowDetailResponse(BaseModel):
     raw_event: RecordRawEventLineageResponse | None = None
     deliveries: list[RecordLineageDeliveryResponse] = Field(default_factory=list)
     batch_records: list[WorkflowBatchRecordResponse] = Field(default_factory=list)
+    batch_records_total: int = 0
+    traces: list[WorkflowTraceLineageResponse] = Field(default_factory=list)
 
 
 class ScheduleSummaryResponse(BaseModel):

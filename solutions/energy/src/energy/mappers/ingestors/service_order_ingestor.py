@@ -13,6 +13,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     parse_optional_datetime_result,
     parse_strenum_result,
@@ -48,7 +49,7 @@ class ServiceOrderRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         ext_id = str_or_none(record.get("external_order_id"))
         sp_id = first_non_empty_str(record, "service_point_code", "service_point_id")
         if ext_id is None or sp_id is None:
@@ -111,7 +112,17 @@ class ServiceOrderRecordIngestor(EntityRecordIngestorPort):
         save_so = await self._service_orders.upsert(order_res.unwrap())
         if save_so.is_err:
             return Result.fail(save_so.unwrap_err())
-        return Result.ok(None)
+        saved = save_so.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.SERVICE_ORDER.explorer_key,
+                record_id=saved.id,
+                display_key=saved.external_order_id,
+                secondary_key=saved.order_type.value,
+                summary=saved.service_point_id,
+                status=saved.status.value,
+            )
+        )
 
 
 __all__ = ["ServiceOrderRecordIngestor"]

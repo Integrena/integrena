@@ -34,6 +34,7 @@ from energy.domain.models import EnergyEntity
 from energy.mappers.ingestors import (
     EntityRecordIngestorPort,
     EntityRecordIngestorRegistry,
+    IngestedRecordRef,
 )
 from energy.use_cases.master_data_sync.connection_sync_activities import (
     ConnectionEntitySyncActivities,
@@ -51,6 +52,13 @@ from seedwork import DomainError, JsonDict, Result, TransientError, ValidationEr
 from storage import (
     ObjectStoragePort,
     StorageLayer,
+)
+from strace import (
+    TraceEvent,
+    TraceEventType,
+    TraceRecordLink,
+    TraceRecordLinkRepositoryPort,
+    TraceRepositoryPort,
 )
 
 _NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -208,12 +216,19 @@ class _StubIngestor:
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = (correlation_id, now_utc, source_connection_id, source_event_id)
         if self._fail_error is not None:
             return Result.fail(self._fail_error)
         self.seen.append(record)
-        return Result.ok(None)
+        code = str(record.get("premise_code") or f"PRM-{len(self.seen)}")
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.PREMISE.explorer_key,
+                record_id=f"ig_prm_{len(self.seen)}",
+                display_key=code,
+            )
+        )
 
 
 def _build_activities(
@@ -545,3 +560,71 @@ async def test_pull_sync_fails_non_retryably_when_raw_event_save_fails() -> None
 
     with pytest.raises(ApplicationError, match="Raw event rejected"):
         await activities.execute_connection_entity_sync(cmd)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_emits_trace_events_with_record_links() -> None:
+    saved_events: list[TraceEvent] = []
+    saved_link_batches: list[list[TraceRecordLink]] = []
+
+    class _FakeTraceRepo:
+        async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]:
+            saved_events.append(event)
+            return Result.ok(None)
+
+    class _FakeTraceRecordLinkRepo:
+        async def bulk_upsert(
+            self, links: tuple[TraceRecordLink, ...] | list[TraceRecordLink]
+        ) -> Result[int, DomainError]:
+            batch = list(links)
+            saved_link_batches.append(batch)
+            return Result.ok(len(batch))
+
+    conn = _make_conn()
+    entity = _make_entity(conn.id)
+    run_repo = _FakeSyncRunRepo()
+    raw_repo = _FakeRawEventRepo()
+    activities = ConnectionEntitySyncActivities(
+        connection_repo=cast("ConnectionRepositoryPort", _FakeConnectionRepo(conn, entity)),
+        sync_run_repo=cast("SyncRunRepositoryPort", run_repo),
+        discovery_connector=cast(
+            "EntityDiscoveryPort",
+            _FakeDiscovery(
+                EntityBatchPage(
+                    entity_name="premises",
+                    records=({"premise_code": "PRM-001"}, {"premise_code": "PRM-002"}),
+                )
+            ),
+        ),
+        ingestor_registry=EntityRecordIngestorRegistry(
+            (cast("EntityRecordIngestorPort", _StubIngestor()),)
+        ),
+        raw_event_repo=cast("RawEventAuditRepositoryPort", raw_repo),
+        trace_repo=cast("TraceRepositoryPort", _FakeTraceRepo()),
+        trace_record_link_repo=cast("TraceRecordLinkRepositoryPort", _FakeTraceRecordLinkRepo()),
+        clock=lambda: _NOW,
+    )
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-traced-sync",
+        trace_id="ig_trc_sync_001",
+    )
+
+    outcome = await activities.execute_connection_entity_sync(cmd)
+
+    assert outcome.status == SyncRunStatus.COMPLETED.value
+    assert outcome.trace_id == "ig_trc_sync_001"
+    assert outcome.records_synced == 2
+    assert [e.event_type for e in saved_events] == [
+        TraceEventType.STARTED.value,
+        TraceEventType.COMPLETED.value,
+    ]
+    assert all(e.trace_id == "ig_trc_sync_001" for e in saved_events)
+    assert len(raw_repo.events) == 1
+    assert next(iter(raw_repo.events.values())).trace_id == "ig_trc_sync_001"
+    assert len(saved_link_batches) == 1
+    assert [link.display_key for link in saved_link_batches[0]] == ["PRM-001", "PRM-002"]
+    assert all(link.trace_id == "ig_trc_sync_001" for link in saved_link_batches[0])

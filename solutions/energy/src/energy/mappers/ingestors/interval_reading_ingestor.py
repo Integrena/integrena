@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from energy.domain.models import EnergyEntity
-from energy.mappers.ingestors.base import EntityRecordIngestorPort
+from energy.mappers.ingestors.base import EntityRecordIngestorPort, IngestedRecordRef
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
 
@@ -24,7 +24,7 @@ class IntervalReadingRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = (record, correlation_id, now_utc, source_connection_id, source_event_id)
         return Result.fail(
             ValidationError(

@@ -135,6 +135,7 @@ async def persist_page_raw_audit(
         payload_bytes=byte_len,
         received_at_utc=clock().astimezone(UTC),
         external_dedup_key=dedup_key,
+        trace_id=run.trace_id,
         correlation_id=correlation_id,
         http_status_code=200,
         request_payload_json=inline_json,

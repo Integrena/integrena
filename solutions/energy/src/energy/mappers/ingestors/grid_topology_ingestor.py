@@ -12,6 +12,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     parse_optional_strenum_result,
     str_or_none,
@@ -37,7 +38,7 @@ class GridTopologyRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         sp_code = first_non_empty_str(record, "service_point_code", "service_point_id")
         if sp_code is None:
@@ -70,7 +71,17 @@ class GridTopologyRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._grid_topology.upsert(topo_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.GRID_TOPOLOGY.explorer_key,
+                record_id=saved.id,
+                display_key=saved.service_point_code,
+                secondary_key=saved.feeder_id,
+                summary=saved.substation_id or saved.transformer_id,
+                status=saved.phase_configuration.value if saved.phase_configuration else None,
+            )
+        )
 
 
 __all__ = ["GridTopologyRecordIngestor"]

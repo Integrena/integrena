@@ -6,6 +6,7 @@ from strace.domain import (
     TERMINAL_FAILURE_TRACE_STATUSES,
     TRACE_EVENT_ID_PREFIX,
     TRACE_ID_PREFIX,
+    TRACE_RECORD_LINK_ID_PREFIX,
     HasTraceLineageFields,
     TraceBulkReplayFailureItemDTO,
     TraceBulkReplayResultDTO,
@@ -15,6 +16,7 @@ from strace.domain import (
     TraceEventType,
     TraceLineageContext,
     TraceLineageItemDTO,
+    TraceRecordLink,
     TraceReplayMetadata,
     TraceReplayResultDTO,
     TraceStageAttemptRow,
@@ -22,7 +24,7 @@ from strace.domain import (
     aggregate_trace_lineage_attempts,
     extract_deepest_lineage_context,
 )
-from strace.models import TraceEventRecord
+from strace.models import TraceEventRecord, TraceRecordLinkRecord
 from strace.orm import (
     TraceableMixin,
     TraceLineageMixin,
@@ -30,10 +32,17 @@ from strace.orm import (
     TraceStageSpecPort,
 )
 from strace.ports import (
+    TraceRecordLinkRepositoryPort,
     TraceRepositoryPort,
     TraceRetentionRepositoryPort,
 )
+from strace.record_link_repository import (
+    DatabaseProviderTraceRecordLinkRepository,
+    SqlAlchemyTraceRecordLinkRepository,
+    trace_record_link_to_domain,
+)
 from strace.repository import (
+    DatabaseProviderTraceRepository,
     SqlAlchemyTraceRepository,
     trace_event_to_domain,
     trace_event_to_record,
@@ -51,10 +60,14 @@ __all__ = [
     "TERMINAL_FAILURE_TRACE_STATUSES",
     "TRACE_EVENT_ID_PREFIX",
     "TRACE_ID_PREFIX",
+    "TRACE_RECORD_LINK_ID_PREFIX",
     "CleanTraceRetentionCommand",
     "CleanTraceRetentionResultDTO",
     "CleanTraceRetentionUseCase",
+    "DatabaseProviderTraceRecordLinkRepository",
+    "DatabaseProviderTraceRepository",
     "HasTraceLineageFields",
+    "SqlAlchemyTraceRecordLinkRepository",
     "SqlAlchemyTraceRepository",
     "SqlAlchemyTraceRetentionRepository",
     "TraceBulkReplayFailureItemDTO",
@@ -66,6 +79,9 @@ __all__ = [
     "TraceLineageContext",
     "TraceLineageItemDTO",
     "TraceLineageMixin",
+    "TraceRecordLink",
+    "TraceRecordLinkRecord",
+    "TraceRecordLinkRepositoryPort",
     "TraceReplayMetadata",
     "TraceReplayResultDTO",
     "TraceRepositoryPort",
@@ -80,4 +96,5 @@ __all__ = [
     "extract_deepest_lineage_context",
     "trace_event_to_domain",
     "trace_event_to_record",
+    "trace_record_link_to_domain",
 ]

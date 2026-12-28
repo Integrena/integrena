@@ -12,11 +12,12 @@ from energy.domain.models import (
     ServicePointRepositoryPort,
     WorkOrderRepositoryPort,
 )
-from energy.mappers.ingestors.base import (
+from energy.mappers.ingestors.consumer_ingestor import ConsumerRecordIngestor
+from energy.mappers.ingestors.contracts import (
     EntityRecordIngestorPort,
     EntityRecordIngestorRegistry,
+    IngestedRecordRef,
 )
-from energy.mappers.ingestors.consumer_ingestor import ConsumerRecordIngestor
 from energy.mappers.ingestors.grid_topology_ingestor import (
     GridTopologyRecordIngestor,
 )
@@ -69,6 +70,7 @@ __all__ = [
     "EntityRecordIngestorPort",
     "EntityRecordIngestorRegistry",
     "GridTopologyRecordIngestor",
+    "IngestedRecordRef",
     "IntervalReadingRecordIngestor",
     "MeterAssetRecordIngestor",
     "MeterHesBindingRecordIngestor",
