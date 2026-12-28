@@ -23,7 +23,7 @@
 integrena/
 ├── .agents/
 │   ├── AGENTS.md                                    # Architectural laws (Hexagonal, Option B purity, typing, TDD, OTel)
-│   └── skills/                                      # Role playbooks (architect, backend-engineer, frontend-engineer, reviewer, testing)
+│   └── skills/                                      # Role playbooks (architect, backend-engineer, frontend-engineer, reliability-engineer, reviewer, testing)
 ├── .github/
 │   ├── dependabot.yml                               # Weekly grouped SHA-pinned Actions, uv, npm & Docker updates
 │   ├── actions/                                     # Repo-local composite actions (actionlint, docs-check)
@@ -53,7 +53,7 @@ integrena/
 │   │   ├── database/                                # database: SQLAlchemy 2.0 async engine, Base, UoW, session runners & COPY bulk ingestor
 │   │   ├── sharding/                                # sharding: Optional multi-tenant cell routing & RLS overlay engine
 │   │   ├── pubsub/                                  # pubsub: Broker-agnostic ports, stream trigger registry, kafka:// (librdkafka) & memory://
-│   │   ├── temporal/                                # temporal: Domain-agnostic Temporal runtime, worker pool, schedules, 2 MB guard & Replayer
+│   │   ├── temporal/                                # temporal: Domain-agnostic Temporal runtime, worker pool, schedules, 2 MB guard, Replayer & PostgreSQL CQRS index (`temporal.index`)
 │   │   ├── strace/                                  # strace: Unified trace events ORM, lineage aggregation & chunked retention
 │   │   ├── replay/                                  # replay: 4-stage audited replay coordinator, ReplayLedgerRecord ORM & PostgreSQL repo
 │   │   ├── notification/                            # notification: 3-stage notification engine + simple business notify() facade

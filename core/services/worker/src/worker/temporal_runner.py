@@ -28,6 +28,7 @@ from temporal import (
 )
 from worker._identity import unique_runtime_identity
 from worker._shutdown import run_until_shutdown
+from worker._workflow_index_supervisor import workflow_index_syncer_lifespan
 from worker.cli import WorkerCliOptions, WorkerTierOption
 from worker.dependencies import (
     WorkerDependencies,
@@ -309,6 +310,16 @@ async def run_temporal_worker(settings: RuntimeSettings, options: WorkerCliOptio
                 )
                 for worker in workers:
                     await stack.enter_async_context(worker)
+                await stack.enter_async_context(
+                    workflow_index_syncer_lifespan(
+                        client=client,
+                        db_provider=deps.db_provider,
+                        settings=settings,
+                        options=options,
+                        role_name=role_name,
+                        shutdown_event=shutdown_event,
+                    )
+                )
                 await shutdown_event.wait()
 
         await run_until_shutdown(_serve, role_name=role_name, settings=settings)

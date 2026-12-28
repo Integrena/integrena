@@ -57,7 +57,12 @@ async def list_workflow_catalog(
         connections = tuple(await runtime.connection_repo.list_connections())
         entities = tuple(await runtime.connection_repo.list_all_entities())
     use_case = ListWorkflowCatalogUseCase(
-        workflow_ops=require_workflow_ops(runtime),
+        workflow_ops=(
+            runtime.workflow_ops
+            if runtime.workflow_index is not None
+            else require_workflow_ops(runtime)
+        ),
+        workflow_index=runtime.workflow_index,
         catalog=bundle.workflow_catalog,
         default_connection_sync_workflow_name=bundle.default_connection_sync_workflow_name,
         connections=connections,

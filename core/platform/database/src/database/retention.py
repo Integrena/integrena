@@ -85,6 +85,12 @@ DEFAULT_PLATFORM_RETENTION_POLICIES: tuple[RetentionPolicy, ...] = (
         retention_days=30,
         terminal_where_sql="is_terminal = true",
     ),
+    RetentionPolicy(
+        table_name="workflow_executions_index",
+        timestamp_column="synced_at_utc",
+        retention_days=90,
+        terminal_where_sql="status <> 'RUNNING'",
+    ),
 )
 
 

@@ -60,6 +60,7 @@ from secret_store import SecretProviderPort
 from security import SsrfPolicy
 from seedwork import DomainError, JsonDict, Result
 from storage import ObjectStoragePort
+from temporal.index import WorkflowIndexReadPort
 from webhooks import (
     WebhookEndpointRepositoryPort,
     WebhookIngressDirectoryPort,
@@ -191,6 +192,7 @@ class ApiRuntime(ApiHostServices):
     replay_coordinator: ReplayCoordinatorPort | None = None
     workflow_query: TemporalWorkflowQueryPort | None = None
     workflow_ops: WorkflowOperationsPort | None = None
+    workflow_index: WorkflowIndexReadPort | None = None
     notification_inbox: NotificationInboxPort | None = None
     notification_admin: NotificationAdminPort | None = None
     notification_prefs: NotificationPreferencePort | None = None

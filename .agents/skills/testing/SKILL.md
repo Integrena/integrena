@@ -24,6 +24,7 @@ All global laws in `.agents/AGENTS.md` apply automatically. Tests are first-clas
 5. **Layer 5 — Scale, Outage Burst & Frontend Behavior Verification:**
    - Run `apps/gridtwin/src/gridtwin/benchmarks` proving 10M-meter / 1B-interval throughput (`< 2 GB` RAM/pod) and `< 5s` Outage Burst SLA during simultaneous historical backfill.
    - Test React UI user-visible flows, form validation, error states, and capability gating in `vitest` using Testing Library accessible queries (`getByRole`, `getByLabelText`) — never brittle CSS selectors.
+   - Align per-phase negative/failure tests (`R-*`, `K-*`, `P-*`, `S-*`, `T-*`, `A-*`, `E-*`, `O-*`) with the `reliability-engineer` playbook, which owns live all-use-case GridTwin E2E runs, mid-flight chaos kill-switches, `EXPLAIN (ANALYZE, BUFFERS)` plan checks, and soak/stress certification.
 
 ## Strict Test Architecture & Anti-GOD-Test Rules
 

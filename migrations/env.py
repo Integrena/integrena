@@ -21,7 +21,8 @@ import entity_map.models  # noqa: F401  # Registers global_entity_map on Base.me
 import notification.models  # noqa: F401  # Registers 7 platform Notification tables on Base.metadata
 import policies.models  # noqa: F401  # Registers generic platform policies table on Base.metadata
 import replay.models  # noqa: F401  # Registers replay_ledger on Base.metadata
-import strace.models  # noqa: F401  # Registers trace_events on Base.metadata
+import strace.models  # noqa: F401  # Registers trace_events & trace_record_links on Base.metadata
+import temporal.index.models  # noqa: F401  # Registers workflow_executions/schedules_index on Base.metadata
 import webhooks.models  # noqa: F401  # Registers webhook_endpoints & routes on Base.metadata
 from database.base import Base
 from database.utils import is_postgres_dsn, normalize_to_asyncpg

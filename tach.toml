@@ -477,6 +477,79 @@ path = "temporal.inspector"
 depends_on = ["seedwork", "security", "temporal.contracts"]
 
 [[modules]]
+path = "temporal.index.ports"
+depends_on = ["seedwork", "temporal.inspector"]
+
+[[modules]]
+path = "temporal.index.models"
+depends_on = ["database"]
+
+[[modules]]
+path = "temporal.index._mappers"
+depends_on = [
+    "temporal.index.models",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index._queries"
+depends_on = [
+    "temporal.index._mappers",
+    "temporal.index.models",
+    "temporal.index.ports",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index.repository"
+depends_on = [
+    "security",
+    "seedwork",
+    "temporal.index._mappers",
+    "temporal.index._queries",
+    "temporal.index.models",
+    "temporal.index.ports",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index.provider_repository"
+depends_on = [
+    "database",
+    "seedwork",
+    "temporal.index.ports",
+    "temporal.index.repository",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index.syncer"
+depends_on = [
+    "security",
+    "seedwork",
+    "temporal.index.ports",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index.testing"
+depends_on = [
+    "seedwork",
+    "temporal.index.ports",
+    "temporal.inspector",
+]
+
+[[modules]]
+path = "temporal.index"
+depends_on = [
+    "temporal.index.models",
+    "temporal.index.ports",
+    "temporal.index.provider_repository",
+    "temporal.index.repository",
+    "temporal.index.syncer",
+]
+
+[[modules]]
 path = "temporal"
 depends_on = [
     "seedwork",
@@ -2460,6 +2533,7 @@ depends_on = [
     "authz",
     "database",
     "temporal",
+    "temporal.index",
     "replay",
     "notification",
     "notification.facade",
@@ -2493,6 +2567,7 @@ depends_on = [
     "observability",
     "pubsub",
     "temporal",
+    "temporal.index",
     "notification",
     "notification.facade",
     "notification.temporal.trigger",

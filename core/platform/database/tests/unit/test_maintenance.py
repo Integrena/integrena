@@ -13,6 +13,7 @@ from sqlalchemy.sql.elements import TextClause
 
 from database import (
     DEFAULT_PARTITIONED_TABLES,
+    DEFAULT_PLATFORM_RETENTION_POLICIES,
     MAX_PG_IDENTIFIER_LENGTH,
     AsyncSqlExecutorPort,
     DatabaseConfigurationError,
@@ -81,7 +82,9 @@ async def test_run_database_maintenance_executes_partitions_with_retention() -> 
     assert [r.parent_table for r in report.partition_reports] == [
         spec.table_name for spec in DEFAULT_PARTITIONED_TABLES
     ]
-    assert len(report.retention_summaries) == 4
+    assert [r.table_name for r in report.retention_summaries] == [
+        p.table_name for p in DEFAULT_PLATFORM_RETENTION_POLICIES
+    ]
     assert any(
         'BEFORE TRUNCATE ON "public"."audit_log_p202612"' in sql
         for sql in provider.session_obj.executed_sql
