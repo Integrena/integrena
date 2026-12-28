@@ -21,11 +21,13 @@ from energy.domain.models import (
     MeterHesBindingRepositoryPort,
 )
 from energy.use_cases.bulk_ami_extract.activities.manifest_store import (
+    build_vendor_shards,
     load_input_serials,
     manifest_uri_for,
     parse_aware_iso_utc,
     parse_serial_list_bytes,
     persist_endpoint_manifests,
+    persist_slice_plan_manifest,
     split_time_windows,
     unmapped_uri_for,
 )
@@ -33,7 +35,6 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     MdmExtractWorkflowInput,
     MultiHesSlicePlanDto,
     PlannedSliceDto,
-    VendorSliceGroupDto,
 )
 from seedwork import NotFoundError, generate_id
 from storage import ObjectStoragePort
@@ -110,14 +111,22 @@ async def _rebuild_existing_plan(
         if unmapped_blob.is_err:
             raise_temporal_for_domain_error(unmapped_blob.unwrap_err())
         unmapped_count = len(parse_serial_list_bytes(unmapped_blob.unwrap()))
+    slice_manifest_uri = (
+        await persist_slice_plan_manifest(
+            object_storage=object_storage,
+            job_id=existing_job.id,
+            vendor_slices_map=vendor_map,
+        )
+        if vendor_map
+        else None
+    )
     return MultiHesSlicePlanDto(
         job_id=existing_job.id,
         correlation_id=clean_corr,
-        vendor_groups=[
-            VendorSliceGroupDto(hes_vendor=v, slices=s) for v, s in sorted(vendor_map.items())
-        ],
         unmapped_meter_count=unmapped_count,
         unmapped_meter_serials_uri=unmapped_uri,
+        slice_manifest_uri=slice_manifest_uri,
+        vendor_shards=build_vendor_shards(vendor_map),
     )
 
 
@@ -252,16 +261,22 @@ async def plan_hes_slices(
                 )
             )
 
-    vendor_groups = [
-        VendorSliceGroupDto(hes_vendor=vendor, slices=slices)
-        for vendor, slices in sorted(vendor_slices_map.items())
-    ]
+    slice_manifest_uri = (
+        await persist_slice_plan_manifest(
+            object_storage=object_storage,
+            job_id=job_id,
+            vendor_slices_map=vendor_slices_map,
+        )
+        if vendor_slices_map
+        else None
+    )
     plan = MultiHesSlicePlanDto(
         job_id=job_id,
         correlation_id=clean_corr,
-        vendor_groups=vendor_groups,
         unmapped_meter_count=len(unmapped),
         unmapped_meter_serials_uri=unmapped_uri,
+        slice_manifest_uri=slice_manifest_uri,
+        vendor_shards=build_vendor_shards(vendor_slices_map),
     )
 
     size_res = validate_temporal_payload_size(plan)
@@ -297,7 +312,7 @@ async def plan_hes_slices(
         job_id=job_id,
         correlation_id=clean_corr,
         requested_by_system=requested_by_system,
-        vendor_count=len(vendor_groups),
+        vendor_count=len(vendor_slices_map),
         slice_count=len(domain_slices),
         unmapped_count=len(unmapped),
     )

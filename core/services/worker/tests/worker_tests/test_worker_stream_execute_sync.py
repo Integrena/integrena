@@ -235,6 +235,7 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             "energy.finalize_disconnect_batch",
             "energy.finalize_extraction_job",
             "energy.init_disconnect_batch",
+            "energy.load_hes_extract_slice_shard",
             "energy.plan_disconnect_dispatch",
             "energy.process_disconnect_signals_batch",
             "energy.profile_read.execute_profile_chunk",
@@ -255,6 +256,7 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
         assert egress_names == [
             "energy.dispatch_hes_command_chunk",
             "energy.dispatch_hes_extract_slice",
+            "energy.execute_connection_entity_sync",
             "energy.profile_read.execute_profile_chunk",
         ]
     finally:
@@ -295,15 +297,7 @@ async def test_run_stream_consumer_loop_recovers_after_transient_error() -> None
     shutdown = asyncio.Event()
     fatal: list[BaseException] = []
     consumer = _FakeBatchConsumer(
-        [
-            Result.fail(
-                ValidationError(
-                    code="KAFKA_CONSUME_FAILED",
-                    message="transient broker hiccup",
-                )
-            ),
-            Result.ok(3),
-        ],
+        [Result.fail(ValidationError(code="KAFKA_CONSUME_FAILED", message="hiccup")), Result.ok(3)],
         on_drained=shutdown.set,
     )
 

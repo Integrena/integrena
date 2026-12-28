@@ -2173,6 +2173,10 @@ path = "energy.use_cases.bulk_ami_extract.contracts"
 depends_on = ["seedwork", "energy.domain.models"]
 
 [[modules]]
+path = "energy.use_cases.bulk_ami_extract._child_tracker"
+depends_on = ["energy.use_cases.bulk_ami_extract.contracts"]
+
+[[modules]]
 path = "energy.use_cases.bulk_ami_extract.child_workflow"
 depends_on = [
     "temporal.contracts",
@@ -2181,6 +2185,7 @@ depends_on = [
     "temporal.registry",
     "energy.domain.models",
     "energy.use_cases.bulk_ami_extract.contracts",
+    "energy.use_cases.bulk_ami_extract._child_tracker",
 ]
 
 [[modules]]

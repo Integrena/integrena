@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 
 from temporalio import activity
 
@@ -21,6 +21,7 @@ from energy.domain.models import (
 )
 from energy.domain.vee.schemas import MAX_UNCOMPRESSED_TABLE_BYTES
 from energy.use_cases.bulk_ami_extract.activities.manifest_store import (
+    load_slice_plan_shard,
     parse_aware_iso_utc,
     parse_serial_list_bytes,
 )
@@ -34,13 +35,15 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     DispatchSliceRequestDto,
     DispatchSliceResultDto,
     FinalizeExtractJobRequestDto,
+    LoadSliceShardRequestDto,
     MdmExtractWorkflowInput,
     MultiHesSlicePlanDto,
+    PlannedSliceDto,
     SliceDeliverRequestDto,
     SliceDeliverResultDto,
     resolve_extraction_job_status,
 )
-from seedwork import ConflictError
+from seedwork import ConflictError, utc_now
 from storage import ObjectStoragePort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
@@ -79,7 +82,7 @@ class MdmExtractActivities:
             if not normalized:
                 raise ValueError("allowed_mdm_systems must contain at least one non-blank name.")
             self._allowed_mdm_systems = normalized
-        self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
+        self._clock: Callable[[], datetime] = clock or utc_now
 
     @activity_tier(ActivityQueueTarget.DEFAULT)
     @activity.defn(name="energy.resolve_and_plan_hes_slices")
@@ -94,6 +97,20 @@ class MdmExtractActivities:
             mdm_registry=self._mdm_registry,
             allowed_mdm_systems=self._allowed_mdm_systems,
             clock=self._clock,
+        )
+
+    @activity_tier(ActivityQueueTarget.DEFAULT)
+    @activity.defn(name="energy.load_hes_extract_slice_shard")
+    async def load_hes_extract_slice_shard(
+        self, req: LoadSliceShardRequestDto
+    ) -> list[PlannedSliceDto]:
+        """Load one bounded PlannedSliceDto shard from an S3 Claim-Check slice plan manifest."""
+        return await load_slice_plan_shard(
+            object_storage=self._object_storage,
+            manifest_uri=req.manifest_uri,
+            hes_vendor=req.hes_vendor,
+            start_index=req.start_index,
+            slice_count=req.slice_count,
         )
 
     @activity_tier(ActivityQueueTarget.EGRESS)
