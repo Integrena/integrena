@@ -6,7 +6,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
 
-from audit import RawEventAuditRepositoryPort
+from audit import RawEventAuditQueryPort, RawEventAuditRepositoryPort
 from config import RuntimeSettings
 from connections import ConnectionRepositoryPort
 from correlation import CorrelationRepositoryPort
@@ -38,7 +38,7 @@ from http_api.ports import (
     WorkflowOperationsPort,
 )
 from policies import PolicyRepositoryPort
-from replay import ReplayStage, StageReplayProcessorPort
+from replay import RawEventReplayDispatcherPort, ReplayStage, StageReplayProcessorPort
 from storage import ObjectStoragePort
 
 _EMPTY_MODULE_STATE: Mapping[str, object] = MappingProxyType({})
@@ -59,6 +59,8 @@ class ApiHostContext:
     connection_repo: ConnectionRepositoryPort | None = None
     correlation_repo: CorrelationRepositoryPort | None = None
     raw_event_repo: RawEventAuditRepositoryPort | None = None
+    raw_event_query: RawEventAuditQueryPort | None = None
+    raw_event_replayer: RawEventReplayDispatcherPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
 
 

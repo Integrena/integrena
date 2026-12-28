@@ -16,12 +16,13 @@ class ConnectionProtocol(StrEnum):
 
 
 class ReplayKind(StrEnum):
-    """Supported 4-stage pipeline replay execution modes across Stages 0-3."""
+    """Supported pipeline replay execution modes across Ingress, Quarantine, and Egress."""
 
     SLICE_REPLAY = "SLICE_REPLAY"
     BRONZE_REPLAY = "BRONZE_REPLAY"
     QUARANTINE_REPROCESS = "QUARANTINE_REPROCESS"
     DELIVERY_REPLAY = "DELIVERY_REPLAY"
+    RAW_EVENT_REPLAY = "RAW_EVENT_REPLAY"
 
 
 __all__ = [

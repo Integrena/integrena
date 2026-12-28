@@ -1,5 +1,11 @@
 """Layer-1 application use cases and co-located CQRS commands/queries for Operations Cockpit."""
 
+from api.application.bulk_replay import (
+    AuditedBulkReplayOutcomeDto,
+    ExecuteBulkReplayCommand,
+    ExecuteBulkReplayUseCase,
+    PreviewBulkReplayUseCase,
+)
 from api.application.connections import (
     ActiveConnectionSummaryDto,
     ConnectionDetailDto,
@@ -137,6 +143,7 @@ __all__ = [
     "AcknowledgeNotificationUseCase",
     "AcknowledgeOperatorNotificationCommand",
     "ActiveConnectionSummaryDto",
+    "AuditedBulkReplayOutcomeDto",
     "AuditedReplayOutcomeDto",
     "AuditedWorkflowActionDto",
     "CancelWorkflowCommand",
@@ -161,6 +168,8 @@ __all__ = [
     "DiscoveredEntitySelectionDto",
     "EntityInboundEventsPageDto",
     "EntityStopScope",
+    "ExecuteBulkReplayCommand",
+    "ExecuteBulkReplayUseCase",
     "ExecuteReplayCommand",
     "ExecuteReplayUseCase",
     "GetConnectionDetailUseCase",
@@ -204,6 +213,7 @@ __all__ = [
     "MarkOperatorNotificationReadCommand",
     "PauseScheduleCommand",
     "PauseScheduleUseCase",
+    "PreviewBulkReplayUseCase",
     "PreviewReplayUseCase",
     "ReceiveIngressWebhookCommand",
     "ReceiveIngressWebhookUseCase",

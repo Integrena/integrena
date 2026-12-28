@@ -1,4 +1,4 @@
-"""Unit tests for idempotent, reason-audited 4-stage UniversalReplayCoordinator & mappers."""
+"""Unit tests for idempotent, reason-audited universal UniversalReplayCoordinator & mappers."""
 
 from __future__ import annotations
 
@@ -93,7 +93,9 @@ class _StubStageProcessor(StageReplayProcessorPort):
         actor: str,
         reason: str,
         modified_payload: JsonDict | None = None,
+        replay_id: str | None = None,
     ) -> Result[bool, DomainError]:
+        _ = replay_id
         self.call_count += 1
         self.last_trace_id = new_trace_id
         self.last_actor = actor
@@ -113,13 +115,13 @@ class _StubStageProcessor(StageReplayProcessorPort):
 async def test_replay_coordinator_executes_once_per_idempotency_key() -> None:
     ledger = _InMemoryReplayLedger()
     coordinator = UniversalReplayCoordinator(ledger)
-    processor = _StubStageProcessor(ReplayStage.STAGE_2_QUARANTINE)
+    processor = _StubStageProcessor(ReplayStage.QUARANTINE)
     coordinator.register_processor(processor)
 
     preview_res = await coordinator.preview(
         ReplayPreviewRequestDTO(
             target_id="ig_bat_92",
-            target_stage=ReplayStage.STAGE_2_QUARANTINE,
+            target_stage=ReplayStage.QUARANTINE,
         )
     )
     assert preview_res.is_ok
@@ -127,7 +129,7 @@ async def test_replay_coordinator_executes_once_per_idempotency_key() -> None:
 
     cmd = ExecuteReplayCommandDTO(
         target_id="ig_bat_92",
-        target_stage=ReplayStage.STAGE_2_QUARANTINE,
+        target_stage=ReplayStage.QUARANTINE,
         actor="ops.engineer@utility.com",
         reason="MeterAsset synced from CIS",
         idempotency_key="rpl-idem-92",
@@ -145,12 +147,12 @@ async def test_replay_coordinator_executes_once_per_idempotency_key() -> None:
 async def test_replay_coordinator_rejects_idempotency_key_conflict() -> None:
     ledger = _InMemoryReplayLedger()
     coordinator = UniversalReplayCoordinator(ledger)
-    coordinator.register_processor(_StubStageProcessor(ReplayStage.STAGE_2_QUARANTINE))
+    coordinator.register_processor(_StubStageProcessor(ReplayStage.QUARANTINE))
 
     first = await coordinator.execute(
         ExecuteReplayCommandDTO(
             target_id="ig_bat_92",
-            target_stage=ReplayStage.STAGE_2_QUARANTINE,
+            target_stage=ReplayStage.QUARANTINE,
             actor="ops@utility.com",
             reason="Initial replay",
             idempotency_key="rpl-shared-key",
@@ -161,7 +163,7 @@ async def test_replay_coordinator_rejects_idempotency_key_conflict() -> None:
     conflict = await coordinator.execute(
         ExecuteReplayCommandDTO(
             target_id="ig_bat_99",
-            target_stage=ReplayStage.STAGE_2_QUARANTINE,
+            target_stage=ReplayStage.QUARANTINE,
             actor="ops@utility.com",
             reason="Different target with same key",
             idempotency_key="rpl-shared-key",
@@ -177,7 +179,7 @@ async def test_replay_coordinator_rejects_blank_reason() -> None:
     res = await coordinator.execute(
         ExecuteReplayCommandDTO(
             target_id="ig_bat_1",
-            target_stage=ReplayStage.STAGE_0_SOURCE_REFETCH,
+            target_stage=ReplayStage.INGRESS,
             actor="ops@utility.com",
             reason="   ",
             idempotency_key="idem-blank",
@@ -194,7 +196,7 @@ async def test_replay_coordinator_fails_on_unregistered_stage() -> None:
         await coordinator.preview(
             ReplayPreviewRequestDTO(
                 target_id="ig_bat_1",
-                target_stage=ReplayStage.STAGE_0_SOURCE_REFETCH,
+                target_stage=ReplayStage.INGRESS,
             )
         )
     ).unwrap_err().code == "UNSUPPORTED_REPLAY_STAGE"
@@ -202,7 +204,7 @@ async def test_replay_coordinator_fails_on_unregistered_stage() -> None:
         await coordinator.execute(
             ExecuteReplayCommandDTO(
                 target_id="ig_bat_1",
-                target_stage=ReplayStage.STAGE_0_SOURCE_REFETCH,
+                target_stage=ReplayStage.INGRESS,
                 actor="ops@utility.com",
                 reason="Refetch",
                 idempotency_key="idem-1",
@@ -215,13 +217,11 @@ async def test_replay_coordinator_fails_on_unregistered_stage() -> None:
 async def test_replay_coordinator_marks_failed_status_on_processor_error() -> None:
     ledger = _InMemoryReplayLedger()
     coordinator = UniversalReplayCoordinator(ledger)
-    coordinator.register_processor(
-        _StubStageProcessor(ReplayStage.STAGE_3_SILVER_EGRESS, should_fail=True)
-    )
+    coordinator.register_processor(_StubStageProcessor(ReplayStage.EGRESS, should_fail=True))
     exec_res = await coordinator.execute(
         ExecuteReplayCommandDTO(
             target_id="ig_bat_77",
-            target_stage=ReplayStage.STAGE_3_SILVER_EGRESS,
+            target_stage=ReplayStage.EGRESS,
             actor="ops@utility.com",
             reason="Retry SAP outage",
             idempotency_key="idem-77",
@@ -240,7 +240,7 @@ def test_replay_ledger_mapper_round_trips_all_fields() -> None:
         idempotency_key="idem-1",
         target_type=ReplayTargetType.METER,
         target_id="MTR-100",
-        target_stage=ReplayStage.STAGE_1_BRONZE_RAW,
+        target_stage=ReplayStage.INGRESS,
         trace_id="ig_trc_2",
         parent_trace_id="ig_trc_1",
         original_trace_id="ig_trc_1",
@@ -281,24 +281,24 @@ class _RacingReplayLedger(_InMemoryReplayLedger):
 async def test_replay_coordinator_resolves_concurrent_insert_race_idempotently() -> None:
     cmd = ExecuteReplayCommandDTO(
         target_id="ig_bat_race",
-        target_stage=ReplayStage.STAGE_2_QUARANTINE,
+        target_stage=ReplayStage.QUARANTINE,
         actor="ops@utility.com",
         reason="Concurrent retry",
         idempotency_key="idem-race-1",
     )
     winning_coordinator = UniversalReplayCoordinator(_InMemoryReplayLedger())
-    winning_coordinator.register_processor(_StubStageProcessor(ReplayStage.STAGE_2_QUARANTINE))
+    winning_coordinator.register_processor(_StubStageProcessor(ReplayStage.QUARANTINE))
     winner_res = (await winning_coordinator.execute(cmd)).unwrap()
 
     seed_ledger = _InMemoryReplayLedger()
     seed_coord = UniversalReplayCoordinator(seed_ledger)
-    seed_coord.register_processor(_StubStageProcessor(ReplayStage.STAGE_2_QUARANTINE))
+    seed_coord.register_processor(_StubStageProcessor(ReplayStage.QUARANTINE))
     await seed_coord.execute(cmd)
     stored_winner = await seed_ledger.get_by_idempotency_key("idem-race-1")
     assert stored_winner is not None and winner_res.target_id == "ig_bat_race"
 
     racing_coord = UniversalReplayCoordinator(_RacingReplayLedger(stored_winner))
-    racing_proc = _StubStageProcessor(ReplayStage.STAGE_2_QUARANTINE)
+    racing_proc = _StubStageProcessor(ReplayStage.QUARANTINE)
     racing_coord.register_processor(racing_proc)
 
     raced = await racing_coord.execute(cmd)
@@ -310,6 +310,6 @@ async def test_replay_coordinator_resolves_concurrent_insert_race_idempotently()
 @pytest.mark.unit
 def test_replay_coordinator_rejects_duplicate_stage_registration() -> None:
     coordinator = UniversalReplayCoordinator(_InMemoryReplayLedger())
-    coordinator.register_processor(_StubStageProcessor(ReplayStage.STAGE_3_SILVER_EGRESS))
+    coordinator.register_processor(_StubStageProcessor(ReplayStage.EGRESS))
     with pytest.raises(ValueError, match="Duplicate replay processor registration"):
-        coordinator.register_processor(_StubStageProcessor(ReplayStage.STAGE_3_SILVER_EGRESS))
+        coordinator.register_processor(_StubStageProcessor(ReplayStage.EGRESS))

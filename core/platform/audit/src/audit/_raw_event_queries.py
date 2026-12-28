@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, desc, func, or_, select
+from sqlalchemy import ColumnElement, and_, asc, desc, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit.domain import RawEventAudit, RawEventStatus
@@ -108,6 +109,49 @@ async def count_raw_events_by_source_scopes(
     return int((await session.execute(stmt)).scalar_one() or 0)
 
 
+async def list_raw_events_for_replay_filter(
+    session: AsyncSession,
+    *,
+    source_system: str | None = None,
+    event_type: str | None = None,
+    statuses: Sequence[RawEventStatus] = (RawEventStatus.QUARANTINED, RawEventStatus.FAILED),
+    quarantine_reason_code: str | None = None,
+    from_utc: datetime | None = None,
+    to_utc: datetime | None = None,
+    limit: int = 500,
+) -> tuple[list[RawEventAuditRecord], int]:
+    """List raw_event_audit rows matching a bounded bulk replay filter in chronological order."""
+    predicates: list[ColumnElement[bool]] = []
+    if statuses:
+        predicates.append(RawEventAuditRecord.status.in_([s.value for s in statuses]))
+    if source_system and source_system.strip():
+        predicates.append(RawEventAuditRecord.source_system == source_system.strip())
+    if event_type and event_type.strip():
+        predicates.append(func.lower(RawEventAuditRecord.event_type) == event_type.strip().lower())
+    if quarantine_reason_code and quarantine_reason_code.strip():
+        predicates.append(
+            RawEventAuditRecord.quarantine_reason_code == quarantine_reason_code.strip()
+        )
+    if from_utc is not None:
+        predicates.append(RawEventAuditRecord.received_at_utc >= from_utc)
+    if to_utc is not None:
+        predicates.append(RawEventAuditRecord.received_at_utc <= to_utc)
+
+    safe_limit = max(1, min(limit, 1_000))
+    count_stmt = select(func.count()).select_from(RawEventAuditRecord).where(*predicates)
+    total = int((await session.execute(count_stmt)).scalar_one() or 0)
+    if total == 0:
+        return ([], 0)
+    stmt = (
+        select(RawEventAuditRecord)
+        .where(*predicates)
+        .order_by(asc(RawEventAuditRecord.received_at_utc), asc(RawEventAuditRecord.id))
+        .limit(safe_limit)
+    )
+    rows = list((await session.execute(stmt)).scalars().all())
+    return (rows, total)
+
+
 async def save_raw_events_batch(
     session: AsyncSession,
     events: Sequence[RawEventAudit],
@@ -176,5 +220,6 @@ __all__ = [
     "build_source_scope_predicate",
     "count_raw_events_by_source_scopes",
     "list_raw_events_by_source_scopes",
+    "list_raw_events_for_replay_filter",
     "save_raw_events_batch",
 ]

@@ -1,4 +1,4 @@
-"""Application use cases for Dry-Run Replay Preview Diff and Audited 4-Stage Pipeline Replay."""
+"""Application use cases for Dry-Run Replay Preview Diff and Audited Universal Pipeline Replay."""
 
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ logger = structlog.get_logger(__name__)
 
 @dataclass(frozen=True)
 class ExecuteReplayCommand:
-    """Co-located CQRS command for audited 4-stage pipeline replay."""
+    """Co-located CQRS command for audited universal pipeline replay."""
 
     target_id: str
     target_stage: ReplayStage
@@ -61,7 +61,7 @@ class AuditedReplayOutcomeDto:
 
 
 class PreviewReplayUseCase:
-    """Read-only Dry-Run Preview Diff across Bronze, Quarantine, or Silver stages."""
+    """Read-only Dry-Run Preview Diff across INGRESS, QUARANTINE, and EGRESS checkpoints."""
 
     def __init__(self, *, replay_coordinator: ReplayCoordinatorPort | None) -> None:
         self._replay_coordinator = replay_coordinator
@@ -81,7 +81,7 @@ class PreviewReplayUseCase:
 
 
 class ExecuteReplayUseCase:
-    """Executes an audited 4-stage pipeline replay with fail-closed audit intent persisted first."""
+    """Executes an audited universal pipeline replay with fail-closed audit intent persisted first."""
 
     def __init__(
         self,

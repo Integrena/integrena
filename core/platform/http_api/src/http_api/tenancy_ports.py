@@ -48,6 +48,7 @@ class ApiTenancyBundle:
     webhook_directory: WebhookIngressDirectoryPort
     secret_provider: SecretProviderPort | None = None
     ingress_tenant_binder: Callable[[str, str], AbstractContextManager[None]] | None = None
+    active_tenant_scope: Callable[[], tuple[str, str] | None] | None = None
     temporal_client_interceptors: tuple[ClientInterceptor, ...] = ()
     oauth2_db_provider: SessionProviderPort | None = None
     closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()

@@ -143,7 +143,7 @@ def test_platform_endpoints_fail_closed_503_when_adapters_unconfigured() -> None
         client.post(
             "/api/v1/replay/preview",
             headers=admin_hdr,
-            json={"target_stage": "STAGE_1_BRONZE_RAW", "target_id": "ig_bat_clean"},
+            json={"target_stage": "INGRESS", "target_id": "ig_bat_clean"},
         ).status_code
         == 503
     )

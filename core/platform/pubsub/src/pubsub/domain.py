@@ -25,6 +25,8 @@ KAFKA_WIRE_FRAMING_HEADROOM_BYTES = 64 * 1024  # 64 KiB headroom for keys, heade
 KAFKA_TENANT_ID_HEADER = "x-integrena-tenant-id"
 KAFKA_APP_SLUG_HEADER = "x-integrena-app-slug"
 KAFKA_TRACE_ID_HEADER = "x-integrena-trace-id"
+KAFKA_PARENT_TRACE_ID_HEADER = "x-integrena-parent-trace-id"
+KAFKA_REPLAY_ID_HEADER = "x-integrena-replay-id"
 KAFKA_ENDPOINT_SLUG_HEADER = "x-integrena-endpoint-slug"
 
 _RESERVED_CANONICAL_HEADERS: frozenset[str] = frozenset(

@@ -252,7 +252,7 @@ class ReplayDeliveryUseCase:
         replay_res = await self._replay_coordinator.execute(
             ExecuteReplayCommandDTO(
                 target_id=entry.id,
-                target_stage=ReplayStage.STAGE_3_SILVER_EGRESS,
+                target_stage=ReplayStage.EGRESS,
                 target_type=ReplayTargetType.RECORD,
                 actor=cmd.actor_subject,
                 reason=cmd.reason.strip(),

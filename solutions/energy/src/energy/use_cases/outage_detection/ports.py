@@ -4,11 +4,10 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from connectors.apps.oms.client import OMS_TARGET_SYSTEM
 from connectors.runtime.outbound import OutageAlertReceipt
 from energy.domain.models import MeterEvent
 from seedwork import DomainError, Result
-
-OMS_TARGET_SYSTEM = "oms"
 
 
 class OmsPublisherPort(Protocol):

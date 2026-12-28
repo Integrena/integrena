@@ -108,10 +108,9 @@ export const DiagnosisSeverity = {
 export type DiagnosisSeverityValue = (typeof DiagnosisSeverity)[keyof typeof DiagnosisSeverity];
 
 export const ReplayStage = {
-  STAGE_0_SOURCE_REFETCH: 'STAGE_0_SOURCE_REFETCH',
-  STAGE_1_BRONZE_RAW: 'STAGE_1_BRONZE_RAW',
-  STAGE_2_QUARANTINE: 'STAGE_2_QUARANTINE',
-  STAGE_3_SILVER_EGRESS: 'STAGE_3_SILVER_EGRESS',
+  INGRESS: 'INGRESS',
+  QUARANTINE: 'QUARANTINE',
+  EGRESS: 'EGRESS',
 } as const;
 
 export type ReplayStageValue = (typeof ReplayStage)[keyof typeof ReplayStage];
@@ -121,6 +120,8 @@ export const ReplayTargetType = {
   SLICE: 'SLICE',
   METER: 'METER',
   RECORD: 'RECORD',
+  RAW_EVENT: 'RAW_EVENT',
+  BULK_FILTER: 'BULK_FILTER',
 } as const;
 
 export type ReplayTargetTypeValue = (typeof ReplayTargetType)[keyof typeof ReplayTargetType];

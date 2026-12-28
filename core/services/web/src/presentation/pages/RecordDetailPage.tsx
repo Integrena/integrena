@@ -195,7 +195,7 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
                 setReplaySeed({
                   targetId: dlv.id,
                   targetType: ReplayTargetType.RECORD,
-                  targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
+                  targetStage: ReplayStage.EGRESS,
                   correlationId: dlv.correlationId ?? primaryTrace?.correlationId ?? null,
                   originalTraceId: primaryTrace?.traceId ?? null,
                 });

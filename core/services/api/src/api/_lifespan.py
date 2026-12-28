@@ -14,6 +14,7 @@ from api.adapters import (
     DatabaseProviderReplayLedgerAdapter,
     DeclarativePipelineCatalogAdapter,
     KafkaDataWebhookIngressAdapter,
+    KafkaRawEventReplayDispatcher,
     RepositoryConnectionHealthAdapter,
     SqlAlchemyPlatformOpsStore,
     TemporalOpsAdapter,
@@ -221,6 +222,21 @@ def build_production_lifespan(
                 workflow_index=workflow_index_repo,
             )
             data_webhook_ingress = KafkaDataWebhookIngressAdapter.from_settings(resolved)
+            raw_event_replayer = (
+                KafkaRawEventReplayDispatcher(
+                    publisher=data_webhook_ingress.publisher,
+                    object_storage=object_storage,
+                    webhook_endpoint_repo=webhook_endpoint_repo,
+                    connection_repo=connection_repo,
+                    default_app_slug=resolved.mt_app_slug,
+                    require_tenant_id=resolved.tenancy_mode is TenancyMode.MULTI_TENANT,
+                    tenant_scope_resolver=(
+                        tenancy_bundle.active_tenant_scope if tenancy_bundle is not None else None
+                    ),
+                )
+                if data_webhook_ingress is not None
+                else None
+            )
             resolved_db = db_provider
 
             def _make_notification_uow() -> SqlAlchemyNotificationUnitOfWork:
@@ -248,6 +264,8 @@ def build_production_lifespan(
                 connection_repo=connection_repo,
                 correlation_repo=correlation_repo,
                 raw_event_repo=raw_event_repo,
+                raw_event_query=raw_event_repo,
+                raw_event_replayer=raw_event_replayer,
                 policy_repo=policy_repo,
             )
             built_extensions: list[tuple[str, ApiModuleExtensions]] = []
@@ -269,9 +287,8 @@ def build_production_lifespan(
             )
             module_extensions = compose_api_module_extensions(built_extensions)
 
-            replay_coordinator = UniversalReplayCoordinator(
-                DatabaseProviderReplayLedgerAdapter(db_provider=db_provider)
-            )
+            replay_ledger_repo = DatabaseProviderReplayLedgerAdapter(db_provider=db_provider)
+            replay_coordinator = UniversalReplayCoordinator(replay_ledger_repo)
             for mod_processor in module_extensions.replay_processors:
                 replay_coordinator.register_processor(mod_processor)
             pipeline_catalog = DeclarativePipelineCatalogAdapter(
@@ -302,6 +319,8 @@ def build_production_lifespan(
                 platform_ops_store=platform_ops_store,
                 object_storage=object_storage,
                 replay_coordinator=replay_coordinator,
+                replay_ledger_repo=replay_ledger_repo,
+                raw_event_replayer=raw_event_replayer,
                 workflow_query=temporal_ops,
                 workflow_ops=temporal_ops,
                 workflow_index=workflow_index_repo,

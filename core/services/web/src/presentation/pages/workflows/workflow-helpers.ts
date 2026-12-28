@@ -95,7 +95,7 @@ export function resolveDefaultWorkflowReplaySeed(
     return {
       targetId: firstBatch.id,
       targetType: ReplayTargetType.BATCH,
-      targetStage: ReplayStage.STAGE_1_BRONZE_RAW,
+      targetStage: ReplayStage.INGRESS,
       ...baseMeta,
     };
   }
@@ -104,16 +104,18 @@ export function resolveDefaultWorkflowReplaySeed(
     return {
       targetId: firstDelivery.id,
       targetType: ReplayTargetType.RECORD,
-      targetStage: ReplayStage.STAGE_3_SILVER_EGRESS,
+      targetStage: ReplayStage.EGRESS,
       correlationId: firstDelivery.correlationId ?? baseMeta.correlationId,
       originalTraceId: firstDelivery.traceId ?? baseMeta.originalTraceId,
     };
   }
   if (detail.rawEvent) {
+    const isQuarantined =
+      detail.rawEvent.status === 'QUARANTINED' || detail.rawEvent.status === 'FAILED';
     return {
       targetId: detail.rawEvent.id,
-      targetType: ReplayTargetType.RECORD,
-      targetStage: ReplayStage.STAGE_1_BRONZE_RAW,
+      targetType: ReplayTargetType.RAW_EVENT,
+      targetStage: isQuarantined ? ReplayStage.QUARANTINE : ReplayStage.INGRESS,
       ...baseMeta,
     };
   }

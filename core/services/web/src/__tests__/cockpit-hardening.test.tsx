@@ -175,7 +175,7 @@ describe('Phase 4B Security, Race & Workbench Hardening', () => {
         seed={{
           targetId: 'ig_bat_01J9AMI0001',
           targetType: ReplayTargetType.BATCH,
-          targetStage: ReplayStage.STAGE_1_BRONZE_RAW,
+          targetStage: ReplayStage.INGRESS,
         }}
         onClose={vi.fn()}
       />,

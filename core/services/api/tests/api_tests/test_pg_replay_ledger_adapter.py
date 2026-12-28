@@ -31,7 +31,7 @@ async def test_database_provider_replay_ledger_adapter_lifecycle_pg(
             idempotency_key=idem_key,
             target_type=ReplayTargetType.BATCH,
             target_id=f"ig_bat_{tag}",
-            target_stage=ReplayStage.STAGE_1_BRONZE_RAW,
+            target_stage=ReplayStage.INGRESS,
             trace_id=f"trc-api-{tag}",
             parent_trace_id=f"trc-parent-{tag}",
             actor="usr_admin",

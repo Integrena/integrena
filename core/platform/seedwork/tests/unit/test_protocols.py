@@ -1,4 +1,4 @@
-"""Pure unit tests for seedwork wire-protocol and 4-stage replay enumerations."""
+"""Pure unit tests for seedwork wire-protocol and universal replay enumerations."""
 
 from __future__ import annotations
 
@@ -13,10 +13,11 @@ def test_connection_protocol_exposes_canonical_wire_protocols() -> None:
 
 
 @pytest.mark.unit
-def test_replay_kind_exposes_four_stage_replay_modes() -> None:
+def test_replay_kind_exposes_universal_replay_modes() -> None:
     assert {k.value for k in ReplayKind} == {
         "SLICE_REPLAY",
         "BRONZE_REPLAY",
+        "RAW_EVENT_REPLAY",
         "QUARANTINE_REPROCESS",
         "DELIVERY_REPLAY",
     }

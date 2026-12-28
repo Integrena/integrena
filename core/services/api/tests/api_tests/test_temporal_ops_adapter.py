@@ -96,7 +96,7 @@ async def test_temporal_ops_connect_failure_returns_unavailable() -> None:
         client_connector=_fail_connect,
     )
     res = await adapter.trigger_stage_replay(
-        replay_kind="STAGE_1_BRONZE_RAW",
+        replay_kind="BRONZE_REPLAY",
         target_id="ig_bat_1",
         correlation_id="corr-1",
         actor_subject="usr_admin",

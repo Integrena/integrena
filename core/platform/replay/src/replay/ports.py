@@ -6,6 +6,8 @@ from typing import Protocol
 
 from replay.domain.dtos import (
     ExecuteReplayCommandDTO,
+    RawEventReplayReceipt,
+    RawEventReplayRequest,
     ReplayAuditRecord,
     ReplayExecutionResultDTO,
     ReplayPreviewRequestDTO,
@@ -16,7 +18,7 @@ from seedwork import DomainError, JsonDict, Result
 
 
 class ReplayLedgerRepositoryPort(Protocol):
-    """Port for idempotent, reason-audited 4-stage replay ledger persistence."""
+    """Port for idempotent, reason-audited universal replay ledger persistence."""
 
     async def get_by_idempotency_key(self, idempotency_key: str) -> ReplayAuditRecord | None: ...
 
@@ -51,11 +53,20 @@ class StageReplayProcessorPort(Protocol):
         actor: str,
         reason: str,
         modified_payload: JsonDict | None = None,
+        replay_id: str | None = None,
     ) -> Result[bool, DomainError]: ...
 
 
+class RawEventReplayDispatcherPort(Protocol):
+    """Port re-injecting a captured RawEventAudit payload onto its native execution engine."""
+
+    async def replay_raw_event(
+        self, request: RawEventReplayRequest
+    ) -> Result[RawEventReplayReceipt, DomainError]: ...
+
+
 class ReplayCoordinatorPort(Protocol):
-    """Abstract port for previewing and initiating 4-stage pipeline replays."""
+    """Abstract port for previewing and initiating universal 3-checkpoint replays."""
 
     async def preview(
         self, request: ReplayPreviewRequestDTO

@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from audit._raw_event_queries import (
     count_raw_events_by_source_scopes,
     list_raw_events_by_source_scopes,
+    list_raw_events_for_replay_filter,
     save_raw_events_batch,
 )
 from audit.domain import (
@@ -495,6 +496,32 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
     ) -> int:
         return await count_raw_events_by_source_scopes(self._session, scopes, status=status)
 
+    async def list_for_replay_filter(
+        self,
+        *,
+        source_system: str | None = None,
+        event_type: str | None = None,
+        statuses: Sequence[RawEventStatus] = (
+            RawEventStatus.QUARANTINED,
+            RawEventStatus.FAILED,
+        ),
+        quarantine_reason_code: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 500,
+    ) -> tuple[tuple[RawEventAudit, ...], int]:
+        rows, total = await list_raw_events_for_replay_filter(
+            self._session,
+            source_system=source_system,
+            event_type=event_type,
+            statuses=statuses,
+            quarantine_reason_code=quarantine_reason_code,
+            from_utc=from_utc,
+            to_utc=to_utc,
+            limit=limit,
+        )
+        return (tuple(raw_event_audit_to_domain(row) for row in rows), total)
+
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None:
         clean = correlation_id.strip()
         if not clean:
@@ -652,6 +679,33 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
             lambda s: SqlAlchemyRawEventAuditRepository(s).count_by_source_scopes(
                 scopes,
                 status=status,
+            ),
+        )
+
+    async def list_for_replay_filter(
+        self,
+        *,
+        source_system: str | None = None,
+        event_type: str | None = None,
+        statuses: Sequence[RawEventStatus] = (
+            RawEventStatus.QUARANTINED,
+            RawEventStatus.FAILED,
+        ),
+        quarantine_reason_code: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 500,
+    ) -> tuple[tuple[RawEventAudit, ...], int]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyRawEventAuditRepository(s).list_for_replay_filter(
+                source_system=source_system,
+                event_type=event_type,
+                statuses=statuses,
+                quarantine_reason_code=quarantine_reason_code,
+                from_utc=from_utc,
+                to_utc=to_utc,
+                limit=limit,
             ),
         )
 

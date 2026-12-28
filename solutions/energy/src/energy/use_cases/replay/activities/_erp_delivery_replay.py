@@ -1,4 +1,4 @@
-"""Stage 3 ERP entity delivery replay helper (ServiceOrder, WorkOrder, MeterAsset)."""
+"""Egress ERP entity delivery replay helper (ServiceOrder, WorkOrder, MeterAsset)."""
 
 from __future__ import annotations
 
@@ -19,18 +19,10 @@ from energy.use_cases.replay.contracts import (
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
-from replay import REPLAY_ID_PREFIX
-from seedwork import JsonDict, ReplayKind, generate_id
+from replay import REPLAY_ID_PREFIX, merge_json_override
+from seedwork import ReplayKind, generate_id
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
-
-
-def merge_json_override(base: JsonDict | None, override: JsonDict | None) -> JsonDict:
-    merged: JsonDict = dict(base) if base is not None else {}
-    if override:
-        for key, value in override.items():
-            merged[key] = value
-    return merged
 
 
 async def replay_erp_delivery_entry(

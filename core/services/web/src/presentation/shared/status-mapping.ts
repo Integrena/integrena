@@ -120,10 +120,9 @@ const LAYER_LABELS: Readonly<Record<string, string>> = {
 };
 
 const REPLAY_STAGE_LABELS: Readonly<Record<ReplayStageValue, string>> = {
-  [ReplayStage.STAGE_0_SOURCE_REFETCH]: 'Stage 0 — Re-fetch from Source',
-  [ReplayStage.STAGE_1_BRONZE_RAW]: 'Stage 1 — Re-parse Raw Payload',
-  [ReplayStage.STAGE_2_QUARANTINE]: 'Stage 2 — Reprocess Quarantine',
-  [ReplayStage.STAGE_3_SILVER_EGRESS]: 'Stage 3 — Replay Delivery',
+  [ReplayStage.INGRESS]: 'Ingress — Replay Source / Raw Capture',
+  [ReplayStage.QUARANTINE]: 'Quarantine — Reprocess Failed / Quarantined',
+  [ReplayStage.EGRESS]: 'Egress — Replay Outbound Delivery',
 };
 
 export function mapOpsStatusTone(status: string): StatusToneValue {

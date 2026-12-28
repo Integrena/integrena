@@ -68,7 +68,7 @@ export function LineageMeterAndOrdersSection({
                 onReplaySeed({
                   targetId: meter.meterSerial,
                   targetType: ReplayTargetType.METER,
-                  targetStage: ReplayStage.STAGE_0_SOURCE_REFETCH,
+                  targetStage: ReplayStage.INGRESS,
                   correlationId: verifiedCorrelationId,
                   originalTraceId: primaryTraceId,
                 });

@@ -54,7 +54,7 @@ async def test_replay_ledger_repository_handles_unsupported_stage_lookup(
         await coordinator.execute(
             ExecuteReplayCommandDTO(
                 target_id="ig_bat_pg",
-                target_stage=ReplayStage.STAGE_2_QUARANTINE,
+                target_stage=ReplayStage.QUARANTINE,
                 actor="ops@utility.com",
                 reason="Postgres narrow integration verification",
                 idempotency_key="pg-idem-1",
