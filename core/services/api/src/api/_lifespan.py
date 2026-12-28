@@ -22,7 +22,7 @@ from api.ports import ApiRuntime
 from audit import DatabaseProviderRawEventRepository
 from authz import OidcJwksTokenVerifierAdapter
 from calendars.adapters import DatabaseProviderCalendarRepository
-from config import RuntimeEnvironment, RuntimeSettings
+from config import RuntimeEnvironment, RuntimeSettings, TenancyMode
 from connections import (
     DatabaseProviderConnectionRepository,
     DatabaseProviderOAuth2TokenRepository,
@@ -61,6 +61,7 @@ from runtime.catalog import ApiModuleCatalog
 from security import SsrfPolicy
 from storage import ObjectStoragePort
 from temporal import TemporalConnectionConfig
+from temporal.index import DatabaseProviderWorkflowIndexRepository
 from webhooks import DatabaseProviderWebhookEndpointRepository
 
 logger = structlog.get_logger(__name__)
@@ -192,6 +193,11 @@ def build_production_lifespan(
                     token_store=oauth2_token_store,
                     ssrf_policy=ssrf_policy,
                 )
+            workflow_index_repo = (
+                DatabaseProviderWorkflowIndexRepository(db_provider=db_provider)
+                if resolved.tenancy_mode is TenancyMode.DEDICATED
+                else None
+            )
             temporal_ops = TemporalOpsAdapter(
                 connection_config=TemporalConnectionConfig(
                     target_host=resolved.temporal_address,
@@ -210,6 +216,7 @@ def build_production_lifespan(
                     if tenancy_bundle is not None
                     else ()
                 ),
+                workflow_index=workflow_index_repo,
             )
             resolved_db = db_provider
 
@@ -294,6 +301,7 @@ def build_production_lifespan(
                 replay_coordinator=replay_coordinator,
                 workflow_query=temporal_ops,
                 workflow_ops=temporal_ops,
+                workflow_index=workflow_index_repo,
                 notification_inbox=notification_inbox,
                 notification_admin=notification_admin,
                 notification_prefs=notification_prefs,

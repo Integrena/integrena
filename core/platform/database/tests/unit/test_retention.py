@@ -61,6 +61,7 @@ def test_retention_policy_rejects_unsafe_configuration() -> None:
         "raw_event_audit",
         "sync_runs",
         "platform_workflow_correlations",
+        "workflow_executions_index",
     }
     ledger_policy = next(
         p for p in DEFAULT_PLATFORM_RETENTION_POLICIES if p.table_name == "delivery_ledger"

@@ -1,4 +1,4 @@
-"""Composition-root unit tests verifying all 23 Layer-1 platform ORM tables and MT RLS parity."""
+"""Composition-root unit tests verifying all 26 Layer-1 platform ORM tables and MT RLS parity."""
 
 from __future__ import annotations
 
@@ -29,6 +29,11 @@ from policies import PolicyRecord
 from replay.models import ReplayLedgerRecord
 from sharding.migrations.tenant_overlay_specs import PLATFORM_OVERLAY_SPECS, PLATFORM_TENANT_TABLES
 from strace.models import TraceEventRecord, TraceRecordLinkRecord
+from temporal.index.models import (
+    WorkflowExecutionIndexRecord,
+    WorkflowIndexCheckpointRecord,
+    WorkflowScheduleIndexRecord,
+)
 from webhooks import WebhookEndpointRecord, WebhookEventRouteRecord
 
 EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
@@ -43,6 +48,9 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
         "connection_oauth_tokens",
         "trace_events",
         "trace_record_links",
+        "workflow_executions_index",
+        "workflow_schedules_index",
+        "workflow_index_checkpoints",
         "replay_ledger",
         "webhook_endpoints",
         "webhook_event_routes",
@@ -61,7 +69,7 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
 
 
 @pytest.mark.unit
-def test_platform_base_metadata_composes_all_23_layer1_tables() -> None:
+def test_platform_base_metadata_composes_all_26_layer1_tables() -> None:
     registered_tablenames = {
         DeliveryLedgerRecord.__tablename__,
         AuditLogRecord.__tablename__,
@@ -73,6 +81,9 @@ def test_platform_base_metadata_composes_all_23_layer1_tables() -> None:
         ConnectionOAuthTokenRecord.__tablename__,
         TraceEventRecord.__tablename__,
         TraceRecordLinkRecord.__tablename__,
+        WorkflowExecutionIndexRecord.__tablename__,
+        WorkflowScheduleIndexRecord.__tablename__,
+        WorkflowIndexCheckpointRecord.__tablename__,
         ReplayLedgerRecord.__tablename__,
         WebhookEndpointRecord.__tablename__,
         WebhookEventRouteRecord.__tablename__,

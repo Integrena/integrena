@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from datetime import UTC, datetime
 
 from temporalio.client import Client
 from temporalio.client import Interceptor as ClientInterceptor
@@ -29,6 +30,7 @@ from api.adapters._temporal_ops_support import (
     TemporalClientConnector,
     TemporalOpsRuntime,
 )
+from api.adapters._temporal_ops_write_through import TemporalIndexWriteThrough
 from http_api import (
     ConnectionSyncOrchestratorPort,
     IngressTemporalDispatcherPort,
@@ -47,12 +49,17 @@ from temporal import (
     WorkflowSchedulePage,
     WorkflowTenantScopePort,
 )
+from temporal.index import WorkflowIndexWritePort
 
 __all__ = [
     "DEFAULT_WORKFLOW_TASK_QUEUE",
     "TemporalClientConnector",
     "TemporalOpsAdapter",
 ]
+
+
+def _utc_now() -> datetime:
+    return datetime.now(UTC)
 
 
 class TemporalOpsAdapter(
@@ -76,6 +83,8 @@ class TemporalOpsAdapter(
         workflow_inspector: TemporalWorkflowInspector | None = None,
         workflow_scope: WorkflowTenantScopePort | None = None,
         client_interceptors: Sequence[ClientInterceptor] = (),
+        workflow_index: WorkflowIndexWritePort | None = None,
+        clock: Callable[[], datetime] = _utc_now,
     ) -> None:
         self._task_queue = task_queue
         self._replay_workflow_name = (
@@ -88,6 +97,9 @@ class TemporalOpsAdapter(
         )
         self._schedules = schedule_manager or TemporalScheduleManager()
         self._inspector = workflow_inspector or TemporalWorkflowInspector()
+        self._write_through = TemporalIndexWriteThrough(
+            writer=workflow_index, default_task_queue=task_queue, clock=clock
+        )
         self._runtime = TemporalOpsRuntime(
             connection_config=connection_config,
             client_connector=client_connector,
@@ -123,7 +135,7 @@ class TemporalOpsAdapter(
         trace_id: str | None = None,
         payload_override: JsonDict | None = None,
     ) -> Result[str, DomainError]:
-        return await dispatch_replay_workflow(
+        res = await dispatch_replay_workflow(
             self._runtime,
             workflow_name=self._replay_workflow_name,
             task_queue=self._task_queue,
@@ -136,6 +148,9 @@ class TemporalOpsAdapter(
             trace_id=trace_id,
             payload_override=payload_override,
         )
+        if res.is_ok:
+            await self._write_through.note_started(res.unwrap(), self._replay_workflow_name)
+        return res
 
     async def upsert_sync_schedule(
         self,
@@ -145,7 +160,7 @@ class TemporalOpsAdapter(
         connection_entity_id: str,
         schedule_interval: str,
     ) -> Result[str, DomainError]:
-        return await upsert_entity_sync_schedule(
+        res = await upsert_entity_sync_schedule(
             self._runtime,
             self._schedules,
             workflow_name=self._connection_entity_sync_workflow_name,
@@ -155,11 +170,19 @@ class TemporalOpsAdapter(
             connection_entity_id=connection_entity_id,
             schedule_interval=schedule_interval,
         )
+        if res.is_ok:
+            await self._write_through.note_schedule_upserted(
+                res.unwrap(), self._connection_entity_sync_workflow_name, schedule_interval
+            )
+        return res
 
     async def delete_sync_schedule(self, *, schedule_id: str) -> Result[None, DomainError]:
-        return await delete_entity_sync_schedule(
+        res = await delete_entity_sync_schedule(
             self._runtime, self._schedules, schedule_id=schedule_id
         )
+        if res.is_ok:
+            await self._write_through.note_schedule_deleted(schedule_id)
+        return res
 
     async def trigger_connection_entity_sync(
         self,
@@ -173,7 +196,7 @@ class TemporalOpsAdapter(
         sync_strategy: str | None = None,
         trace_id: str | None = None,
     ) -> Result[str, DomainError]:
-        return await dispatch_entity_sync_workflow(
+        res = await dispatch_entity_sync_workflow(
             self._runtime,
             workflow_name=self._connection_entity_sync_workflow_name,
             task_queue=self._task_queue,
@@ -186,14 +209,19 @@ class TemporalOpsAdapter(
             sync_strategy=sync_strategy,
             trace_id=trace_id,
         )
+        if res.is_ok:
+            await self._write_through.note_started(
+                res.unwrap(), self._connection_entity_sync_workflow_name
+            )
+        return res
 
     async def cancel_entity_sync(self, *, workflow_id: str) -> Result[None, DomainError]:
-        return await cancel_workflow_scoped(
-            self._runtime,
-            self._inspector,
-            workflow_id=workflow_id,
-            reason="Stopped by operator",
+        res = await cancel_workflow_scoped(
+            self._runtime, self._inspector, workflow_id=workflow_id, reason="Stopped by operator"
         )
+        if res.is_ok:
+            await self._write_through.note_terminal(workflow_id, WorkflowExecutionStatus.CANCELED)
+        return res
 
     async def list_workflows(
         self,
@@ -228,16 +256,22 @@ class TemporalOpsAdapter(
     async def cancel_workflow(
         self, *, workflow_id: str, reason: str = "", run_id: str | None = None
     ) -> Result[None, DomainError]:
-        return await cancel_workflow_scoped(
+        res = await cancel_workflow_scoped(
             self._runtime, self._inspector, workflow_id=workflow_id, reason=reason, run_id=run_id
         )
+        if res.is_ok:
+            await self._write_through.note_terminal(workflow_id, WorkflowExecutionStatus.CANCELED)
+        return res
 
     async def terminate_workflow(
         self, *, workflow_id: str, reason: str, run_id: str | None = None
     ) -> Result[None, DomainError]:
-        return await terminate_workflow_scoped(
+        res = await terminate_workflow_scoped(
             self._runtime, self._inspector, workflow_id=workflow_id, reason=reason, run_id=run_id
         )
+        if res.is_ok:
+            await self._write_through.note_terminal(workflow_id, WorkflowExecutionStatus.TERMINATED)
+        return res
 
     async def list_schedules(
         self, *, page_size: int = 25, next_page_token: str | None = None
@@ -247,14 +281,20 @@ class TemporalOpsAdapter(
         )
 
     async def pause_schedule(self, *, schedule_id: str, note: str) -> Result[None, DomainError]:
-        return await control_schedule_scoped(
+        res = await control_schedule_scoped(
             self._runtime, self._inspector, schedule_id=schedule_id, action="pause", note=note
         )
+        if res.is_ok:
+            await self._write_through.note_schedule_paused(schedule_id, paused=True, note=note)
+        return res
 
     async def unpause_schedule(self, *, schedule_id: str, note: str) -> Result[None, DomainError]:
-        return await control_schedule_scoped(
+        res = await control_schedule_scoped(
             self._runtime, self._inspector, schedule_id=schedule_id, action="unpause", note=note
         )
+        if res.is_ok:
+            await self._write_through.note_schedule_paused(schedule_id, paused=False, note=note)
+        return res
 
     async def trigger_schedule(self, *, schedule_id: str) -> Result[None, DomainError]:
         return await control_schedule_scoped(
@@ -270,7 +310,7 @@ class TemporalOpsAdapter(
         task_queue: str | None = None,
     ) -> Result[str, DomainError]:
         """Start a domain-agnostic Temporal COMMAND workflow idempotently by workflow_type."""
-        return await start_command_execution(
+        res = await start_command_execution(
             self._runtime,
             default_task_queue=self._task_queue,
             workflow_type=workflow_type,
@@ -278,6 +318,9 @@ class TemporalOpsAdapter(
             payload=payload,
             task_queue=task_queue,
         )
+        if res.is_ok:
+            await self._write_through.note_started(res.unwrap(), workflow_type, task_queue)
+        return res
 
     async def signal_command_workflow(
         self, *, workflow_id: str, signal_name: str, payload: JsonDict

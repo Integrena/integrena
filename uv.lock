@@ -3220,16 +3220,20 @@ name = "temporal"
 version = "0.1.0"
 source = { editable = "core/platform/temporal" }
 dependencies = [
+    { name = "database" },
     { name = "security" },
     { name = "seedwork" },
+    { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "structlog" },
     { name = "temporalio" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "database", editable = "core/platform/database" },
     { name = "security", editable = "core/platform/security" },
     { name = "seedwork", editable = "core/platform/seedwork" },
+    { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0.36" },
     { name = "structlog", specifier = ">=24.4.0" },
     { name = "temporalio", specifier = ">=1.9.0" },
 ]

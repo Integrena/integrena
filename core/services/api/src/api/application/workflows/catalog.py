@@ -20,16 +20,22 @@ from connections import (
 )
 from http_api import strip_tenant_workflow_prefix
 from runtime import EntityDefinition
-from seedwork import DomainError, Result
+from seedwork import DomainError, Result, TransientError
 from temporal import (
     WorkflowBulkViewKind,
     WorkflowCatalogEntryDto,
     WorkflowEntityFilterDto,
     WorkflowExecutionPage,
     WorkflowExecutionStatus,
+    WorkflowExecutionSummary,
     WorkflowScheduleSummary,
     WorkflowTaskQueue,
     WorkflowTriggerKind,
+)
+from temporal.index import (
+    WORKFLOW_INDEX_UNAVAILABLE_CODE,
+    CatalogLatestLookupSpec,
+    WorkflowIndexReadPort,
 )
 
 _CATALOG_CONCURRENCY_LIMIT = 8
@@ -135,12 +141,17 @@ def _build_connection_sync_targets(
 
 
 class ListWorkflowCatalogUseCase:
-    """Return all solution workflows, active connection syncs, and system workflows enriched live."""
+    """Return all solution workflows, active connection syncs, and system workflows.
+
+    When ``workflow_index`` (PostgreSQL CQRS index) is wired, resolves all latest runs and active
+    schedules in O(1) indexed SQL queries with ZERO Temporal Visibility RPCs.
+    """
 
     def __init__(
         self,
         *,
-        workflow_ops: WorkflowOperationsPort,
+        workflow_ops: WorkflowOperationsPort | None = None,
+        workflow_index: WorkflowIndexReadPort | None = None,
         catalog: Sequence[WorkflowCatalogEntryDto] = (),
         default_connection_sync_workflow_name: str | None = None,
         connections: Sequence[ConnectionSpec] = (),
@@ -148,6 +159,7 @@ class ListWorkflowCatalogUseCase:
         entity_definitions: Sequence[EntityDefinition] = (),
     ) -> None:
         self._workflow_ops = workflow_ops
+        self._workflow_index = workflow_index
         self._catalog: tuple[WorkflowCatalogEntryDto, ...] = tuple(catalog)
         self._default_sync_workflow_name = default_connection_sync_workflow_name
         self._connections: tuple[ConnectionSpec, ...] = tuple(connections)
@@ -185,30 +197,88 @@ class ListWorkflowCatalogUseCase:
         )
         return static_targets + sync_targets
 
-    async def execute(self) -> Result[tuple[WorkflowCatalogItemDto, ...], DomainError]:
-        targets = self._build_targets()
-        if not targets:
-            return Result.ok(())
+    async def _load_from_index(
+        self,
+        targets: tuple[_CatalogTarget, ...],
+        index_repo: WorkflowIndexReadPort,
+    ) -> Result[
+        tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
+        DomainError,
+    ]:
+        specs = tuple(
+            CatalogLatestLookupSpec(
+                key=str(idx),
+                workflow_type=target.workflow_type,
+                workflow_id_prefix=target.workflow_id_prefix,
+            )
+            for idx, target in enumerate(targets)
+        )
+        schedules_res, latest_res = await asyncio.gather(
+            index_repo.list_schedules(),
+            index_repo.get_latest_executions_for_catalog(specs),
+        )
+        if schedules_res.is_err:
+            return Result.fail(schedules_res.unwrap_err())
+        if latest_res.is_err:
+            return Result.fail(latest_res.unwrap_err())
+        return Result.ok((schedules_res.unwrap(), latest_res.unwrap()))
+
+    async def _load_from_temporal_fallback(
+        self,
+        targets: tuple[_CatalogTarget, ...],
+        workflow_ops: WorkflowOperationsPort,
+    ) -> Result[
+        tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
+        DomainError,
+    ]:
         semaphore = asyncio.Semaphore(_CATALOG_CONCURRENCY_LIMIT)
 
         async def _latest_for(target: _CatalogTarget) -> Result[WorkflowExecutionPage, DomainError]:
             async with semaphore:
-                return await self._workflow_ops.list_workflows(
+                return await workflow_ops.list_workflows(
                     workflow_type=target.workflow_type,
                     workflow_id_prefix=target.workflow_id_prefix,
                     page_size=1,
                 )
 
         schedules_res, per_target_results = await asyncio.gather(
-            collect_schedules_bounded(self._workflow_ops),
+            collect_schedules_bounded(workflow_ops),
             asyncio.gather(*(_latest_for(target) for target in targets)),
         )
         if schedules_res.is_err:
             return Result.fail(schedules_res.unwrap_err())
+        latest_map: dict[str, WorkflowExecutionSummary] = {}
+        for idx, res in enumerate(per_target_results):
+            if res.is_err:
+                return Result.fail(res.unwrap_err())
+            page = res.unwrap()
+            if page.items:
+                latest_map[str(idx)] = page.items[0]
+        return Result.ok((tuple(schedules_res.unwrap()), latest_map))
+
+    async def execute(self) -> Result[tuple[WorkflowCatalogItemDto, ...], DomainError]:
+        targets = self._build_targets()
+        if not targets:
+            return Result.ok(())
+        if self._workflow_index is not None:
+            loaded_res = await self._load_from_index(targets, self._workflow_index)
+        elif self._workflow_ops is not None:
+            loaded_res = await self._load_from_temporal_fallback(targets, self._workflow_ops)
+        else:
+            return Result.fail(
+                TransientError(
+                    code=WORKFLOW_INDEX_UNAVAILABLE_CODE,
+                    message="Neither workflow index nor Temporal operations port is wired.",
+                    remediation_hint="Configure PostgreSQL workflow index or Temporal client.",
+                )
+            )
+        if loaded_res.is_err:
+            return Result.fail(loaded_res.unwrap_err())
+        schedules, latest_by_idx = loaded_res.unwrap()
 
         schedules_by_type: dict[str, list[WorkflowScheduleSummary]] = {}
         schedules_by_id: dict[str, WorkflowScheduleSummary] = {}
-        for sched in schedules_res.unwrap():
+        for sched in schedules:
             if not sched.paused:
                 schedules_by_type.setdefault(sched.workflow_type, []).append(sched)
                 schedules_by_id[sched.schedule_id] = sched
@@ -216,11 +286,8 @@ class ListWorkflowCatalogUseCase:
                 schedules_by_id.setdefault(stripped_id, sched)
 
         entries: list[WorkflowCatalogItemDto] = []
-        for target, res in zip(targets, per_target_results, strict=True):
-            if res.is_err:
-                return Result.fail(res.unwrap_err())
-            page = res.unwrap()
-            latest = page.items[0] if page.items else None
+        for idx, target in enumerate(targets):
+            latest = latest_by_idx.get(str(idx))
             if target.schedule_id is not None:
                 matched = schedules_by_id.get(target.schedule_id) or schedules_by_id.get(
                     strip_tenant_workflow_prefix(target.schedule_id)

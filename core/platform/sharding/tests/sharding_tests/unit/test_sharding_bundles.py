@@ -30,8 +30,11 @@ def test_sharding_manifest_factories_resolve_cleanly() -> None:
     cp_manifest = build_control_migrations_manifest()
     assert cp_manifest.name == "sharding"
     assert cp_manifest.migrations_dir.is_dir()
-    assert len(PLATFORM_TENANT_TABLES) == 23
+    assert len(PLATFORM_TENANT_TABLES) == 26
     assert "trace_record_links" in PLATFORM_TENANT_TABLES
+    assert "workflow_executions_index" in PLATFORM_TENANT_TABLES
+    assert "workflow_schedules_index" in PLATFORM_TENANT_TABLES
+    assert "workflow_index_checkpoints" in PLATFORM_TENANT_TABLES
     assert callable(apply_module_tenant_overlays)
     with pytest.raises(ValueError, match="identifier"):
         enable_tenant_rls_on_table("bad;drop")

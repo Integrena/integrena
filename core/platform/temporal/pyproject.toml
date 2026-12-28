@@ -6,6 +6,8 @@ requires-python = ">=3.13"
 dependencies = [
     "seedwork",
     "security",
+    "database",
+    "sqlalchemy[asyncio]>=2.0.36",
     "temporalio>=1.9.0",
     "structlog>=24.4.0",
 ]
@@ -20,3 +22,4 @@ packages = ["src/temporal"]
 [tool.uv.sources]
 seedwork = { workspace = true }
 security = { workspace = true }
+database = { workspace = true }
