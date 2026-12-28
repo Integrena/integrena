@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+import os
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -21,6 +22,10 @@ from seedwork import (
 
 DEFAULT_MAX_PUBSUB_PAYLOAD_BYTES = 2 * 1024 * 1024  # 2 MiB (matches Claim-Check ceiling)
 KAFKA_WIRE_FRAMING_HEADROOM_BYTES = 64 * 1024  # 64 KiB headroom for keys, headers, RecordBatch
+KAFKA_TENANT_ID_HEADER = "x-integrena-tenant-id"
+KAFKA_APP_SLUG_HEADER = "x-integrena-app-slug"
+KAFKA_TRACE_ID_HEADER = "x-integrena-trace-id"
+KAFKA_ENDPOINT_SLUG_HEADER = "x-integrena-endpoint-slug"
 
 _RESERVED_CANONICAL_HEADERS: frozenset[str] = frozenset(
     {
@@ -199,6 +204,44 @@ class KafkaSecurityConfig:
         object.__setattr__(self, "cert_file", cert)
         object.__setattr__(self, "key_file", key)
         object.__setattr__(self, "key_password", key_pw)
+
+
+def build_kafka_security_config_from_env(
+    environ: Mapping[str, str] | None = None,
+    *,
+    is_local: bool = False,
+) -> KafkaSecurityConfig:
+    """Build validated Kafka TLS/mTLS + SASL config from environment variables."""
+    env = os.environ if environ is None else environ
+    default_proto = (
+        KafkaSecurityProtocol.PLAINTEXT.value if is_local else KafkaSecurityProtocol.SSL.value
+    )
+    raw_proto = env.get("INTEGRENA_KAFKA_SECURITY_PROTOCOL", default_proto).strip().upper()
+    protocol = KafkaSecurityProtocol(raw_proto or default_proto)
+    raw_mech = env.get("INTEGRENA_KAFKA_SASL_MECHANISM", "").strip()
+    mechanism = KafkaSaslMechanism(raw_mech.upper()) if raw_mech else None
+    check_hostname_raw = env.get("INTEGRENA_KAFKA_SSL_CHECK_HOSTNAME", "true").strip().lower()
+    check_hostname = check_hostname_raw not in {"0", "false", "no", "off"}
+    return KafkaSecurityConfig(
+        protocol=protocol,
+        ca_file=(
+            env.get("INTEGRENA_KAFKA_CA_FILE") or env.get("INTEGRENA_KAFKA_SSL_CA_FILE") or ""
+        ).strip()
+        or None,
+        cert_file=(
+            env.get("INTEGRENA_KAFKA_CERT_FILE") or env.get("INTEGRENA_KAFKA_SSL_CERT_FILE") or ""
+        ).strip()
+        or None,
+        key_file=(
+            env.get("INTEGRENA_KAFKA_KEY_FILE") or env.get("INTEGRENA_KAFKA_SSL_KEY_FILE") or ""
+        ).strip()
+        or None,
+        key_password=env.get("INTEGRENA_KAFKA_SSL_KEY_PASSWORD") or None,
+        check_hostname=check_hostname,
+        sasl_mechanism=mechanism,
+        sasl_username=env.get("INTEGRENA_KAFKA_SASL_USERNAME", "").strip() or None,
+        sasl_password=env.get("INTEGRENA_KAFKA_SASL_PASSWORD", "").strip() or None,
+    )
 
 
 @dataclass(frozen=True)

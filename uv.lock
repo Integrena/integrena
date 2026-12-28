@@ -114,6 +114,7 @@ dependencies = [
     { name = "notification" },
     { name = "observability" },
     { name = "policies" },
+    { name = "pubsub" },
     { name = "replay" },
     { name = "runtime", extra = ["api"] },
     { name = "secret-store" },
@@ -148,6 +149,7 @@ requires-dist = [
     { name = "notification", editable = "core/platform/notification" },
     { name = "observability", editable = "core/platform/observability" },
     { name = "policies", editable = "core/platform/policies" },
+    { name = "pubsub", editable = "core/platform/pubsub" },
     { name = "replay", editable = "core/platform/replay" },
     { name = "runtime", extras = ["api"], editable = "core/platform/runtime" },
     { name = "secret-store", editable = "core/platform/secret_store" },
@@ -3421,6 +3423,7 @@ dependencies = [
     { name = "structlog" },
     { name = "temporal" },
     { name = "temporalio" },
+    { name = "webhooks" },
 ]
 
 [package.optional-dependencies]
@@ -3454,6 +3457,7 @@ requires-dist = [
     { name = "structlog", specifier = ">=24.4.0" },
     { name = "temporal", editable = "core/platform/temporal" },
     { name = "temporalio", specifier = ">=1.9.0" },
+    { name = "webhooks", editable = "core/platform/webhooks" },
 ]
 provides-extras = ["multi-tenant"]
 

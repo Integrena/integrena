@@ -361,6 +361,13 @@ export const SyncRunStatus = {
 
 export type SyncRunStatusValue = (typeof SyncRunStatus)[keyof typeof SyncRunStatus];
 
+export const ExecutionEngine = {
+  TEMPORAL: 'TEMPORAL',
+  STREAM_DIRECT: 'STREAM_DIRECT',
+} as const;
+
+export type ExecutionEngineValue = (typeof ExecutionEngine)[keyof typeof ExecutionEngine];
+
 export const WorkflowExecutionStatus = {
   RUNNING: 'RUNNING',
   COMPLETED: 'COMPLETED',

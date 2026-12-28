@@ -1,7 +1,8 @@
-"""Focused SRP unit tests for ReceiveIngressWebhookUseCase error and spill edge cases."""
+"""Focused SRP unit tests for Pure V0 Kafka-first ReceiveIngressWebhookUseCase edge cases."""
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import cast
@@ -12,235 +13,160 @@ from api.application.webhooks import (
     ReceiveIngressWebhookCommand,
     ReceiveIngressWebhookUseCase,
 )
-from api.ports import ConnectionSyncOrchestratorPort
-from audit import RawEventAudit, RawEventAuditRepositoryPort, RawEventStatus
 from connections import (
     ConnectionEntityConfig,
     ConnectionProtocol,
-    ConnectionRepositoryPort,
     ConnectionSpec,
     SyncMode,
-    SyncRun,
-    SyncRunRepositoryPort,
 )
-from secret_store import SecretProviderPort
 from security import HmacSha256Signer
-from seedwork import DomainError, NotFoundError, Result, TransientError, ValidationError
+from seedwork import DomainError, Result, TransientError
 from storage import ObjectStoragePort
 from webhooks import (
+    DATA_WEBHOOK_BROKER_UNAVAILABLE_CODE,
+    INLINE_WEBHOOK_KAFKA_MAX_BYTES,
     PayloadSemantic,
     VerificationStrategy,
     WebhookDispatchMode,
     WebhookEndpoint,
-    WebhookEndpointRepositoryPort,
     WebhookEventRoute,
 )
+
+from ._connection_test_fakes import (
+    FakeSecretProvider,
+    InMemoryConnectionRepo,
+    InMemoryRawEventRepo,
+    InMemoryWebhookEndpointRepo,
+)
+from ._ingress_test_fakes import FakeDataWebhookIngress
 
 _NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 _SECRET = "super-secret-hmac-key-0123456789"
 
 
-def _make_hes_conn() -> ConnectionSpec:
-    return ConnectionSpec.create(
-        slug="lg-hes-east",
-        name="Landis+Gyr HES East",
-        category="HES",
-        vendor="landis_gyr",
-        protocol=ConnectionProtocol.REST,
-        endpoint_url="https://hes.utility.local",
-        now_utc=_NOW,
-    ).unwrap()
-
-
-def _make_webhook_entity(conn_id: str) -> ConnectionEntityConfig:
-    return ConnectionEntityConfig.create(
-        connection_id=conn_id,
-        source_entity_name="premises",
-        canonical_entity_type="premise",
-        sync_mode=SyncMode.WEBHOOK,
-        now_utc=_NOW,
-    ).unwrap()
-
-
-def _make_webhook_endpoint(entity_id: str) -> WebhookEndpoint:
-    ep = WebhookEndpoint.create(
-        endpoint_slug="lg-hes-east",
-        name="Landis+Gyr Ingress",
-        verification_strategy=VerificationStrategy.HMAC_SHA256,
-        primary_secret_ref="wh_secret_ref",
-        now_utc=_NOW,
-    ).unwrap()
-    route = WebhookEventRoute.create(
-        endpoint_id=ep.id,
-        event_pattern="*",
-        payload_semantic=PayloadSemantic.DATA,
-        dispatch_mode=WebhookDispatchMode.SYNC_ENTITY,
-        target_ref=entity_id,
-        now_utc=_NOW,
-    ).unwrap()
-    return replace(ep, event_routes=(route,))
-
-
-class _StubWebhookEndpointRepo:
-    def __init__(self, endpoint: WebhookEndpoint | None = None) -> None:
-        self._endpoint = endpoint
-
-    async def get_by_slug(self, endpoint_slug: str) -> WebhookEndpoint | None:
-        if self._endpoint is not None and self._endpoint.endpoint_slug == endpoint_slug:
-            return self._endpoint
-        return None
-
-
-class _StubConnectionRepo:
-    def __init__(
-        self,
-        conn: ConnectionSpec | None = None,
-        entity: ConnectionEntityConfig | None = None,
-    ) -> None:
-        self._conn = conn
-        self._entity = entity
-
-    async def get_by_id(self, connection_id: str) -> ConnectionSpec | None:
-        return self._conn if self._conn is not None and self._conn.id == connection_id else None
-
-    async def get_entity_by_id(self, entity_id: str) -> ConnectionEntityConfig | None:
-        return self._entity if self._entity is not None and self._entity.id == entity_id else None
-
-
-class _StubSecretProvider:
-    def __init__(self, secrets: dict[str, str]) -> None:
-        self._secrets = secrets
-
-    def get_secret(self, name: str) -> Result[str, DomainError]:
-        if name in self._secrets:
-            return Result.ok(self._secrets[name])
-        return Result.fail(
-            NotFoundError(
-                code="SECRET_NOT_FOUND",
-                message=f"Secret '{name}' not found",
-                remediation_hint="Mount secret",
-            )
-        )
-
-
-class _StubRawEventRepo:
-    def __init__(self, *, fail_save: DomainError | None = None) -> None:
-        self._fail_save = fail_save
-        self.saved: list[RawEventAudit] = []
-
-    async def get_by_dedup_key(
-        self, *, source_system: str, event_type: str, external_dedup_key: str
-    ) -> RawEventAudit | None:
-        _ = (source_system, event_type, external_dedup_key)
-        return None
-
-    async def get_by_source_and_dedup_key(
-        self, *, source_system: str, external_dedup_key: str
-    ) -> RawEventAudit | None:
-        _ = (source_system, external_dedup_key)
-        return None
-
-    async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
-        if self._fail_save is not None:
-            return Result.fail(self._fail_save)
-        self.saved.append(event)
-        return Result.ok(event)
-
-
-class _StubSyncRunRepo:
-    def __init__(self, *, fail_on_call: int | None = None) -> None:
-        self._fail_on_call = fail_on_call
-        self.calls = 0
-
-    async def save_run(self, run: SyncRun) -> Result[SyncRun, DomainError]:
-        self.calls += 1
-        if self._fail_on_call is not None and self.calls == self._fail_on_call:
-            return Result.fail(
-                TransientError(
-                    code="SYNC_RUN_SAVE_ERROR",
-                    message="SyncRun save failed.",
-                    remediation_hint="Retry.",
-                )
-            )
-        return Result.ok(run)
-
-
-class _StubOrchestrator:
-    def __init__(self, result: Result[str, DomainError]) -> None:
-        self._result = result
-
-    async def trigger_connection_entity_sync(self, **kwargs: object) -> Result[str, DomainError]:
-        _ = kwargs
-        return self._result
-
-
 class _StubObjectStorage:
     def __init__(self, result: Result[str, DomainError]) -> None:
         self._result = result
+        self.spilled_bytes: list[bytes] = []
 
     async def put_partitioned(self, **kwargs: object) -> Result[str, DomainError]:
-        _ = kwargs
+        data = kwargs.get("data")
+        if isinstance(data, bytes):
+            self.spilled_bytes.append(data)
         return self._result
 
 
-def _signed_cmd(body: bytes, *, endpoint_slug: str = "lg-hes-east") -> ReceiveIngressWebhookCommand:
+def _signed_cmd(
+    body: bytes,
+    *,
+    endpoint_slug: str = "partner-east",
+    tenant_id: str | None = None,
+    app_slug: str | None = None,
+) -> ReceiveIngressWebhookCommand:
     ts_int = int(_NOW.timestamp())
     sig = (
         HmacSha256Signer()
-        .sign(secret=_SECRET.encode("utf-8"), payload=body, timestamp_unix=ts_int)
+        .sign(secret=_SECRET.encode(), payload=body, timestamp_unix=ts_int)
         .unwrap()
     )
     return ReceiveIngressWebhookCommand(
         endpoint_slug=endpoint_slug,
         raw_body=body,
-        headers={"X-Integrena-Signature": sig, "X-Integrena-Timestamp": str(ts_int)},
+        headers={
+            "X-Integrena-Signature": sig,
+            "X-Integrena-Timestamp": str(ts_int),
+            "Authorization": "Bearer secret-must-be-stripped",
+        },
         query_params={},
+        tenant_id=tenant_id,
+        app_slug=app_slug,
     )
 
 
 def _make_uc(
     *,
-    raw_repo: _StubRawEventRepo | None = None,
-    run_repo: _StubSyncRunRepo | None = None,
-    orchestrator_result: Result[str, DomainError] | None = None,
+    data_ingress: FakeDataWebhookIngress | None = None,
+    omit_data_ingress: bool = False,
     object_storage: _StubObjectStorage | None = None,
-) -> tuple[ReceiveIngressWebhookUseCase, _StubRawEventRepo]:
-    conn = _make_hes_conn()
-    entity = _make_webhook_entity(conn.id)
-    ep = _make_webhook_endpoint(entity.id)
-    effective_raw = raw_repo if raw_repo is not None else _StubRawEventRepo()
-    uc = ReceiveIngressWebhookUseCase(
-        webhook_endpoint_repo=cast("WebhookEndpointRepositoryPort", _StubWebhookEndpointRepo(ep)),
-        raw_event_repo=cast("RawEventAuditRepositoryPort", effective_raw),
-        connection_repo=cast("ConnectionRepositoryPort", _StubConnectionRepo(conn, entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", run_repo or _StubSyncRunRepo()),
-        sync_orchestrator=cast(
-            "ConnectionSyncOrchestratorPort",
-            _StubOrchestrator(orchestrator_result or Result.ok("w1")),
+    entity_sync_mode: SyncMode = SyncMode.WEBHOOK,
+    entity_enabled: bool = True,
+    bound_connection_id: str | None = None,
+    semantic: PayloadSemantic = PayloadSemantic.DATA,
+) -> tuple[ReceiveIngressWebhookUseCase, InMemoryRawEventRepo, FakeDataWebhookIngress]:
+    conn = ConnectionSpec.create(
+        slug="partner-east",
+        name="Partner East",
+        category="GENERIC",
+        vendor="generic_rest",
+        protocol=ConnectionProtocol.REST,
+        endpoint_url="https://partner.internal",
+        now_utc=_NOW,
+    ).unwrap()
+    entity = replace(
+        ConnectionEntityConfig.create(
+            connection_id=conn.id,
+            source_entity_name="records",
+            canonical_entity_type="SAMPLE_RECORD",
+            sync_mode=entity_sync_mode,
+            schedule_interval="15m" if entity_sync_mode is SyncMode.SCHEDULED else None,
+            now_utc=_NOW,
+        ).unwrap(),
+        is_enabled=entity_enabled,
+    )
+    ep = WebhookEndpoint.create(
+        endpoint_slug="partner-east",
+        name="Partner Ingress",
+        verification_strategy=VerificationStrategy.HMAC_SHA256,
+        primary_secret_ref="wh_secret_ref",
+        bound_connection_id=bound_connection_id,
+        now_utc=_NOW,
+    ).unwrap()
+    route = WebhookEventRoute.create(
+        endpoint_id=ep.id,
+        event_pattern="*",
+        payload_semantic=semantic,
+        dispatch_mode=(
+            WebhookDispatchMode.SYNC_ENTITY
+            if semantic is PayloadSemantic.DATA
+            else WebhookDispatchMode.START_WORKFLOW
         ),
+        target_ref=entity.id if semantic is PayloadSemantic.DATA else "sample.CommandWorkflow",
+        now_utc=_NOW,
+    ).unwrap()
+    wh_repo = InMemoryWebhookEndpointRepo()
+    wh_repo.endpoints[ep.id] = ep
+    wh_repo.routes[route.id] = route
+    conn_repo = InMemoryConnectionRepo()
+    conn_repo.connections[conn.id] = conn
+    conn_repo.entities[entity.id] = entity
+    raw_repo = InMemoryRawEventRepo()
+    eff_ing = data_ingress if data_ingress is not None else FakeDataWebhookIngress()
+    uc = ReceiveIngressWebhookUseCase(
+        webhook_endpoint_repo=wh_repo,
+        raw_event_repo=raw_repo,
+        connection_repo=conn_repo,
+        data_webhook_ingress=None if omit_data_ingress else eff_ing,
         object_storage=cast("ObjectStoragePort | None", object_storage),
-        secret_provider=cast("SecretProviderPort", _StubSecretProvider({"wh_secret_ref": _SECRET})),
+        secret_provider=FakeSecretProvider({"wh_secret_ref": _SECRET}),
         clock=lambda: _NOW,
     )
-    return uc, effective_raw
+    return uc, raw_repo, eff_ing
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_webhook_rejects_missing_runtime_wiring() -> None:
     uc_unwired = ReceiveIngressWebhookUseCase(
-        webhook_endpoint_repo=None,
-        raw_event_repo=None,
-        clock=lambda: _NOW,
+        webhook_endpoint_repo=None, raw_event_repo=None, clock=lambda: _NOW
     )
     res_unwired = await uc_unwired.execute(
-        ReceiveIngressWebhookCommand("lg-hes-east", b"{}", {}, {})
+        ReceiveIngressWebhookCommand("partner-east", b"{}", {}, {})
     )
     assert res_unwired.unwrap_err().code == "INGRESS_GATEWAY_UNAVAILABLE"
 
     uc_missing = ReceiveIngressWebhookUseCase(
-        webhook_endpoint_repo=cast("WebhookEndpointRepositoryPort", _StubWebhookEndpointRepo(None)),
-        raw_event_repo=cast("RawEventAuditRepositoryPort", _StubRawEventRepo()),
+        webhook_endpoint_repo=InMemoryWebhookEndpointRepo(),
+        raw_event_repo=InMemoryRawEventRepo(),
         clock=lambda: _NOW,
     )
     res_missing = await uc_missing.execute(
@@ -251,55 +177,91 @@ async def test_webhook_rejects_missing_runtime_wiring() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_webhook_rejects_missing_raw_event_repo() -> None:
-    conn = _make_hes_conn()
-    entity = _make_webhook_entity(conn.id)
-    ep = _make_webhook_endpoint(entity.id)
-    uc = ReceiveIngressWebhookUseCase(
-        webhook_endpoint_repo=cast("WebhookEndpointRepositoryPort", _StubWebhookEndpointRepo(ep)),
-        raw_event_repo=None,
-        connection_repo=cast("ConnectionRepositoryPort", _StubConnectionRepo(conn, entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", _StubSyncRunRepo()),
-        sync_orchestrator=cast("ConnectionSyncOrchestratorPort", _StubOrchestrator(Result.ok("w"))),
-        secret_provider=cast("SecretProviderPort", _StubSecretProvider({"wh_secret_ref": _SECRET})),
-        clock=lambda: _NOW,
+async def test_data_webhook_fails_closed_when_kafka_ingress_unwired_or_unavailable() -> None:
+    uc_unwired, raw_repo, _ = _make_uc(omit_data_ingress=True)
+    res = await uc_unwired.execute(_signed_cmd(b'{"external_id":"R-1"}'))
+    assert res.unwrap_err().code == DATA_WEBHOOK_BROKER_UNAVAILABLE_CODE
+    assert raw_repo.events == []
+
+    uc_down, _, _ = _make_uc(
+        data_ingress=FakeDataWebhookIngress(
+            fail_with=TransientError(
+                code=DATA_WEBHOOK_BROKER_UNAVAILABLE_CODE,
+                message="Kafka unreachable",
+                retry_after_seconds=2,
+                remediation_hint="Retry",
+            )
+        )
     )
-    res = await uc.execute(_signed_cmd(b'{"premise_code":"P1"}'))
-    assert res.unwrap_err().code == "INGRESS_GATEWAY_UNAVAILABLE"
+    err = (await uc_down.execute(_signed_cmd(b'{"external_id":"R-1"}'))).unwrap_err()
+    assert isinstance(err, TransientError)
+    assert err.code == DATA_WEBHOOK_BROKER_UNAVAILABLE_CODE
+    assert err.retry_after_seconds == 2
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_webhook_rejects_malformed_json_payloads() -> None:
-    uc, _ = _make_uc()
-    assert (
-        await uc.execute(_signed_cmd(b"{not-json"))
-    ).unwrap_err().code == "INVALID_WEBHOOK_PAYLOAD"
+async def test_data_webhook_rejects_malformed_idor_disabled_entity() -> None:
+    uc, _, _ = _make_uc()
+    assert (await uc.execute(_signed_cmd(b"{not-json"))).unwrap_err().code == (
+        "INVALID_WEBHOOK_PAYLOAD"
+    )
     assert (await uc.execute(_signed_cmd(b"123"))).unwrap_err().code == "INVALID_WEBHOOK_PAYLOAD"
 
+    uc_idor, _, _ = _make_uc(bound_connection_id="ig_con_other")
+    assert (await uc_idor.execute(_signed_cmd(b'{"external_id":"R-1"}'))).unwrap_err().code == (
+        "ROUTE_ENTITY_CONNECTION_MISMATCH"
+    )
+
+    uc_pull, _, _ = _make_uc(entity_sync_mode=SyncMode.SCHEDULED)
+    assert (await uc_pull.execute(_signed_cmd(b'{"external_id":"R-1"}'))).unwrap_err().code == (
+        "WEBHOOK_NOT_ENABLED"
+    )
+
+    uc_disabled, _, _ = _make_uc(entity_enabled=False)
+    assert (await uc_disabled.execute(_signed_cmd(b'{"external_id":"R-1"}'))).unwrap_err().code == (
+        "WEBHOOK_NOT_ENABLED"
+    )
+
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_webhook_handles_array_payload_spill_errors() -> None:
-    uc_array, _ = _make_uc()
-    arr_res = await uc_array.execute(_signed_cmd(b'[{"premise_code":"P1"}]'))
+async def test_data_webhook_spills_over_512kib_to_bronze_redacting_auth() -> None:
+    uc_small, raw_repo, ingress = _make_uc()
+    raw_bytes = b'[{"external_id":"R-1"}]'
+    arr_res = await uc_small.execute(
+        _signed_cmd(raw_bytes, tenant_id="tenant-a", app_slug="billing")
+    )
     assert arr_res.is_ok
     assert arr_res.unwrap().records_accepted == 1
+    assert raw_repo.events == []
+    env = ingress.envelopes[0]
+    assert env.tenant_id == "tenant-a"
+    assert env.app_slug == "billing"
+    assert env.partition_key.startswith("tenant-a:")
+    assert env.payload_sha256 == hashlib.sha256(raw_bytes).hexdigest()
+    assert env.decode_inline_raw_bytes().unwrap() == raw_bytes
+    assert all(k != "authorization" for k, _ in env.headers)
 
-    large_body = b'{"records":[{"blob":"' + (b"x" * 110_000) + b'"}]}'
+    large_body = (
+        b'{"records":[{"blob":"' + (b"x" * (INLINE_WEBHOOK_KAFKA_MAX_BYTES + 1024)) + b'"}]}'
+    )
     large_cmd = _signed_cmd(large_body)
-    assert (
-        await uc_array.execute(large_cmd)
-    ).unwrap_err().code == "INGRESS_OBJECT_STORAGE_UNAVAILABLE"
+    assert (await uc_small.execute(large_cmd)).unwrap_err().code == (
+        "INGRESS_OBJECT_STORAGE_UNAVAILABLE"
+    )
 
-    uc_spill_fail, _ = _make_uc(
+    s3_ok = _StubObjectStorage(Result.ok("s3://bronze/ingress/large.json"))
+    uc_spilled, _, ingress_spilled = _make_uc(object_storage=s3_ok)
+    assert (await uc_spilled.execute(large_cmd)).is_ok
+    assert s3_ok.spilled_bytes == [large_body]
+    assert ingress_spilled.envelopes[0].bronze_uri == "s3://bronze/ingress/large.json"
+    assert ingress_spilled.envelopes[0].raw_body_b64 is None
+
+    uc_spill_fail, _, _ = _make_uc(
         object_storage=_StubObjectStorage(
             Result.fail(
-                TransientError(
-                    code="S3_WRITE_FAILED",
-                    message="S3 unavailable",
-                    remediation_hint="Retry",
-                )
+                TransientError(code="S3_WRITE_FAILED", message="Down", remediation_hint="Retry")
             )
         )
     )
@@ -308,36 +270,31 @@ async def test_webhook_handles_array_payload_spill_errors() -> None:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_webhook_propagates_storage_orchestrator_failures() -> None:
-    cmd = _signed_cmd(b'{"premise_code":"P1"}')
-
-    uc_raw_fail, _ = _make_uc(
-        raw_repo=_StubRawEventRepo(
-            fail_save=ValidationError(
-                code="RAW_SAVE_ERR", message="Raw save failed", remediation_hint="Fix"
-            )
-        )
+async def test_command_webhook_still_requires_raw_event_repo() -> None:
+    wh_repo = InMemoryWebhookEndpointRepo()
+    ep = WebhookEndpoint.create(
+        endpoint_slug="partner-east",
+        name="Partner Ingress",
+        verification_strategy=VerificationStrategy.HMAC_SHA256,
+        primary_secret_ref="wh_secret_ref",
+        now_utc=_NOW,
+    ).unwrap()
+    route = WebhookEventRoute.create(
+        endpoint_id=ep.id,
+        event_pattern="*",
+        payload_semantic=PayloadSemantic.COMMAND,
+        dispatch_mode=WebhookDispatchMode.START_WORKFLOW,
+        target_ref="sample.CommandWorkflow",
+        now_utc=_NOW,
+    ).unwrap()
+    wh_repo.endpoints[ep.id] = ep
+    wh_repo.routes[route.id] = route
+    uc = ReceiveIngressWebhookUseCase(
+        webhook_endpoint_repo=wh_repo,
+        raw_event_repo=None,
+        secret_provider=FakeSecretProvider({"wh_secret_ref": _SECRET}),
+        clock=lambda: _NOW,
     )
-    assert (await uc_raw_fail.execute(cmd)).unwrap_err().code == "RAW_SAVE_ERR"
-
-    uc_run_fail, _ = _make_uc(run_repo=_StubSyncRunRepo(fail_on_call=1))
-    assert (await uc_run_fail.execute(cmd)).unwrap_err().code == "SYNC_RUN_SAVE_ERROR"
-
-    uc_orch_fail, _ = _make_uc(
-        run_repo=_StubSyncRunRepo(fail_on_call=2),
-        orchestrator_result=Result.fail(
-            TransientError(
-                code="TEMPORAL_DOWN",
-                message="Temporal unreachable",
-                remediation_hint="Retry",
-            )
-        ),
+    assert (await uc.execute(_signed_cmd(b'{"external_batch_id":"B-1"}'))).unwrap_err().code == (
+        "INGRESS_GATEWAY_UNAVAILABLE"
     )
-    assert (await uc_orch_fail.execute(cmd)).unwrap_err().code == "TEMPORAL_DOWN"
-
-    uc_wf_save_fail, raw_repo = _make_uc(
-        run_repo=_StubSyncRunRepo(fail_on_call=2),
-        orchestrator_result=Result.ok("w2"),
-    )
-    assert (await uc_wf_save_fail.execute(cmd)).unwrap_err().code == "SYNC_RUN_SAVE_ERROR"
-    assert raw_repo.saved[-1].status is RawEventStatus.FAILED

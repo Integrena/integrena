@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from connections import GenericRestDiscoveryConnector
+from connections import EntityRecordIngestorRegistry, GenericRestDiscoveryConnector
 from energy.data.erp import build_erp_registry_from_context
 from energy.data.repositories import (
     DatabaseProviderConsumerRepository,
@@ -27,6 +27,21 @@ from energy.use_cases.master_data_sync.work_order_sync_activities import WorkOrd
 from runtime.worker import RuntimeContext
 
 
+def build_entity_ingestors(context: RuntimeContext) -> EntityRecordIngestorRegistry:
+    """Build the Open-Closed Energy EntityRecordIngestorRegistry for pull & direct stream sync."""
+    db = context.db_provider
+    return build_default_entity_ingestor_registry(
+        consumer_repo=DatabaseProviderConsumerRepository(db),
+        premise_repo=DatabaseProviderPremiseRepository(db),
+        service_point_repo=DatabaseProviderServicePointRepository(db),
+        meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
+        hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
+        grid_topology_repo=DatabaseProviderGridTopologyRepository(db),
+        service_order_repo=DatabaseProviderServiceOrderRepository(db),
+        work_order_repo=DatabaseProviderWorkOrderRepository(db),
+    )
+
+
 def build_activities(context: RuntimeContext) -> tuple[object, ...]:
     """Assemble connection entity sync, meter asset sync, and ERP order sync activities."""
     db = context.db_provider
@@ -35,16 +50,7 @@ def build_activities(context: RuntimeContext) -> tuple[object, ...]:
     service_order_repo = DatabaseProviderServiceOrderRepository(db)
     work_order_repo = DatabaseProviderWorkOrderRepository(db)
     erp_registry = build_erp_registry_from_context(context)
-    ingestor_registry = build_default_entity_ingestor_registry(
-        consumer_repo=DatabaseProviderConsumerRepository(db),
-        premise_repo=DatabaseProviderPremiseRepository(db),
-        service_point_repo=DatabaseProviderServicePointRepository(db),
-        meter_asset_repo=meter_asset_repo,
-        hes_binding_repo=meter_hes_binding_repo,
-        grid_topology_repo=DatabaseProviderGridTopologyRepository(db),
-        service_order_repo=service_order_repo,
-        work_order_repo=work_order_repo,
-    )
+    ingestor_registry = context.entity_ingestors or build_entity_ingestors(context)
     return (
         GemCrosswalkActivities(gem_repo=context.gem_repo),
         ServiceOrderSyncActivities(
@@ -76,4 +82,4 @@ def build_activities(context: RuntimeContext) -> tuple[object, ...]:
     )
 
 
-__all__ = ["build_activities"]
+__all__ = ["build_activities", "build_entity_ingestors"]

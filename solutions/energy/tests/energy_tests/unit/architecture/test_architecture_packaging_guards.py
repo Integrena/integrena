@@ -159,7 +159,7 @@ def test_dockerfiles_enforce_runtime_container_isolation() -> None:
         "'pyiceberg'",
         "'runtime.worker'",
         "/app/core/ui",
-        "/app/core/platform/pubsub",
+        "'pubsub'",
         "/app/core/platform/sftp",
         "/app/core/platform/olap",
         "/app/core/services/worker",

@@ -116,19 +116,17 @@ export function buildEntityRunColumns({
           run.status === SyncRunStatus.QUEUED || run.status === SyncRunStatus.RUNNING;
         return (
           <div className="flex items-center justify-end gap-1.5">
-            {run.temporalWorkflowId ? (
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={`View pipeline and data for run ${run.id}`}
-                onClick={() => onInspectRun(run)}
-                className="gap-1 text-xs"
-              >
-                <span>Pipeline &amp; Data</span>
-                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
-              </Button>
-            ) : null}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={`View pipeline and data for run ${run.id}`}
+              onClick={() => onInspectRun(run)}
+              className="gap-1 text-xs"
+            >
+              <span>Pipeline &amp; Data</span>
+              <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+            </Button>
             {canOperate && isRunActive ? (
               <Button
                 type="button"

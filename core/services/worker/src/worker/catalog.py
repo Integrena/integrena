@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from types import MappingProxyType
 
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
@@ -13,6 +14,10 @@ from runtime.worker import (
     validate_stream_triggers_against_catalog,
 )
 from temporal import WorkflowCatalog, discover_workflow_catalog
+from worker.webhook_stream import (
+    PLATFORM_WEBHOOK_DATA_TRIGGER_NAME,
+    build_platform_webhook_data_trigger,
+)
 
 
 def build_cell_workflow_catalog(worker_modules: Sequence[WorkerModuleSpec]) -> WorkflowCatalog:
@@ -44,9 +49,17 @@ def build_cell_passthrough_modules(manifests: Sequence[ModuleManifest]) -> tuple
 def build_cell_stream_triggers(
     manifests: Sequence[ModuleManifest],
     workflow_catalog: WorkflowCatalog,
+    *,
+    app_slug: str | None = None,
 ) -> Mapping[str, StreamTriggerSpec]:
-    """Validate and index declarative ``ModuleManifest.stream_triggers`` against ``WorkflowCatalog``."""
-    return validate_stream_triggers_against_catalog(manifests, workflow_catalog)
+    """Validate and index declarative stream triggers plus built-in platform DATA webhook trigger."""
+    validated = dict(validate_stream_triggers_against_catalog(manifests, workflow_catalog))
+    has_entity_ingestors = any(m.entity_ingestors_factory is not None for m in manifests)
+    if has_entity_ingestors and PLATFORM_WEBHOOK_DATA_TRIGGER_NAME not in validated:
+        validated[PLATFORM_WEBHOOK_DATA_TRIGGER_NAME] = build_platform_webhook_data_trigger(
+            app_slug=app_slug
+        )
+    return MappingProxyType({k: validated[k] for k in sorted(validated)})
 
 
 def default_cell_workflow_catalog(

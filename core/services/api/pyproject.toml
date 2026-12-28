@@ -11,6 +11,7 @@ dependencies = [
     "security",
     "authz",
     "database",
+    "pubsub",
     "temporal",
     "replay",
     "notification",
@@ -39,6 +40,7 @@ secret-store = { workspace = true }
 security = { workspace = true }
 authz = { workspace = true }
 database = { workspace = true }
+pubsub = { workspace = true }
 temporal = { workspace = true }
 replay = { workspace = true }
 notification = { workspace = true }

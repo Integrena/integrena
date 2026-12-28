@@ -12,6 +12,7 @@ import type {
   ConnectionTestStatusValue,
   DeliveryStatusValue,
   DiagnosisSeverityValue,
+  ExecutionEngineValue,
   ExtractionJobStatusValue,
   ExtractionSliceStatusValue,
   NotificationChannelValue,
@@ -502,6 +503,7 @@ export interface SyncRun {
   readonly connectionEntityId: string;
   readonly triggerType: SyncTriggerTypeValue;
   readonly syncStrategy: SyncStrategyValue;
+  readonly executionEngine?: ExecutionEngineValue;
   readonly status: SyncRunStatusValue;
   readonly temporalWorkflowId: string | null;
   readonly traceId?: string | null;

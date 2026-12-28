@@ -129,7 +129,6 @@ async def upsert_entity_sync_schedule(
         "trigger_type": SyncTriggerType.SCHEDULED.value,
         "correlation_id": f"sched:{schedule_id}",
         "sync_run_id": None,
-        "raw_event_audit_id": None,
     }
     return await runtime.invalidate_client_if_transient(
         await schedules.upsert_schedule(
@@ -171,7 +170,6 @@ async def dispatch_entity_sync_workflow(
     trigger_type: str,
     correlation_id: str,
     sync_run_id: str | None = None,
-    raw_event_audit_id: str | None = None,
     sync_strategy: str | None = None,
     trace_id: str | None = None,
 ) -> Result[str, DomainError]:
@@ -203,7 +201,6 @@ async def dispatch_entity_sync_workflow(
         "trigger_type": trigger_type,
         "correlation_id": correlation_id,
         "sync_run_id": sync_run_id,
-        "raw_event_audit_id": raw_event_audit_id,
         "sync_strategy": sync_strategy,
         "trace_id": trace_id,
     }

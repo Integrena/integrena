@@ -6,13 +6,13 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
 
-from energy.mappers.ingestors.contracts import (
+from connections import (
     EntityRecordIngestorPort as EntityRecordIngestorPort,
 )
-from energy.mappers.ingestors.contracts import (
+from connections import (
     EntityRecordIngestorRegistry as EntityRecordIngestorRegistry,
 )
-from energy.mappers.ingestors.contracts import (
+from connections import (
     IngestedRecordRef as IngestedRecordRef,
 )
 from seedwork import JsonDict, Result, ValidationError

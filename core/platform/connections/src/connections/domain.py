@@ -114,6 +114,13 @@ class SyncRunStatus(StrEnum):
     CANCELED = "CANCELED"
 
 
+class ExecutionEngine(StrEnum):
+    """Execution engine that processed a connection entity sync run."""
+
+    TEMPORAL = "TEMPORAL"
+    STREAM_DIRECT = "STREAM_DIRECT"
+
+
 _AUTH_REQUIRING_SECRET_REF: frozenset[ConnectionAuthType] = frozenset(
     {
         ConnectionAuthType.BASIC,
@@ -829,6 +836,7 @@ class SyncRun:
     trace_id: str | None = None
     status: SyncRunStatus = SyncRunStatus.QUEUED
     sync_strategy: SyncStrategy = SyncStrategy.INCREMENTAL
+    execution_engine: ExecutionEngine = ExecutionEngine.TEMPORAL
     temporal_workflow_id: str | None = None
     records_fetched: int = 0
     records_synced: int = 0
@@ -846,6 +854,7 @@ class SyncRun:
         correlation_id: str,
         trace_id: str | None = None,
         sync_strategy: SyncStrategy = SyncStrategy.INCREMENTAL,
+        execution_engine: ExecutionEngine = ExecutionEngine.TEMPORAL,
         temporal_workflow_id: str | None = None,
         now_utc: datetime | None = None,
     ) -> SyncRun:
@@ -866,6 +875,7 @@ class SyncRun:
             trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
             status=SyncRunStatus.QUEUED,
             sync_strategy=sync_strategy,
+            execution_engine=execution_engine,
             temporal_workflow_id=temporal_workflow_id,
             started_at_utc=ts,
         )

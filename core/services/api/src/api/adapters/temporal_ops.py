@@ -192,7 +192,6 @@ class TemporalOpsAdapter(
         trigger_type: str,
         correlation_id: str,
         sync_run_id: str | None = None,
-        raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
         trace_id: str | None = None,
     ) -> Result[str, DomainError]:
@@ -205,7 +204,6 @@ class TemporalOpsAdapter(
             trigger_type=trigger_type,
             correlation_id=correlation_id,
             sync_run_id=sync_run_id,
-            raw_event_audit_id=raw_event_audit_id,
             sync_strategy=sync_strategy,
             trace_id=trace_id,
         )

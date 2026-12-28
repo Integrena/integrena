@@ -178,11 +178,14 @@ export const StopEntitySyncWireSchema = z.object({
   schedule_cleared: z.boolean(),
 });
 
+export const ExecutionEngineSchema = z.enum(['TEMPORAL', 'STREAM_DIRECT']);
+
 export const SyncRunWireSchema = z.object({
   id: z.string(),
   connection_entity_id: z.string(),
   trigger_type: SyncTriggerTypeSchema,
   sync_strategy: SyncStrategySchema,
+  execution_engine: ExecutionEngineSchema.default('TEMPORAL'),
   status: SyncRunStatusSchema,
   temporal_workflow_id: z.string().nullable(),
   trace_id: z.string().nullable().optional(),

@@ -82,6 +82,7 @@ export function mapSyncRun(w: ReturnType<typeof SyncRunWireSchema.parse>): SyncR
     connectionEntityId: w.connection_entity_id,
     triggerType: w.trigger_type,
     syncStrategy: w.sync_strategy,
+    executionEngine: w.execution_engine,
     status: w.status,
     temporalWorkflowId: w.temporal_workflow_id,
     traceId: w.trace_id ?? null,

@@ -2,18 +2,16 @@
 
 from __future__ import annotations
 
-import os
 import time
 from collections.abc import Mapping
 
 from config import RuntimeEnvironment, RuntimeSettings
 from http_client import DistributedOAuth2Config, OAuth2TokenManagerPort
 from pubsub import (
-    KafkaSaslMechanism,
     KafkaSecurityConfig,
-    KafkaSecurityProtocol,
     OAuthBearerToken,
     OAuthTokenProviderPort,
+    build_kafka_security_config_from_env,
 )
 
 
@@ -23,24 +21,9 @@ def build_kafka_security_config(
     environ: Mapping[str, str] | None = None,
 ) -> KafkaSecurityConfig:
     """Build validated Kafka TLS/mTLS + SASL config from environment variables."""
-    env_map = os.environ if environ is None else environ
-    default_proto = (
-        KafkaSecurityProtocol.PLAINTEXT.value
-        if settings.env is RuntimeEnvironment.LOCAL
-        else KafkaSecurityProtocol.SSL.value
-    )
-    raw_proto = env_map.get("INTEGRENA_KAFKA_SECURITY_PROTOCOL", default_proto).strip().upper()
-    protocol = KafkaSecurityProtocol(raw_proto or default_proto)
-    raw_mech = env_map.get("INTEGRENA_KAFKA_SASL_MECHANISM", "").strip()
-    sasl_mechanism = KafkaSaslMechanism(raw_mech.upper()) if raw_mech else None
-    return KafkaSecurityConfig(
-        protocol=protocol,
-        sasl_mechanism=sasl_mechanism,
-        sasl_username=env_map.get("INTEGRENA_KAFKA_SASL_USERNAME", "").strip() or None,
-        sasl_password=env_map.get("INTEGRENA_KAFKA_SASL_PASSWORD", "").strip() or None,
-        ca_file=env_map.get("INTEGRENA_KAFKA_CA_FILE", "").strip() or None,
-        cert_file=env_map.get("INTEGRENA_KAFKA_CERT_FILE", "").strip() or None,
-        key_file=env_map.get("INTEGRENA_KAFKA_KEY_FILE", "").strip() or None,
+    return build_kafka_security_config_from_env(
+        environ,
+        is_local=settings.env is RuntimeEnvironment.LOCAL,
     )
 
 

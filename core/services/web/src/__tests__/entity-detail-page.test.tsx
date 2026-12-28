@@ -2,6 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ListConnectionEntityRecordsParams } from '../ports';
+import { ExecutionEngine, SyncRunStatus, SyncStrategy, SyncTriggerType } from '../domain';
 import { EntityDetailPage, RecordDetailPage } from '../presentation/pages';
 import { cockpitTargetToHref, parseCockpitDeepLink } from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
@@ -178,6 +179,65 @@ describe('EntityDetailPage', () => {
       to: '/connections/$connectionId',
       connectionId: 'ig_con_local_sap_isu',
       tab: 'entities',
+    });
+  });
+
+  it('opens STREAM_DIRECT webhook runs using sync_run_id when temporalWorkflowId is null', async () => {
+    class StreamDirectRunRepository extends InMemoryOpsCockpitRepository {
+      public override async listEntityRuns(
+        connectionId: string,
+        entityId: string,
+      ): ReturnType<InMemoryOpsCockpitRepository['listEntityRuns']> {
+        const existing = await super.listEntityRuns(connectionId, entityId);
+        if (!existing.ok) return existing;
+        return {
+          ok: true,
+          value: [
+            {
+              id: 'ig_run_stream_direct_001',
+              connectionEntityId: 'ig_ent_local_meter_assets',
+              triggerType: SyncTriggerType.WEBHOOK,
+              correlationId: 'corr-wh-stream-1',
+              traceId: 'ig_trc_wh_stream_1',
+              status: SyncRunStatus.COMPLETED,
+              syncStrategy: SyncStrategy.INCREMENTAL,
+              executionEngine: ExecutionEngine.STREAM_DIRECT,
+              temporalWorkflowId: null,
+              recordsFetched: 12,
+              recordsSynced: 12,
+              recordsFailed: 0,
+              errorDetail: null,
+              startedAtUtc: '2026-12-28T10:00:00Z',
+              completedAtUtc: '2026-12-28T10:00:01Z',
+            },
+            ...existing.value,
+          ],
+        };
+      }
+    }
+    const repo = new StreamDirectRunRepository();
+    const onNavigate = vi.fn();
+    renderWithCockpit(
+      <EntityDetailPage
+        connectionId="ig_con_local_sap_isu"
+        entityId="ig_ent_local_meter_assets"
+        onNavigate={onNavigate}
+      />,
+      { repository: repo },
+    );
+
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('tab', { name: /^Runs \(/ }));
+    await user.click(
+      await screen.findByRole('button', {
+        name: /View pipeline and data for run ig_run_stream_direct_001/i,
+      }),
+    );
+    expect(onNavigate).toHaveBeenCalledWith({
+      to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+      connectionId: 'ig_con_local_sap_isu',
+      entityId: 'ig_ent_local_meter_assets',
+      workflowId: 'ig_run_stream_direct_001',
     });
   });
 });

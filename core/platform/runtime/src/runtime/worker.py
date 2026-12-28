@@ -11,6 +11,7 @@ from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.worker import Interceptor as WorkerInterceptor
 
 from config import RuntimeSettings
+from connections import EntityRecordIngestorRegistry
 from database import SessionProviderPort
 from runtime._worker_context import RuntimeContext
 from runtime.loader import resolve_callable_ref
@@ -18,6 +19,7 @@ from runtime.manifest import ModuleManifest, StreamTriggerSpec, TenancyManifest
 from secret_store import SecretProviderPort
 from storage.ports import ObjectStoragePort
 from temporal import (
+    StreamDispatchMode,
     WorkflowCatalog,
     WorkflowTenantScopePort,
 )
@@ -129,6 +131,38 @@ def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModule
     )
 
 
+def compose_entity_ingestors(
+    manifests: Sequence[ModuleManifest],
+    context: RuntimeContext,
+) -> EntityRecordIngestorRegistry:
+    """Compose Open-Closed entity record ingestors across all enabled solutions and apps."""
+    merged = EntityRecordIngestorRegistry()
+    for manifest in manifests:
+        if manifest.entity_ingestors_factory is None:
+            continue
+        res = resolve_callable_ref(manifest.entity_ingestors_factory)
+        if res.is_err:
+            raise RuntimeError(
+                f"Failed to load entity_ingestors_factory '{manifest.entity_ingestors_factory}' "
+                f"for '{manifest.name}': {res.unwrap_err().message}"
+            )
+        factory = res.unwrap()
+        if not callable(factory):
+            raise TypeError(
+                f"entity_ingestors_factory '{manifest.entity_ingestors_factory}' for "
+                f"'{manifest.name}' is not callable."
+            )
+        reg = factory(context)
+        if not isinstance(reg, EntityRecordIngestorRegistry):
+            raise TypeError(
+                f"entity_ingestors_factory '{manifest.entity_ingestors_factory}' for "
+                f"'{manifest.name}' must return EntityRecordIngestorRegistry, "
+                f"got {type(reg).__name__}."
+            )
+        merged.merge(reg, fail_on_duplicate=True)
+    return merged
+
+
 def resolve_worker_modules(manifests: Sequence[ModuleManifest]) -> tuple[WorkerModuleSpec, ...]:
     """Lazily resolve declarative worker registrations for each enabled ``ModuleManifest``."""
     resolved: list[WorkerModuleSpec] = []
@@ -155,6 +189,20 @@ def validate_stream_triggers_against_catalog(
                 raise ValueError(
                     f"Duplicate stream trigger '{trigger.trigger_name}' declared by "
                     f"'{owners[trigger.trigger_name]}' and '{manifest.name}'."
+                )
+            if trigger.dispatch_mode is StreamDispatchMode.DIRECT_INGEST:
+                if trigger.direct_handler_factory is None:
+                    raise ValueError(
+                        f"Module '{manifest.name}' DIRECT_INGEST trigger '{trigger.trigger_name}' "
+                        "requires direct_handler_factory."
+                    )
+                triggers_by_name[trigger.trigger_name] = trigger
+                owners[trigger.trigger_name] = manifest.name
+                continue
+            if trigger.workflow_type_name is None or trigger.task_queue is None:
+                raise ValueError(
+                    f"Module '{manifest.name}' stream trigger '{trigger.trigger_name}' "
+                    "requires workflow_type_name and task_queue."
                 )
             wf_tier = workflow_catalog.tier_for_workflow_type(trigger.workflow_type_name)
             if wf_tier is None:
@@ -235,6 +283,7 @@ __all__ = [
     "WorkerModuleSpec",
     "WorkerTenancyBundle",
     "WorkerTenancyContext",
+    "compose_entity_ingestors",
     "resolve_worker_modules",
     "resolve_worker_tenancy_bundle",
     "validate_stream_triggers_against_catalog",

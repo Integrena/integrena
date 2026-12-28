@@ -8,7 +8,7 @@ from collections.abc import Mapping, Sequence
 import structlog
 
 from config import RuntimeSettings
-from pubsub import BatchDisposition, ConsumerVerdict, ReceivedMessage
+from pubsub import KAFKA_TENANT_ID_HEADER, BatchDisposition, ConsumerVerdict, ReceivedMessage
 from runtime import StreamTriggerSpec, load_tenancy_manifest
 from runtime.worker import (
     WorkerTenancyBundle,
@@ -21,7 +21,7 @@ from temporal import WorkflowTenantScopePort
 
 logger = structlog.get_logger(__name__)
 
-TENANT_HEADER_NAME = "x-integrena-tenant-id"
+TENANT_HEADER_NAME = KAFKA_TENANT_ID_HEADER
 _TENANT_ID_RE = re.compile(r"\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
 
 

@@ -18,6 +18,7 @@ from connections.domain import (
     ConnectionSpec,
     ConnectionStatus,
     ConnectionTestStatus,
+    ExecutionEngine,
     SyncFromWindow,
     SyncMode,
     SyncRun,
@@ -148,6 +149,7 @@ def sync_run_to_domain(record: SyncRunRecord) -> SyncRun:
         connection_entity_id=record.connection_entity_id,
         trigger_type=SyncTriggerType(record.trigger_type),
         sync_strategy=SyncStrategy(record.sync_strategy),
+        execution_engine=ExecutionEngine(record.execution_engine),
         temporal_workflow_id=record.temporal_workflow_id,
         trace_id=record.trace_id,
         correlation_id=record.correlation_id,
@@ -167,6 +169,7 @@ def sync_run_to_record(run: SyncRun) -> SyncRunRecord:
         connection_entity_id=run.connection_entity_id,
         trigger_type=run.trigger_type.value,
         sync_strategy=run.sync_strategy.value,
+        execution_engine=run.execution_engine.value,
         temporal_workflow_id=run.temporal_workflow_id,
         trace_id=run.trace_id,
         correlation_id=run.correlation_id,
@@ -486,6 +489,7 @@ class SqlAlchemySyncRunRepository(SyncRunRepositoryPort, SyncRunQueryPort):
                     return Result.ok(sync_run_to_domain(record))
                 existing.temporal_workflow_id = run.temporal_workflow_id
                 existing.sync_strategy = run.sync_strategy.value
+                existing.execution_engine = run.execution_engine.value
                 existing.status = run.status.value
                 existing.records_fetched = run.records_fetched
                 existing.records_synced = run.records_synced

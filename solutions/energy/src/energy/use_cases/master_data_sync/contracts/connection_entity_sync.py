@@ -7,18 +7,13 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class ConnectionEntitySyncInput:
-    """Workflow input for ``energy.ConnectionEntitySyncWorkflow`` (manual, scheduled, or webhook).
-
-    Uses the Claim-Check pattern for webhook payloads via ``raw_event_audit_id`` so raw ERP/CIS
-    record payloads never cross Temporal's gRPC history limit.
-    """
+    """Workflow input for ``energy.ConnectionEntitySyncWorkflow`` (manual or scheduled pull sync)."""
 
     connection_id: str
     connection_entity_id: str
     trigger_type: str
     correlation_id: str
     sync_run_id: str | None = None
-    raw_event_audit_id: str | None = None
     sync_strategy: str | None = None
     trace_id: str | None = None
 

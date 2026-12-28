@@ -23,6 +23,7 @@ from ._connection_test_fakes import (
     InMemoryWebhookEndpointRepo,
 )
 from ._fakes import InMemoryPlatformOpsStore, OidcTestHarness
+from ._ingress_test_fakes import FakeDataWebhookIngress
 
 
 @pytest.mark.unit
@@ -34,6 +35,7 @@ def test_connections_full_lifecycle_discover_schedule_sync_webhook() -> None:
     raw_repo = InMemoryRawEventRepo()
     wh_repo = InMemoryWebhookEndpointRepo()
     orchestrator = FakeSyncOrchestrator()
+    data_ingress = FakeDataWebhookIngress()
     discovery = FakeDiscoveryConnector()
     secrets = FakeSecretProvider(
         {
@@ -55,6 +57,7 @@ def test_connections_full_lifecycle_discover_schedule_sync_webhook() -> None:
             webhook_endpoint_repo=wh_repo,
             discovery_connector=discovery,
             sync_orchestrator=orchestrator,
+            data_webhook_ingress=data_ingress,
             secret_provider=secrets,
             allow_http_endpoints=True,
         ),
@@ -216,8 +219,9 @@ def test_connections_full_lifecycle_discover_schedule_sync_webhook() -> None:
     )
     assert ok_wh.status_code == 202
     assert ok_wh.json()["records_accepted"] == 1
-    assert len(raw_repo.events) == 1
-    assert orchestrator.triggered[-1][3] == raw_repo.events[0].id
+    assert ok_wh.json()["workflow_id"] is None
+    assert len(raw_repo.events) == 0
+    assert len(data_ingress.envelopes) == 1
 
     reset_resp = client.post(
         f"/api/v1/connections/{conn_id}/entities/{meter_entity['id']}/reset-checkpoint",
@@ -229,7 +233,7 @@ def test_connections_full_lifecycle_discover_schedule_sync_webhook() -> None:
 
     runs_resp = client.get(f"/api/v1/connections/{conn_id}/runs", headers=op_headers)
     assert runs_resp.status_code == 200
-    assert len(runs_resp.json()["items"]) == 2
+    assert len(runs_resp.json()["items"]) == 1
 
     list_resp = client.get("/api/v1/connections", headers=op_headers)
     assert list_resp.status_code == 200

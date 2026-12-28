@@ -217,7 +217,6 @@ class ConnectionSyncOrchestratorPort(Protocol):
         trigger_type: str,
         correlation_id: str,
         sync_run_id: str | None = None,
-        raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
         trace_id: str | None = None,
     ) -> Result[str, DomainError]: ...

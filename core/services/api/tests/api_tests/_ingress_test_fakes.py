@@ -10,6 +10,31 @@ from api.ports import IngressTemporalDispatcherPort
 from http_api import CommandCorrelationResolverPort, CommandSignalTarget
 from runtime import EntityDefinition, ModuleManifest
 from seedwork import DomainError, JsonDict, Result
+from webhooks import DataWebhookEnvelope, DataWebhookIngressPort, DataWebhookReceipt
+
+
+class FakeDataWebhookIngress(DataWebhookIngressPort):
+    """In-memory DataWebhookIngressPort recording published untouched DATA envelopes."""
+
+    def __init__(self, *, fail_with: DomainError | None = None) -> None:
+        self.envelopes: list[DataWebhookEnvelope] = []
+        self.fail_with = fail_with
+
+    async def enqueue_data_webhook(
+        self,
+        envelope: DataWebhookEnvelope,
+    ) -> Result[DataWebhookReceipt, DomainError]:
+        if self.fail_with is not None:
+            return Result.fail(self.fail_with)
+        self.envelopes.append(envelope)
+        return Result.ok(
+            DataWebhookReceipt(
+                trace_id=envelope.trace_id,
+                topic="integrena.webhooks.data.ingress",
+                partition=0,
+                offset=len(self.envelopes) - 1,
+            )
+        )
 
 
 class FakeIngressDispatcher(IngressTemporalDispatcherPort):
