@@ -1,4 +1,4 @@
-"""Thin Temporal activity entrypoint for Connection Entity Sync (pull & webhook ingestion)."""
+"""Thin Temporal activity entrypoint for Connection Entity Sync (scheduled & manual pull)."""
 
 from __future__ import annotations
 
@@ -24,9 +24,6 @@ from energy.use_cases.master_data_sync.connection_sync_activities.ingestor_runne
 from energy.use_cases.master_data_sync.connection_sync_activities.run_lifecycle import (
     SyncRunLifecycle,
     parse_sync_strategy,
-)
-from energy.use_cases.master_data_sync.connection_sync_activities.webhook_runner import (
-    execute_webhook_sync,
 )
 from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
     ConnectionEntitySyncInput,
@@ -148,45 +145,28 @@ class ConnectionEntitySyncActivities:
             )
         )
 
-        if cmd.raw_event_audit_id:
-            await execute_webhook_sync(
-                cmd=cmd,
-                run=run,
-                connection=connection,
-                entity=entity,
-                ingestor=ingestor,
-                connection_repo=self._connections,
-                raw_event_repo=self._raw_events,
-                object_storage=self._object_storage,
-                lifecycle=self._lifecycle,
-                totals=totals,
-                now_utc=now,
-                clock=self._clock,
-                trace_record_link_repo=self._trace_record_links,
-            )
-        else:
-            early_failure = await execute_pull_sync(
-                cmd=cmd,
-                run=run,
-                connection=connection,
-                entity=entity,
-                ingestor=ingestor,
-                connection_repo=self._connections,
-                discovery_connector=self._discovery,
-                raw_event_repo=self._raw_events,
-                object_storage=self._object_storage,
-                secret_provider=self._secrets,
-                oauth2_token_manager=self._oauth2_tokens,
-                mtls_configured=self._mtls_configured,
-                max_pages_per_run=self._max_pages_per_run,
-                lifecycle=self._lifecycle,
-                totals=totals,
-                now_utc=now,
-                clock=self._clock,
-                trace_record_link_repo=self._trace_record_links,
-            )
-            if early_failure is not None:
-                return early_failure
+        early_failure = await execute_pull_sync(
+            cmd=cmd,
+            run=run,
+            connection=connection,
+            entity=entity,
+            ingestor=ingestor,
+            connection_repo=self._connections,
+            discovery_connector=self._discovery,
+            raw_event_repo=self._raw_events,
+            object_storage=self._object_storage,
+            secret_provider=self._secrets,
+            oauth2_token_manager=self._oauth2_tokens,
+            mtls_configured=self._mtls_configured,
+            max_pages_per_run=self._max_pages_per_run,
+            lifecycle=self._lifecycle,
+            totals=totals,
+            now_utc=now,
+            clock=self._clock,
+            trace_record_link_repo=self._trace_record_links,
+        )
+        if early_failure is not None:
+            return early_failure
 
         return await self._lifecycle.finalize_sync_run(
             run=run,

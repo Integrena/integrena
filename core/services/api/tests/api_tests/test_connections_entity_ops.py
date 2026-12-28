@@ -36,6 +36,7 @@ from ._connection_test_fakes import (
     InMemoryWebhookEndpointRepo,
 )
 from ._fakes import FakeObjectStorage, InMemoryPlatformOpsStore, OidcTestHarness
+from ._ingress_test_fakes import FakeDataWebhookIngress
 
 
 @pytest.mark.unit
@@ -216,6 +217,7 @@ def test_webhook_spills_large_payload_to_claim_check() -> None:
     run_repo = InMemorySyncRunRepo()
     raw_repo = InMemoryRawEventRepo()
     orchestrator = FakeSyncOrchestrator()
+    data_ingress = FakeDataWebhookIngress()
     storage = FakeObjectStorage()
 
     conn = ConnectionSpec.create(
@@ -260,6 +262,7 @@ def test_webhook_spills_large_payload_to_claim_check() -> None:
             connection_repo=conn_repo,
             sync_run_repo=run_repo,
             sync_orchestrator=orchestrator,
+            data_webhook_ingress=data_ingress,
             raw_event_repo=raw_repo,
             webhook_endpoint_repo=wh_repo,
             object_storage=storage,
@@ -275,7 +278,7 @@ def test_webhook_spills_large_payload_to_claim_check() -> None:
                 {
                     "account_number": "ACCT-WH-LARGE",
                     "full_name": "Ada Byron",
-                    "notes": "z" * 115_000,
+                    "notes": "z" * 530_000,
                 }
             ]
         }
@@ -295,7 +298,7 @@ def test_webhook_spills_large_payload_to_claim_check() -> None:
     assert len(storage.blobs) == 1
     spilled_uri = next(iter(storage.blobs.keys()))
     assert spilled_uri.startswith("bronze/ingress-wh-large-conn/")
-    assert len(raw_repo.events) == 1
-    saved_raw = raw_repo.events[0]
-    assert saved_raw.request_payload_json is None
-    assert saved_raw.bronze_uri == spilled_uri
+    assert len(raw_repo.events) == 0
+    assert len(data_ingress.envelopes) == 1
+    assert data_ingress.envelopes[0].raw_body_b64 is None
+    assert data_ingress.envelopes[0].bronze_uri == spilled_uri

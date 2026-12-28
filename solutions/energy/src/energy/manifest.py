@@ -180,6 +180,9 @@ def build_module() -> ModuleManifest:
         group_signal_names=ENERGY_GROUP_SIGNAL_NAMES,
         workflow_classes=ENERGY_WORKFLOW_CLASSES,
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
+        entity_ingestors_factory=CallableRef(
+            "energy.use_cases.master_data_sync.wiring", "build_entity_ingestors"
+        ),
         use_case_slices=(OBIS_CATALOG_SLICE, PROFILE_READ_SLICE),
         startup_validators=(
             CallableRef(

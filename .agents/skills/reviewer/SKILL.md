@@ -31,7 +31,7 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 - **Strict 3-Root Option A Boundaries:**
   - `core/platform/*` & `core/services/*`: **zero** `solutions/*` imports in `src/` and `tests/`.
   - `connectors/`: **zero** canonical domain models, **zero** `solutions/*`/`api`/`worker`/`gridtwin` imports; `manifest.py` files MUST have **zero** heavy SDKs (`httpx`, `lxml`, `polars`, `confluent_kafka`) and **zero** `connectors.runtime` imports.
-  - `solutions/energy/`: `energy.domain.models` has **zero** third-party deps; `solutions/` has **zero** `confluent_kafka`/`httpx` imports and **zero** `SQLAlchemyError` outside `data/`; `core/services/api` and `docker/Dockerfile.api` have **zero** `duckdb`, `pyiceberg`, `pubsub`, `sftp`, `connectors.runtime`, or worker wiring; `core/services/worker` has **zero** static `energy` imports or `fastapi`/`http_api` imports.
+  - `solutions/energy/`: `energy.domain.models` has **zero** third-party deps; `solutions/` has **zero** `confluent_kafka`/`httpx` imports and **zero** `SQLAlchemyError` outside `data/`; `core/services/api` and `docker/Dockerfile.api` permit producer-only `pubsub` for Kafka-first DATA webhook ingress (`DataWebhookIngressPort`) while keeping `duckdb`, `pyiceberg`, `polars`, `olap`, `sftp`, `alembic`, `connectors.runtime`, and `worker` wiring strictly forbidden; `core/services/worker` has **zero** static `energy` imports or `fastapi`/`http_api` imports.
 
 ### Criterion 3 — Zero Dual Architecture & Top-Down Execution Path Tracing (CRITICAL)
 - **Trace Top-Down:** Follow execution from entrypoints (`core/services/api/src/api/main.py`, routers, `core/services/worker/src/worker/runner.py`, TanStack routes) down through Use Cases and Ports to Adapters.

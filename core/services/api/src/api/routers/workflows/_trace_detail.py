@@ -1,15 +1,34 @@
-"""Trace-Primary WorkflowExecutionDetail builder from durable PostgreSQL pipeline evidence."""
+"""Trace-Primary and STREAM_DIRECT WorkflowExecutionDetail builders from durable PostgreSQL evidence."""
 
 from __future__ import annotations
 
 from typing import Final
 
+from connections import (
+    ConnectionsIdPrefix,
+    ExecutionEngine,
+    SyncRun,
+    SyncRunRepositoryPort,
+    SyncRunStatus,
+)
 from delivery_ledger import DeliveryStatus
 from http_api import WorkflowPipelineContext
+from seedwork import TRACE_ID_PREFIX
 from temporal import WorkflowExecutionDetail, WorkflowExecutionStatus, WorkflowExecutionSummary
 
 TRACE_PRIMARY_WORKFLOW_TYPE: Final[str] = "WorkflowExecution"
+STREAM_DIRECT_WORKFLOW_TYPE: Final[str] = "StreamDirectWebhookSync"
 ARCHIVED_TASK_QUEUE: Final[str] = "archived"
+STREAM_DIRECT_TASK_QUEUE: Final[str] = "stream-direct"
+
+_SYNC_RUN_STATUS_TO_WF_STATUS: dict[SyncRunStatus, WorkflowExecutionStatus] = {
+    SyncRunStatus.QUEUED: WorkflowExecutionStatus.RUNNING,
+    SyncRunStatus.RUNNING: WorkflowExecutionStatus.RUNNING,
+    SyncRunStatus.COMPLETED: WorkflowExecutionStatus.COMPLETED,
+    SyncRunStatus.PARTIAL: WorkflowExecutionStatus.COMPLETED,
+    SyncRunStatus.FAILED: WorkflowExecutionStatus.FAILED,
+    SyncRunStatus.CANCELED: WorkflowExecutionStatus.CANCELED,
+}
 
 
 def has_durable_trace_context(ctx: WorkflowPipelineContext | None) -> bool:
@@ -17,6 +36,12 @@ def has_durable_trace_context(ctx: WorkflowPipelineContext | None) -> bool:
     if ctx is None:
         return False
     return bool(ctx.raw_event is not None or ctx.deliveries or ctx.batch_records or ctx.traces)
+
+
+def is_direct_run_identifier(workflow_id: str) -> bool:
+    """Return True when the identifier targets a Postgres-native SyncRun or Trace (zero Temporal)."""
+    clean = workflow_id.strip()
+    return clean.startswith(ConnectionsIdPrefix.SYNC_RUN) or clean.startswith(TRACE_ID_PREFIX)
 
 
 def build_trace_primary_detail(
@@ -68,9 +93,69 @@ def build_trace_primary_detail(
     )
 
 
+def build_stream_direct_run_detail(*, run: SyncRun) -> WorkflowExecutionDetail:
+    """Build WorkflowExecutionDetail for a Kafka STREAM_DIRECT SyncRun with zero Temporal RPCs."""
+    wf_status = _SYNC_RUN_STATUS_TO_WF_STATUS.get(run.status, WorkflowExecutionStatus.COMPLETED)
+    close_utc = run.completed_at_utc
+    duration_ms = (
+        max(0, int((close_utc - run.started_at_utc).total_seconds() * 1000))
+        if close_utc is not None
+        else None
+    )
+    wf_type = (
+        STREAM_DIRECT_WORKFLOW_TYPE
+        if run.execution_engine is ExecutionEngine.STREAM_DIRECT
+        else TRACE_PRIMARY_WORKFLOW_TYPE
+    )
+    queue = (
+        STREAM_DIRECT_TASK_QUEUE
+        if run.execution_engine is ExecutionEngine.STREAM_DIRECT
+        else ARCHIVED_TASK_QUEUE
+    )
+    summary = WorkflowExecutionSummary(
+        workflow_id=run.id,
+        run_id=run.trace_id or run.id,
+        workflow_type=wf_type,
+        status=wf_status,
+        task_queue=queue,
+        start_time_utc=run.started_at_utc,
+        close_time_utc=close_utc,
+        execution_duration_ms=duration_ms,
+        history_length=0,
+    )
+    return WorkflowExecutionDetail(
+        summary=summary,
+        steps=(),
+        history_truncated=False,
+        total_history_length=0,
+    )
+
+
+async def resolve_direct_run_detail(
+    *,
+    workflow_id: str,
+    sync_run_repo: SyncRunRepositoryPort | None,
+    pipeline_ctx: WorkflowPipelineContext | None,
+) -> WorkflowExecutionDetail | None:
+    """Resolve a STREAM_DIRECT SyncRun or Trace-native run purely from PostgreSQL (zero Temporal)."""
+    clean = workflow_id.strip()
+    if clean.startswith(ConnectionsIdPrefix.SYNC_RUN) and sync_run_repo is not None:
+        run = await sync_run_repo.get_run_by_id(clean)
+        if run is not None:
+            return build_stream_direct_run_detail(run=run)
+    if pipeline_ctx is not None and has_durable_trace_context(pipeline_ctx):
+        return build_trace_primary_detail(workflow_id=clean, ctx=pipeline_ctx)
+    return None
+
+
 __all__ = [
     "ARCHIVED_TASK_QUEUE",
+    "STREAM_DIRECT_TASK_QUEUE",
+    "STREAM_DIRECT_WORKFLOW_TYPE",
     "TRACE_PRIMARY_WORKFLOW_TYPE",
+    "build_stream_direct_run_detail",
     "build_trace_primary_detail",
     "has_durable_trace_context",
+    "is_direct_run_identifier",
+    "resolve_direct_run_detail",
 ]

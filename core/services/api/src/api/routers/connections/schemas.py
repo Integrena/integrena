@@ -112,6 +112,7 @@ class SyncRunResponse(BaseModel):
     connection_entity_id: str
     trigger_type: str
     sync_strategy: str
+    execution_engine: str = "TEMPORAL"
     status: str
     temporal_workflow_id: str | None = None
     trace_id: str | None = None
@@ -292,6 +293,7 @@ def run_to_response(run: SyncRun) -> SyncRunResponse:
         connection_entity_id=run.connection_entity_id,
         trigger_type=run.trigger_type.value,
         sync_strategy=run.sync_strategy.value,
+        execution_engine=run.execution_engine.value,
         status=run.status.value,
         temporal_workflow_id=run.temporal_workflow_id,
         trace_id=run.trace_id,

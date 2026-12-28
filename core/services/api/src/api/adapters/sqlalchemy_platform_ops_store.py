@@ -14,7 +14,7 @@ from audit import (
     SqlAlchemyAuditLogRepository,
     SqlAlchemyRawEventAuditRepository,
 )
-from connections import SqlAlchemySyncRunRepository
+from connections import ConnectionsIdPrefix, SqlAlchemySyncRunRepository
 from database import SessionProviderPort, run_db_write_result
 from delivery_ledger import (
     DeliveryLedgerEntry,
@@ -171,7 +171,11 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
             trace_repo = SqlAlchemyTraceRepository(session)
 
             sync_run = None
-            if unprefixed_wf.startswith(WORKFLOW_PREFIX_SYNC):
+            if unprefixed_wf.startswith(ConnectionsIdPrefix.SYNC_RUN):
+                sync_run = await sync_repo.get_run_by_id(unprefixed_wf)
+                if sync_run is not None and sync_run.correlation_id.strip():
+                    corr_id = sync_run.correlation_id.strip()
+            elif unprefixed_wf.startswith(WORKFLOW_PREFIX_SYNC):
                 sync_run = await sync_repo.get_run_by_workflow_id(clean_wf)
                 if sync_run is None and unprefixed_wf != clean_wf:
                     sync_run = await sync_repo.get_run_by_workflow_id(unprefixed_wf)

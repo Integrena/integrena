@@ -19,14 +19,14 @@ from api.application.webhooks._shared import (
 )
 from api.application.webhooks.auth import verify_endpoint_auth
 from api.application.webhooks.responses import IngressAcceptedDto
-from api.ports import ConnectionSyncOrchestratorPort, IngressTemporalDispatcherPort
+from api.ports import IngressTemporalDispatcherPort
 from audit import (
     INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
     RawEventAudit,
     RawEventAuditRepositoryPort,
     RawEventStatus,
 )
-from connections import ConnectionRepositoryPort, SyncRunRepositoryPort
+from connections import ConnectionRepositoryPort
 from http_api import CommandCorrelationResolverPort
 from secret_store import SecretProviderPort
 from security import HmacSha256Verifier
@@ -35,7 +35,6 @@ from seedwork import (
     ConflictError,
     DomainError,
     JsonDict,
-    JsonValue,
     NotFoundError,
     Result,
     TransientError,
@@ -44,6 +43,7 @@ from seedwork import (
 )
 from storage import ObjectStoragePort, StorageLayer
 from webhooks import (
+    DataWebhookIngressPort,
     PayloadSemantic,
     WebhookEndpointRepositoryPort,
     resolve_event_discriminator,
@@ -61,10 +61,12 @@ class ReceiveIngressWebhookCommand:
     headers: Mapping[str, str]
     query_params: Mapping[str, str]
     peer_ip: str | None = None
+    tenant_id: str | None = None
+    app_slug: str | None = None
 
 
 class ReceiveIngressWebhookUseCase:
-    """Universal Layer-1 Ingress Gateway: Verify -> Audit -> 3-Tier Discriminate -> DATA/COMMAND Fork."""
+    """Universal Layer-1 Ingress Gateway: Verify -> 3-Tier Discriminate -> Kafka DATA / Temporal COMMAND."""
 
     def __init__(
         self,
@@ -72,8 +74,7 @@ class ReceiveIngressWebhookUseCase:
         webhook_endpoint_repo: WebhookEndpointRepositoryPort | None,
         raw_event_repo: RawEventAuditRepositoryPort | None,
         connection_repo: ConnectionRepositoryPort | None = None,
-        sync_run_repo: SyncRunRepositoryPort | None = None,
-        sync_orchestrator: ConnectionSyncOrchestratorPort | None = None,
+        data_webhook_ingress: DataWebhookIngressPort | None = None,
         ingress_dispatcher: IngressTemporalDispatcherPort | None = None,
         command_correlation_resolver: CommandCorrelationResolverPort | None = None,
         object_storage: ObjectStoragePort | None = None,
@@ -86,8 +87,7 @@ class ReceiveIngressWebhookUseCase:
         self._endpoints = webhook_endpoint_repo
         self._raw_events = raw_event_repo
         self._connections = connection_repo
-        self._runs = sync_run_repo
-        self._sync_orch = sync_orchestrator
+        self._data_ingress = data_webhook_ingress
         self._dispatcher = ingress_dispatcher
         self._command_correlation_resolver = command_correlation_resolver
         self._storage = object_storage
@@ -102,12 +102,12 @@ class ReceiveIngressWebhookUseCase:
     async def execute(
         self, cmd: ReceiveIngressWebhookCommand
     ) -> Result[IngressAcceptedDto, DomainError]:
-        if self._endpoints is None or self._raw_events is None:
+        if self._endpoints is None:
             return Result.fail(
                 TransientError(
                     code="INGRESS_GATEWAY_UNAVAILABLE",
-                    message="Unified ingress dependencies are not wired on this API runtime.",
-                    remediation_hint="Wire webhook_endpoint_repo and raw_event_repo on ApiRuntime.",
+                    message="Unified ingress endpoint repository is not wired on this API runtime.",
+                    remediation_hint="Wire webhook_endpoint_repo on ApiRuntime.",
                 )
             )
 
@@ -129,7 +129,6 @@ class ReceiveIngressWebhookUseCase:
                     remediation_hint="Re-activate the endpoint before sending webhook traffic.",
                 )
             )
-
         now_res = require_aware_now(self._clock)
         if now_res.is_err:
             return Result.fail(now_res.unwrap_err())
@@ -155,7 +154,6 @@ class ReceiveIngressWebhookUseCase:
             )
             return Result.fail(auth_err)
         hmac_dedup_key = auth_res.unwrap()
-
         try:
             decoded: object = json.loads(cmd.raw_body.decode("utf-8"))
         except (UnicodeDecodeError, ValueError) as exc:
@@ -183,6 +181,42 @@ class ReceiveIngressWebhookUseCase:
             or norm_headers.get("x-delivery-id")
             or ""
         ).strip()
+        external_dedup_key = (hmac_dedup_key or explicit_dedup or "")[:256] or None
+
+        trace_id = generate_id(TRACE_ID_PREFIX)
+        external_correlation_id = extract_external_correlation_id(norm_headers, parsed_dict)
+        digest = hashlib.sha256(cmd.raw_body).hexdigest()
+
+        # Flow #2 (Pure V0 Kafka-First DATA Ingress): ZERO Postgres writes & ZERO Temporal RPCs on HTTP hot path.
+        if matched_route is not None and matched_route.payload_semantic is PayloadSemantic.DATA:
+            return await dispatch_data_route(
+                connection_repo=self._connections,
+                data_webhook_ingress=self._data_ingress,
+                object_storage=self._storage,
+                endpoint=endpoint,
+                route=matched_route,
+                raw_body=cmd.raw_body,
+                decoded=decoded,
+                headers=cmd.headers,
+                payload_sha256=digest,
+                external_dedup_key=external_dedup_key,
+                trace_id=trace_id,
+                correlation_id=external_correlation_id,
+                event_name=event_name,
+                tenant_id=cmd.tenant_id,
+                app_slug=cmd.app_slug,
+                now=now,
+            )
+
+        # Flow #3 (COMMAND / Unmapped Routes): durable Claim-Check RawEventAudit + dedup before Temporal dispatch.
+        if self._raw_events is None:
+            return Result.fail(
+                TransientError(
+                    code="INGRESS_GATEWAY_UNAVAILABLE",
+                    message="Unified ingress audit repository is not wired on this API runtime.",
+                    remediation_hint="Wire raw_event_repo on ApiRuntime.",
+                )
+            )
         if hmac_dedup_key is not None:
             existing_hmac = await self._raw_events.get_by_source_and_dedup_key(
                 source_system=endpoint.endpoint_slug,
@@ -218,19 +252,14 @@ class ReceiveIngressWebhookUseCase:
                         remediation_hint="Use a unique timestamp or Idempotency-Key for distinct deliveries.",
                     )
                 )
-        external_dedup_key = (hmac_dedup_key or explicit_dedup or "")[:256] or None
 
-        trace_id = generate_id(TRACE_ID_PREFIX)
-        external_correlation_id = extract_external_correlation_id(norm_headers, parsed_dict)
-        digest = hashlib.sha256(cmd.raw_body).hexdigest()
-        audit_payload: JsonDict
-        if parsed_dict is not None:
-            audit_payload = dict(parsed_dict)
-        elif isinstance(decoded, list):
-            raw_list_items: list[JsonValue] = list(decoded)
-            audit_payload = {"records": raw_list_items}
-        else:
-            audit_payload = {"value": str(decoded)}
+        audit_payload: JsonDict = (
+            dict(parsed_dict)
+            if parsed_dict is not None
+            else (
+                {"records": list(decoded)} if isinstance(decoded, list) else {"value": str(decoded)}
+            )
+        )
         request_payload_json: JsonDict | None = audit_payload
         bronze_uri: str | None = None
         if len(cmd.raw_body) > INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES:
@@ -293,35 +322,13 @@ class ReceiveIngressWebhookUseCase:
         if saved_raw_res.is_err:
             return Result.fail(saved_raw_res.unwrap_err())
         saved_raw = saved_raw_res.unwrap()
-
         if matched_route is None:
             return Result.fail(
                 ValidationError(
                     code="UNMAPPED_EVENT_ROUTE",
-                    message=(
-                        f"Event discriminator '{event_name or '(none)'}' has no active route on "
-                        f"endpoint '{endpoint.endpoint_slug}'."
-                    ),
-                    remediation_hint=(
-                        "Add a WebhookEventRoute matching this event or configure a '*' wildcard route."
-                    ),
+                    message=f"Event discriminator '{event_name or '(none)'}' has no active route on endpoint '{endpoint.endpoint_slug}'.",
+                    remediation_hint="Add a WebhookEventRoute matching this event or configure a '*' wildcard route.",
                 )
-            )
-
-        if matched_route.payload_semantic is PayloadSemantic.DATA:
-            return await dispatch_data_route(
-                raw_event_repo=self._raw_events,
-                connection_repo=self._connections,
-                sync_run_repo=self._runs,
-                sync_orchestrator=self._sync_orch,
-                endpoint=endpoint,
-                route=matched_route,
-                decoded=decoded,
-                saved_raw=saved_raw,
-                trace_id=trace_id,
-                correlation_id=external_correlation_id,
-                event_name=event_name,
-                now=now,
             )
 
         return await dispatch_command_route(

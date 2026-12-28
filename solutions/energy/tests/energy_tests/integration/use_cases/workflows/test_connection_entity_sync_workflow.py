@@ -353,20 +353,19 @@ async def test_connection_entity_sync_syncs_meter_assets() -> None:
 
 
 @pytest.mark.unit
-async def test_connection_entity_sync_ingests_claim_check_webhook_orders() -> None:
+async def test_connection_entity_sync_ingests_pulled_orders() -> None:
     conn_repo = _InMemoryConnectionRepo()
     run_repo = _InMemorySyncRunRepo()
-    raw_repo = _InMemoryRawEventRepo()
     meter_repo = InMemoryMeterAssetRepo()
     so_repo = InMemoryServiceOrderRepo()
     wo_repo = InMemoryWorkOrderRepo()
 
     conn = ConnectionSpec.create(
-        slug="sap-webhook",
-        name="SAP Webhook",
+        slug="sap-pull-orders",
+        name="SAP Pull Orders",
         category=PlatformConnectionCategory.ERP,
         vendor="sap_isu",
-        protocol=ConnectionProtocol.WEBHOOK,
+        protocol=ConnectionProtocol.REST,
         endpoint_url="http://localhost:9100/enterprise",
     ).unwrap()
     await conn_repo.save_connection(conn)
@@ -375,76 +374,83 @@ async def test_connection_entity_sync_ingests_claim_check_webhook_orders() -> No
         connection_id=conn.id,
         source_entity_name="ServiceOrders",
         canonical_entity_type=EnergyEntity.SERVICE_ORDER,
-        sync_mode=SyncMode.WEBHOOK,
+        sync_mode=SyncMode.MANUAL,
     ).unwrap()
     wo_entity = ConnectionEntityConfig.create(
         connection_id=conn.id,
         source_entity_name="WorkOrders",
         canonical_entity_type=EnergyEntity.WORK_ORDER,
-        sync_mode=SyncMode.WEBHOOK,
+        sync_mode=SyncMode.MANUAL,
     ).unwrap()
     await conn_repo.save_entity(so_entity)
     await conn_repo.save_entity(wo_entity)
 
-    activities = ConnectionEntitySyncActivities(
+    ingestors = build_default_entity_ingestor_registry(
+        consumer_repo=InMemoryConsumerRepo(),
+        premise_repo=InMemoryPremiseRepo(),
+        service_point_repo=InMemoryServicePointRepo(),
+        hes_binding_repo=InMemoryMeterHesBindingRepo(),
+        grid_topology_repo=InMemoryGridTopologyRepo(),
+        meter_asset_repo=meter_repo,
+        service_order_repo=so_repo,
+        work_order_repo=wo_repo,
+    )
+    so_activities = ConnectionEntitySyncActivities(
         connection_repo=conn_repo,
         sync_run_repo=run_repo,
-        discovery_connector=_StubDiscoveryConnector(EntityBatchPage("unused", ())),
-        ingestor_registry=build_default_entity_ingestor_registry(
-            consumer_repo=InMemoryConsumerRepo(),
-            premise_repo=InMemoryPremiseRepo(),
-            service_point_repo=InMemoryServicePointRepo(),
-            hes_binding_repo=InMemoryMeterHesBindingRepo(),
-            grid_topology_repo=InMemoryGridTopologyRepo(),
-            meter_asset_repo=meter_repo,
-            service_order_repo=so_repo,
-            work_order_repo=wo_repo,
+        discovery_connector=_StubDiscoveryConnector(
+            EntityBatchPage(
+                "ServiceOrders",
+                (
+                    {
+                        "external_order_id": "CIS-WH-001",
+                        "service_point_id": "SP-WH-01",
+                        "order_type": "CONNECT",
+                        "status": "RECEIVED",
+                        "meter_serial": "LG-900201",
+                    },
+                ),
+            )
         ),
-        raw_event_repo=raw_repo,
+        ingestor_registry=ingestors,
     )
-
-    so_ev_id = raw_repo.seed_webhook_records(
-        (
-            {
-                "external_order_id": "CIS-WH-001",
-                "service_point_id": "SP-WH-01",
-                "order_type": "CONNECT",
-                "status": "RECEIVED",
-                "meter_serial": "LG-900201",
-            },
-        )
-    )
-    so_outcome = await activities.execute_connection_entity_sync(
+    so_outcome = await so_activities.execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=so_entity.id,
-            trigger_type=SyncTriggerType.WEBHOOK.value,
-            correlation_id="corr-wh-so-1",
-            raw_event_audit_id=so_ev_id,
+            trigger_type=SyncTriggerType.MANUAL.value,
+            correlation_id="corr-pull-so-1",
         )
     )
     assert so_outcome.status == SyncRunStatus.COMPLETED.value
     assert so_outcome.records_synced == 1
     assert await so_repo.get_by_external_id("CIS-WH-001") is not None
 
-    wo_ev_id = raw_repo.seed_webhook_records(
-        (
-            {
-                "external_work_order_id": "SAP-WO-WH-001",
-                "service_point_id": "SP-WH-01",
-                "work_type": "METER_INSPECTION",
-                "status": "DISPATCHED",
-                "priority": 2,
-            },
-        )
+    wo_activities = ConnectionEntitySyncActivities(
+        connection_repo=conn_repo,
+        sync_run_repo=run_repo,
+        discovery_connector=_StubDiscoveryConnector(
+            EntityBatchPage(
+                "WorkOrders",
+                (
+                    {
+                        "external_work_order_id": "SAP-WO-WH-001",
+                        "service_point_id": "SP-WH-01",
+                        "work_type": "METER_INSPECTION",
+                        "status": "DISPATCHED",
+                        "priority": 2,
+                    },
+                ),
+            )
+        ),
+        ingestor_registry=ingestors,
     )
-    wo_outcome = await activities.execute_connection_entity_sync(
+    wo_outcome = await wo_activities.execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=wo_entity.id,
-            trigger_type=SyncTriggerType.WEBHOOK.value,
-            correlation_id="corr-wh-wo-1",
-            raw_event_audit_id=wo_ev_id,
+            trigger_type=SyncTriggerType.MANUAL.value,
+            correlation_id="corr-pull-wo-1",
         )
     )
     assert wo_outcome.status == SyncRunStatus.COMPLETED.value
@@ -604,14 +610,25 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
             )
         )
 
-    # All invalid webhook records via Claim-Check -> FAILED run
-    bad_rec_out = await activities_non_retry.execute_connection_entity_sync(
+    # All invalid pulled records -> FAILED run
+    def _pull_activities(
+        entity_name: str, recs: tuple[JsonDict, ...]
+    ) -> ConnectionEntitySyncActivities:
+        return ConnectionEntitySyncActivities(
+            connection_repo=conn_repo,
+            sync_run_repo=run_repo,
+            discovery_connector=_StubDiscoveryConnector(EntityBatchPage(entity_name, recs)),
+            ingestor_registry=default_registry,
+        )
+
+    bad_rec_out = await _pull_activities(
+        "MeterAssets", ({"missing_serial": "x"},)
+    ).execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=meter_ent.id,
-            trigger_type="WEBHOOK",
+            trigger_type="MANUAL",
             correlation_id="corr-bad-rec",
-            raw_event_audit_id=raw_repo.seed_webhook_records(({"missing_serial": "x"},)),
         )
     )
     assert bad_rec_out.status == SyncRunStatus.FAILED.value
@@ -637,37 +654,38 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
     await conn_repo.save_entity(wo_ent)
     await conn_repo.save_entity(ir_ent)
 
-    bad_so = await activities_non_retry.execute_connection_entity_sync(
+    bad_so = await _pull_activities(
+        "ServiceOrders", ({"external_order_id": ""},)
+    ).execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=so_ent.id,
-            trigger_type="WEBHOOK",
+            trigger_type="MANUAL",
             correlation_id="corr-bad-so",
-            raw_event_audit_id=raw_repo.seed_webhook_records(({"external_order_id": ""},)),
         )
     )
     assert bad_so.status == SyncRunStatus.FAILED.value
 
-    bad_wo = await activities_non_retry.execute_connection_entity_sync(
+    bad_wo = await _pull_activities(
+        "WorkOrders", ({"external_work_order_id": ""},)
+    ).execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=wo_ent.id,
-            trigger_type="WEBHOOK",
+            trigger_type="MANUAL",
             correlation_id="corr-bad-wo",
-            raw_event_audit_id=raw_repo.seed_webhook_records(({"external_work_order_id": ""},)),
         )
     )
     assert bad_wo.status == SyncRunStatus.FAILED.value
 
-    ir_out = await activities_non_retry.execute_connection_entity_sync(
+    ir_out = await _pull_activities(
+        "IntervalReadings", ({"meter_serial": "LG-1", "value": 12.5},)
+    ).execute_connection_entity_sync(
         ConnectionEntitySyncInput(
             connection_id=conn.id,
             connection_entity_id=ir_ent.id,
-            trigger_type="WEBHOOK",
+            trigger_type="MANUAL",
             correlation_id="corr-ir",
-            raw_event_audit_id=raw_repo.seed_webhook_records(
-                ({"meter_serial": "LG-1", "value": 12.5},)
-            ),
         )
     )
     assert ir_out.status == SyncRunStatus.FAILED.value
@@ -680,7 +698,6 @@ async def test_connection_entity_sync_handles_invalid_records() -> None:
 async def test_connection_entity_sync_parses_vendor_aliases() -> None:
     conn_repo = _InMemoryConnectionRepo()
     run_repo = _InMemorySyncRunRepo()
-    raw_repo = _InMemoryRawEventRepo()
     meter_repo = InMemoryMeterAssetRepo()
     so_repo = InMemoryServiceOrderRepo()
     wo_repo = InMemoryWorkOrderRepo()
@@ -721,31 +738,23 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
     )
     await run_repo.save_run(queued_run)
 
-    activities = ConnectionEntitySyncActivities(
-        connection_repo=conn_repo,
-        sync_run_repo=run_repo,
-        discovery_connector=_StubDiscoveryConnector(EntityBatchPage("unused", ())),
-        ingestor_registry=build_default_entity_ingestor_registry(
-            consumer_repo=InMemoryConsumerRepo(),
-            premise_repo=InMemoryPremiseRepo(),
-            service_point_repo=InMemoryServicePointRepo(),
-            hes_binding_repo=InMemoryMeterHesBindingRepo(),
-            grid_topology_repo=InMemoryGridTopologyRepo(),
-            meter_asset_repo=meter_repo,
-            service_order_repo=so_repo,
-            work_order_repo=wo_repo,
-        ),
-        raw_event_repo=raw_repo,
+    ingestors = build_default_entity_ingestor_registry(
+        consumer_repo=InMemoryConsumerRepo(),
+        premise_repo=InMemoryPremiseRepo(),
+        service_point_repo=InMemoryServicePointRepo(),
+        hes_binding_repo=InMemoryMeterHesBindingRepo(),
+        grid_topology_repo=InMemoryGridTopologyRepo(),
+        meter_asset_repo=meter_repo,
+        service_order_repo=so_repo,
+        work_order_repo=wo_repo,
     )
 
-    m_out = await activities.execute_connection_entity_sync(
-        ConnectionEntitySyncInput(
-            connection_id=conn.id,
-            connection_entity_id=meter_ent.id,
-            trigger_type="UNKNOWN_TRIGGER",
-            correlation_id="corr-prequeued",
-            sync_run_id=queued_run.id,
-            raw_event_audit_id=raw_repo.seed_webhook_records(
+    m_out = await ConnectionEntitySyncActivities(
+        connection_repo=conn_repo,
+        sync_run_repo=run_repo,
+        discovery_connector=_StubDiscoveryConnector(
+            EntityBatchPage(
+                "MeterAssets",
                 (
                     {
                         "meter_serial": "LG-DEC-1",
@@ -757,8 +766,17 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
                         "ct_pt_multiplier": "not-a-number",
                         "hes_vendor": "itron",
                     },
-                )
-            ),
+                ),
+            )
+        ),
+        ingestor_registry=ingestors,
+    ).execute_connection_entity_sync(
+        ConnectionEntitySyncInput(
+            connection_id=conn.id,
+            connection_entity_id=meter_ent.id,
+            trigger_type="UNKNOWN_TRIGGER",
+            correlation_id="corr-prequeued",
+            sync_run_id=queued_run.id,
         )
     )
     assert m_out.sync_run_id == queued_run.id
@@ -767,13 +785,12 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
     assert m_out.records_failed == 1
     assert m_out.error_detail is not None and "INVALID_DECIMAL_VALUE" in m_out.error_detail
 
-    so_out = await activities.execute_connection_entity_sync(
-        ConnectionEntitySyncInput(
-            connection_id=conn.id,
-            connection_entity_id=so_ent.id,
-            trigger_type="WEBHOOK",
-            correlation_id="corr-so-alias",
-            raw_event_audit_id=raw_repo.seed_webhook_records(
+    so_out = await ConnectionEntitySyncActivities(
+        connection_repo=conn_repo,
+        sync_run_repo=run_repo,
+        discovery_connector=_StubDiscoveryConnector(
+            EntityBatchPage(
+                "ServiceOrders",
                 (
                     {
                         "external_order_id": "SO-A-1",
@@ -790,20 +807,27 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
                         "status": "UNKNOWN",
                         "requested_at_utc": "bad-timestamp",
                     },
-                )
-            ),
+                ),
+            )
+        ),
+        ingestor_registry=ingestors,
+    ).execute_connection_entity_sync(
+        ConnectionEntitySyncInput(
+            connection_id=conn.id,
+            connection_entity_id=so_ent.id,
+            trigger_type="MANUAL",
+            correlation_id="corr-so-alias",
         )
     )
     assert so_out.records_synced == 1
     assert so_out.records_failed == 1
 
-    wo_out = await activities.execute_connection_entity_sync(
-        ConnectionEntitySyncInput(
-            connection_id=conn.id,
-            connection_entity_id=wo_ent.id,
-            trigger_type="WEBHOOK",
-            correlation_id="corr-wo-alias",
-            raw_event_audit_id=raw_repo.seed_webhook_records(
+    wo_out = await ConnectionEntitySyncActivities(
+        connection_repo=conn_repo,
+        sync_run_repo=run_repo,
+        discovery_connector=_StubDiscoveryConnector(
+            EntityBatchPage(
+                "WorkOrders",
                 (
                     {
                         "external_work_order_id": "WO-A-1",
@@ -827,8 +851,16 @@ async def test_connection_entity_sync_parses_vendor_aliases() -> None:
                         "status": "OPEN",
                         "priority": "99",
                     },
-                )
-            ),
+                ),
+            )
+        ),
+        ingestor_registry=ingestors,
+    ).execute_connection_entity_sync(
+        ConnectionEntitySyncInput(
+            connection_id=conn.id,
+            connection_entity_id=wo_ent.id,
+            trigger_type="MANUAL",
+            correlation_id="corr-wo-alias",
         )
     )
     assert wo_out.records_synced == 1

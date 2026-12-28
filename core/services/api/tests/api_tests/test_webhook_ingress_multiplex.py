@@ -38,6 +38,7 @@ from ._connection_test_fakes import (
 )
 from ._fakes import InMemoryPlatformOpsStore, OidcTestHarness
 from ._ingress_test_fakes import (
+    FakeDataWebhookIngress,
     FakeIngressDispatcher,
     InMemoryCommandCorrelationResolver,
     build_stub_module_manifest,
@@ -55,6 +56,7 @@ async def test_unified_ingress_multiplexes_data_command_secret_rotation_late_cal
     conn_repo = InMemoryConnectionRepo()
     run_repo = InMemorySyncRunRepo()
     sync_orch = FakeSyncOrchestrator()
+    data_ingress = FakeDataWebhookIngress()
     dispatcher = FakeIngressDispatcher(signal_delivered=True)
     secrets = FakeSecretProvider({"gw_v1": "secret-old", "gw_v2": "secret-new"})
 
@@ -132,6 +134,7 @@ async def test_unified_ingress_multiplexes_data_command_secret_rotation_late_cal
             connection_repo=conn_repo,
             sync_run_repo=run_repo,
             sync_orchestrator=sync_orch,
+            data_webhook_ingress=data_ingress,
             ingress_dispatcher=dispatcher,
             secret_provider=secrets,
         ),
@@ -167,6 +170,7 @@ async def test_unified_ingress_multiplexes_data_command_secret_rotation_late_cal
     assert len(dispatcher.started) == 1
     assert dispatcher.started[0][0] == _ALLOWLISTED_WORKFLOW
 
+    raw_events_before_data = len(raw_repo.events)
     data_body = json.dumps({"event_type": "asset.updated", "records": [{"serial": "A-1"}]}).encode()
     res_data = client.post(
         "/api/v1/ingress/partner-gw",
@@ -180,7 +184,13 @@ async def test_unified_ingress_multiplexes_data_command_secret_rotation_late_cal
     assert res_data.status_code == 202
     assert res_data.json()["payload_semantic"] == "DATA"
     assert res_data.json()["records_accepted"] == 1
-    assert len(sync_orch.triggered) == 1
+    assert res_data.json()["workflow_id"] is None
+    assert len(sync_orch.triggered) == 0
+    assert len(raw_repo.events) == raw_events_before_data
+    assert len(run_repo.runs) == 0
+    assert len(data_ingress.envelopes) == 1
+    assert data_ingress.envelopes[0].payload_sha256 == hashlib.sha256(data_body).hexdigest()
+    assert data_ingress.envelopes[0].decode_inline_raw_bytes().unwrap() == data_body
 
     dispatcher.signal_delivered = False
     sig_body = json.dumps({"command_id": "cmd_101", "status": "SUCCEEDED"}).encode()

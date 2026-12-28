@@ -43,11 +43,12 @@ class WorkflowTaskQueue(StrEnum):
 
 
 class StreamDispatchMode(StrEnum):
-    """How the platform stream bridge dispatches Kafka/broker frames into a Temporal workflow."""
+    """How the platform stream worker dispatches Kafka/broker micro-batches."""
 
     EXECUTE_SYNC = "EXECUTE_SYNC"
     START_ASYNC = "START_ASYNC"
     SIGNAL_WORKFLOW = "SIGNAL_WORKFLOW"
+    DIRECT_INGEST = "DIRECT_INGEST"
 
 
 class WorkflowBulkViewKind(StrEnum):

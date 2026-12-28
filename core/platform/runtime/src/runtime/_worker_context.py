@@ -13,6 +13,7 @@ from connections import (
     ConnectionProtocol,
     ConnectionRepositoryPort,
     ConnectionSpec,
+    EntityRecordIngestorRegistry,
     JsonMessagePublisherPort,
     ResolvedConnectionAuth,
     SyncRunRepositoryPort,
@@ -69,6 +70,7 @@ class RuntimeContext:
     environ: Mapping[str, str] | None = None
     mtls_configured: bool = False
     clock: Callable[[], datetime] = utc_now
+    entity_ingestors: EntityRecordIngestorRegistry | None = None
 
     async def find_connection(
         self,

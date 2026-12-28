@@ -104,6 +104,7 @@ class ModuleManifest:
     group_signal_names: frozenset[str] = frozenset()
     workflow_classes: tuple[CallableRef, ...] = ()
     activity_registrations: tuple[ActivityRegistrationSpec, ...] = ()
+    entity_ingestors_factory: CallableRef | None = None
     startup_validators: tuple[CallableRef, ...] = ()
     tables_loader: CallableRef | None = None
     migrations_dir: Path | None = None

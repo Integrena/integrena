@@ -13,6 +13,7 @@ from api._lifespan_authz import build_authz_runtime, resolve_startup_tenancy
 from api.adapters import (
     DatabaseProviderReplayLedgerAdapter,
     DeclarativePipelineCatalogAdapter,
+    KafkaDataWebhookIngressAdapter,
     RepositoryConnectionHealthAdapter,
     SqlAlchemyPlatformOpsStore,
     TemporalOpsAdapter,
@@ -100,6 +101,7 @@ def build_production_lifespan(
         tenancy_bundle: ApiTenancyBundle | None = None
         token_verifier: OidcJwksTokenVerifierAdapter | None = None
         temporal_ops: TemporalOpsAdapter | None = None
+        data_webhook_ingress: KafkaDataWebhookIngressAdapter | None = None
         discovery_http_client: ResilientHttpClient | None = None
         oauth2_token_store: DatabaseProviderOAuth2TokenRepository | None = None
         oauth2_token_manager: DistributedOAuth2TokenManager | None = None
@@ -218,6 +220,7 @@ def build_production_lifespan(
                 ),
                 workflow_index=workflow_index_repo,
             )
+            data_webhook_ingress = KafkaDataWebhookIngressAdapter.from_settings(resolved)
             resolved_db = db_provider
 
             def _make_notification_uow() -> SqlAlchemyNotificationUnitOfWork:
@@ -323,6 +326,7 @@ def build_production_lifespan(
                 discovery_connector=discovery_connector,
                 sync_orchestrator=temporal_ops,
                 ingress_dispatcher=temporal_ops,
+                data_webhook_ingress=data_webhook_ingress,
                 secret_provider=secret_provider,
                 oauth2_token_store=oauth2_token_store,
                 oauth2_token_manager=oauth2_token_manager,
@@ -361,6 +365,10 @@ def build_production_lifespan(
                 (
                     "discovery_http_client",
                     discovery_http_client.aclose if discovery_http_client is not None else None,
+                ),
+                (
+                    "data_webhook_ingress",
+                    data_webhook_ingress.aclose if data_webhook_ingress is not None else None,
                 ),
                 ("temporal_ops", temporal_ops.aclose if temporal_ops is not None else None),
                 ("token_verifier", token_verifier.aclose if token_verifier is not None else None),

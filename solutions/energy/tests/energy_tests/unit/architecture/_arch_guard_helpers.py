@@ -33,7 +33,6 @@ _FORBIDDEN_API_TOP_LEVEL_IMPORTS: frozenset[str] = frozenset(
     {
         "energy",
         "worker",
-        "pubsub",
         "sftp",
         "olap",
         "gridtwin",

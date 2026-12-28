@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
+from dataclasses import replace
 
 import httpx
 
@@ -37,6 +38,7 @@ from runtime.worker import (
     WorkerModuleSpec,
     WorkerTenancyBundle,
     WorkerTenancyContext,
+    compose_entity_ingestors,
     resolve_worker_modules,
     resolve_worker_tenancy_bundle,
 )
@@ -260,20 +262,21 @@ async def build_worker_dependencies(
             environ=environ,
             mtls_configured=mtls_config is not None,
         )
+        runtime_context = replace(
+            runtime_context,
+            entity_ingestors=compose_entity_ingestors(resolved_manifests, runtime_context),
+        )
         assemble_module_bundles(
             resolved_modules=resolved_modules,
             runtime_context=runtime_context,
             module_bundles=module_bundles,
         )
-
         (
             notification_http_client,
             notification_activities,
             notification_retention_service,
         ) = build_notification_worker_runtime(
-            db_provider=db_provider,
-            secret_provider=secret_provider,
-            ssrf_policy=ssrf_policy,
+            db_provider=db_provider, secret_provider=secret_provider, ssrf_policy=ssrf_policy
         )
     except BaseException:
         teardown: list[tuple[str, Callable[[], Awaitable[None]]]] = []
@@ -322,6 +325,7 @@ async def build_worker_dependencies(
         notification_link_templates=merged_link_templates,
         static_egress_slugs=static_egress_slugs,
         correlation_repo=correlation_repo,
+        runtime_context=runtime_context,
         mtls_configured=mtls_config is not None,
         mtls_dir=mtls_dir,
         tenancy_bundle=tenancy_bundle,

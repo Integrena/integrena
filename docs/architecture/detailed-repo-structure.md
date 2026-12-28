@@ -124,7 +124,7 @@ integrena/
 │
 ├── docker/
 │   ├── Dockerfile.runtime                           # Base Python 3.13 worker & migrator OCI image
-│   ├── Dockerfile.api                               # Pre-built pure HTTP FastAPI Ops API image (excludes workflows/worker/pubsub/sftp/gridtwin)
+│   ├── Dockerfile.api                               # Pre-built pure HTTP FastAPI Ops API image (producer-only pubsub; excludes workflows/worker/sftp/olap/gridtwin)
 │   ├── Dockerfile.web                               # Pre-built static Nginx Ops UI image
 │   └── docker-compose.local.yml                     # Postgres 16 + Temporal + Redpanda + RustFS + Polaris + ClickHouse + OpenObserve
 │

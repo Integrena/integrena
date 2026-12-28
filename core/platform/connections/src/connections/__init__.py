@@ -36,6 +36,7 @@ from connections.domain import (
     ConnectionSpec,
     ConnectionStatus,
     ConnectionTestStatus,
+    ExecutionEngine,
     PipelineEdge,
     PipelineGraphSpec,
     PipelineStageNode,
@@ -47,6 +48,11 @@ from connections.domain import (
     SyncStrategy,
     SyncTriggerType,
     validate_connection_endpoint_format,
+)
+from connections.ingestors import (
+    EntityRecordIngestorPort,
+    EntityRecordIngestorRegistry,
+    IngestedRecordRef,
 )
 from connections.manifests import (
     PLATFORM_CONNECTOR_CATALOG,
@@ -111,7 +117,11 @@ __all__ = [
     "EntityBatchPage",
     "EntityDiscoveryCatalogPort",
     "EntityDiscoveryPort",
+    "EntityRecordIngestorPort",
+    "EntityRecordIngestorRegistry",
+    "ExecutionEngine",
     "GenericRestDiscoveryConnector",
+    "IngestedRecordRef",
     "JsonMessagePublisherPort",
     "ManifestDiscoveryCatalog",
     "PipelineEdge",

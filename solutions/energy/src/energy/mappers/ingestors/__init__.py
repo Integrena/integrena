@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+from connections import (
+    EntityRecordIngestorPort,
+    EntityRecordIngestorRegistry,
+    IngestedRecordRef,
+)
 from energy.domain.models import (
     ConsumerRepositoryPort,
     GridTopologyRepositoryPort,
@@ -13,11 +18,6 @@ from energy.domain.models import (
     WorkOrderRepositoryPort,
 )
 from energy.mappers.ingestors.consumer_ingestor import ConsumerRecordIngestor
-from energy.mappers.ingestors.contracts import (
-    EntityRecordIngestorPort,
-    EntityRecordIngestorRegistry,
-    IngestedRecordRef,
-)
 from energy.mappers.ingestors.grid_topology_ingestor import (
     GridTopologyRecordIngestor,
 )

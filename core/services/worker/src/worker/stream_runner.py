@@ -21,6 +21,7 @@ from security import scrub_string_value
 from temporal import StreamDispatchMode, WorkflowCatalog, connect_temporal_client
 from worker._identity import unique_runtime_identity
 from worker._shutdown import run_until_shutdown
+from worker._stream_direct_dispatch import build_stream_batch_handler
 from worker.broker_profile import build_stream_consumer_for_trigger
 from worker.catalog import build_cell_stream_triggers, build_cell_workflow_catalog
 from worker.cli import WorkerCliOptions
@@ -33,12 +34,6 @@ from worker.dependencies import (
     build_worker_dependencies,
 )
 from worker.notify_binding import bind_worker_notifier
-from worker.stream_bridge import (
-    TemporalStreamBridge,
-    build_temporal_async_start_dispatcher,
-    build_temporal_client_dispatcher,
-    build_temporal_signal_dispatcher,
-)
 from worker.stream_specs import (
     resolve_stream_specs as _resolve_stream_specs,
 )
@@ -144,7 +139,11 @@ async def run_stream_worker(
     validate_stream_worker_startup_config(settings, worker_modules=resolved_modules)
     _validate_stream_connection_tenancy(options, settings.tenancy_mode)
     resolved_catalog = workflow_catalog or build_cell_workflow_catalog(resolved_modules)
-    triggers_map = build_cell_stream_triggers(resolved_manifests, resolved_catalog)
+    triggers_map = build_cell_stream_triggers(
+        resolved_manifests,
+        resolved_catalog,
+        app_slug=settings.mt_app_slug,
+    )
     resolved_specs = _resolve_stream_specs(options, stream_triggers=triggers_map)
     role_name = (
         f"stream-{resolved_specs[0][0].trigger_name}" if len(resolved_specs) == 1 else "stream-all"
@@ -170,15 +169,24 @@ async def run_stream_worker(
         standalone_tenancy = build_standalone_stream_tenancy_bundle(settings)
         tenancy_bundle = standalone_tenancy
     dlq_publisher: MessagePublisherPort | None = None
+    needs_temporal = options.enable_critical_worker or any(
+        spec.dispatch_mode is not StreamDispatchMode.DIRECT_INGEST for spec, _, _ in resolved_specs
+    )
     try:
-        temporal_client = await connect_temporal_client(
-            build_temporal_connection_config(
-                settings,
-                identity=unique_runtime_identity(f"{settings.instance_id}-{role_name}-client"),
-            ),
-            interceptors=(
-                tenancy_bundle.temporal_client_interceptors if tenancy_bundle is not None else ()
-            ),
+        temporal_client = (
+            await connect_temporal_client(
+                build_temporal_connection_config(
+                    settings,
+                    identity=unique_runtime_identity(f"{settings.instance_id}-{role_name}-client"),
+                ),
+                interceptors=(
+                    tenancy_bundle.temporal_client_interceptors
+                    if tenancy_bundle is not None
+                    else ()
+                ),
+            )
+            if needs_temporal
+            else None
         )
         security = build_kafka_security_config(settings)
         dlq_plugin = KafkaBrokerPlugin(
@@ -194,45 +202,14 @@ async def run_stream_worker(
         )
         consumer_bindings: list[tuple[StreamTriggerSpec, str, str, BatchConsumerPort]] = []
         for spec, topic, group_id in resolved_specs:
-            if spec.dispatch_mode is StreamDispatchMode.EXECUTE_SYNC:
-                bridge = TemporalStreamBridge(
-                    trigger=spec,
-                    dispatch_workflow=build_temporal_client_dispatcher(
-                        temporal_client, spec, workflow_scope=workflow_scope
-                    ),
-                    bound_tenant_scope=bound_tenant_scope,
-                    workflow_scope=workflow_scope,
-                )
-            elif spec.dispatch_mode is StreamDispatchMode.START_ASYNC:
-                if deps is None:
-                    raise RuntimeError("WorkerDependencies required for START_ASYNC triggers.")
-                bridge = TemporalStreamBridge(
-                    trigger=spec,
-                    start_workflow=build_temporal_async_start_dispatcher(
-                        temporal_client, spec, workflow_scope=workflow_scope
-                    ),
-                    raw_event_repo=deps.raw_event_repo,
-                    object_storage=deps.object_storage,
-                    bound_tenant_scope=bound_tenant_scope,
-                    workflow_scope=workflow_scope,
-                )
-            else:
-                if deps is None:
-                    raise RuntimeError("WorkerDependencies required for SIGNAL_WORKFLOW triggers.")
-                resolver = resolvers.get(spec.trigger_name.strip().lower())
-                if resolver is None:
-                    raise RuntimeError(
-                        f"Missing StreamCorrelationResolverPort for trigger '{spec.trigger_name}'."
-                    )
-                bridge = TemporalStreamBridge(
-                    trigger=spec,
-                    signal_workflow=build_temporal_signal_dispatcher(temporal_client),
-                    raw_event_repo=deps.raw_event_repo,
-                    object_storage=deps.object_storage,
-                    correlation_resolver=resolver,
-                    bound_tenant_scope=bound_tenant_scope,
-                    workflow_scope=workflow_scope,
-                )
+            batch_handler = build_stream_batch_handler(
+                spec,
+                temporal_client=temporal_client,
+                deps=deps,
+                resolvers=resolvers,
+                bound_tenant_scope=bound_tenant_scope,
+                workflow_scope=workflow_scope,
+            )
             consumer_res = await build_stream_consumer_for_trigger(
                 connection_slug=options.stream_connection_slug,
                 bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -242,7 +219,7 @@ async def run_stream_worker(
                 ),
                 topic=topic,
                 group_id=group_id,
-                handler=bridge.handle_batch,
+                handler=batch_handler,
                 dlq_publisher=dlq_publisher,
                 dlq_destination_uri=f"kafka://{dlq_topic_for(topic)}",
                 max_batch_size=spec.max_batch_size,
@@ -282,14 +259,19 @@ async def run_stream_worker(
                 shutdown_event.set()
 
             async with contextlib.AsyncExitStack() as stack:
-                stack.enter_context(
-                    bind_worker_notifier(
-                        temporal_client=temporal_client,
-                        workflow_scope=workflow_scope,
-                        link_templates=deps.notification_link_templates if deps else None,
+                if temporal_client is not None:
+                    stack.enter_context(
+                        bind_worker_notifier(
+                            temporal_client=temporal_client,
+                            workflow_scope=workflow_scope,
+                            link_templates=deps.notification_link_templates if deps else None,
+                        )
                     )
-                )
-                if options.enable_critical_worker and deps is not None:
+                if (
+                    options.enable_critical_worker
+                    and deps is not None
+                    and temporal_client is not None
+                ):
                     critical_worker = _build_critical_tier_worker(
                         client=temporal_client,
                         settings=settings,

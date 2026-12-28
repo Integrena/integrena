@@ -20,6 +20,10 @@ from pubsub.connection_factory import (
 )
 from pubsub.domain import (
     DEFAULT_MAX_PUBSUB_PAYLOAD_BYTES,
+    KAFKA_APP_SLUG_HEADER,
+    KAFKA_ENDPOINT_SLUG_HEADER,
+    KAFKA_TENANT_ID_HEADER,
+    KAFKA_TRACE_ID_HEADER,
     KAFKA_WIRE_FRAMING_HEADROOM_BYTES,
     BatchDisposition,
     BrokerScheme,
@@ -37,6 +41,7 @@ from pubsub.domain import (
     PubSubEnvelope,
     ReceivedMessage,
     build_dlq_envelope,
+    build_kafka_security_config_from_env,
 )
 from pubsub.ports import (
     BatchConsumerPort,
@@ -47,10 +52,21 @@ from pubsub.ports import (
     SchemaValidatorPort,
 )
 from pubsub.registry import BrokerTransportRegistry, parse_broker_uri
-from pubsub.topics import dlq_topic_for, validate_topic_name
+from pubsub.topics import (
+    DATA_WEBHOOK_INGRESS_TOPIC,
+    data_ingress_topic_for,
+    data_webhook_ingress_topic_for,
+    dlq_topic_for,
+    validate_topic_name,
+)
 
 __all__ = [
+    "DATA_WEBHOOK_INGRESS_TOPIC",
     "DEFAULT_MAX_PUBSUB_PAYLOAD_BYTES",
+    "KAFKA_APP_SLUG_HEADER",
+    "KAFKA_ENDPOINT_SLUG_HEADER",
+    "KAFKA_TENANT_ID_HEADER",
+    "KAFKA_TRACE_ID_HEADER",
     "KAFKA_WIRE_FRAMING_HEADROOM_BYTES",
     "BatchConsumerPort",
     "BatchDisposition",
@@ -88,6 +104,9 @@ __all__ = [
     "ReceivedMessage",
     "SchemaValidatorPort",
     "build_dlq_envelope",
+    "build_kafka_security_config_from_env",
+    "data_ingress_topic_for",
+    "data_webhook_ingress_topic_for",
     "dlq_topic_for",
     "parse_broker_uri",
     "validate_broker_endpoints_ssrf",

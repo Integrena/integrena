@@ -249,14 +249,11 @@ class FakeSyncOrchestrator:
         trigger_type: str,
         correlation_id: str,
         sync_run_id: str | None = None,
-        raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
         trace_id: str | None = None,
     ) -> Result[str, DomainError]:
         _ = (correlation_id, sync_run_id)
-        self.triggered.append(
-            (connection_id, connection_entity_id, trigger_type, raw_event_audit_id)
-        )
+        self.triggered.append((connection_id, connection_entity_id, trigger_type, None))
         self.triggered_strategies.append(sync_strategy)
         self.triggered_trace_ids.append(trace_id)
         return Result.ok(f"wf-sync-{connection_entity_id}")

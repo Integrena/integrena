@@ -62,6 +62,7 @@ from seedwork import DomainError, JsonDict, Result
 from storage import ObjectStoragePort
 from temporal.index import WorkflowIndexReadPort
 from webhooks import (
+    DataWebhookIngressPort,
     WebhookEndpointRepositoryPort,
     WebhookIngressDirectoryPort,
 )
@@ -210,6 +211,7 @@ class ApiRuntime(ApiHostServices):
     discovery_connector: EntityDiscoveryPort | None = None
     sync_orchestrator: ConnectionSyncOrchestratorPort | None = None
     ingress_dispatcher: IngressTemporalDispatcherPort | None = None
+    data_webhook_ingress: DataWebhookIngressPort | None = None
     secret_provider: SecretProviderPort | None = None
     oauth2_token_store: OAuth2TokenStorePort | None = None
     oauth2_token_manager: OAuth2TokenManagerPort | None = None

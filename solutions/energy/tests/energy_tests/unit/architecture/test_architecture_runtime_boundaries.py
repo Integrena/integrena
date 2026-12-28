@@ -148,7 +148,7 @@ def test_api_main_runtime_import_does_not_load_worker_only_sdks() -> None:
             (
                 "import sys, api.main; "
                 "forbidden = ("
-                "'runtime.worker', 'duckdb', 'pyiceberg', 'confluent_kafka', 'pubsub', 'olap', "
+                "'runtime.worker', 'duckdb', 'pyiceberg', 'olap', "
                 "'connectors.runtime', 'energy.use_cases.outage_detection.wiring', "
                 "'energy.use_cases.remote_disconnection.wiring', 'energy.mappers.parsers', "
                 "'energy.domain.vee.sinks', 'polars'"

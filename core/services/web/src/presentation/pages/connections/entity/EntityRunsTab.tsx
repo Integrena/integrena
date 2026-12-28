@@ -102,14 +102,12 @@ export function EntityRunsTab({
         onStopSync,
         onSyncNow,
         onInspectRun: (run) => {
-          if (run.temporalWorkflowId) {
-            onNavigate({
-              to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
-              connectionId: entity.connectionId,
-              entityId: entity.id,
-              workflowId: run.temporalWorkflowId,
-            });
-          }
+          onNavigate({
+            to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+            connectionId: entity.connectionId,
+            entityId: entity.id,
+            workflowId: run.temporalWorkflowId ?? run.id,
+          });
         },
       }),
     [
@@ -160,14 +158,12 @@ export function EntityRunsTab({
           </div>
         }
         onRowClick={(run) => {
-          if (run.temporalWorkflowId) {
-            onNavigate({
-              to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
-              connectionId: entity.connectionId,
-              entityId: entity.id,
-              workflowId: run.temporalWorkflowId,
-            });
-          }
+          onNavigate({
+            to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+            connectionId: entity.connectionId,
+            entityId: entity.id,
+            workflowId: run.temporalWorkflowId ?? run.id,
+          });
         }}
         emptyIcon={<History aria-hidden="true" className="h-6 w-6" />}
         emptyTitle="No sync runs yet"

@@ -26,14 +26,15 @@ def _validate_non_empty_bounded(value: str, *, field_name: str) -> str:
 
 @dataclass(frozen=True)
 class StreamTriggerSpec:
-    """Declarative Pub/Sub stream-to-workflow binding declared on a ``ModuleManifest``."""
+    """Declarative Pub/Sub stream binding declared on a ``ModuleManifest``."""
 
     trigger_name: str
     topic: str
     consumer_group: str
-    workflow_type_name: str
-    task_queue: WorkflowTaskQueue
+    workflow_type_name: str | None = None
+    task_queue: WorkflowTaskQueue | None = None
     dispatch_mode: StreamDispatchMode = StreamDispatchMode.EXECUTE_SYNC
+    direct_handler_factory: CallableRef | None = None
     max_batch_size: int = 1000
     max_batch_wait_ms: int = 200
     signal_name: str | None = None
@@ -50,13 +51,6 @@ class StreamTriggerSpec:
             )
         clean_topic = _validate_non_empty_bounded(self.topic, field_name="topic")
         clean_group = _validate_non_empty_bounded(self.consumer_group, field_name="consumer_group")
-        clean_wf = _validate_non_empty_bounded(
-            self.workflow_type_name, field_name="workflow_type_name"
-        )
-        if not isinstance(self.task_queue, WorkflowTaskQueue):
-            raise TypeError(
-                f"task_queue must be a WorkflowTaskQueue, got {type(self.task_queue).__name__}"
-            )
         if not isinstance(self.dispatch_mode, StreamDispatchMode):
             raise TypeError(
                 f"dispatch_mode must be a StreamDispatchMode, got {type(self.dispatch_mode).__name__}"
@@ -65,6 +59,31 @@ class StreamTriggerSpec:
             raise ValueError("max_batch_size must be an integer >= 1.")
         if isinstance(self.max_batch_wait_ms, bool) or self.max_batch_wait_ms < 1:
             raise ValueError("max_batch_wait_ms must be an integer >= 1.")
+
+        clean_wf: str | None = None
+        if self.dispatch_mode is StreamDispatchMode.DIRECT_INGEST:
+            if self.workflow_type_name is not None or self.task_queue is not None:
+                raise ValueError(
+                    "workflow_type_name and task_queue must be None when dispatch_mode is DIRECT_INGEST."
+                )
+            if not isinstance(self.direct_handler_factory, CallableRef):
+                raise ValueError(
+                    "direct_handler_factory must be a CallableRef when dispatch_mode is DIRECT_INGEST."
+                )
+        else:
+            if self.direct_handler_factory is not None:
+                raise ValueError(
+                    "direct_handler_factory is only valid when dispatch_mode is DIRECT_INGEST."
+                )
+            if self.workflow_type_name is None:
+                raise ValueError("workflow_type_name is required for Temporal stream triggers.")
+            clean_wf = _validate_non_empty_bounded(
+                self.workflow_type_name, field_name="workflow_type_name"
+            )
+            if not isinstance(self.task_queue, WorkflowTaskQueue):
+                raise TypeError(
+                    f"task_queue must be a WorkflowTaskQueue, got {type(self.task_queue).__name__}"
+                )
 
         clean_signal: str | None = None
         clean_corr_path: str | None = None

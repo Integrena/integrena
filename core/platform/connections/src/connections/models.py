@@ -171,6 +171,10 @@ class SyncRunRecord(Base):
             name="ck_sync_runs_sync_strategy",
         ),
         CheckConstraint(
+            "execution_engine IN ('TEMPORAL', 'STREAM_DIRECT')",
+            name="ck_sync_runs_execution_engine",
+        ),
+        CheckConstraint(
             "status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'PARTIAL', 'FAILED', 'CANCELED')",
             name="ck_sync_runs_status",
         ),
@@ -195,6 +199,9 @@ class SyncRunRecord(Base):
     trigger_type: Mapped[str] = mapped_column(String(32), nullable=False)
     sync_strategy: Mapped[str] = mapped_column(
         String(32), nullable=False, default="INCREMENTAL", server_default="INCREMENTAL"
+    )
+    execution_engine: Mapped[str] = mapped_column(
+        String(32), nullable=False, default="TEMPORAL", server_default="TEMPORAL"
     )
     temporal_workflow_id: Mapped[str | None] = mapped_column(String(256), index=True)
     trace_id: Mapped[str | None] = mapped_column(String(128), index=True)

@@ -16,7 +16,7 @@ from webhooks import (
 
 
 class IngressAcceptedResponse(BaseModel):
-    raw_event_id: str
+    raw_event_id: str | None = None
     trace_id: str
     correlation_id: str | None = None
     endpoint_slug: str

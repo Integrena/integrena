@@ -40,6 +40,8 @@ from api.routers.workflows._trace_detail import (
     TRACE_PRIMARY_WORKFLOW_TYPE,
     build_trace_primary_detail,
     has_durable_trace_context,
+    is_direct_run_identifier,
+    resolve_direct_run_detail,
 )
 from api.runtime import get_api_runtime, require_ops_store
 from audit import OperatorAuditEntry, PlatformAuditAction
@@ -168,19 +170,13 @@ async def get_workflow_detail(
     stripped = workflow_id.strip("/")
     if stripped == "schedules":
         raise_http_for_domain_error(
-            NotFoundError(
-                code="SCHEDULE_NOT_FOUND",
-                message="Schedule ID is required.",
-            )
+            NotFoundError(code="SCHEDULE_NOT_FOUND", message="Schedule ID is required.")
         )
     if stripped.startswith("schedules/"):
         if any(stripped.endswith(suffix) for suffix in RESERVED_SCHEDULE_POST_SUFFIXES):
             raise_method_not_allowed("Schedule control endpoints require HTTP POST.")
         raise_http_for_domain_error(
-            NotFoundError(
-                code="ROUTE_NOT_FOUND",
-                message="Unknown schedule endpoint path.",
-            )
+            NotFoundError(code="ROUTE_NOT_FOUND", message="Unknown schedule endpoint path.")
         )
     if any(stripped.endswith(suffix) for suffix in RESERVED_WORKFLOW_POST_SUFFIXES):
         raise_method_not_allowed("Workflow control endpoints require HTTP POST.")
@@ -200,41 +196,46 @@ async def get_workflow_detail(
         else None
     )
 
-    # 2. Live execution enrichment from Temporal with first-class error handling:
-    #    - Non-NotFound infrastructure/auth errors are always surfaced explicitly.
-    #    - NotFoundError succeeds ONLY when the permanent Trace ledger owns the execution;
-    #      otherwise returns first-class 404 WORKFLOW_NOT_FOUND.
-    use_case = GetWorkflowDetailUseCase(workflow_ops=require_workflow_ops(runtime))
-    res = await use_case.execute(GetWorkflowDetailQuery(workflow_id=workflow_id, run_id=run_id))
-    if res.is_err:
-        err = res.unwrap_err()
-        if (
-            not isinstance(err, NotFoundError)
-            or pipeline_ctx is None
-            or not has_durable_trace_context(pipeline_ctx)
-        ):
-            raise_http_for_domain_error(err)
-        detail = build_trace_primary_detail(workflow_id=workflow_id, ctx=pipeline_ctx)
-    else:
-        detail = res.unwrap()
-        enricher = runtime.module_extensions.workflow_pipeline_enricher
-        if (
-            pipeline_ctx is not None
-            and enricher is not None
-            and not pipeline_ctx.batch_records
-            and detail.summary.workflow_type
-        ):
-            extracted = enricher.extract_batch_records(
-                deliveries=pipeline_ctx.deliveries,
-                raw_event=pipeline_ctx.raw_event,
-                workflow_type=detail.summary.workflow_type,
+    # 2. Direct PostgreSQL SyncRun / Trace runs (STREAM_DIRECT) bypass Temporal completely.
+    if is_direct_run_identifier(stripped):
+        direct_detail = await resolve_direct_run_detail(
+            workflow_id=stripped, sync_run_repo=runtime.sync_run_repo, pipeline_ctx=pipeline_ctx
+        )
+        if direct_detail is None:
+            raise_http_for_domain_error(
+                NotFoundError(code="WORKFLOW_NOT_FOUND", message=f"Run '{stripped}' was not found.")
             )
-            if extracted:
-                pipeline_ctx = replace(
-                    pipeline_ctx,
-                    batch_records=extracted,
-                    batch_records_total=len(extracted),
+        detail = direct_detail
+    else:
+        use_case = GetWorkflowDetailUseCase(workflow_ops=require_workflow_ops(runtime))
+        res = await use_case.execute(GetWorkflowDetailQuery(workflow_id=workflow_id, run_id=run_id))
+        if res.is_err:
+            err = res.unwrap_err()
+            if (
+                not isinstance(err, NotFoundError)
+                or pipeline_ctx is None
+                or not has_durable_trace_context(pipeline_ctx)
+            ):
+                raise_http_for_domain_error(err)
+            detail = build_trace_primary_detail(workflow_id=workflow_id, ctx=pipeline_ctx)
+        else:
+            detail = res.unwrap()
+            enricher = runtime.module_extensions.workflow_pipeline_enricher
+            if (
+                pipeline_ctx is not None
+                and enricher is not None
+                and not pipeline_ctx.batch_records
+                and detail.summary.workflow_type
+            ):
+                extracted = enricher.extract_batch_records(
+                    deliveries=pipeline_ctx.deliveries,
+                    raw_event=pipeline_ctx.raw_event,
+                    workflow_type=detail.summary.workflow_type,
                 )
+                if extracted:
+                    pipeline_ctx = replace(
+                        pipeline_ctx, batch_records=extracted, batch_records_total=len(extracted)
+                    )
 
     summary = detail.summary
     bundle = resolve_module_catalog(runtime)

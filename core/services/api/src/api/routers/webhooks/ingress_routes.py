@@ -52,6 +52,8 @@ async def receive_ingress_webhook(
     bundle = resolve_module_catalog(runtime)
     raw_body = await _read_bounded_body(request, max_bytes=MAX_WEBHOOK_BODY_BYTES)
     scope_cm: AbstractContextManager[None] = contextlib.nullcontext()
+    resolved_tenant_id: str | None = None
+    resolved_app_slug: str | None = None
     if runtime.webhook_directory is not None:
         if runtime.ingress_tenant_binder is None:
             raise_http_for_domain_error(
@@ -73,6 +75,8 @@ async def receive_ingress_webhook(
                     remediation_hint="Verify the webhook endpoint slug and active status.",
                 )
             )
+        resolved_tenant_id = binding.tenant_id
+        resolved_app_slug = binding.app_slug
         scope_cm = runtime.ingress_tenant_binder(binding.tenant_id, binding.app_slug)
 
     with scope_cm:
@@ -80,8 +84,7 @@ async def receive_ingress_webhook(
             webhook_endpoint_repo=runtime.webhook_endpoint_repo,
             raw_event_repo=runtime.raw_event_repo,
             connection_repo=runtime.connection_repo,
-            sync_run_repo=runtime.sync_run_repo,
-            sync_orchestrator=runtime.sync_orchestrator,
+            data_webhook_ingress=runtime.data_webhook_ingress,
             ingress_dispatcher=runtime.ingress_dispatcher,
             command_correlation_resolver=runtime.module_extensions.command_correlation_resolver,
             object_storage=runtime.object_storage,
@@ -95,6 +98,8 @@ async def receive_ingress_webhook(
                 headers=dict(request.headers.items()),
                 query_params=dict(request.query_params.items()),
                 peer_ip=request.client.host if request.client is not None else None,
+                tenant_id=resolved_tenant_id,
+                app_slug=resolved_app_slug,
             )
         )
     if res.is_err:

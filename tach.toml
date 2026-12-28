@@ -923,9 +923,14 @@ path = "connections.resolver"
 depends_on = ["seedwork", "connections.domain"]
 
 [[modules]]
+path = "connections.ingestors"
+depends_on = ["seedwork"]
+
+[[modules]]
 path = "connections"
 depends_on = [
     "connections.domain",
+    "connections.ingestors",
     "connections.manifests",
     "connections.ports",
     "connections.resolver",
@@ -953,8 +958,12 @@ path = "webhooks.adapters"
 depends_on = ["seedwork", "database", "webhooks.domain", "webhooks.models", "webhooks.ports"]
 
 [[modules]]
+path = "webhooks.data_ingress"
+depends_on = ["seedwork"]
+
+[[modules]]
 path = "webhooks"
-depends_on = ["webhooks.domain", "webhooks.ports", "webhooks.models", "webhooks.adapters"]
+depends_on = ["webhooks.domain", "webhooks.data_ingress", "webhooks.ports", "webhooks.models", "webhooks.adapters"]
 
 # Policies (Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry)
 [[modules]]
@@ -1281,6 +1290,7 @@ depends_on = [
 path = "runtime.worker"
 depends_on = [
     "config",
+    "connections",
     "database",
     "secret_store",
     "storage.ports",
@@ -2532,6 +2542,7 @@ depends_on = [
     "http_api",
     "authz",
     "database",
+    "pubsub",
     "temporal",
     "temporal.index",
     "replay",
@@ -2581,12 +2592,14 @@ depends_on = [
     "entity_map",
     "policies",
     "runtime",
+    "runtime.loader",
     "runtime.worker",
     "storage",
     "storage.ports",
     "storage.claim_check",
     "storage.adapters",
     "strace",
+    "webhooks",
     "http_client",
 ]
 

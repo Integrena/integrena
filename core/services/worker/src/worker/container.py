@@ -119,6 +119,7 @@ class WorkerDependencies:
     )
     static_egress_slugs: tuple[str, ...] = field(default=())
     correlation_repo: CorrelationRepositoryPort | None = None
+    runtime_context: RuntimeContext | None = None
     mtls_configured: bool = False
     mtls_dir: Path | None = None
     tenancy_bundle: WorkerTenancyBundle | None = None
