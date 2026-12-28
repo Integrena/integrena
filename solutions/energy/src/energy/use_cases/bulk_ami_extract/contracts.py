@@ -102,41 +102,70 @@ class PlannedSliceDto:
 
 
 @dataclass(frozen=True)
-class VendorSliceGroupDto:
-    """All slices belonging to one HES vendor (spawned as one isolated Child Workflow)."""
+class VendorShardRangeDto:
+    """Lightweight S3 manifest shard pointer (<100 B) for Claim-Check scatter-gather."""
 
     hes_vendor: str
-    slices: list[PlannedSliceDto]
+    start_index: int
+    slice_count: int
+
+
+@dataclass(frozen=True)
+class LoadSliceShardRequestDto:
+    """Activity input loading one bounded PlannedSliceDto shard from an S3 slice manifest."""
+
+    manifest_uri: str
+    hes_vendor: str
+    start_index: int
+    slice_count: int
 
 
 @dataclass(frozen=True)
 class MultiHesSlicePlanDto:
-    """Output of resolve_and_plan_hes_slices activity (lightweight URI-referenced plan)."""
+    """Output of resolve_and_plan_hes_slices activity (pure S3 Claim-Check manifest plan)."""
 
     job_id: str
     correlation_id: str
-    vendor_groups: list[VendorSliceGroupDto]
     unmapped_meter_count: int = 0
     unmapped_meter_serials_uri: str | None = None
+    slice_manifest_uri: str | None = None
+    vendor_shards: list[VendorShardRangeDto] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
 class HesVendorExtractInput:
-    """Input to HesVendorExtractChildWorkflow (1 child per HES vendor)."""
+    """Input to HesVendorExtractChildWorkflow (S3 Claim-Check shard pointer + continue_as_new state)."""
 
     parent_workflow_id: str
     job_id: str
     correlation_id: str
     requested_by_system: str
     hes_vendor: str
-    slices: list[PlannedSliceDto]
+    slice_manifest_uri: str
+    shard_start_index: int
+    shard_slice_count: int
     delivery_mode: str = DeliveryMode.STREAMING.value
     sla_timeout_seconds: int = 14_400
     callback_url: str | None = None
+    dispatched_slice_ids: list[str] = field(default_factory=list)
+    delivered_slice_ids: list[str] = field(default_factory=list)
+    delivered_batch_ids: list[str] = field(default_factory=list)
+    ready_batches: list[SliceBatchReadySignal] = field(default_factory=list)
+    failed_slices: list[SliceFailedSignal] = field(default_factory=list)
+    deadline_epoch_seconds: float | None = None
 
     def __post_init__(self) -> None:
         if not self.requested_by_system.strip():
             raise ValueError("requested_by_system must be non-empty")
+        if not self.slice_manifest_uri.strip():
+            raise ValueError("slice_manifest_uri must be non-empty")
+        if (
+            isinstance(self.shard_start_index, bool)
+            or isinstance(self.shard_slice_count, bool)
+            or self.shard_start_index < 0
+            or self.shard_slice_count < 0
+        ):
+            raise ValueError("shard_start_index and shard_slice_count must be ints >= 0")
 
 
 @dataclass(frozen=True)
@@ -224,7 +253,7 @@ class SliceDeliverResultDto:
 
 @dataclass(frozen=True)
 class HesVendorProgressDto:
-    """Live progress snapshot reported by one HesVendorExtractChildWorkflow."""
+    """Live progress snapshot reported by one HesVendorExtractChildWorkflow shard."""
 
     hes_vendor: str
     total_slices: int
@@ -232,6 +261,7 @@ class HesVendorProgressDto:
     completed_slices: int
     failed_slices: int
     timed_out_slices: int
+    shard_start_index: int = 0
 
 
 @dataclass(frozen=True)

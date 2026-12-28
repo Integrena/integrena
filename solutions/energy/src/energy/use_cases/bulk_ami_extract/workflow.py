@@ -21,10 +21,10 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     MdmExtractWorkflowInput,
     MultiHesSlicePlanDto,
     PartialSlaPolicy,
-    PlannedSliceDto,
     SliceBatchReadySignal,
     SliceDeliverRequestDto,
     SliceDeliverResultDto,
+    VendorShardRangeDto,
     resolve_extraction_job_status,
 )
 from temporal.contracts import (
@@ -39,7 +39,6 @@ _ACTIVITY_DELIVER_SLICE = "energy.deliver_silver_slice_to_mdm"
 _ACTIVITY_DELIVER_CONSOLIDATED = "energy.deliver_consolidated_batches_to_mdm"
 _ACTIVITY_FINALIZE_JOB = "energy.finalize_extraction_job"
 
-_MAX_SLICES_PER_CHILD = 500
 _MAX_CONCURRENT_CHILD_WORKFLOWS = 12
 
 
@@ -116,22 +115,43 @@ class MdmHesExtractWorkflow:
 
     def __init__(self) -> None:
         self._correlation_id = ""
-        self._vendor_progress: dict[str, HesVendorProgressDto] = {}
+        self._shard_progress: dict[tuple[str, int], HesVendorProgressDto] = {}
 
     @workflow.signal(name="hes_progress_updated")
     def hes_progress_updated(self, update: HesVendorProgressDto) -> None:
-        self._vendor_progress[update.hes_vendor] = update
+        self._shard_progress[(update.hes_vendor, update.shard_start_index)] = update
 
     @workflow.query(name="progress")
     def progress(self) -> ExtractJobProgressDto:
+        vendors: dict[str, HesVendorProgressDto] = {}
+        for item in self._shard_progress.values():
+            prev = vendors.get(item.hes_vendor)
+            if prev is None:
+                vendors[item.hes_vendor] = HesVendorProgressDto(
+                    hes_vendor=item.hes_vendor,
+                    total_slices=item.total_slices,
+                    dispatched_slices=item.dispatched_slices,
+                    completed_slices=item.completed_slices,
+                    failed_slices=item.failed_slices,
+                    timed_out_slices=item.timed_out_slices,
+                )
+            else:
+                vendors[item.hes_vendor] = HesVendorProgressDto(
+                    hes_vendor=item.hes_vendor,
+                    total_slices=prev.total_slices + item.total_slices,
+                    dispatched_slices=prev.dispatched_slices + item.dispatched_slices,
+                    completed_slices=prev.completed_slices + item.completed_slices,
+                    failed_slices=prev.failed_slices + item.failed_slices,
+                    timed_out_slices=prev.timed_out_slices + item.timed_out_slices,
+                )
         return ExtractJobProgressDto(
             correlation_id=self._correlation_id,
-            total_slices=sum(v.total_slices for v in self._vendor_progress.values()),
-            dispatched_slices=sum(v.dispatched_slices for v in self._vendor_progress.values()),
-            completed_slices=sum(v.completed_slices for v in self._vendor_progress.values()),
-            failed_slices=sum(v.failed_slices for v in self._vendor_progress.values()),
-            timed_out_slices=sum(v.timed_out_slices for v in self._vendor_progress.values()),
-            vendors=dict(self._vendor_progress),
+            total_slices=sum(v.total_slices for v in vendors.values()),
+            dispatched_slices=sum(v.dispatched_slices for v in vendors.values()),
+            completed_slices=sum(v.completed_slices for v in vendors.values()),
+            failed_slices=sum(v.failed_slices for v in vendors.values()),
+            timed_out_slices=sum(v.timed_out_slices for v in vendors.values()),
+            vendors=vendors,
         )
 
     async def _run_child_spec(
@@ -142,8 +162,8 @@ class MdmHesExtractWorkflow:
         job_id: str,
         correlation_id: str,
         requested_by_system: str,
-        vendor: str,
-        shard_slices: list[PlannedSliceDto],
+        shard: VendorShardRangeDto,
+        slice_manifest_uri: str,
         child_id: str,
         cmd: MdmExtractWorkflowInput,
     ) -> HesVendorExtractResultDto:
@@ -155,8 +175,10 @@ class MdmHesExtractWorkflow:
                     job_id=job_id,
                     correlation_id=correlation_id,
                     requested_by_system=requested_by_system,
-                    hes_vendor=vendor,
-                    slices=shard_slices,
+                    hes_vendor=shard.hes_vendor,
+                    slice_manifest_uri=slice_manifest_uri,
+                    shard_start_index=shard.start_index,
+                    shard_slice_count=shard.slice_count,
                     delivery_mode=cmd.delivery_mode,
                     sla_timeout_seconds=cmd.sla_timeout_seconds,
                     callback_url=cmd.callback_url,
@@ -182,34 +204,33 @@ class MdmHesExtractWorkflow:
         )
 
         parent_wf_id = workflow.info().workflow_id
-        child_specs: list[tuple[str, list[PlannedSliceDto], str]] = []
-        for group in plan.vendor_groups:
-            self._vendor_progress[group.hes_vendor] = HesVendorProgressDto(
-                hes_vendor=group.hes_vendor,
-                total_slices=len(group.slices),
-                dispatched_slices=0,
-                completed_slices=0,
-                failed_slices=0,
-                timed_out_slices=0,
-            )
-            if len(group.slices) <= _MAX_SLICES_PER_CHILD:
-                child_specs.append(
-                    (group.hes_vendor, group.slices, f"{correlation_id}:hes:{group.hes_vendor}")
+        child_specs: list[tuple[VendorShardRangeDto, str]] = []
+        if plan.slice_manifest_uri and plan.vendor_shards:
+            shards_per_vendor: dict[str, int] = {}
+            for shard in plan.vendor_shards:
+                shards_per_vendor[shard.hes_vendor] = shards_per_vendor.get(shard.hes_vendor, 0) + 1
+            seen_vendor_idx: dict[str, int] = {}
+            for shard in plan.vendor_shards:
+                idx = seen_vendor_idx.get(shard.hes_vendor, 0)
+                seen_vendor_idx[shard.hes_vendor] = idx + 1
+                self._shard_progress[(shard.hes_vendor, shard.start_index)] = HesVendorProgressDto(
+                    hes_vendor=shard.hes_vendor,
+                    total_slices=shard.slice_count,
+                    dispatched_slices=0,
+                    completed_slices=0,
+                    failed_slices=0,
+                    timed_out_slices=0,
+                    shard_start_index=shard.start_index,
                 )
-            else:
-                for shard_idx, start in enumerate(
-                    range(0, len(group.slices), _MAX_SLICES_PER_CHILD)
-                ):
-                    shard_slices = group.slices[start : start + _MAX_SLICES_PER_CHILD]
-                    child_specs.append(
-                        (
-                            group.hes_vendor,
-                            shard_slices,
-                            f"{correlation_id}:hes:{group.hes_vendor}:shard:{shard_idx}",
-                        )
-                    )
+                child_id = (
+                    f"{correlation_id}:hes:{shard.hes_vendor}"
+                    if shards_per_vendor[shard.hes_vendor] == 1
+                    else f"{correlation_id}:hes:{shard.hes_vendor}:shard:{idx}"
+                )
+                child_specs.append((shard, child_id))
 
         sem = asyncio.Semaphore(_MAX_CONCURRENT_CHILD_WORKFLOWS)
+        manifest_uri = plan.slice_manifest_uri or ""
         raw_results = (
             await asyncio.gather(
                 *(
@@ -219,12 +240,12 @@ class MdmHesExtractWorkflow:
                         job_id=plan.job_id,
                         correlation_id=correlation_id,
                         requested_by_system=requested_by_system,
-                        vendor=vendor,
-                        shard_slices=shard_slices,
+                        shard=shard,
+                        slice_manifest_uri=manifest_uri,
                         child_id=child_id,
                         cmd=cmd,
                     )
-                    for vendor, shard_slices, child_id in child_specs
+                    for shard, child_id in child_specs
                 ),
                 return_exceptions=True,
             )
@@ -232,18 +253,18 @@ class MdmHesExtractWorkflow:
             else []
         )
         vendor_results: list[HesVendorExtractResultDto] = []
-        for (vendor, shard_slices, _child_id), res in zip(child_specs, raw_results, strict=True):
+        for (shard, _cid), res in zip(child_specs, raw_results, strict=True):
             if isinstance(res, BaseException):
                 if not isinstance(res, Exception):
                     raise res
                 vendor_results.append(
                     HesVendorExtractResultDto(
-                        hes_vendor=vendor,
-                        total_slices=len(shard_slices),
+                        hes_vendor=shard.hes_vendor,
+                        total_slices=shard.slice_count,
                         completed_slices=0,
-                        failed_slices=len(shard_slices),
+                        failed_slices=shard.slice_count,
                         timed_out_slices=0,
-                        failed_slice_ids=[s.slice_id for s in shard_slices],
+                        failed_slice_ids=[],
                     )
                 )
             else:

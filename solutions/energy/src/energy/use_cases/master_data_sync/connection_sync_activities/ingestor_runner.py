@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import structlog
@@ -45,6 +46,14 @@ from temporal.errors import raise_temporal_for_domain_error
 logger = structlog.get_logger(__name__)
 
 
+@dataclass(frozen=True, slots=True)
+class PullSyncChunkResult:
+    """Result of one bounded page-fetch chunk inside ``execute_pull_sync``."""
+
+    early_failure: ConnectionEntitySyncOutcomeDto | None = None
+    has_more: bool = False
+
+
 async def execute_pull_sync(
     *,
     cmd: ConnectionEntitySyncInput,
@@ -65,7 +74,7 @@ async def execute_pull_sync(
     now_utc: datetime,
     clock: Callable[[], datetime],
     trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
-) -> ConnectionEntitySyncOutcomeDto | None:
+) -> PullSyncChunkResult:
     """Resolve auth, paginate external connector, audit pages, and ingest records."""
     auth_res = await resolve_connection_auth(
         connection_id=connection.id,
@@ -99,17 +108,19 @@ async def execute_pull_sync(
             event_type=TraceEventType.FAILED,
             metadata={"sync_run_id": failed_run.id, "error_code": err.code},
         )
-        return ConnectionEntitySyncOutcomeDto(
-            sync_run_id=failed_run.id,
-            connection_id=connection.id,
-            connection_entity_id=entity.id,
-            status=SyncRunStatus.FAILED.value,
-            records_fetched=0,
-            records_synced=0,
-            records_failed=0,
-            next_cursor=totals.next_cursor,
-            error_detail=failed_run.error_detail,
-            trace_id=failed_run.trace_id,
+        return PullSyncChunkResult(
+            early_failure=ConnectionEntitySyncOutcomeDto(
+                sync_run_id=failed_run.id,
+                connection_id=connection.id,
+                connection_entity_id=entity.id,
+                status=SyncRunStatus.FAILED.value,
+                records_fetched=totals.records_fetched,
+                records_synced=totals.records_synced,
+                records_failed=totals.records_failed,
+                next_cursor=totals.next_cursor,
+                error_detail=failed_run.error_detail,
+                trace_id=failed_run.trace_id,
+            )
         )
 
     resolved_auth = auth_res.unwrap()
@@ -117,6 +128,7 @@ async def execute_pull_sync(
     oauth2_cfg = resolved_auth.oauth2_config
     active_access_token = resolved_auth.access_token
 
+    has_more = False
     for page_idx in range(max_pages_per_run):
         if activity.in_activity():
             activity.heartbeat(f"page:{page_idx + 1}:cursor:{totals.next_cursor or 'start'}")
@@ -186,17 +198,19 @@ async def execute_pull_sync(
                     "records_failed": totals.records_failed,
                 },
             )
-            return ConnectionEntitySyncOutcomeDto(
-                sync_run_id=failed_run.id,
-                connection_id=connection.id,
-                connection_entity_id=entity.id,
-                status=SyncRunStatus.FAILED.value,
-                records_fetched=totals.records_fetched,
-                records_synced=totals.records_synced,
-                records_failed=totals.records_failed,
-                next_cursor=totals.next_cursor,
-                error_detail=failed_run.error_detail,
-                trace_id=failed_run.trace_id,
+            return PullSyncChunkResult(
+                early_failure=ConnectionEntitySyncOutcomeDto(
+                    sync_run_id=failed_run.id,
+                    connection_id=connection.id,
+                    connection_entity_id=entity.id,
+                    status=SyncRunStatus.FAILED.value,
+                    records_fetched=totals.records_fetched,
+                    records_synced=totals.records_synced,
+                    records_failed=totals.records_failed,
+                    next_cursor=totals.next_cursor,
+                    error_detail=failed_run.error_detail,
+                    trace_id=failed_run.trace_id,
+                )
             )
 
         page = batch_res.unwrap()
@@ -250,5 +264,7 @@ async def execute_pull_sync(
             or page.next_cursor is None
             or page.next_cursor == prior_cursor
         ):
+            has_more = False
             break
-    return None
+        has_more = True
+    return PullSyncChunkResult(early_failure=None, has_more=has_more)

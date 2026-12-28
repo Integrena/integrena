@@ -31,15 +31,12 @@ from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
 )
 from http_client import OAuth2TokenManagerPort
 from secret_store import SecretProviderPort
+from seedwork import utc_now
 from storage import ObjectStoragePort
 from strace import TraceRecordLinkRepositoryPort, TraceRepositoryPort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 
 MAX_SYNC_PAGES_PER_RUN = 20
-
-
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 class ConnectionEntitySyncActivities:
@@ -58,7 +55,7 @@ class ConnectionEntitySyncActivities:
         oauth2_token_manager: OAuth2TokenManagerPort | None = None,
         mtls_configured: bool = False,
         max_pages_per_run: int = MAX_SYNC_PAGES_PER_RUN,
-        clock: Callable[[], datetime] = _utc_now,
+        clock: Callable[[], datetime] = utc_now,
         trace_repo: TraceRepositoryPort | None = None,
         trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     ) -> None:
@@ -80,7 +77,7 @@ class ConnectionEntitySyncActivities:
             trace_repo=trace_repo,
         )
 
-    @activity_tier(ActivityQueueTarget.DEFAULT)
+    @activity_tier((ActivityQueueTarget.DEFAULT, ActivityQueueTarget.EGRESS))
     @activity.defn(name="energy.execute_connection_entity_sync")
     async def execute_connection_entity_sync(
         self, cmd: ConnectionEntitySyncInput
@@ -135,17 +132,25 @@ class ConnectionEntitySyncActivities:
             effective_strategy=effective_strategy,
             now_utc=now,
             trace_id=cmd.trace_id,
+            is_continuation=cmd.is_continuation,
         )
+
+        if cmd.is_continuation:
+            starting_cursor = cmd.cursor
+        elif effective_strategy is SyncStrategy.FULL_REFRESH:
+            starting_cursor = None
+        else:
+            starting_cursor = cmd.cursor if cmd.cursor is not None else entity.checkpoint_cursor
 
         totals = SyncBatchTotals(
-            next_cursor=(
-                None
-                if effective_strategy is SyncStrategy.FULL_REFRESH
-                else entity.checkpoint_cursor
-            )
+            records_fetched=cmd.prior_records_fetched,
+            records_synced=cmd.prior_records_synced,
+            records_failed=cmd.prior_records_failed,
+            first_error=cmd.prior_first_error,
+            next_cursor=starting_cursor,
         )
 
-        early_failure = await execute_pull_sync(
+        pull_res = await execute_pull_sync(
             cmd=cmd,
             run=run,
             connection=connection,
@@ -165,8 +170,18 @@ class ConnectionEntitySyncActivities:
             clock=self._clock,
             trace_record_link_repo=self._trace_record_links,
         )
-        if early_failure is not None:
-            return early_failure
+        if pull_res.early_failure is not None:
+            return pull_res.early_failure
+        if pull_res.has_more:
+            return await self._lifecycle.save_running_progress(
+                run=run,
+                connection=connection,
+                entity=entity,
+                records_fetched=totals.records_fetched,
+                records_synced=totals.records_synced,
+                records_failed=totals.records_failed,
+                next_cursor=totals.next_cursor,
+            )
 
         return await self._lifecycle.finalize_sync_run(
             run=run,

@@ -4,12 +4,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping, Sequence
+from dataclasses import asdict
 from datetime import UTC, datetime, timedelta
 
-from energy.use_cases.bulk_ami_extract.contracts import MdmExtractWorkflowInput
+from energy.use_cases.bulk_ami_extract.contracts import (
+    MdmExtractWorkflowInput,
+    PlannedSliceDto,
+    VendorShardRangeDto,
+)
 from storage import ObjectStoragePort
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
+
+SLICE_SHARD_SIZE = 500
+_EXTRACT_MANIFEST_PREFIX = "audit/mdm_extract_manifests"
 
 
 def parse_aware_iso_utc(raw: str, *, field_name: str) -> datetime:
@@ -44,11 +53,107 @@ def split_time_windows(
 def manifest_uri_for(job_id: str, hes_vendor: str, hes_endpoint_key: str) -> str:
     safe_ep = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in hes_endpoint_key)
     ep_hash = hashlib.sha256(hes_endpoint_key.encode("utf-8")).hexdigest()[:8]
-    return f"audit/mdm_extract_manifests/{job_id}/{hes_vendor}/{safe_ep}_{ep_hash}.json"
+    return f"{_EXTRACT_MANIFEST_PREFIX}/{job_id}/{hes_vendor}/{safe_ep}_{ep_hash}.json"
 
 
 def unmapped_uri_for(job_id: str) -> str:
-    return f"audit/mdm_extract_manifests/{job_id}/unmapped_serials.json"
+    return f"{_EXTRACT_MANIFEST_PREFIX}/{job_id}/unmapped_serials.json"
+
+
+def slice_plan_manifest_uri_for(job_id: str) -> str:
+    return f"{_EXTRACT_MANIFEST_PREFIX}/{job_id}/slice_plan_manifest.json"
+
+
+async def persist_slice_plan_manifest(
+    *,
+    object_storage: ObjectStoragePort,
+    job_id: str,
+    vendor_slices_map: Mapping[str, Sequence[PlannedSliceDto]],
+) -> str:
+    """Write the full slice plan to Object Storage so Temporal payloads stay strictly <8 KB."""
+    uri = slice_plan_manifest_uri_for(job_id)
+    serialized = {
+        vendor: [asdict(slc) for slc in slices]
+        for vendor, slices in sorted(vendor_slices_map.items())
+    }
+    payload = json.dumps(serialized, separators=(",", ":")).encode("utf-8")
+    put_res = await object_storage.put_bytes(uri, payload, content_type="application/json")
+    if put_res.is_err:
+        raise_temporal_for_domain_error(put_res.unwrap_err())
+    return uri
+
+
+async def load_slice_plan_shard(
+    *,
+    object_storage: ObjectStoragePort,
+    manifest_uri: str,
+    hes_vendor: str,
+    start_index: int,
+    slice_count: int,
+) -> list[PlannedSliceDto]:
+    """Load one bounded slice shard directly from the Claim-Check S3 slice manifest."""
+    if start_index < 0 or slice_count < 0:
+        raise_temporal_non_retryable_error(
+            code="INVALID_SLICE_SHARD_RANGE",
+            message=f"Invalid slice shard range start={start_index}, count={slice_count}.",
+        )
+    blob_res = await object_storage.get_bytes(manifest_uri.strip())
+    if blob_res.is_err:
+        raise_temporal_for_domain_error(blob_res.unwrap_err())
+    try:
+        decoded: object = json.loads(blob_res.unwrap().decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise_temporal_non_retryable_error(
+            code="INVALID_SLICE_MANIFEST",
+            message=f"Slice plan manifest is not valid UTF-8 JSON: {exc}",
+        )
+    if not isinstance(decoded, dict):
+        raise_temporal_non_retryable_error(
+            code="INVALID_SLICE_MANIFEST",
+            message="Slice plan manifest root must be a JSON object keyed by hes_vendor.",
+        )
+    vendor_key = hes_vendor.strip().lower()
+    raw_list = decoded.get(vendor_key)
+    if not isinstance(raw_list, list):
+        raise_temporal_non_retryable_error(
+            code="INVALID_SLICE_MANIFEST",
+            message=f"Slice plan manifest missing slice array for vendor '{vendor_key}'.",
+        )
+    if start_index + slice_count > len(raw_list):
+        raise_temporal_non_retryable_error(
+            code="INVALID_SLICE_SHARD_RANGE",
+            message=(
+                f"Shard range [{start_index}:{start_index + slice_count}] exceeds manifest length "
+                f"{len(raw_list)} for vendor '{vendor_key}'."
+            ),
+        )
+    selected = raw_list[start_index : start_index + slice_count] if slice_count > 0 else []
+    result: list[PlannedSliceDto] = []
+    for item in selected:
+        if not isinstance(item, dict):
+            raise_temporal_non_retryable_error(
+                code="INVALID_SLICE_MANIFEST",
+                message="Slice plan manifest entry must be a JSON object.",
+            )
+        try:
+            result.append(
+                PlannedSliceDto(
+                    slice_id=str(item["slice_id"]),
+                    job_id=str(item["job_id"]),
+                    hes_vendor=str(item["hes_vendor"]),
+                    hes_endpoint_key=str(item["hes_endpoint_key"]),
+                    slice_start_iso=str(item["slice_start_iso"]),
+                    slice_end_iso=str(item["slice_end_iso"]),
+                    meter_serials_uri=str(item["meter_serials_uri"]),
+                    meter_count=int(item["meter_count"]),
+                )
+            )
+        except (KeyError, TypeError, ValueError) as exc:
+            raise_temporal_non_retryable_error(
+                code="INVALID_SLICE_MANIFEST",
+                message=f"Malformed PlannedSliceDto entry in slice manifest: {exc}",
+            )
+    return result
 
 
 def parse_serial_list_bytes(raw: bytes) -> list[str]:
@@ -107,3 +212,22 @@ async def persist_endpoint_manifests(
         if put_unmapped.is_err:
             raise_temporal_for_domain_error(put_unmapped.unwrap_err())
     return (endpoint_uris, unmapped_uri)
+
+
+def build_vendor_shards(
+    vendor_slices_map: Mapping[str, Sequence[PlannedSliceDto]],
+    *,
+    shard_size: int = SLICE_SHARD_SIZE,
+) -> list[VendorShardRangeDto]:
+    """Split each vendor's planned slices into bounded Claim-Check shard pointers."""
+    shards: list[VendorShardRangeDto] = []
+    for vendor, slices in sorted(vendor_slices_map.items()):
+        for start in range(0, len(slices), shard_size):
+            shards.append(
+                VendorShardRangeDto(
+                    hes_vendor=vendor,
+                    start_index=start,
+                    slice_count=min(shard_size, len(slices) - start),
+                )
+            )
+    return shards

@@ -101,7 +101,7 @@ class SyncRunLifecycle:
                 "connection_entity_sync_failed_run_persist_error",
                 sync_run_id=failed_run.id,
                 error_code=err.code,
-                error_message=err.message,
+                error_message=scrub_string_value(err.message),
             )
 
     async def fail_run_and_raise(
@@ -138,22 +138,16 @@ class SyncRunLifecycle:
         raise_temporal_non_retryable_error(code=code, message=message)
 
     async def fail_queued_run_if_present(
-        self,
-        *,
-        sync_run_id: str | None,
-        error_detail: str,
-        completed_at_utc: datetime,
+        self, *, sync_run_id: str | None, error_detail: str, completed_at_utc: datetime
     ) -> None:
         if not sync_run_id:
             return
         existing = await self._sync_runs.get_run_by_id(sync_run_id)
         if existing is None:
             return
-        failed = existing.mark_failed(
-            error_detail=error_detail,
-            completed_at_utc=completed_at_utc,
+        await self.save_failed_run_best_effort(
+            existing.mark_failed(error_detail=error_detail, completed_at_utc=completed_at_utc)
         )
-        await self.save_failed_run_best_effort(failed)
 
     async def start_running_sync_run(
         self,
@@ -167,6 +161,7 @@ class SyncRunLifecycle:
         effective_strategy: SyncStrategy,
         now_utc: datetime,
         trace_id: str | None = None,
+        is_continuation: bool = False,
     ) -> SyncRun:
         lookup_run_id = sync_run_id
         deterministic_run_id: str | None = None
@@ -202,22 +197,58 @@ class SyncRunLifecycle:
         if run_save_res.is_err:
             raise_temporal_for_domain_error(run_save_res.unwrap_err())
         saved = run_save_res.unwrap()
-        await self.emit_trace_event(
-            trace_id=saved.trace_id,
-            correlation_id=saved.correlation_id,
-            event_type=TraceEventType.STARTED,
-            metadata={
-                "sync_run_id": saved.id,
-                "workflow_id": saved.temporal_workflow_id,
-                "connection_id": connection.id,
-                "source_system": connection.slug,
-                "entity_name": entity.source_entity_name,
-                "canonical_entity_type": entity.canonical_entity_type,
-                "trigger_type": saved.trigger_type.value,
-                "sync_strategy": saved.sync_strategy.value,
-            },
-        )
+        if not is_continuation:
+            await self.emit_trace_event(
+                trace_id=saved.trace_id,
+                correlation_id=saved.correlation_id,
+                event_type=TraceEventType.STARTED,
+                metadata={
+                    "sync_run_id": saved.id,
+                    "workflow_id": saved.temporal_workflow_id,
+                    "connection_id": connection.id,
+                    "source_system": connection.slug,
+                    "entity_name": entity.source_entity_name,
+                    "canonical_entity_type": entity.canonical_entity_type,
+                    "trigger_type": saved.trigger_type.value,
+                    "sync_strategy": saved.sync_strategy.value,
+                },
+            )
         return saved
+
+    async def save_running_progress(
+        self,
+        *,
+        run: SyncRun,
+        connection: ConnectionSpec,
+        entity: ConnectionEntityConfig,
+        records_fetched: int,
+        records_synced: int,
+        records_failed: int,
+        next_cursor: str | None,
+    ) -> ConnectionEntitySyncOutcomeDto:
+        """Persist intermediate running totals between continue_as_new chunks."""
+        in_progress = replace(
+            run,
+            records_fetched=records_fetched,
+            records_synced=records_synced,
+            records_failed=records_failed,
+        )
+        save_res = await self._sync_runs.save_run(in_progress)
+        if save_res.is_err:
+            raise_temporal_for_domain_error(save_res.unwrap_err())
+        return ConnectionEntitySyncOutcomeDto(
+            sync_run_id=in_progress.id,
+            connection_id=connection.id,
+            connection_entity_id=entity.id,
+            status=in_progress.status.value,
+            records_fetched=records_fetched,
+            records_synced=records_synced,
+            records_failed=records_failed,
+            next_cursor=next_cursor,
+            error_detail=in_progress.error_detail,
+            trace_id=in_progress.trace_id,
+            has_more=True,
+        )
 
     async def finalize_sync_run(
         self,
@@ -265,7 +296,7 @@ class SyncRunLifecycle:
                 connection_id=connection.id,
                 connection_entity_id=entity.id,
                 error_code=err.code,
-                error_message=err.message,
+                error_message=scrub_string_value(err.message),
             )
             raise_temporal_for_domain_error(err)
 

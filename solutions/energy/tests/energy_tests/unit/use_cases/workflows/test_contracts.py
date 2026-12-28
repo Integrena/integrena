@@ -91,7 +91,9 @@ def test_mdm_extract_delivery_dtos_reject_blank_requested_by_system() -> None:
             correlation_id="c1",
             requested_by_system="   ",
             hes_vendor="itron",
-            slices=[],
+            slice_manifest_uri="manifests/extract/j1/slice_plan.json",
+            shard_start_index=0,
+            shard_slice_count=1,
         )
     with pytest.raises(ValueError, match="requested_by_system"):
         SliceDeliverRequestDto("c1", "  ", "s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron")
