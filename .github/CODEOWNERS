@@ -1,0 +1,20 @@
+# Enterprise Code Ownership (3-Root Option A Governance)
+# Default repository owners
+* @pramodnarayana @narayanapradeep
+
+# Security, CI/CD, and Container Supply Chain
+/.github/ @pramodnarayana @narayanapradeep
+/docker/ @pramodnarayana @narayanapradeep
+/migrations/ @pramodnarayana @narayanapradeep
+/tach.toml @pramodnarayana @narayanapradeep
+
+# Root 1: Industry-Agnostic Platform & Services
+/core/platform/ @pramodnarayana @narayanapradeep
+/core/services/ @pramodnarayana @narayanapradeep
+/core/ui/ @pramodnarayana @narayanapradeep
+
+# Root 2: External Connector Catalog
+/connectors/ @pramodnarayana @narayanapradeep
+
+# Root 3: Pluggable Vertical Solutions
+/solutions/ @pramodnarayana @narayanapradeep
