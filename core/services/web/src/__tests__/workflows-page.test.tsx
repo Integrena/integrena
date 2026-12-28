@@ -45,9 +45,11 @@ describe('parseCockpitDeepLink', () => {
       to: '/workflows/$workflowId',
       workflowId: 'sync/sap/001',
     });
-    expect(parseCockpitDeepLink('/workflows/definitions/energy.OutageBatchWorkflow')).toEqual({
+    expect(
+      parseCockpitDeepLink('/workflows/definitions/energy.OutageEscalationSweepWorkflow'),
+    ).toEqual({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.OutageBatchWorkflow',
+      workflowType: 'energy.OutageEscalationSweepWorkflow',
     });
     expect(
       parseCockpitDeepLink(
@@ -82,10 +84,10 @@ describe('parseCockpitDeepLink', () => {
       entityId: 'ig_ent_local_meter_assets',
     });
     expect(
-      buildWorkflowDefinitionTarget('energy.OutageBatchWorkflow', 'outage-batch:001'),
+      buildWorkflowDefinitionTarget('energy.OutageEscalationSweepWorkflow', 'outage-esc:FDR-01'),
     ).toEqual({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.OutageBatchWorkflow',
+      workflowType: 'energy.OutageEscalationSweepWorkflow',
     });
   });
 
@@ -107,7 +109,7 @@ describe('WorkflowsPage', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Real-Time Outage Detection (HES → OMS)')).toBeInTheDocument();
+      expect(screen.getByText('Overdue Outage Escalation')).toBeInTheDocument();
     });
     expect(screen.getByText('Billing Profile Read (Meter)')).toBeInTheDocument();
     expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
@@ -133,7 +135,7 @@ describe('WorkflowsPage', () => {
       expect(screen.queryByText('Connection Entity Sync')).not.toBeInTheDocument();
       expect(screen.queryByText('Billing Profile Read (Meter)')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('Real-Time Outage Detection (HES → OMS)')).toBeInTheDocument();
+    expect(screen.getByText('Overdue Outage Escalation')).toBeInTheDocument();
   });
 
   it('navigates inside Workflows when clicking either a solution workflow or a connection sync', async () => {
@@ -145,11 +147,11 @@ describe('WorkflowsPage', () => {
       },
     });
 
-    const outageHeading = await screen.findByText('Real-Time Outage Detection (HES → OMS)');
+    const outageHeading = await screen.findByText('Overdue Outage Escalation');
     await user.click(outageHeading);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.OutageBatchWorkflow',
+      workflowType: 'energy.OutageEscalationSweepWorkflow',
     });
 
     await user.click(screen.getByText('SAP IS-U → Meter Assets'));

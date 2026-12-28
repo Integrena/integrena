@@ -22,6 +22,7 @@ class OmsPublisherPort(Protocol):
         outages: tuple[MeterEvent, ...],
         *,
         idempotency_key: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]: ...

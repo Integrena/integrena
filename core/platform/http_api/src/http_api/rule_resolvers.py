@@ -39,6 +39,8 @@ class RuleBasedDeliveryWorkflowIdResolver(DeliveryWorkflowIdResolverPort):
                 and entry.idempotency_key.startswith(rule.direct_idempotency_prefixes)
             ) or corr.startswith(rule.direct_correlation_prefixes):
                 return corr
+            if rule.fallback_correlation_prefix is None:
+                return None
             return f"{rule.fallback_correlation_prefix}{corr}"
         return None
 

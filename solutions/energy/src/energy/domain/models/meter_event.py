@@ -230,6 +230,7 @@ class MeterEvent:
         escalation_lease_expires_at_utc: datetime | None = None,
         escalated_at_utc: datetime | None = None,
         resolved_at_utc: datetime | None = None,
+        trace_id: str | None = None,
         event_id: str | None = None,
     ) -> Result[MeterEvent, DomainError]:
         """Validate invariants and construct an immutable canonical MeterEvent."""
@@ -262,6 +263,7 @@ class MeterEvent:
             escalation_lease_expires_at_utc=escalation_lease_expires_at_utc,
             escalated_at_utc=escalated_at_utc,
             resolved_at_utc=resolved_at_utc,
+            trace_id=_strip_optional(trace_id),
         )
         err = candidate.validate()
         if err is not None:
@@ -297,6 +299,7 @@ class MeterEvent:
                     if candidate.resolved_at_utc is not None
                     else None
                 ),
+                trace_id=candidate.trace_id,
             )
         )
 
@@ -305,6 +308,7 @@ class MeterEvent:
         cls,
         event: InboundMeterEvent,
         *,
+        trace_id: str | None = None,
         event_id: str | None = None,
     ) -> Result[MeterEvent, DomainError]:
         """Validate and create a new OPEN canonical MeterEvent from an inbound telemetry event."""
@@ -321,6 +325,7 @@ class MeterEvent:
             transformer_id=event.transformer_id,
             feeder_id=event.feeder_id,
             details_json=event.details_json,
+            trace_id=trace_id,
             event_id=event_id,
         )
 

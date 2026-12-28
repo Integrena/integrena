@@ -284,7 +284,7 @@ def test_workflow_detail_platform_only_masks_pipeline_payload() -> None:
         runtime=ApiRuntime(
             authz_runtime=harness.authz_runtime,
             platform_ops_store=ops_store,
-            workflow_ops=StubWorkflowOps(detail_workflow_type="energy.OutageBatchWorkflow"),
+            workflow_ops=StubWorkflowOps(detail_workflow_type="sample.EscalationWorkflow"),
         ),
         manifests=(),
     )

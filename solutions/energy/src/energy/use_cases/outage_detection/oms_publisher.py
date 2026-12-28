@@ -98,6 +98,7 @@ class ConnectionBackedOmsPublisher:
         outages: tuple[MeterEvent, ...],
         *,
         idempotency_key: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
@@ -182,6 +183,7 @@ class ConnectionBackedOmsPublisher:
         pub_res = await delegate.publish_outages(
             outages,
             idempotency_key=idempotency_key,
+            trace_id=trace_id,
             correlation_id=correlation_id,
             cluster_ref_id=cluster_ref_id,
         )

@@ -186,7 +186,7 @@ class DeliveryWorkflowIdRule:
     entity_types: frozenset[str]
     direct_correlation_prefixes: tuple[str, ...]
     direct_idempotency_prefixes: tuple[str, ...] = ()
-    fallback_correlation_prefix: str = ""
+    fallback_correlation_prefix: str | None = ""
 
 
 @dataclass(frozen=True)

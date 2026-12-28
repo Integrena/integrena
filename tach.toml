@@ -1983,14 +1983,20 @@ path = "energy.use_cases.outage_detection.ports"
 depends_on = ["seedwork", "connectors.runtime.outbound", "energy.domain.models"]
 
 [[modules]]
-path = "energy.use_cases.outage_detection.workflow"
+path = "energy.use_cases.outage_detection.stream_ingestion"
 depends_on = [
-    "temporal.contracts",
-    "temporal.tenancy_contracts",
-    "temporal.errors",
-    "temporal.registry",
+    "seedwork",
+    "security",
+    "database",
+    "pubsub",
+    "audit",
+    "connections",
+    "delivery_ledger.domain",
+    "storage",
+    "strace",
     "energy.domain.models",
     "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.outage_detection.ports",
 ]
 
 [[modules]]
@@ -2031,6 +2037,7 @@ depends_on = [
     "seedwork",
     "security",
     "secret_store",
+    "pubsub",
     "runtime.worker",
     "temporal",
     "temporal.errors",
@@ -2051,6 +2058,7 @@ depends_on = [
     "energy.mappers.parsers",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.outage_detection.ports",
+    "energy.use_cases.outage_detection.stream_ingestion",
 ]
 
 # Slice: remote_disconnection
@@ -2792,7 +2800,6 @@ depends_on = [
     "runtime.worker",
     "temporal",
     "energy.manifest",
-    "energy.use_cases.outage_detection.workflow",
     "energy.use_cases.outage_detection.escalation_workflow",
     "energy.use_cases.remote_disconnection.workflow",
     "energy.use_cases.bulk_ami_extract.workflow",
@@ -2824,6 +2831,7 @@ depends_on = [
     "energy.use_cases.outage_detection",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.outage_detection.ports",
+    "energy.use_cases.outage_detection.stream_ingestion",
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",

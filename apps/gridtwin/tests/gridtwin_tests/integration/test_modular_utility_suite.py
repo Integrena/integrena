@@ -21,8 +21,8 @@ from energy.domain.models import (
     MeterLifecycleStatus,
     UtilityTopic,
 )
-from energy.use_cases.outage_detection.batch_activities import OutageBatchActivities
 from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from gridtwin.benchmarks import (
     InMemoryDeliveryLedgerStore,
     InMemoryMeterAssetStore,
@@ -46,12 +46,11 @@ from gridtwin.systems.hes.zonos import create_zonos_simulator_app
 from gridtwin.systems.mdm.itron_ee import create_itron_ee_mdm_simulator_app
 from gridtwin.world import FleetScale
 from http_client.soap import SoapMtlsClient
-from pubsub import InMemoryEventBus, InMemoryMessagePublisher
+from pubsub import ConsumerVerdict, InMemoryEventBus, InMemoryMessagePublisher, ReceivedMessage
 from security import HmacSha256Verifier
 from storage.adapters.filesystem import FileSystemObjectStorage
 from storage.adapters.obstore_adapter import ObstoreObjectStorage
 from storage.claim_check import ClaimCheckRouter
-from temporal import StreamBatchMessageDto
 
 
 @pytest.mark.integration
@@ -201,7 +200,7 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
     topic, payloads, _corr = outage_bus.published_batches[0]
     assert topic == UtilityTopic.OUTAGES_REALTIME.value
 
-    # Feed emitted outage payloads through real OutageBatchActivities into oms_core
+    # Feed emitted outage payloads through real OutageTelemetryStreamHandler into oms_core
     oms_entry = suite.get("oms_core").unwrap()
     meter_event_repo = InMemoryMeterEventStore()
     meter_assets = tuple(
@@ -223,36 +222,39 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
             http_client=oms_http,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=ledger_repo),
         )
-        acts = OutageBatchActivities(
+        handler = OutageTelemetryStreamHandler(
             meter_asset_repo=meter_repo,
             meter_event_repo=meter_event_repo,
             oms_publisher=oms_pub,
         )
         batch_messages = [
-            StreamBatchMessageDto.from_raw(
+            ReceivedMessage(
                 topic=topic,
                 ack_token=f"0:{idx}",
-                message_id=str(p["external_outage_id"]),
-                payload_bytes=json.dumps(p).encode("utf-8"),
                 key=str(p["meter_serial"]),
+                payload_bytes=json.dumps(p).encode("utf-8"),
+                headers={},
+                timestamp_utc=now,
+                message_id=str(p["external_outage_id"]),
                 partition=0,
                 offset=idx,
             )
             for idx, p in enumerate(payloads)
         ]
 
-        # First attempt hits scripted 503 on OMS and returns nack_batch=True
-        first_outcome = await acts.process_batch_messages(batch_messages)
-        assert first_outcome.nack_batch is True
+        # First attempt hits scripted 503 on OMS and returns NACK_ALL
+        first_disp, first_stats = await handler.process_batch(batch_messages)
+        assert first_disp.default_verdict is ConsumerVerdict.NACK
+        assert first_stats.nacked_count == 5
         unbalanced = suite.reconcile()
         assert unbalanced.outages_emitted == 5
         assert unbalanced.oms_outages_received == 0
         assert unbalanced.healthy_reconciliation is False
 
         # Retry succeeds against OMS with zero duplicate deliveries
-        second_outcome = await acts.process_batch_messages(batch_messages)
-        assert second_outcome.nack_batch is False
-        assert second_outcome.processed_count == 5
+        second_disp, second_stats = await handler.process_batch(batch_messages)
+        assert second_disp.default_verdict is ConsumerVerdict.ACK
+        assert second_stats.upserted_count == 5
 
     reconcile = suite.reconcile()
     assert reconcile.zero_duplicates_verified is True

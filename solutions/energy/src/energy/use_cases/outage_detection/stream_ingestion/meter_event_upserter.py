@@ -10,8 +10,8 @@ from collections.abc import Mapping, Sequence
 from datetime import UTC
 
 import structlog
-from temporalio import activity
 
+from database import DatabaseError
 from energy.domain.models import (
     InboundMeterEvent,
     MeterAssetRepositoryPort,
@@ -21,8 +21,9 @@ from energy.domain.models import (
     MeterEventStatus,
 )
 from energy.use_cases.outage_detection.ports import OmsPublisherPort
-from seedwork import DomainError, JsonDict, ReadOnlyJsonValue, unfreeze_json_mapping
-from temporal import StreamBatchMessageDto, StreamMessageCoordinateDto
+from pubsub import ReceivedMessage
+from security import scrub_string_value
+from seedwork import DomainError, JsonDict, ReadOnlyJsonValue, TransientError, unfreeze_json_mapping
 
 logger = structlog.get_logger(__name__)
 
@@ -53,13 +54,13 @@ def _merge_inbound_details(
 
 
 def deduplicate_events(
-    entries: Sequence[tuple[StreamBatchMessageDto, InboundMeterEvent]],
+    entries: Sequence[tuple[ReceivedMessage, InboundMeterEvent]],
     *,
     correlation_id: str | None = None,
-) -> tuple[list[InboundMeterEvent], list[StreamMessageCoordinateDto]]:
-    """Merge duplicate external_event_id messages; quarantine intra-batch identity conflicts."""
+) -> tuple[list[InboundMeterEvent], list[str]]:
+    """Merge duplicate external_event_id messages; return reject ack_tokens for identity conflicts."""
     merged: dict[str, InboundMeterEvent] = {}
-    conflicting: list[StreamMessageCoordinateDto] = []
+    conflicting_tokens: list[str] = []
     for msg, ev in entries:
         existing = merged.get(ev.external_event_id)
         if existing is None:
@@ -81,7 +82,7 @@ def deduplicate_events(
                 existing_hes_vendor=existing.hes_vendor,
                 incoming_hes_vendor=ev.hes_vendor,
             )
-            conflicting.append(StreamMessageCoordinateDto(ack_token=msg.ack_token))
+            conflicting_tokens.append(msg.ack_token)
             continue
         higher_sev = (
             ev.severity
@@ -101,7 +102,7 @@ def deduplicate_events(
             feeder_id=ev.feeder_id or existing.feeder_id,
             details_json=_merge_inbound_details(existing.details_json, ev.details_json),
         )
-    return list(merged.values()), conflicting
+    return list(merged.values()), conflicting_tokens
 
 
 def _group_outage_key(record: MeterEvent) -> tuple[str, str | None]:
@@ -144,6 +145,7 @@ async def enrich_and_build_meter_events(
     *,
     meter_asset_repo: MeterAssetRepositoryPort,
     correlation_id: str | None,
+    trace_id: str | None = None,
 ) -> tuple[list[MeterEvent], DomainError | None]:
     """Enrich missing feeder/transformer topology from MeterAsset and build MeterEvents."""
     serials_needing_topology = sorted(
@@ -153,11 +155,28 @@ async def enrich_and_build_meter_events(
             if ev.service_point_id is None or ev.transformer_id is None or ev.feeder_id is None
         }
     )
-    topology_map = (
-        await meter_asset_repo.get_current_topology_by_serials(serials_needing_topology)
-        if serials_needing_topology
-        else {}
-    )
+    try:
+        topology_map = (
+            await meter_asset_repo.get_current_topology_by_serials(serials_needing_topology)
+            if serials_needing_topology
+            else {}
+        )
+    except DatabaseError as exc:
+        logger.exception(
+            "outage_telemetry_topology_lookup_failed",
+            trace_id=trace_id,
+            correlation_id=correlation_id,
+            serial_count=len(serials_needing_topology),
+            error=scrub_string_value(str(exc)),
+        )
+        return (
+            [],
+            TransientError(
+                code="TOPOLOGY_LOOKUP_FAILED",
+                message=f"Meter topology lookup failed: {scrub_string_value(str(exc))}",
+                remediation_hint="Retry once PostgreSQL connectivity recovers.",
+            ),
+        )
 
     records: list[MeterEvent] = []
     for event in deduped_events:
@@ -179,7 +198,7 @@ async def enrich_and_build_meter_events(
             if topo is not None
             else event
         )
-        event_res = MeterEvent.from_inbound(enriched)
+        event_res = MeterEvent.from_inbound(enriched, trace_id=trace_id)
         if event_res.is_err:
             ev_err = event_res.unwrap_err()
             logger.error(
@@ -187,7 +206,7 @@ async def enrich_and_build_meter_events(
                 correlation_id=correlation_id,
                 external_event_id=enriched.external_event_id,
                 error_code=ev_err.code,
-                error=ev_err.message,
+                error=scrub_string_value(ev_err.message),
             )
             return ([], ev_err)
         records.append(event_res.unwrap())
@@ -200,11 +219,9 @@ async def bulk_upsert_meter_events(
     meter_event_repo: MeterEventRepositoryPort,
     correlation_id: str | None,
 ) -> tuple[tuple[MeterEvent, ...], DomainError | None]:
-    """Upsert MeterEvent records in bounded chunks while emitting Temporal heartbeats."""
+    """Upsert MeterEvent records directly into PostgreSQL in bounded chunks."""
     persisted_list: list[MeterEvent] = []
     for idx in range(0, len(records), _UPSERT_CHUNK_SIZE):
-        if activity.in_activity():
-            activity.heartbeat(f"upsert:{idx}/{len(records)}")
         chunk = records[idx : idx + _UPSERT_CHUNK_SIZE]
         upsert_res = await meter_event_repo.bulk_upsert(chunk)
         if upsert_res.is_err:
@@ -214,7 +231,7 @@ async def bulk_upsert_meter_events(
                 correlation_id=correlation_id,
                 batch_size=len(chunk),
                 error_code=upsert_err.code,
-                error=upsert_err.message,
+                error=scrub_string_value(upsert_err.message),
             )
             return ((), upsert_err)
         persisted_list.extend(upsert_res.unwrap())
@@ -226,6 +243,7 @@ async def publish_open_outages_to_oms(
     *,
     oms_publisher: OmsPublisherPort,
     correlation_id: str | None,
+    trace_id: str | None = None,
 ) -> tuple[int, DomainError | None]:
     """Group open outages by feeder/transformer, chunk unmapped singles, and fan-out with semaphore."""
     open_outages = [rec for rec in persisted if rec.status is MeterEventStatus.OPEN]
@@ -254,27 +272,19 @@ async def publish_open_outages_to_oms(
         single_chunk = tuple(unmapped_singles[start : start + _UNMAPPED_OMS_CHUNK_SIZE])
         publish_work.append(("singles", None, single_chunk))
 
-    if activity.in_activity():
-        activity.heartbeat(f"oms_publish:{len(publish_work)}")
-
     sem = asyncio.Semaphore(_OMS_PUBLISH_CONCURRENCY)
-    completed_groups = 0
-    total_groups = len(publish_work)
 
     async def _publish_one(
         group_key: str, cluster_ref: str | None, batch_records: tuple[MeterEvent, ...]
     ) -> tuple[DomainError | None, int]:
-        nonlocal completed_groups
         async with sem:
             pub_res = await oms_publisher.publish_outages(
                 batch_records,
                 idempotency_key=_deterministic_group_idempotency_key(group_key, batch_records),
+                trace_id=trace_id,
                 correlation_id=correlation_id,
                 cluster_ref_id=cluster_ref,
             )
-            completed_groups += 1
-            if activity.in_activity():
-                activity.heartbeat(f"oms_publish:{completed_groups}/{total_groups}")
             if pub_res.is_err:
                 err = pub_res.unwrap_err()
                 logger.error(
@@ -283,7 +293,7 @@ async def publish_open_outages_to_oms(
                     group_key=group_key,
                     group_size=len(batch_records),
                     error_code=err.code,
-                    error=err.message,
+                    error=scrub_string_value(err.message),
                 )
                 return (err, 0)
             return (None, pub_res.unwrap().published_count)
@@ -296,3 +306,11 @@ async def publish_open_outages_to_oms(
     published_count = sum(cnt for err, cnt in outcomes if err is None)
     first_err = next((err for err, _ in outcomes if err is not None), None)
     return (published_count, first_err)
+
+
+__all__ = [
+    "bulk_upsert_meter_events",
+    "deduplicate_events",
+    "enrich_and_build_meter_events",
+    "publish_open_outages_to_oms",
+]

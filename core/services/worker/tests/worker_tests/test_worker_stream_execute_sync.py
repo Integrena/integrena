@@ -20,6 +20,7 @@ from temporal import (
     ActivityQueueTarget,
     StreamBatchWorkflowInput,
     StreamBatchWorkflowOutcome,
+    StreamDispatchMode,
     StreamMessageCoordinateDto,
     WorkflowTaskQueue,
     collect_activities_for_tier,
@@ -34,16 +35,19 @@ from worker.stream_bridge import (
     outcome_to_batch_disposition,
 )
 
-from ._worker_test_fakes import _FakeBatchConsumer, _sample_stream_messages
+from ._worker_test_fakes import (
+    _FakeBatchConsumer,
+    _sample_execute_sync_trigger,
+    _sample_stream_messages,
+)
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_20_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_19_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 20
+    assert len(catalog.all_workflows()) == 19
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
-        "energy.OutageBatchWorkflow",
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
     }
@@ -75,14 +79,15 @@ def test_default_cell_workflow_catalog_discovers_outage_stream_trigger() -> None
     spec = triggers.get(OUTAGE_TELEMETRY_TRIGGER_NAME)
     assert spec is not None
     assert spec.consumer_group == DEFAULT_OUTAGE_CONSUMER_GROUP
-    assert spec.workflow_type_name == "energy.OutageBatchWorkflow"
-    assert spec.task_queue is WorkflowTaskQueue.CRITICAL
+    assert spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
+    assert spec.workflow_type_name is None
+    assert spec.task_queue is None
+    assert spec.direct_handler_factory is not None
 
 
 @pytest.mark.unit
 def test_build_stream_batch_chunks_splits_by_wire_byte_budget() -> None:
-    spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert spec is not None
+    spec = _sample_execute_sync_trigger()
     chunks = build_stream_batch_chunks(spec, _sample_stream_messages(4), max_chunk_wire_bytes=1600)
     assert len(chunks) == 2
     assert sum(len(c.messages) for c in chunks) == 4
@@ -99,8 +104,7 @@ def test_outcome_to_batch_disposition_maps_nack_batch_to_nack_all() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_temporal_stream_bridge_routes_rejected_coordinates_to_dlq() -> None:
-    spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert spec is not None
+    spec = _sample_execute_sync_trigger()
     msgs = _sample_stream_messages(2)
     dispatched: list[StreamBatchWorkflowInput] = []
 
@@ -124,8 +128,7 @@ async def test_temporal_stream_bridge_routes_rejected_coordinates_to_dlq() -> No
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_temporal_stream_bridge_nacks_batch_on_connection_error() -> None:
-    spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert spec is not None
+    spec = _sample_execute_sync_trigger()
 
     async def _dispatch_raise(_inp: StreamBatchWorkflowInput) -> StreamBatchWorkflowOutcome:
         raise ConnectionError("temporal unreachable")
@@ -139,8 +142,7 @@ async def test_temporal_stream_bridge_nacks_batch_on_connection_error() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_temporal_stream_bridge_rejects_oversized_messages_before_dispatch() -> None:
-    spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert spec is not None
+    spec = _sample_execute_sync_trigger()
     msgs = _sample_stream_messages(2)
 
     async def _dispatch_ok(inp: StreamBatchWorkflowInput) -> StreamBatchWorkflowOutcome:
@@ -169,8 +171,7 @@ async def test_temporal_stream_bridge_rejects_oversized_messages_before_dispatch
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_temporal_stream_bridge_rejects_non_retryable_workflow_failure() -> None:
-    spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert spec is not None
+    spec = _sample_execute_sync_trigger()
     msgs = _sample_stream_messages(1)
 
     async def _dispatch_terminal(_inp: StreamBatchWorkflowInput) -> StreamBatchWorkflowOutcome:
@@ -213,7 +214,6 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             for fn in collect_activities_for_tier(handlers, ActivityQueueTarget.EGRESS)
         ]
         assert critical_names == [
-            "energy.process_outage_batch",
             "energy.sweep_overdue_open_outages",
             "platform.compile_notification",
             "platform.deliver_notification_channel",

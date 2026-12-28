@@ -77,8 +77,8 @@ async def test_r03_catalog_latest_executions_resolves_type_prefix_pg(
     t3 = datetime(2026, 12, 28, 10, 10, 0, tzinfo=UTC)
 
     rows = (
-        _exec("pg-outage-old", "energy.OutageBatchWorkflow", WorkflowExecutionStatus.COMPLETED, t1),
-        _exec("pg-outage-new", "energy.OutageBatchWorkflow", WorkflowExecutionStatus.RUNNING, t2),
+        _exec("pg-outage-old", "sample.EscalationWorkflow", WorkflowExecutionStatus.COMPLETED, t1),
+        _exec("pg-outage-new", "sample.EscalationWorkflow", WorkflowExecutionStatus.RUNNING, t2),
         _exec(
             "sync:conn_1:ent_a-run1",
             "energy.ConnectionEntitySyncWorkflow",
@@ -108,7 +108,7 @@ async def test_r03_catalog_latest_executions_resolves_type_prefix_pg(
     assert (await repo.upsert_executions(rows, synced_at_utc=t3)).unwrap() == 6
 
     specs = (
-        CatalogLatestLookupSpec(key="static-outage", workflow_type="energy.OutageBatchWorkflow"),
+        CatalogLatestLookupSpec(key="static-outage", workflow_type="sample.EscalationWorkflow"),
         CatalogLatestLookupSpec(key="static-missing", workflow_type="energy.NonExistentWorkflow"),
         CatalogLatestLookupSpec(
             key="sync-conn1-enta",

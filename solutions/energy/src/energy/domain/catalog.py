@@ -23,26 +23,6 @@ ENERGY_CONNECTION_SYNC_WORKFLOW_NAME = "energy.ConnectionEntitySyncWorkflow"
 
 ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     WorkflowCatalogEntryDto(
-        workflow_type="energy.OutageBatchWorkflow",
-        display_name="Real-Time Outage Detection (HES → OMS)",
-        tags=("outage",),
-        entity_keys=(EnergyEntity.METER_EVENT.explorer_key,),
-        entity_filters=(
-            WorkflowEntityFilterDto(
-                EnergyEntity.METER_EVENT.explorer_key,
-                EnergyFilterParam.EVENT_CATEGORY.value,
-                MeterEventCategory.OUTAGE.value,
-            ),
-        ),
-        trigger_kind=WorkflowTriggerKind.STREAM,
-        task_queue=WorkflowTaskQueue.CRITICAL.value,
-        description=(
-            "Ingests HES outage telemetry micro-batches, enriches feeder/transformer topology, "
-            "and delivers clustered alerts to OMS."
-        ),
-        contains_pii=False,
-    ),
-    WorkflowCatalogEntryDto(
         workflow_type="energy.OutageEscalationSweepWorkflow",
         display_name="Overdue Outage Escalation",
         tags=("outage",),
@@ -181,7 +161,6 @@ ENERGY_DELIVERY_WORKFLOW_ID_RULES: tuple[DeliveryWorkflowIdRule, ...] = (
             }
         ),
         direct_correlation_prefixes=(
-            "stream-",
             "outage-esc:",
             "outage-escalation-sweep:",
             "sched:",
@@ -194,17 +173,11 @@ ENERGY_DELIVERY_WORKFLOW_ID_RULES: tuple[DeliveryWorkflowIdRule, ...] = (
             "mdm-extract:",
         ),
         direct_idempotency_prefixes=("oms:esc:",),
-        fallback_correlation_prefix="stream-outage_telemetry-",
+        fallback_correlation_prefix=None,
     ),
 )
 
 ENERGY_WORKFLOW_PRESENTATION_RULES: tuple[WorkflowPrefixPresentationRule, ...] = (
-    WorkflowPrefixPresentationRule(
-        prefix="stream-outage_telemetry-",
-        trigger_label="Stream",
-        target_template="energy.outages.realtime · Batch {suffix}",
-        max_suffix_length=10,
-    ),
     WorkflowPrefixPresentationRule(
         prefix="outage-esc:",
         trigger_label="Scheduled",

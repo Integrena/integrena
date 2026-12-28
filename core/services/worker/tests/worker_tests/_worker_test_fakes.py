@@ -25,8 +25,10 @@ from energy.domain.models import (
 )
 from http_client import HttpResponseSnapshot
 from pubsub import ReceivedMessage
+from runtime import StreamTriggerSpec
 from runtime.worker import RuntimeContext, WorkerModuleBundle, WorkerModuleSpec
 from seedwork import DomainError, JsonValue, Result, ValidationError
+from temporal import StreamDispatchMode, WorkflowTaskQueue
 from worker.runner import TemporalWorkerFactories
 
 
@@ -206,6 +208,17 @@ def _make_stub_worker_module(
     return WorkerModuleSpec(
         name=module_name,
         build_bundle=_build_bundle,
+    )
+
+
+def _sample_execute_sync_trigger() -> StreamTriggerSpec:
+    return StreamTriggerSpec(
+        trigger_name="test_sync_stream",
+        topic="energy.outages.realtime",
+        consumer_group="test-sync-group",
+        workflow_type_name="test.SyncBatchWorkflow",
+        task_queue=WorkflowTaskQueue.CRITICAL,
+        dispatch_mode=StreamDispatchMode.EXECUTE_SYNC,
     )
 
 

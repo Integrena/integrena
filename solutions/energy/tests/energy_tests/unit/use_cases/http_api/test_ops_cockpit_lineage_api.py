@@ -87,7 +87,7 @@ def test_escalation_delivery_workflow_id_preserves_workflow_id_directly() -> Non
         updated_at_utc=now,
         delivered_at_utc=now,
     )
-    assert resolver.derive_workflow_id(rt_dlv) == "stream-outage_telemetry-batchhash123"
+    assert resolver.derive_workflow_id(rt_dlv) is None
 
     replay_dlv = DeliveryLedgerEntry(
         id="ig_dlv_replay_1",

@@ -162,9 +162,9 @@ def _build_rich_workflow_client() -> TestClient:
                     history_length=12,
                 ),
                 WorkflowExecutionSummary(
-                    workflow_id="stream-outage_telemetry-4f2ade5042",
+                    workflow_id="outage-esc:FDR-1",
                     run_id="run-out-1",
-                    workflow_type="energy.OutageBatchWorkflow",
+                    workflow_type="energy.OutageEscalationSweepWorkflow",
                     status=WorkflowExecutionStatus.COMPLETED,
                     task_queue="critical",
                     start_time_utc=now,
@@ -248,11 +248,13 @@ def test_workflow_detail_returns_telemetry_pipeline_context() -> None:
         runtime=ApiRuntime(
             authz_runtime=StubAuthzRuntime({PlatformCapability.OPS_VIEWER}),
             platform_ops_store=StubOpsStore(pipeline_context=ctx),
-            workflow_ops=StubWorkflowOps(detail_workflow_type="energy.OutageBatchWorkflow"),
+            workflow_ops=StubWorkflowOps(
+                detail_workflow_type="energy.OutageEscalationSweepWorkflow"
+            ),
         ),
     )
     resp = TestClient(app).get(
-        "/api/v1/workflows/stream-outage_telemetry-batch-xyz",
+        "/api/v1/workflows/outage-esc:batch-xyz",
         headers={"Authorization": "Bearer tok"},
     )
     assert resp.status_code == 200
@@ -297,9 +299,9 @@ def test_workflow_list_enriches_connection_sync_display_names() -> None:
     assert items[0]["display_name"] == "SAP IS-U → Consumer"
     assert items[0]["tags"] == ["master-data"]
     assert items[0]["trigger_label"] == "Manual"
-    assert items[1]["display_name"] == "Real-Time Outage Detection (HES → OMS)"
+    assert items[1]["display_name"] == "Overdue Outage Escalation"
     assert items[1]["tags"] == ["outage"]
-    assert items[1]["trigger_label"] == "Stream"
+    assert items[1]["trigger_label"] == "Scheduled"
 
 
 @pytest.mark.unit
@@ -311,7 +313,7 @@ def test_workflow_list_filters_by_solution_tag() -> None:
     )
     assert outage_only.status_code == 200
     assert [i["workflow_type"] for i in outage_only.json()["items"]] == [
-        "energy.OutageBatchWorkflow"
+        "energy.OutageEscalationSweepWorkflow"
     ]
 
 

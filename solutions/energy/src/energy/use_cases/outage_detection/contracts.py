@@ -8,13 +8,12 @@ MAX_SWEEP_BATCH_LIMIT = 2000
 MAX_SWEEP_CHUNKS_PER_RUN = 200
 OUTAGE_TELEMETRY_TRIGGER_NAME = "outage_telemetry"
 DEFAULT_OUTAGE_CONSUMER_GROUP = "integrena-outage-telemetry-workers"
-ACTIVITY_PROCESS_OUTAGE_BATCH = "energy.process_outage_batch"
 ACTIVITY_SWEEP_OVERDUE_OPEN_OUTAGES = "energy.sweep_overdue_open_outages"
 
 
 @dataclass(frozen=True)
 class OutageTelemetryBatchStats:
-    """Metrics produced by one OutageBatchActivities micro-batch execution."""
+    """Metrics produced by one OutageTelemetryStreamHandler micro-batch execution."""
 
     received_count: int
     upserted_count: int

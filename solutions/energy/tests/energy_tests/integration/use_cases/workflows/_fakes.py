@@ -803,10 +803,11 @@ class FakeOmsPublisher:
         outages: tuple[MeterEvent, ...],
         *,
         idempotency_key: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
-        _ = correlation_id
+        _ = (trace_id, correlation_id)
         self.call_count += 1
         if self.fail_publish or (
             self.fail_after_n_calls is not None and self.call_count > self.fail_after_n_calls

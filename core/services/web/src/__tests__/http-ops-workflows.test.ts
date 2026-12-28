@@ -82,22 +82,22 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
         return buildJsonResponse({
           items: [
             {
-              workflow_type: 'energy.OutageBatchWorkflow',
-              display_name: 'Real-Time Outage Detection & OMS Delivery',
+              workflow_type: 'energy.OutageEscalationSweepWorkflow',
+              display_name: 'Overdue Outage Escalation',
               tags: ['outage'],
-              trigger_kind: 'STREAM',
+              trigger_kind: 'SCHEDULED',
               task_queue: 'critical',
-              description: 'Processes Last-Gasp outages.',
+              description: 'Escalates overdue open outages.',
             },
           ],
         });
       }
       return buildJsonResponse({
         summary: {
-          workflow_id: 'stream-outage_telemetry-batch-9',
+          workflow_id: 'outage-esc:FDR-9',
           run_id: 'run-9',
-          workflow_type: 'energy.OutageBatchWorkflow',
-          display_name: 'Real-Time Outage Detection & OMS Delivery',
+          workflow_type: 'energy.OutageEscalationSweepWorkflow',
+          display_name: 'Overdue Outage Escalation',
           status: 'COMPLETED',
           task_queue: 'critical',
           start_time_utc: '2026-12-15T10:00:00Z',
@@ -131,19 +131,19 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
     const catRes = await repo.listWorkflowCatalog();
     expect(catRes.ok).toBe(true);
     if (catRes.ok) {
-      expect(catRes.value[0]?.displayName).toBe('Real-Time Outage Detection & OMS Delivery');
+      expect(catRes.value[0]?.displayName).toBe('Overdue Outage Escalation');
     }
 
-    const wfRes = await repo.getWorkflowDetail('stream-outage_telemetry-batch-9');
+    const wfRes = await repo.getWorkflowDetail('outage-esc:FDR-9');
     expect(wfRes.ok).toBe(true);
     if (wfRes.ok) {
-      expect(wfRes.value.summary.displayName).toBe('Real-Time Outage Detection & OMS Delivery');
+      expect(wfRes.value.summary.displayName).toBe('Overdue Outage Escalation');
       expect(wfRes.value.batchRecordsTotal).toBe(250);
       expect(wfRes.value.traces?.[0]?.traceId).toBe('ig_trc_9');
     }
     expect(requestedUrls).toEqual([
       'https://api.integrena.local/api/v1/workflows/catalog',
-      'https://api.integrena.local/api/v1/workflows/stream-outage_telemetry-batch-9',
+      'https://api.integrena.local/api/v1/workflows/outage-esc%3AFDR-9',
     ]);
   });
 });

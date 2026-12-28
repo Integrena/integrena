@@ -42,8 +42,8 @@ from energy.domain.vee.ports import (
 )
 from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
 from energy.mappers.parsers.factory import default_vendor_parser_registry
-from energy.use_cases.outage_detection.batch_activities import OutageBatchActivities
 from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from gridtwin.benchmarks.in_memory_stores import (
     InMemoryBatchManifestStore,
     InMemoryDeliveryLedgerStore,
@@ -66,7 +66,6 @@ from gridtwin.systems.hes.landis_gyr.generator import iter_cmep_csv_chunks
 from gridtwin.systems.oms.core.server import create_oms_core_simulator_app
 from pubsub import (
     BatchDisposition,
-    ConsumerVerdict,
     InMemoryBatchConsumer,
     InMemoryEventBus,
     InMemoryMessagePublisher,
@@ -76,7 +75,6 @@ from pubsub import (
 from seedwork import DomainError, Result, TransientError
 from storage import StorageLayer
 from storage.adapters.filesystem import FileSystemObjectStorage
-from temporal import StreamBatchMessageDto
 
 logger = structlog.get_logger(__name__)
 
@@ -149,45 +147,10 @@ def _write_stream_to_bronze_file_sync(
     return dest_path.as_uri()
 
 
-class _OutageBatchActivityAdapter:
-    """Bridges InMemoryBatchConsumer messages into OutageBatchActivities without broker coupling."""
-
-    def __init__(self, activities: OutageBatchActivities) -> None:
-        self._activities = activities
-
-    async def handle_batch(self, messages: Sequence[ReceivedMessage]) -> BatchDisposition:
-        if not messages:
-            return BatchDisposition.ack_all()
-        encoded = tuple(
-            StreamBatchMessageDto.from_raw(
-                topic=msg.topic,
-                ack_token=msg.ack_token,
-                message_id=msg.message_id,
-                payload_bytes=msg.payload_bytes,
-                key=msg.key,
-                partition=msg.partition,
-                offset=msg.offset,
-            )
-            for msg in messages
-        )
-        outcome = await self._activities.process_batch_messages(encoded)
-        if outcome.nack_batch:
-            return BatchDisposition.nack_all()
-        if not outcome.rejected_coordinates:
-            return BatchDisposition.ack_all()
-        overrides = {
-            coord.ack_token: ConsumerVerdict.REJECT for coord in outcome.rejected_coordinates
-        }
-        return BatchDisposition.with_overrides(
-            default_verdict=ConsumerVerdict.ACK,
-            overrides=overrides,
-        )
-
-
 class _PostOmsCrashOnceHandler:
-    """Runs OutageBatchActivities to completion (DB + OMS), then crashes before offset ACK."""
+    """Runs OutageTelemetryStreamHandler to completion (DB + OMS), then crashes before offset ACK."""
 
-    def __init__(self, inner: _OutageBatchActivityAdapter) -> None:
+    def __init__(self, inner: OutageTelemetryStreamHandler) -> None:
         self._inner = inner
         self.crashed_once = False
 
@@ -394,12 +357,10 @@ class OutageBurstBenchmarkRunner:
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
             )
-            processor = _OutageBatchActivityAdapter(
-                OutageBatchActivities(
-                    meter_asset_repo=meter_store,
-                    meter_event_repo=meter_event_store,
-                    oms_publisher=oms_publisher,
-                )
+            processor = OutageTelemetryStreamHandler(
+                meter_asset_repo=meter_store,
+                meter_event_repo=meter_event_store,
+                oms_publisher=oms_publisher,
             )
             consumer = InMemoryBatchConsumer(
                 bus,
@@ -635,12 +596,10 @@ class OutageBurstBenchmarkRunner:
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
             )
-            processor = _OutageBatchActivityAdapter(
-                OutageBatchActivities(
-                    meter_asset_repo=meter_store,
-                    meter_event_repo=meter_event_store,
-                    oms_publisher=oms_publisher,
-                )
+            processor = OutageTelemetryStreamHandler(
+                meter_asset_repo=meter_store,
+                meter_event_repo=meter_event_store,
+                oms_publisher=oms_publisher,
             )
             crash_wrapper = _PostOmsCrashOnceHandler(processor)
             consumer = InMemoryBatchConsumer(

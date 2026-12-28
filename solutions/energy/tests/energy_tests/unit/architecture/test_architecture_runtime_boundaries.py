@@ -116,8 +116,7 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
             "-c",
             (
                 "import sys; "
-                "import energy.use_cases.outage_detection.workflow, "
-                "energy.use_cases.outage_detection.escalation_workflow, "
+                "import energy.use_cases.outage_detection.escalation_workflow, "
                 "energy.use_cases.remote_disconnection.workflow, "
                 "energy.use_cases.bulk_ami_extract.workflow, "
                 "energy.use_cases.bulk_ami_extract.child_workflow, "

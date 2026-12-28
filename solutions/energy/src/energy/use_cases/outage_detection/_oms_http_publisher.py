@@ -119,6 +119,7 @@ class OmsHttpPublisher:
         outages: tuple[MeterEvent, ...],
         *,
         idempotency_key: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
@@ -171,8 +172,9 @@ class OmsHttpPublisher:
             "Accept": "application/json",
             "Idempotency-Key": idempotency_key,
         }
-        if correlation_id:
-            headers["X-Correlation-Id"] = correlation_id
+        outbound_correlation_id = correlation_id or trace_id
+        if outbound_correlation_id:
+            headers["X-Correlation-Id"] = outbound_correlation_id
 
         async def _send() -> Result[DeliveryTransportOutcome, DeliveryTransportFailure]:
             active_headers = dict(headers)
@@ -268,6 +270,7 @@ class OmsHttpPublisher:
                 entity_type=entity_type,
                 entity_id=entity_id,
                 contains_pii=False,
+                trace_id=trace_id,
                 correlation_id=correlation_id,
                 record_count=len(outages),
                 payload_bytes=payload_bytes,
