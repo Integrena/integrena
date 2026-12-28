@@ -5,7 +5,6 @@ built-in Energy workflow in `solutions/energy/workflows` and platform notificati
 
 - `mdm_hes_extract_v1.json` (`energy.MdmHesExtractWorkflow`)
 - `hes_vendor_extract_child_v1.json` (`energy.HesVendorExtractChildWorkflow`)
-- `outage_batch_v1.json` (`energy.OutageBatchWorkflow`)
 - `outage_escalation_sweep_v1.json` (`energy.OutageEscalationSweepWorkflow`)
 - `service_order_sync_v1.json` (`energy.ServiceOrderSyncWorkflow`)
 - `work_order_sync_v1.json` (`energy.WorkOrderSyncWorkflow`)

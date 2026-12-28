@@ -1,7 +1,7 @@
 # Use Case 01 — Real-Time Outage Detection & OMS Delivery (`<5s` SLA)
 
 ## Goal
-Verify that real-time Last-Gasp outage events emitted by a Head-End System (HES) flow end-to-end through Redpanda, Temporal (`critical` lane), PostgreSQL, and the Outage Management System (OMS) in **under 5 seconds** with **zero lost events**, **zero duplicate deliveries**, and automatic recovery when OMS is degraded.
+Verify that real-time Last-Gasp outage events emitted by a Head-End System (HES) flow end-to-end through Redpanda, the dedicated direct-ingest stream worker (`cell-stream-worker`, zero Temporal RPCs in the hot path), PostgreSQL, and the Outage Management System (OMS) in **under 5 seconds** (target `< 1s` storm detection) with **zero lost events**, **zero duplicate deliveries**, and automatic Kafka offset-hold recovery when OMS is degraded.
 
 ---
 
@@ -10,10 +10,10 @@ Verify that real-time Last-Gasp outage events emitted by a Head-End System (HES)
 When smart meters lose power, the utility needs to know **which customer, transformer, and feeder** went down and alert the Outage Management System (OMS) in **under 5 seconds** — even if thousands of meters report at the same time or OMS is temporarily slow.
 
 1. **Meter loses power (Upstream External System):** The HES (e.g., Landis+Gyr) sends a raw "Last-Gasp" outage event to Integrena's event stream (`Redpanda`).
-2. **Fast intake (Integrena):** The **Outage Stream Bridge** picks up events in small micro-batches and triggers a high-priority Temporal workflow (**`energy.OutageBatchWorkflow`**) on the **`critical`** queue (physically isolated from heavy/slow batch jobs).
-3. **Enrich with master data (Integrena):** The workflow looks up the meter in our synced PostgreSQL tables (`meter_assets`, `grid_topology`, `consumers`) to attach the exact **feeder, transformer, service point, and customer**.
-4. **Save & display (Integrena):** Integrena audits the raw stream micro-batch in PostgreSQL (`raw_event_audit`, spilling oversized payloads to RustFS Bronze via Claim-Check), stores the normalized meter event (`event_category = 'OUTAGE'`) in PostgreSQL (`meter_events`), and records every OMS delivery attempt in the Two-Phase Delivery Ledger (`delivery_ledger`), making both immediately visible under **Integration → Data → Meter Events** and **Operations → Deliveries** in the Operations Cockpit.
-5. **Reliable delivery (Downstream External System):** Integrena pushes the enriched outage to **OMS Core** with a unique idempotency key. If OMS is degraded (`503`), Temporal automatically retries until delivered — with **zero lost events** and **zero duplicates**.
+2. **Fast intake (Integrena):** The **Outage Stream Worker** (`StreamDispatchMode.DIRECT_INGEST`) consumes events directly from Kafka in bounded micro-batches (zero per-meter or per-batch Temporal workflow starts, physically isolated from heavy/slow batch jobs).
+3. **Enrich with master data (Integrena):** The handler looks up the meter in our synced PostgreSQL tables (`meter_assets`, `grid_topology`, `consumers`) to attach the exact **feeder, transformer, service point, and customer**.
+4. **Save & display (Integrena):** Integrena audits the raw stream micro-batch in PostgreSQL (`raw_event_audit`, spilling oversized payloads to RustFS Bronze via Claim-Check), links each record to its `trace_id` (`trace_events` + `trace_record_links`), stores the normalized meter event (`event_category = 'OUTAGE'`) in PostgreSQL (`meter_events`), and records every OMS delivery attempt in the Two-Phase Delivery Ledger (`delivery_ledger`), making both immediately visible under **Integration → Data → Meter Events**, **Lineage**, and **Operations → Deliveries** in the Operations Cockpit.
+5. **Reliable delivery (Downstream External System):** Integrena pushes feeder/transformer-grouped alerts to **OMS Core** with a deterministic idempotency key. If OMS is degraded (`503`), the stream worker NACKs the batch (holds the Kafka offset without committing) and retries automatically until delivered — with **zero lost events** and **zero duplicates**. Overdue open outages are escalated selectively by the scheduled **`energy.OutageEscalationSweepWorkflow`** on Temporal's `critical` queue.
 
 ---
 
@@ -27,17 +27,16 @@ flowchart LR
 
     subgraph INTEGRENA["Integrena Core (Our Platform)"]
         RP["Redpanda Event Stream\nenergy.outages.realtime"]
-        BRIDGE["Generic Stream Bridge\n(worker stream)"]
-        WF["Temporal Critical Lane\nenergy.OutageBatchWorkflow"]
+        STREAM["Direct-Ingest Stream Worker\nOutageTelemetryStreamHandler\n(0 Temporal RPCs)"]
         MASTER[("PostgreSQL\nMaster Data\nmeter_assets, grid_topology, consumers")]
         CONNDB[("PostgreSQL\nConnections Store\n(active OMS connection)")]
-        OUTDB[("PostgreSQL\nraw_event_audit, meter_events & delivery_ledger")]
-        UI["Operations Cockpit UI\nData (Meter Events) · Workflows · Lineage · Deliveries"]
+        OUTDB[("PostgreSQL\nraw_event_audit, trace_events, meter_events & delivery_ledger")]
+        UI["Operations Cockpit UI\nData (Meter Events) · Lineage · Deliveries"]
 
-        RP --> BRIDGE --> WF
-        MASTER -. "1. Enrich meter + feeder" .-> WF
-        CONNDB -. "2. Resolve OMS URL + auth" .-> WF
-        WF -->|"3. Save outage + ledger"| OUTDB --> UI
+        RP --> STREAM
+        MASTER -. "1. Enrich meter + feeder" .-> STREAM
+        CONNDB -. "2. Resolve OMS URL + auth" .-> STREAM
+        STREAM -->|"3. Save outage + trace + ledger"| OUTDB --> UI
     end
 
     subgraph DOWNSTREAM["External Downstream System"]
@@ -45,7 +44,7 @@ flowchart LR
     end
 
     HES -->|"Last-Gasp alert"| RP
-    WF -->|"4. Deliver (idempotent + auto-retry)"| OMS
+    STREAM -->|"4. Deliver (idempotent + offset-hold retry)"| OMS
 ```
 
 ---
@@ -62,7 +61,7 @@ Every step of the outage pipeline persists to an explicit, auditable store:
 | **4. Master Enrichment (Read)** | **PostgreSQL 16** | `meter_assets`, `grid_topology`, `service_points`, `consumers` | Authoritative meter → service point → transformer → feeder → customer lookup. |
 | **5. Enriched Meter Events** | **PostgreSQL 16** | **`meter_events`** | Deduplicated, topology-enriched IEC 61968-9 meter events (`id`, `external_event_id`, `event_category = 'OUTAGE'`, `event_type_code`, `meter_serial`, `feeder_id`, `transformer_id`, `severity`, `status`, `detected_at_utc`, `resolved_at_utc`). |
 | **6. OMS Delivery Proof** | **PostgreSQL 16** | **`delivery_ledger`** | Two-Phase delivery receipt for every OMS call (`target_system = 'oms'`, `idempotency_key`, `status`, `http_status_code`, `external_ack_id`, request/response JSON). |
-| **7. Pipeline Execution & Retries** | **Temporal Server** | Workflow `energy.OutageBatchWorkflow` (`critical` queue) | Full step-by-step execution history, latencies, retry attempts, and failure stack traces. |
+| **7. Trace Lineage & Overdue Escalation** | **PostgreSQL + Temporal (`critical`)** | `trace_events`, `trace_record_links`, and `energy.OutageEscalationSweepWorkflow` | `< 2s` trace search linking inbound batch → `meter_events` → OMS `delivery_ledger`; overdue feeder escalations run on Temporal `critical` queue. |
 
 ---
 
@@ -74,7 +73,7 @@ Everything is accessible through the **Operations Cockpit** sidebar menus and bu
 | :--- | :--- | :--- |
 | **See normalized outage data & linked OMS delivery** | Left sidebar → **Integration → Data** → select **Meter Events** → **click any row** | Normalized meter events table (`External Event ID`, `Category`, `Meter Serial`, `HES Vendor`, `Severity`, `Status`, `Feeder`, `Transformer`, local `Detected At`). Clicking any row opens its **Data** tab (fields + clickable Meter/Service Point/Premise/Account/Feeder) and **Pipeline** tab (`oms`, `DELIVERED`, `HTTP 202`, `oms-ack-*`). |
 | **Check all outbound deliveries or replay a failed one** | Left sidebar → **Operations → Deliveries** *(filter by `oms`)* | Full delivery ledger across all downstream systems showing `Target (oms)`, `Status`, `HTTP / Attempts`, `Records`, `External ACK`, local `Created` time, and **`Replay`** on failed rows. |
-| **Inspect pipeline steps & retry errors** | Left sidebar → **Integration → Workflows** → click **`Open`** on any **`energy.OutageBatchWorkflow`** row | Step-by-step **Execution Timeline** showing the **`critical`** queue, exact local start time, duration, retry count, and any transient `503` error messages from OMS. |
+| **Inspect trace lineage & retry errors** | Left sidebar → **Operations → Lineage** (search by `trace_id` or `correlation_id`) or **Integration → Workflows** → **`energy.OutageEscalationSweepWorkflow`** | Complete Inbound → `MeterEvent` → OMS Delivery trace timeline (`execution_engine = STREAM_DIRECT`), plus scheduled overdue SLA escalations on Temporal's `critical` queue. |
 | **Check OMS connection health** | Left sidebar → **Integration → Connections** → **Active Connections** tab → click **`Utility OMS Core`** → click **`Test Connection`** | Confirms whether the downstream OMS system is reachable (`HEALTHY 200 OK`) or degraded (`503`). |
 | **Check outage escalation alerts** | Click the **Bell icon** (top right) or left sidebar → **Overview → Notifications** | Real-time unread alert badge and inbox for critical outage escalations, with **`Inspect`**, **`Mark Read`**, and **`Acknowledge`** buttons. |
 
@@ -143,9 +142,8 @@ uv run python -m gridtwin.control.cli tick hes_landis_gyr
 2. **Operations → Deliveries:**
    - In the left sidebar, click **Operations → Deliveries** and filter by `oms`.
    - Confirm **`oms`** deliveries show **`DELIVERED`**, `202 · 1x`, `Records`, and an `oms-ack-*` receipt.
-3. **Integration → Workflows:**
-   - In the left sidebar, click **Integration → Workflows**.
-   - Confirm **`energy.OutageBatchWorkflow`** completed on the **`critical`** queue, and click **`Open`** on a row to inspect its **Execution Timeline**.
+3. **Operations → Lineage:**
+   - In the left sidebar, click **Operations → Lineage** and search by the batch `trace_id` or `correlation_id` to inspect the full Inbound → `MeterEvent` → OMS Delivery lineage.
 4. **Optional — Direct PostgreSQL Check:**
    ```bash
    docker compose -f docker/docker-compose.local.yml exec -T postgres psql -U integrena -d integrena -c "
@@ -191,7 +189,7 @@ uv run python -m gridtwin.control.cli reconcile
 ```
 
 ### Pass Criteria
-- Transient `503` responses are retried automatically by `energy.OutageBatchWorkflow`.
+- Transient `503` responses cause `OutageTelemetryStreamHandler` to return `BatchDisposition.nack_all()`, holding the Kafka offset and retrying automatically until OMS recovers.
 - Final `oms_outages_received` still equals `outages_emitted`.
 - `zero_duplicates_verified: true` (`duplicate_attempts == 0` on OMS Core).
 

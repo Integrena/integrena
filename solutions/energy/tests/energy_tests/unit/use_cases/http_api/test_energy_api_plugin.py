@@ -52,7 +52,8 @@ def test_energy_module_manifest_composes_full_api_catalog() -> None:
         len(s.workflows) for s in manifest.use_case_slices
     )
     assert len(catalog.workflow_catalog) == expected_workflow_count
-    assert "energy.OutageBatchWorkflow" in catalog.non_pii_workflow_types
+    assert "energy.OutageEscalationSweepWorkflow" in catalog.non_pii_workflow_types
+    assert "energy.OutageBatchWorkflow" not in catalog.non_pii_workflow_types
     assert "energy.RemoteDisconnectBatchWorkflow" not in catalog.non_pii_workflow_types
     assert "energy.RemoteDisconnectBatchWorkflow" in catalog.webhook_command_workflows
     assert catalog.policy_type_registry.get(ENERGY_REMOTE_DISCONNECT_POLICY_TYPE) is not None

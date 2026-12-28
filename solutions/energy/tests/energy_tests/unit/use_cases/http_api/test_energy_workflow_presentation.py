@@ -26,14 +26,12 @@ def _summary(
 
 
 @pytest.mark.unit
-def test_workflow_presentation_resolver_formats_outage_stream_prefix() -> None:
+def test_workflow_presentation_resolver_omits_retired_outage_stream_prefix() -> None:
     resolver = RuleBasedWorkflowPresentationResolver(ENERGY_WORKFLOW_PRESENTATION_RULES)
-    pres = resolver.resolve_workflow_presentation(
-        _summary("stream-outage_telemetry-abcdef1234567890")
+    assert (
+        resolver.resolve_workflow_presentation(_summary("stream-outage_telemetry-abcdef1234567890"))
+        is None
     )
-    assert pres is not None
-    assert pres.trigger_label == "Stream"
-    assert pres.target_summary == "energy.outages.realtime · Batch abcdef1234"
 
 
 @pytest.mark.unit

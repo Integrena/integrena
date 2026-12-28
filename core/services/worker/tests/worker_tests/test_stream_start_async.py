@@ -108,7 +108,7 @@ def test_stream_bridge_validates_required_dependencies_per_dispatch_mode() -> No
         trigger_name="sync_trig",
         topic="t1",
         consumer_group="g1",
-        workflow_type_name="energy.OutageBatchWorkflow",
+        workflow_type_name="sample.BatchWorkflow",
         task_queue=WorkflowTaskQueue.CRITICAL,
         dispatch_mode=StreamDispatchMode.EXECUTE_SYNC,
     )

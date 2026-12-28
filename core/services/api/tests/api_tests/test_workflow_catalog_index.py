@@ -67,7 +67,7 @@ def test_workflow_catalog_r02_serves_from_postgres_when_temporal_offline() -> No
     index.executions["wf-outage-r02"] = WorkflowExecutionSummary(
         workflow_id="wf-outage-r02",
         run_id="run-outage-r02",
-        workflow_type="energy.OutageBatchWorkflow",
+        workflow_type="energy.OutageEscalationSweepWorkflow",
         status=WorkflowExecutionStatus.COMPLETED,
         task_queue="critical",
         start_time_utc=now,
@@ -115,7 +115,7 @@ def test_workflow_catalog_r02_serves_from_postgres_when_temporal_offline() -> No
     assert offline_ops.rpc_count == 0
 
     items = resp.json()["items"]
-    outage = next(i for i in items if i["workflow_type"] == "energy.OutageBatchWorkflow")
+    outage = next(i for i in items if i["workflow_type"] == "energy.OutageEscalationSweepWorkflow")
     assert outage["latest_run_id"] == "wf-outage-r02"
     assert outage["latest_run_status"] == "COMPLETED"
 

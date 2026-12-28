@@ -1,4 +1,4 @@
-"""Strict JSON decoding, control/NUL sanitization, and outage stream message decoding."""
+"""Strict JSON decoding, control/NUL sanitization, and broker-agnostic outage message decoding."""
 
 from __future__ import annotations
 
@@ -14,11 +14,14 @@ from energy.domain.models import (
     MeterEventCategory,
     MeterEventSeverity,
 )
+from pubsub import ReceivedMessage
+from security import scrub_string_value
 from seedwork import JsonDict, Result, ValidationError, unfreeze_json_mapping
-from temporal import StreamBatchMessageDto, StreamMessageCoordinateDto
 
 logger = structlog.get_logger(__name__)
 
+INVALID_OUTAGE_PAYLOAD_CODE = "INVALID_OUTAGE_PAYLOAD"
+NON_OUTAGE_METER_EVENT_CODE = "NON_OUTAGE_METER_EVENT"
 _MAX_ID_LENGTH = 128
 _MAX_VENDOR_LENGTH = 64
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -32,12 +35,12 @@ def _optional_bounded_str(
         return Result.ok(None)
     if not isinstance(raw, str):
         return Result.fail(
-            ValidationError(code="INVALID_OUTAGE_PAYLOAD", message=f"{key} must be a string")
+            ValidationError(code=INVALID_OUTAGE_PAYLOAD_CODE, message=f"{key} must be a string")
         )
     if _CONTROL_CHAR_RE.search(raw):
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"{key} contains forbidden control/NUL characters",
             )
         )
@@ -45,7 +48,7 @@ def _optional_bounded_str(
     if len(cleaned) > max_len:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"{key} exceeds max length of {max_len} characters",
             )
         )
@@ -59,14 +62,14 @@ def _required_bounded_str(
     if not isinstance(raw, str) or not raw.strip():
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"{key} must be a non-empty string",
             )
         )
     if _CONTROL_CHAR_RE.search(raw):
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"{key} contains forbidden control/NUL characters",
             )
         )
@@ -74,7 +77,7 @@ def _required_bounded_str(
     if len(cleaned) > max_len:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"{key} exceeds max length of {max_len} characters",
             )
         )
@@ -105,14 +108,14 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
     except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"Invalid UTF-8 or JSON outage payload: {exc}",
             )
         )
     if not isinstance(decoded, dict):
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message="InboundMeterEvent payload must be a JSON object",
             )
         )
@@ -134,14 +137,14 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
     except ValueError as exc:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"detected_at_utc is not valid ISO-8601: {exc}",
             )
         )
     if detected_at.tzinfo is None or detected_at.utcoffset() is None:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message="detected_at_utc must be timezone-aware UTC",
             )
         )
@@ -153,7 +156,7 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
     if raw_cat is not None and raw_cat.upper() != MeterEventCategory.OUTAGE.value:
         return Result.fail(
             ValidationError(
-                code="NON_OUTAGE_METER_EVENT",
+                code=NON_OUTAGE_METER_EVENT_CODE,
                 message=f"Outage telemetry stream refuses non-OUTAGE event_category '{raw_cat}'.",
             )
         )
@@ -166,7 +169,7 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
     except ValueError:
         return Result.fail(
             ValidationError(
-                code="INVALID_OUTAGE_PAYLOAD",
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
                 message=f"Unsupported outage severity: {sev_res.unwrap()}",
             )
         )
@@ -190,14 +193,14 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
         if not isinstance(raw_details, dict):
             return Result.fail(
                 ValidationError(
-                    code="INVALID_OUTAGE_PAYLOAD",
+                    code=INVALID_OUTAGE_PAYLOAD_CODE,
                     message="details_json must be a JSON object when provided",
                 )
             )
         if _contains_nul_byte(raw_details):
             return Result.fail(
                 ValidationError(
-                    code="INVALID_OUTAGE_PAYLOAD",
+                    code=INVALID_OUTAGE_PAYLOAD_CODE,
                     message="details_json contains forbidden NUL characters",
                 )
             )
@@ -221,34 +224,21 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
 
 
 def decode_outage_messages(
-    messages: Sequence[StreamBatchMessageDto],
+    messages: Sequence[ReceivedMessage],
     *,
     correlation_id: str | None = None,
 ) -> tuple[
-    list[tuple[StreamBatchMessageDto, InboundMeterEvent]],
+    list[tuple[ReceivedMessage, InboundMeterEvent]],
     list[JsonDict],
-    list[StreamMessageCoordinateDto],
+    list[str],
 ]:
-    """Decode raw stream frames into validated InboundMeterEvent entries, snapshots, and rejects."""
-    rejected: list[StreamMessageCoordinateDto] = []
-    parsed_entries: list[tuple[StreamBatchMessageDto, InboundMeterEvent]] = []
+    """Decode raw broker frames into validated InboundMeterEvent entries, snapshots, and reject tokens."""
+    rejected_tokens: list[str] = []
+    parsed_entries: list[tuple[ReceivedMessage, InboundMeterEvent]] = []
     snapshots: list[JsonDict] = []
 
     for msg in messages:
-        try:
-            raw_bytes = msg.decode_payload_bytes()
-        except ValueError as exc:
-            logger.exception(
-                "outage_telemetry_payload_rejected",
-                correlation_id=correlation_id,
-                message_id=msg.message_id,
-                topic=msg.topic,
-                error=str(exc),
-            )
-            rejected.append(StreamMessageCoordinateDto(ack_token=msg.ack_token))
-            continue
-
-        parsed_res = parse_outage_event_bytes(raw_bytes)
+        parsed_res = parse_outage_event_bytes(msg.payload_bytes)
         if parsed_res.is_err:
             err = parsed_res.unwrap_err()
             logger.error(
@@ -257,9 +247,9 @@ def decode_outage_messages(
                 message_id=msg.message_id,
                 topic=msg.topic,
                 error_code=err.code,
-                error=err.message,
+                error=scrub_string_value(err.message),
             )
-            rejected.append(StreamMessageCoordinateDto(ack_token=msg.ack_token))
+            rejected_tokens.append(msg.ack_token)
             continue
         ev = parsed_res.unwrap()
         parsed_entries.append((msg, ev))
@@ -284,4 +274,12 @@ def decode_outage_messages(
                 ),
             }
         )
-    return parsed_entries, snapshots, rejected
+    return parsed_entries, snapshots, rejected_tokens
+
+
+__all__ = [
+    "INVALID_OUTAGE_PAYLOAD_CODE",
+    "NON_OUTAGE_METER_EVENT_CODE",
+    "decode_outage_messages",
+    "parse_outage_event_bytes",
+]

@@ -158,7 +158,7 @@ async def test_data_explorer_meter_event_record_detail_links_topology_oms_delive
         )
         assert body["lineage"]["raw_event"]["correlation_id"] == "batch-out-1"
         assert body["lineage"]["raw_event"]["request_payload_json"]["batchId"] == "batch-out-1"
-        assert body["lineage"]["workflow_id"] == "stream-outage_telemetry-batch-out-1"
+        assert body["lineage"]["workflow_id"] is None
 
 
 @pytest.mark.unit

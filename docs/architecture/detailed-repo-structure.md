@@ -99,7 +99,7 @@ integrena/
 │           ├── mappers/                             # Source-to-canonical entity registry, parsers, ingestors, SAP IS-U, ZONOS & MDMS Kafka mappers
 │           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero _shared/cockpit/data_explorer/extensions/sqlalchemy)
-│               ├── outage_detection/                #   workflow.py, escalation_workflow.py, batch_activities/, oms_publisher.py, routes.py, wiring.py
+│               ├── outage_detection/                #   escalation_workflow.py, stream_ingestion/, oms_publisher.py, routes.py, wiring.py
 │               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
 │               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
 │               ├── master_data_sync/                #   workflows/, connection_sync_activities/, gem_activities.py, contracts/, wiring.py

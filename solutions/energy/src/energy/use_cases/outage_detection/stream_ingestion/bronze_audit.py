@@ -1,4 +1,4 @@
-"""Bronze S3 archival and RawEventAudit lifecycle helpers for outage micro-batches."""
+"""Bronze S3 archival and RawEventAudit lifecycle helpers for direct-ingest outage micro-batches."""
 
 from __future__ import annotations
 
@@ -16,7 +16,10 @@ from audit import (
     RawEventAuditRepositoryPort,
     RawEventStatus,
 )
-from security import scrub_json_dict
+from energy.use_cases.outage_detection.stream_ingestion.payload_parser import (
+    INVALID_OUTAGE_PAYLOAD_CODE,
+)
+from security import scrub_json_dict, scrub_string_value
 from seedwork import ConflictError, DomainError, JsonDict, JsonValue
 from storage import ObjectStoragePort, StorageLayer
 
@@ -35,30 +38,36 @@ async def persist_initial_batch_audit(
     *,
     raw_event_repo: RawEventAuditRepositoryPort | None,
     object_storage: ObjectStoragePort | None,
+    external_dedup_key: str,
     correlation_id: str | None,
+    trace_id: str | None,
     source_topic: str,
     source_system: str,
     inbound_events: Sequence[JsonDict],
     received_count: int,
     rejected_count: int,
     received_at_utc: datetime,
-) -> RawEventAudit | None:
-    """Persist RawEventAudit before OMS fan-out, spilling >100 KiB payloads to Bronze S3."""
-    if raw_event_repo is None or not correlation_id:
-        return None
+) -> tuple[RawEventAudit | None, DomainError | None]:
+    """Persist RawEventAudit before OMS fan-out, spilling >100 KiB payloads to Bronze S3.
+
+    Returns ``(None, err)`` when a retryable database failure occurs so the caller NACKs the batch
+    instead of silently dropping inbound raw-event visibility.
+    """
+    if raw_event_repo is None or not external_dedup_key:
+        return (None, None)
     event_type = f"stream:{source_topic}"
     existing = await raw_event_repo.get_by_dedup_key(
         source_system=source_system,
         event_type=event_type,
-        external_dedup_key=correlation_id,
+        external_dedup_key=external_dedup_key,
     )
     if existing is not None:
-        return existing
+        return (existing, None)
 
     scrubbed_events: list[JsonValue] = [scrub_json_dict(item) for item in inbound_events]
     full_payload: JsonDict = {
         "topic": source_topic,
-        "batchId": correlation_id,
+        "batchId": external_dedup_key,
         "receivedCount": received_count,
         "rejectedCount": rejected_count,
         "truncated": False,
@@ -78,7 +87,7 @@ async def persist_initial_batch_audit(
                 stream_name=_safe_storage_segment(
                     f"outage-stream-{source_system}", "outage-stream"
                 ),
-                batch_id=_safe_storage_segment(correlation_id, digest[:32]),
+                batch_id=_safe_storage_segment(external_dedup_key, digest[:32]),
                 data=full_encoded,
                 extension="json",
                 content_type="application/json",
@@ -90,7 +99,8 @@ async def persist_initial_batch_audit(
             else:
                 logger.error(
                     "outage_batch_raw_audit_spill_failed",
-                    correlation_id=correlation_id,
+                    trace_id=trace_id,
+                    batch_dedup_key=external_dedup_key,
                     error_code=spill_res.unwrap_err().code,
                 )
         if bronze_uri is None:
@@ -104,7 +114,7 @@ async def persist_initial_batch_audit(
                 used_bytes += item_bytes
             request_payload_json = {
                 "topic": source_topic,
-                "batchId": correlation_id,
+                "batchId": external_dedup_key,
                 "receivedCount": received_count,
                 "rejectedCount": rejected_count,
                 "originalPayloadBytes": payload_bytes,
@@ -115,7 +125,8 @@ async def persist_initial_batch_audit(
             stored_payload_bytes = len(truncated_encoded)
             logger.error(
                 "outage_batch_raw_audit_truncated_inline",
-                correlation_id=correlation_id,
+                trace_id=trace_id,
+                batch_dedup_key=external_dedup_key,
                 original_payload_bytes=payload_bytes,
                 stored_payload_bytes=stored_payload_bytes,
                 sampled_events=len(sample_events),
@@ -127,7 +138,8 @@ async def persist_initial_batch_audit(
         payload_sha256=digest,
         payload_bytes=stored_payload_bytes,
         received_at_utc=received_at_utc,
-        external_dedup_key=correlation_id,
+        external_dedup_key=external_dedup_key,
+        trace_id=trace_id,
         correlation_id=correlation_id,
         http_status_code=202 if inbound_events else 422,
         request_payload_json=request_payload_json,
@@ -136,28 +148,32 @@ async def persist_initial_batch_audit(
     if created_res.is_err:
         logger.error(
             "outage_batch_raw_audit_build_failed",
-            correlation_id=correlation_id,
+            trace_id=trace_id,
+            batch_dedup_key=external_dedup_key,
             error_code=created_res.unwrap_err().code,
         )
-        return None
+        return (None, None)
     audit_entry = created_res.unwrap()
     save_res = await raw_event_repo.save(audit_entry)
     if save_res.is_err:
         err = save_res.unwrap_err()
         if isinstance(err, ConflictError):
-            return await raw_event_repo.get_by_dedup_key(
+            deduped = await raw_event_repo.get_by_dedup_key(
                 source_system=source_system,
                 event_type=event_type,
-                external_dedup_key=correlation_id,
+                external_dedup_key=external_dedup_key,
             )
+            return (deduped, None)
         logger.error(
             "outage_batch_raw_audit_save_failed",
-            correlation_id=correlation_id,
+            trace_id=trace_id,
+            batch_dedup_key=external_dedup_key,
+            retryable=err.retryable,
             error_code=err.code,
-            error=err.message,
+            error=scrub_string_value(err.message),
         )
-        return None
-    return save_res.unwrap()
+        return (None, err if err.retryable else None)
+    return (save_res.unwrap(), None)
 
 
 async def finalize_batch_audit(
@@ -172,18 +188,21 @@ async def finalize_batch_audit(
     received_at_utc: datetime,
     clock: Callable[[], datetime],
     failure_error: DomainError | None = None,
-) -> None:
-    """Update RawEventAudit terminal state without ever downgrading NORMALIZED records."""
+) -> DomainError | None:
+    """Update RawEventAudit terminal state without ever downgrading NORMALIZED records.
+
+    Returns a retryable ``DomainError`` if persisting the terminal state transiently fails.
+    """
     if raw_event_repo is None or audit_entry is None:
-        return
+        return None
     if audit_entry.status is RawEventStatus.NORMALIZED:
-        return
+        return None
     now_utc = max(clock().astimezone(UTC), received_at_utc)
     if failure_error is not None:
         if audit_entry.status is RawEventStatus.FAILED:
-            return
+            return None
         response_payload: JsonDict = {
-            "status": "FAILED",
+            "status": RawEventStatus.FAILED.value,
             "receivedCount": received_count,
             "processedCount": processed_count,
             "rejectedCount": rejected_count,
@@ -202,11 +221,16 @@ async def finalize_batch_audit(
                 correlation_id=correlation_id,
                 error_code=fail_res.unwrap_err().code,
             )
-            return
+            return None
         save_res = await raw_event_repo.save(fail_res.unwrap())
     else:
+        target_status = (
+            RawEventStatus.NORMALIZED.value
+            if processed_count > 0
+            else RawEventStatus.QUARANTINED.value
+        )
         response_payload = {
-            "status": "NORMALIZED" if processed_count > 0 else "QUARANTINED",
+            "status": target_status,
             "receivedCount": received_count,
             "processedCount": processed_count,
             "rejectedCount": rejected_count,
@@ -220,7 +244,7 @@ async def finalize_batch_audit(
             )
             if processed_count > 0
             else audit_entry.mark_quarantined(
-                reason_code="INVALID_OUTAGE_PAYLOAD",
+                reason_code=INVALID_OUTAGE_PAYLOAD_CODE,
                 processed_at_utc=now_utc,
                 http_status_code=422,
                 response_payload_json=response_payload,
@@ -232,7 +256,7 @@ async def finalize_batch_audit(
                 correlation_id=correlation_id,
                 error_code=final_res.unwrap_err().code,
             )
-            return
+            return None
         save_res = await raw_event_repo.save(final_res.unwrap())
 
     if save_res.is_err:
@@ -241,6 +265,13 @@ async def finalize_batch_audit(
             logger.error(
                 "outage_batch_raw_audit_update_failed",
                 correlation_id=correlation_id,
+                retryable=err.retryable,
                 error_code=err.code,
-                error=err.message,
+                error=scrub_string_value(err.message),
             )
+            if err.retryable:
+                return err
+    return None
+
+
+__all__ = ["finalize_batch_audit", "persist_initial_batch_audit"]

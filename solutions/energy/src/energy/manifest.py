@@ -67,9 +67,12 @@ ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
         trigger_name=OUTAGE_TELEMETRY_TRIGGER_NAME,
         topic=UtilityTopic.OUTAGES_REALTIME.value,
         consumer_group=DEFAULT_OUTAGE_CONSUMER_GROUP,
-        workflow_type_name="energy.OutageBatchWorkflow",
-        task_queue=WorkflowTaskQueue.CRITICAL,
-        dispatch_mode=StreamDispatchMode.EXECUTE_SYNC,
+        dispatch_mode=StreamDispatchMode.DIRECT_INGEST,
+        direct_handler_factory=CallableRef(
+            "energy.use_cases.outage_detection.wiring", "build_outage_stream_handler"
+        ),
+        max_batch_size=1000,
+        max_batch_wait_ms=250,
     ),
     StreamTriggerSpec(
         trigger_name=REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME,
@@ -94,7 +97,6 @@ ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
 )
 
 ENERGY_WORKFLOW_CLASSES: tuple[CallableRef, ...] = (
-    CallableRef("energy.use_cases.outage_detection.workflow", "OutageBatchWorkflow"),
     CallableRef(
         "energy.use_cases.outage_detection.escalation_workflow", "OutageEscalationSweepWorkflow"
     ),

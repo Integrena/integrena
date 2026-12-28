@@ -803,18 +803,18 @@ async def test_schedule_control_operations_lifecycle() -> None:
 @pytest.mark.unit
 def test_build_visibility_query_workflow_types_deduplicates_rejects_invalid() -> None:
     single = build_visibility_query(
-        workflow_types=["energy.OutageBatchWorkflow", "energy.OutageBatchWorkflow"]
+        workflow_types=["sample.EscalationWorkflow", "sample.EscalationWorkflow"]
     )
     assert single.is_ok
-    assert single.unwrap() == "WorkflowType = 'energy.OutageBatchWorkflow'"
+    assert single.unwrap() == "WorkflowType = 'sample.EscalationWorkflow'"
 
     multi = build_visibility_query(
-        workflow_types=["energy.OutageBatchWorkflow", "energy.AmiBatchProcessingWorkflow"]
+        workflow_types=["sample.EscalationWorkflow", "energy.AmiBatchProcessingWorkflow"]
     )
     assert multi.is_ok
     assert (
         multi.unwrap()
-        == "WorkflowType IN ('energy.OutageBatchWorkflow', 'energy.AmiBatchProcessingWorkflow')"
+        == "WorkflowType IN ('sample.EscalationWorkflow', 'energy.AmiBatchProcessingWorkflow')"
     )
 
     blank = build_visibility_query(workflow_types=["   ", ""])

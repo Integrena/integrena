@@ -127,7 +127,7 @@ def test_orm_record_mappers_project_all_fields() -> None:
     exec_row = WorkflowExecutionIndexRecord(
         workflow_id="wf-map-1",
         run_id="run-map-1",
-        workflow_type="energy.OutageBatchWorkflow",
+        workflow_type="sample.EscalationWorkflow",
         status="COMPLETED",
         task_queue="critical",
         start_time_utc=now,
@@ -192,7 +192,7 @@ async def test_repository_maps_sqlalchemy_errors_to_transient_error() -> None:
     assert (await repo.upsert_executions((), synced_at_utc=now)).unwrap() == 0
     assert provider.write_calls == 0
 
-    spec = CatalogLatestLookupSpec(key="0", workflow_type="energy.OutageBatchWorkflow")
+    spec = CatalogLatestLookupSpec(key="0", workflow_type="sample.EscalationWorkflow")
     assert (
         await repo.get_latest_executions_for_catalog((spec,))
     ).unwrap_err().code == WORKFLOW_INDEX_UNAVAILABLE_CODE

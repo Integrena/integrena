@@ -163,15 +163,17 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         assert long_entry.entity_id is not None
         assert len(long_entry.entity_id) <= 128
 
-        # Explicit cluster_ref_id > 128 chars is bounded safely
+        # Explicit cluster_ref_id > 128 chars is bounded safely and trace_id is persisted on delivery ledger
         (
             await oms.publish_outages(
                 (o1, o2),
                 idempotency_key="oms:longcluster:1",
+                trace_id="ig_trc_oms_cluster_1",
                 cluster_ref_id="C" * 160,
             )
         ).unwrap()
         explicit_long = await repo.get_by_idempotency_key("oms:longcluster:1")
         assert explicit_long is not None
+        assert explicit_long.trace_id == "ig_trc_oms_cluster_1"
         assert explicit_long.entity_id is not None
         assert len(explicit_long.entity_id) == 128

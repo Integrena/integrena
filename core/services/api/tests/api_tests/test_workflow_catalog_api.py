@@ -42,15 +42,17 @@ def test_workflow_catalog_projects_solution_workflows() -> None:
         if item["connection_entity_id"] is None
     }
 
-    outage = static_by_type["energy.OutageBatchWorkflow"]
-    assert outage["display_name"] == "Real-Time Outage Detection (HES → OMS)"
-    assert outage["latest_run_status"] == "COMPLETED"
-    assert outage["entity_keys"] == ["meter_events"]
-    assert outage["entity_filters"] == {"meter_events": {"event_category": "OUTAGE"}}
-    assert outage["bulk_view"] is None
-    assert outage["is_system"] is False
-    assert outage["active_schedule_count"] == 0
-    assert outage["next_scheduled_run_utc"] is None
+    assert "energy.OutageBatchWorkflow" not in static_by_type
+
+    sweep = static_by_type["energy.OutageEscalationSweepWorkflow"]
+    assert sweep["display_name"] == "Overdue Outage Escalation"
+    assert sweep["latest_run_status"] == "COMPLETED"
+    assert sweep["entity_keys"] == ["meter_events"]
+    assert sweep["entity_filters"] == {"meter_events": {"event_category": "OUTAGE"}}
+    assert sweep["bulk_view"] is None
+    assert sweep["is_system"] is False
+    assert sweep["active_schedule_count"] == 1
+    assert sweep["next_scheduled_run_utc"] == "2026-12-15T10:00:00Z"
 
     billing_meter = static_by_type["energy.BillingMeterProfileReadWorkflow"]
     assert billing_meter["is_system"] is False
@@ -59,10 +61,6 @@ def test_workflow_catalog_projects_solution_workflows() -> None:
         "profile_read_batches": {"profile_name": "BILLING_PROFILE", "command_to": "Meter"},
         "profile_read_commands": {"profile_name": "BILLING_PROFILE", "command_to": "Meter"},
     }
-
-    sweep = static_by_type["energy.OutageEscalationSweepWorkflow"]
-    assert sweep["active_schedule_count"] == 1
-    assert sweep["next_scheduled_run_utc"] == "2026-12-15T10:00:00Z"
 
     extract = static_by_type["energy.MdmHesExtractWorkflow"]
     assert extract["bulk_view"] == "BULK_EXTRACTIONS"

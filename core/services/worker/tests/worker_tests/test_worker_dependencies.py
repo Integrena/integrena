@@ -25,6 +25,7 @@ from energy.use_cases.outage_detection.oms_publisher import (
     resolve_oms_outages_endpoint,
 )
 from storage.adapters import ObstoreObjectStorage
+from temporal import StreamDispatchMode
 from worker.catalog import default_cell_stream_triggers
 from worker.dependencies import build_worker_dependencies
 from worker.runner import run_until_shutdown
@@ -55,10 +56,12 @@ async def test_build_worker_dependencies_constructs_valid_adapters() -> None:
         assert deps.object_storage.base_uri == "memory://worker-test"
         assert len(deps.module_bundles) == 1
         assert deps.module_bundles[0].module_name == "energy"
-        assert len(deps.all_activity_handlers()) >= 9
+        assert len(deps.all_activity_handlers()) >= 8
         trigger_spec = default_cell_stream_triggers(("energy",)).get(OUTAGE_TELEMETRY_TRIGGER_NAME)
         assert trigger_spec is not None
-        assert trigger_spec.workflow_type_name == "energy.OutageBatchWorkflow"
+        assert trigger_spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
+        assert trigger_spec.workflow_type_name is None
+        assert trigger_spec.direct_handler_factory is not None
     finally:
         await deps.aclose()
 

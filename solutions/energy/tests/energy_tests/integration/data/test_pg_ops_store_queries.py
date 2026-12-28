@@ -59,7 +59,7 @@ async def test_sqlalchemy_energy_ops_store_queries_pg(
         batch_records = enricher.extract_batch_records(
             deliveries=(seed.oms_dlv,),
             raw_event=None,
-            workflow_type="energy.OutageBatchWorkflow",
+            workflow_type="energy.OutageEscalationSweepWorkflow",
         )
         assert len(batch_records) == 1
         assert batch_records[0].record_id == seed.meter_event.id

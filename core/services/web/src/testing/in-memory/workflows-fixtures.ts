@@ -56,28 +56,6 @@ export const SEED_WORKFLOW_SCHEDULES: readonly WorkflowScheduleSummary[] = [
 
 export const SEED_WORKFLOW_CATALOG: readonly WorkflowCatalogItem[] = [
   {
-    workflowType: 'energy.OutageBatchWorkflow',
-    displayName: 'Real-Time Outage Detection (HES → OMS)',
-    tags: ['outage'],
-    triggerKind: WorkflowTriggerKind.STREAM,
-    taskQueue: 'critical',
-    description:
-      'Ingests HES outage telemetry micro-batches, enriches topology, and delivers clustered alerts to OMS.',
-    entityKeys: ['meter_events'],
-    entityFilters: { meter_events: { event_category: 'OUTAGE' } },
-    bulkView: null,
-    isSystem: false,
-    connectionId: null,
-    connectionEntityId: null,
-    workflowIdPrefix: null,
-    scheduleId: null,
-    activeScheduleCount: 0,
-    nextScheduledRunUtc: null,
-    latestRunId: null,
-    latestRunStatus: null,
-    latestRunStartedAtUtc: null,
-  },
-  {
     workflowType: 'energy.OutageEscalationSweepWorkflow',
     displayName: 'Overdue Outage Escalation',
     tags: ['outage'],

@@ -37,13 +37,13 @@ def _make_entry(
 
 
 @pytest.mark.unit
-def test_delivery_resolver_wraps_realtime_outage_correlation_id() -> None:
+def test_delivery_resolver_returns_none_for_direct_ingest_outage_correlation_id() -> None:
     resolver = RuleBasedDeliveryWorkflowIdResolver(ENERGY_DELIVERY_WORKFLOW_ID_RULES)
     entry = _make_entry(
         entity_type=EnergyEntity.METER_EVENT.value,
-        correlation_id="batchhash123",
+        correlation_id="outage-batchhash123",
     )
-    assert resolver.derive_workflow_id(entry) == "stream-outage_telemetry-batchhash123"
+    assert resolver.derive_workflow_id(entry) is None
 
 
 @pytest.mark.unit

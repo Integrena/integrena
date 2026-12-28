@@ -1,4 +1,4 @@
-"""Narrow integration test verifying TemporalStreamBridge + InMemoryBatchConsumer end-to-end."""
+"""Narrow integration test verifying Direct-Ingest OutageTelemetryStreamHandler + InMemoryBatchConsumer."""
 
 from __future__ import annotations
 
@@ -7,7 +7,6 @@ from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
-from temporalio.testing import WorkflowEnvironment
 
 from connectors.runtime.outbound import OutageAlertReceipt
 from energy.domain.models import (
@@ -21,14 +20,12 @@ from energy.domain.models import (
     MeterTopologySnapshot,
     UtilityTopic,
 )
-from energy.manifest import ENERGY_PASSTHROUGH_MODULES, build_module
-from energy.use_cases.outage_detection.batch_activities import OutageBatchActivities
+from energy.manifest import build_module
 from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
-from energy.use_cases.outage_detection.workflow import OutageBatchWorkflow
+from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from pubsub import InMemoryBatchConsumer, InMemoryEventBus, InMemoryMessagePublisher, PubSubEnvelope
 from seedwork import DomainError, NotFoundError, Result
-from temporal import WorkflowCatalog, build_critical_worker
-from worker.stream_bridge import TemporalStreamBridge, build_temporal_client_dispatcher
+from temporal import StreamDispatchMode
 
 
 class _MinimalMeterAssetRepo:
@@ -165,10 +162,11 @@ class _StubOmsPublisher:
         outages: tuple[MeterEvent, ...],
         *,
         idempotency_key: str,
+        trace_id: str | None = None,
         correlation_id: str | None = None,
         cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
-        _ = correlation_id
+        _ = (trace_id, correlation_id)
         self.published.append((idempotency_key, cluster_ref_id, outages))
         return Result.ok(
             OutageAlertReceipt(
@@ -198,15 +196,16 @@ async def test_stream_bridge_routes_valid_outages_dlqs_corrupt_messages() -> Non
     ).unwrap()
     meter_event_repo = _MinimalMeterEventRepo()
     oms = _StubOmsPublisher()
-    activities = OutageBatchActivities(
+    handler = OutageTelemetryStreamHandler(
         meter_asset_repo=_MinimalMeterAssetRepo(asset, topology),
         meter_event_repo=meter_event_repo,
         oms_publisher=oms,
     )
-    catalog = WorkflowCatalog.from_workflows((OutageBatchWorkflow,))
     trigger_spec = next(
         t for t in build_module().stream_triggers if t.trigger_name == OUTAGE_TELEMETRY_TRIGGER_NAME
     )
+    assert trigger_spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
+    assert trigger_spec.workflow_type_name is None
 
     bus = InMemoryEventBus(num_partitions=1)
     pub = InMemoryMessagePublisher(bus)
@@ -231,27 +230,15 @@ async def test_stream_bridge_routes_valid_outages_dlqs_corrupt_messages() -> Non
         ],
     )
 
-    async with await WorkflowEnvironment.start_time_skipping() as env:
-        worker = build_critical_worker(
-            client=env.client,
-            workflow_catalog=catalog,
-            activity_handlers=(activities,),
-            passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
-        )
-        bridge = TemporalStreamBridge(
-            trigger=trigger_spec,
-            dispatch_workflow=build_temporal_client_dispatcher(env.client, trigger_spec),
-        )
-        consumer = InMemoryBatchConsumer(
-            bus,
-            source_uri=f"memory://{UtilityTopic.OUTAGES_REALTIME.value}",
-            group_id=trigger_spec.consumer_group,
-            handler=bridge.handle_batch,
-            dlq_publisher=pub,
-        )
-        await consumer.start()
-        async with worker:
-            consumed = (await consumer.consume_once()).unwrap()
+    consumer = InMemoryBatchConsumer(
+        bus,
+        source_uri=f"memory://{UtilityTopic.OUTAGES_REALTIME.value}",
+        group_id=trigger_spec.consumer_group,
+        handler=handler.handle_batch,
+        dlq_publisher=pub,
+    )
+    await consumer.start()
+    consumed = (await consumer.consume_once()).unwrap()
 
     assert consumed == 2
     assert "out-bridge-100" in meter_event_repo.records

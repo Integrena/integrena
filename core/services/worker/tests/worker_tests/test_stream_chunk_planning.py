@@ -69,7 +69,7 @@ def test_plan_stream_batch_chunks_bisects_when_wire_size_exceeds_limit() -> None
         trigger_name="outages",
         topic="energy.outages.realtime",
         consumer_group="g-out",
-        workflow_type_name="energy.OutageBatchWorkflow",
+        workflow_type_name="sample.BatchWorkflow",
         task_queue=WorkflowTaskQueue.CRITICAL,
         dispatch_mode=StreamDispatchMode.EXECUTE_SYNC,
     )
@@ -90,7 +90,7 @@ def test_plan_stream_batch_chunks_recursively_bisects_tight_protobuf_ceiling() -
         trigger_name="outages",
         topic="energy.outages.realtime",
         consumer_group="g-out",
-        workflow_type_name="energy.OutageBatchWorkflow",
+        workflow_type_name="sample.BatchWorkflow",
         task_queue=WorkflowTaskQueue.CRITICAL,
         dispatch_mode=StreamDispatchMode.EXECUTE_SYNC,
     )
