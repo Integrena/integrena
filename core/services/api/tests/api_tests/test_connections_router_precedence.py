@@ -96,6 +96,12 @@ _EXPECTED_CONNECTIONS_ROUTES: frozenset[tuple[str, str, tuple[str, ...], str]] =
         ),
         (
             "GET",
+            "/api/v1/connections/{connection_id}/entities/{entity_id}/events",
+            ("connections",),
+            "list_entity_inbound_events_api_v1_connections__connection_id__entities__entity_id__events_get",
+        ),
+        (
+            "GET",
             "/api/v1/connections/{connection_id}/entities/{entity_id}/runs",
             ("connections",),
             "list_entity_runs_api_v1_connections__connection_id__entities__entity_id__runs_get",
