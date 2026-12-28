@@ -148,6 +148,19 @@ export class InMemoryWorkflowsStore {
           deliveryStatus: 'DELIVERED',
         },
       ],
+      batchRecordsTotal: 1,
+      traces: [
+        {
+          traceId: 'ig_trc_wf_001',
+          parentTraceId: null,
+          originalTraceId: 'ig_trc_wf_001',
+          correlationId: found.workflowId,
+          status: found.status,
+          primaryLayer: 'trace',
+          replayCount: 0,
+          createdAt: found.startTimeUtc ?? '2026-12-11T06:30:00Z',
+        },
+      ],
     });
   }
 

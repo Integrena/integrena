@@ -176,6 +176,7 @@ describe('WorkflowsPage', () => {
 
 describe('WorkflowDetailPage', () => {
   it('renders timeline steps while hiding Force Terminate for non-admin operators', async () => {
+    const user = userEvent.setup();
     renderWithCockpit(
       <WorkflowDetailPage workflowId="outage-esc:FDR-NORTH-12" onNavigate={vi.fn()} />,
       {
@@ -186,8 +187,10 @@ describe('WorkflowDetailPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/Execution Timeline/i)).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /2\. Workflow/i })).toBeInTheDocument();
     });
+    await user.click(screen.getByRole('tab', { name: /2\. Workflow/i }));
+    expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
     expect(screen.getByText('energy.execute_connection_entity_sync')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Data \(1\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cancel Run/i })).toBeInTheDocument();

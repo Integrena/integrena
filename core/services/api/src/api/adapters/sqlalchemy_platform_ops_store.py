@@ -22,14 +22,21 @@ from delivery_ledger import (
     SqlAlchemyDeliveryLedgerRepository,
 )
 from http_api import (
+    MAX_WORKFLOW_BATCH_RECORDS,
     WORKFLOW_PREFIX_SYNC,
     OpsPage,
     PlatformOpsStorePort,
+    WorkflowPipelineBatchRecord,
     WorkflowPipelineContext,
     extract_workflow_correlation_id,
     strip_tenant_workflow_prefix,
 )
 from seedwork import DomainError, Result
+from strace import (
+    SqlAlchemyTraceRecordLinkRepository,
+    SqlAlchemyTraceRepository,
+    TraceLineageItemDTO,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -160,14 +167,25 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
             delivery_repo = SqlAlchemyDeliveryLedgerRepository(session)
             raw_repo = SqlAlchemyRawEventAuditRepository(session)
             sync_repo = SqlAlchemySyncRunRepository(session)
+            link_repo = SqlAlchemyTraceRecordLinkRepository(session)
+            trace_repo = SqlAlchemyTraceRepository(session)
 
+            sync_run = None
             if unprefixed_wf.startswith(WORKFLOW_PREFIX_SYNC):
-                sync_corr = await sync_repo.get_correlation_id_by_workflow_id(clean_wf)
-                if not sync_corr and unprefixed_wf != clean_wf:
-                    sync_corr = await sync_repo.get_correlation_id_by_workflow_id(unprefixed_wf)
-                if sync_corr and sync_corr.strip():
-                    corr_id = sync_corr.strip()
-            raw_event = await raw_repo.get_by_trace_id(clean_wf)
+                sync_run = await sync_repo.get_run_by_workflow_id(clean_wf)
+                if sync_run is None and unprefixed_wf != clean_wf:
+                    sync_run = await sync_repo.get_run_by_workflow_id(unprefixed_wf)
+                if sync_run is not None and sync_run.correlation_id.strip():
+                    corr_id = sync_run.correlation_id.strip()
+
+            sync_trace_id = (
+                sync_run.trace_id.strip()
+                if sync_run is not None and sync_run.trace_id and sync_run.trace_id.strip()
+                else None
+            )
+            raw_event = await raw_repo.get_by_trace_id(sync_trace_id) if sync_trace_id else None
+            if raw_event is None:
+                raw_event = await raw_repo.get_by_trace_id(clean_wf)
             if raw_event is None and corr_id != clean_wf:
                 raw_event = await raw_repo.get_by_trace_id(corr_id)
             if raw_event is None:
@@ -177,14 +195,22 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
             query_keys: list[str] = [clean_wf]
             if corr_id and corr_id != clean_wf:
                 query_keys.append(corr_id)
-            if raw_event is not None and raw_event.trace_id:
+            if sync_trace_id and sync_trace_id not in query_keys:
+                query_keys.append(sync_trace_id)
+            if (
+                raw_event is not None
+                and raw_event.trace_id
+                and raw_event.trace_id not in query_keys
+            ):
                 query_keys.append(raw_event.trace_id)
             deliveries = tuple(
                 await delivery_repo.find_matching_queries(tuple(query_keys), limit=50)
             )
             resolved_trace_id = (
-                raw_event.trace_id if raw_event is not None and raw_event.trace_id else None
-            ) or next((d.trace_id for d in deliveries if d.trace_id), None)
+                sync_trace_id
+                or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
+                or next((d.trace_id for d in deliveries if d.trace_id), None)
+            )
             resolved_corr_id = (
                 (
                     raw_event.correlation_id
@@ -194,10 +220,35 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
                 or next((d.correlation_id for d in deliveries if d.correlation_id), None)
                 or corr_id
             )
+            batch_records: tuple[WorkflowPipelineBatchRecord, ...] = ()
+            batch_records_total = 0
+            traces: tuple[TraceLineageItemDTO, ...] = ()
+            if resolved_trace_id:
+                batch_records_total = await link_repo.count_by_trace_id(resolved_trace_id)
+                if batch_records_total > 0:
+                    linked_rows = await link_repo.list_by_trace_id(
+                        resolved_trace_id,
+                        limit=MAX_WORKFLOW_BATCH_RECORDS,
+                    )
+                    batch_records = tuple(
+                        WorkflowPipelineBatchRecord(
+                            entity_key=link.entity_key,
+                            record_id=link.record_id,
+                            display_key=link.display_key,
+                            secondary_key=link.secondary_key,
+                            summary=link.summary,
+                            status=link.status,
+                            delivery_status=link.delivery_status,
+                        )
+                        for link in linked_rows
+                    )
+                traces = tuple(await trace_repo.get_trace_lineage(resolved_trace_id))
             return WorkflowPipelineContext(
                 trace_id=resolved_trace_id,
                 correlation_id=resolved_corr_id,
                 raw_event=raw_event,
                 deliveries=deliveries,
-                batch_records=(),
+                batch_records=batch_records,
+                batch_records_total=batch_records_total,
+                traces=traces,
             )

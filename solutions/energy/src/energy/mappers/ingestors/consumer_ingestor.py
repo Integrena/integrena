@@ -13,6 +13,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     first_present_value,
     parse_optional_datetime_result,
@@ -40,7 +41,7 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         account_number = str_or_none(record.get("account_number"))
         full_name = first_non_empty_str(record, "full_name", "customer_name")
@@ -93,7 +94,17 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._consumers.upsert(consumer_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.CONSUMER.explorer_key,
+                record_id=saved.id,
+                display_key=saved.account_number,
+                secondary_key=saved.consumer_type.value,
+                summary=saved.billing_cycle or saved.consumer_type.value,
+                status=saved.lifecycle_status.value,
+            )
+        )
 
 
 __all__ = ["ConsumerRecordIngestor"]

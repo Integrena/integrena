@@ -10,7 +10,12 @@ import {
   WorkflowTriggerKind,
   type WorkflowTriggerKindValue,
 } from '../../../domain';
-import type { ReplaySeed } from '../../shared';
+import {
+  buildWorkflowDefinitionTarget,
+  type CockpitNavigateFn,
+  type CockpitNavTarget,
+  type ReplaySeed,
+} from '../../shared';
 
 export const ALL_WORKFLOW_FILTER = '__ALL__';
 
@@ -113,4 +118,72 @@ export function resolveDefaultWorkflowReplaySeed(
     };
   }
   return null;
+}
+
+export interface WorkflowDetailConnectionScope {
+  readonly connectionId: string;
+  readonly entityId: string;
+}
+
+export function resolveWorkflowDetailBackButton(params: {
+  readonly detail: WorkflowExecutionDetail | undefined;
+  readonly connectionScope?: WorkflowDetailConnectionScope;
+  readonly onNavigate: CockpitNavigateFn;
+}): { readonly label: string; readonly onClick: () => void } {
+  const { detail, connectionScope, onNavigate } = params;
+  if (connectionScope) {
+    return {
+      label: 'Back to Entity Runs',
+      onClick: () =>
+        onNavigate({
+          to: '/connections/$connectionId/entities/$entityId',
+          connectionId: connectionScope.connectionId,
+          entityId: connectionScope.entityId,
+          tab: 'runs',
+        }),
+    };
+  }
+  if (detail) {
+    const defTarget = buildWorkflowDefinitionTarget(
+      detail.summary.workflowType,
+      detail.summary.workflowId,
+    );
+    return {
+      label: `Back to ${detail.summary.displayName ?? detail.summary.workflowType}`,
+      onClick: () =>
+        onNavigate(
+          defTarget.to === '/workflows/definitions/$workflowType'
+            ? { ...defTarget, tab: 'runs' }
+            : defTarget,
+        ),
+    };
+  }
+  return {
+    label: 'Back to Workflows',
+    onClick: () => onNavigate({ to: '/workflows' }),
+  };
+}
+
+export function buildWorkflowRunRecordTarget(params: {
+  readonly workflowId: string;
+  readonly entityKey: string;
+  readonly recordId: string;
+  readonly connectionScope?: WorkflowDetailConnectionScope;
+}): CockpitNavTarget {
+  const { workflowId, entityKey, recordId, connectionScope } = params;
+  if (connectionScope) {
+    return {
+      to: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId',
+      connectionId: connectionScope.connectionId,
+      entityId: connectionScope.entityId,
+      workflowId,
+      recordId,
+    };
+  }
+  return {
+    to: '/workflows/$workflowId/records/$entityKey/$recordId',
+    workflowId,
+    entityKey,
+    recordId,
+  };
 }

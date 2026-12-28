@@ -37,6 +37,7 @@ from seedwork import DomainError, JsonValue, Result, utc_now
 from sftp.ports import SftpTransferPort
 from storage.bronze import BronzeArchiveReceipt, archive_bronze_payload
 from storage.ports import ClaimCheckPort, CompressionCodec, ObjectStoragePort
+from strace import TraceRecordLinkRepositoryPort, TraceRepositoryPort
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,8 @@ class RuntimeContext:
     connector_manifest_path: Path | None = None
     correlation_repo: CorrelationRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
+    trace_repo: TraceRepositoryPort | None = None
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None
     sftp_transfer: SftpTransferPort | None = None
     secret_provider: SecretProviderPort | None = None
     oauth2_token_manager: OAuth2TokenManagerPort | None = None

@@ -659,6 +659,8 @@ export interface WorkflowExecutionDetail {
   readonly rawEvent?: DataRecordRawEventLineage | null;
   readonly deliveries?: readonly LineageDeliverySummary[];
   readonly batchRecords?: readonly WorkflowBatchRecord[];
+  readonly batchRecordsTotal?: number;
+  readonly traces?: readonly LineageTraceItem[];
 }
 
 export interface WorkflowScheduleSummary {

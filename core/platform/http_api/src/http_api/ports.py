@@ -219,6 +219,7 @@ class ConnectionSyncOrchestratorPort(Protocol):
         sync_run_id: str | None = None,
         raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
+        trace_id: str | None = None,
     ) -> Result[str, DomainError]: ...
 
     async def cancel_entity_sync(self, *, workflow_id: str) -> Result[None, DomainError]: ...

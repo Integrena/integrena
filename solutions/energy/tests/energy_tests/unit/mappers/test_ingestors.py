@@ -490,3 +490,46 @@ async def test_work_order_ingestor_rejects_invalid_records() -> None:
             now_utc=_NOW,
         )
     ).unwrap_err().code == "DB_UPSERT_FAILED"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_consumer_ingestor_returns_non_pii_record_ref() -> None:
+    class _SuccessConsumerRepo:
+        async def get_by_id(self, consumer_id: str) -> Consumer | None:
+            _ = consumer_id
+            return None
+
+        async def get_by_account_number(self, account_number: str) -> Consumer | None:
+            _ = account_number
+            return None
+
+        async def get_by_account_numbers(
+            self, account_numbers: Sequence[str]
+        ) -> Mapping[str, Consumer]:
+            _ = account_numbers
+            return {}
+
+        async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]:
+            return Result.ok(consumer)
+
+    ingestor = ConsumerRecordIngestor(cast("ConsumerRepositoryPort", _SuccessConsumerRepo()))
+    res = await ingestor.ingest_record(
+        record={
+            "account_number": "ACCT-9001",
+            "full_name": "Jane Confidential",
+            "consumer_type": "RESIDENTIAL",
+            "billing_cycle": "CYCLE-01",
+            "status": "ACTIVE",
+        },
+        correlation_id="corr-1",
+        now_utc=_NOW,
+    )
+    assert res.is_ok
+    ref = res.unwrap()
+    assert ref.entity_key == "consumers"
+    assert ref.display_key == "ACCT-9001"
+    assert ref.secondary_key == "RESIDENTIAL"
+    assert ref.summary == "CYCLE-01"
+    assert "Confidential" not in (ref.summary or "")
+    assert ref.status == "ACTIVE"

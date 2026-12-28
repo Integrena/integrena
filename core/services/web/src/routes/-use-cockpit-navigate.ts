@@ -74,6 +74,10 @@ export function useCockpitNavigate(): CockpitNavigateFn {
           void navigate({
             to: '/connections/$connectionId/entities/$entityId',
             params: { connectionId: target.connectionId, entityId: target.entityId },
+            search:
+              target.tab === 'schema' || target.tab === 'runs' || target.tab === 'settings'
+                ? { tab: target.tab }
+                : {},
           });
           return;
         case '/connections/$connectionId/entities/$entityId/records/$recordId':
@@ -82,6 +86,27 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             params: {
               connectionId: target.connectionId,
               entityId: target.entityId,
+              recordId: target.recordId,
+            },
+          });
+          return;
+        case '/connections/$connectionId/entities/$entityId/runs/$workflowId':
+          void navigate({
+            to: '/connections/$connectionId/entities/$entityId/runs/$workflowId',
+            params: {
+              connectionId: target.connectionId,
+              entityId: target.entityId,
+              workflowId: target.workflowId,
+            },
+          });
+          return;
+        case '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId':
+          void navigate({
+            to: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId',
+            params: {
+              connectionId: target.connectionId,
+              entityId: target.entityId,
+              workflowId: target.workflowId,
               recordId: target.recordId,
             },
           });
@@ -96,6 +121,21 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             search: {
               ...(target.connectionId ? { connectionId: target.connectionId } : {}),
               ...(target.entityId ? { entityId: target.entityId } : {}),
+              ...(target.tab ? { tab: target.tab } : {}),
+            },
+          });
+          return;
+        case '/workflows/definitions/$workflowType/records/$entityKey/$recordId':
+          void navigate({
+            to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
+            params: {
+              workflowType: target.workflowType,
+              entityKey: target.entityKey,
+              recordId: target.recordId,
+            },
+            search: {
+              ...(target.connectionId ? { connectionId: target.connectionId } : {}),
+              ...(target.entityId ? { entityId: target.entityId } : {}),
             },
           });
           return;
@@ -103,6 +143,16 @@ export function useCockpitNavigate(): CockpitNavigateFn {
           void navigate({
             to: '/workflows/$workflowId',
             params: { workflowId: target.workflowId },
+          });
+          return;
+        case '/workflows/$workflowId/records/$entityKey/$recordId':
+          void navigate({
+            to: '/workflows/$workflowId/records/$entityKey/$recordId',
+            params: {
+              workflowId: target.workflowId,
+              entityKey: target.entityKey,
+              recordId: target.recordId,
+            },
           });
           return;
         case '/policies':

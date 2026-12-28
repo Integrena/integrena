@@ -12,7 +12,7 @@ import {
   TabsTrigger,
 } from '@integrena/ui';
 import { AlertTriangle, Database, Workflow } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useOperatorSession, useWorkflowCatalog, useWorkflowSchedules } from '../../application';
 import { canOperateCockpit } from '../../domain';
 import {
@@ -20,6 +20,7 @@ import {
   type CockpitNavigateFn,
   getCategoryBadgeClass,
   mapOpsStatusTone,
+  type WorkflowDefinitionTab,
 } from '../shared';
 import { formatTriggerKindLabel } from './workflows/workflow-helpers';
 import { WorkflowDefinitionDataTab } from './workflows/WorkflowDefinitionDataTab';
@@ -34,6 +35,7 @@ export interface WorkflowDefinitionPageProps {
   readonly workflowType: string;
   readonly connectionId?: string;
   readonly entityId?: string;
+  readonly initialTab?: WorkflowDefinitionTab;
   readonly onNavigate: CockpitNavigateFn;
 }
 
@@ -41,6 +43,7 @@ export function WorkflowDefinitionPage({
   workflowType,
   connectionId,
   entityId,
+  initialTab,
   onNavigate,
 }: WorkflowDefinitionPageProps): React.JSX.Element {
   const { capabilities } = useOperatorSession();
@@ -49,7 +52,10 @@ export function WorkflowDefinitionPage({
   const trimmedConnId = connectionId?.trim() || null;
   const trimmedEntityId = entityId?.trim() || null;
 
-  const [activeTab, setActiveTab] = useState<'runs' | 'data'>('runs');
+  const [activeTab, setActiveTab] = useState<WorkflowDefinitionTab>(initialTab ?? 'runs');
+  useEffect(() => {
+    setActiveTab(initialTab ?? 'runs');
+  }, [trimmedType, trimmedConnId, trimmedEntityId, initialTab]);
   const scheduleControls = useWorkflowScheduleControls();
 
   const catalogQuery = useWorkflowCatalog();
@@ -174,16 +180,16 @@ export function WorkflowDefinitionPage({
           className="space-y-4"
         >
           <TabsList variant="underline">
-            <TabsTrigger value="runs" variant="underline" className="gap-1.5">
-              <Workflow aria-hidden="true" className="h-4 w-4" />
-              <span>Runs</span>
-            </TabsTrigger>
             {hasDataTab ? (
               <TabsTrigger value="data" variant="underline" className="gap-1.5">
                 <Database aria-hidden="true" className="h-4 w-4" />
                 <span>Data</span>
               </TabsTrigger>
             ) : null}
+            <TabsTrigger value="runs" variant="underline" className="gap-1.5">
+              <Workflow aria-hidden="true" className="h-4 w-4" />
+              <span>Runs</span>
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="runs" className="mt-0">

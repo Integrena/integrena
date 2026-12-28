@@ -9,7 +9,7 @@ import {
   StatusBadge,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { RotateCcw, Square } from 'lucide-react';
+import { ArrowUpRight, RotateCcw, Square } from 'lucide-react';
 import { type SyncRun, SyncRunStatus, type SyncStrategyValue } from '../../../../domain';
 import { formatRunDuration, STRATEGY_LABELS, syncRunTone } from './entity-helpers';
 
@@ -20,6 +20,7 @@ export interface BuildEntityRunColumnsArgs {
   readonly isSyncPending: boolean;
   readonly onStopSync: () => Promise<void>;
   readonly onSyncNow: (strategyOverride?: SyncStrategyValue) => Promise<void>;
+  readonly onInspectRun: (run: SyncRun) => void;
 }
 
 export function buildEntityRunColumns({
@@ -29,6 +30,7 @@ export function buildEntityRunColumns({
   isSyncPending,
   onStopSync,
   onSyncNow,
+  onInspectRun,
 }: BuildEntityRunColumnsArgs): ColumnDef<SyncRun>[] {
   return [
     {
@@ -112,40 +114,51 @@ export function buildEntityRunColumns({
         const run = row.original;
         const isRunActive =
           run.status === SyncRunStatus.QUEUED || run.status === SyncRunStatus.RUNNING;
-        if (!canOperate) return null;
-        if (isRunActive) {
-          return (
-            <Button
-              type="button"
-              size="sm"
-              variant="destructiveGhost"
-              aria-label={`Stop sync run ${run.id}`}
-              disabled={isStopPending}
-              onClick={() => void onStopSync()}
-              className="gap-1.5"
-            >
-              <Square aria-hidden="true" className="h-3 w-3" />
-              <span>Stop</span>
-            </Button>
-          );
-        }
-        if (run.status === SyncRunStatus.FAILED) {
-          return (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-label={`Retry sync run ${run.id}`}
-              disabled={isSyncPending || !isEntityEnabled}
-              onClick={() => void onSyncNow(run.syncStrategy)}
-              className="gap-1.5"
-            >
-              <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Retry</span>
-            </Button>
-          );
-        }
-        return null;
+        return (
+          <div className="flex items-center justify-end gap-1.5">
+            {run.temporalWorkflowId ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                aria-label={`View pipeline and data for run ${run.id}`}
+                onClick={() => onInspectRun(run)}
+                className="gap-1 text-xs"
+              >
+                <span>Pipeline &amp; Data</span>
+                <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+              </Button>
+            ) : null}
+            {canOperate && isRunActive ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="destructiveGhost"
+                aria-label={`Stop sync run ${run.id}`}
+                disabled={isStopPending}
+                onClick={() => void onStopSync()}
+                className="gap-1.5"
+              >
+                <Square aria-hidden="true" className="h-3 w-3" />
+                <span>Stop</span>
+              </Button>
+            ) : null}
+            {canOperate && run.status === SyncRunStatus.FAILED ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-label={`Retry sync run ${run.id}`}
+                disabled={isSyncPending || !isEntityEnabled}
+                onClick={() => void onSyncNow(run.syncStrategy)}
+                className="gap-1.5"
+              >
+                <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Retry</span>
+              </Button>
+            ) : null}
+          </div>
+        );
       },
     },
   ];

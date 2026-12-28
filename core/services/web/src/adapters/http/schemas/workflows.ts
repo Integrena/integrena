@@ -6,6 +6,7 @@ import {
 } from '../../../domain';
 import {
   LineageDeliverySummaryWireSchema,
+  LineageTraceItemWireSchema,
   RecordRawEventLineageWireSchema,
 } from './common';
 
@@ -111,6 +112,8 @@ export const WorkflowDetailWireSchema = z.object({
   raw_event: RecordRawEventLineageWireSchema.nullable().optional(),
   deliveries: z.array(LineageDeliverySummaryWireSchema).optional(),
   batch_records: z.array(WorkflowBatchRecordWireSchema).optional(),
+  batch_records_total: z.number().int().nonnegative().optional(),
+  traces: z.array(LineageTraceItemWireSchema).optional(),
 });
 
 export const ScheduleListWireSchema = z.object({

@@ -35,6 +35,7 @@ from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
 from http_client import OAuth2TokenManagerPort
 from secret_store import SecretProviderPort
 from storage import ObjectStoragePort
+from strace import TraceRecordLinkRepositoryPort, TraceRepositoryPort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 
 MAX_SYNC_PAGES_PER_RUN = 20
@@ -61,6 +62,8 @@ class ConnectionEntitySyncActivities:
         mtls_configured: bool = False,
         max_pages_per_run: int = MAX_SYNC_PAGES_PER_RUN,
         clock: Callable[[], datetime] = _utc_now,
+        trace_repo: TraceRepositoryPort | None = None,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     ) -> None:
         self._connections = connection_repo
         self._sync_runs = sync_run_repo
@@ -73,9 +76,11 @@ class ConnectionEntitySyncActivities:
         self._mtls_configured = mtls_configured
         self._max_pages_per_run = max(1, max_pages_per_run)
         self._clock = clock
+        self._trace_record_links = trace_record_link_repo
         self._lifecycle = SyncRunLifecycle(
             sync_run_repo=sync_run_repo,
             clock=clock,
+            trace_repo=trace_repo,
         )
 
     @activity_tier(ActivityQueueTarget.DEFAULT)
@@ -126,11 +131,13 @@ class ConnectionEntitySyncActivities:
         run = await self._lifecycle.start_running_sync_run(
             sync_run_id=cmd.sync_run_id,
             wf_id=wf_id,
+            connection=connection,
             entity=entity,
             trigger_type=cmd.trigger_type,
             correlation_id=cmd.correlation_id,
             effective_strategy=effective_strategy,
             now_utc=now,
+            trace_id=cmd.trace_id,
         )
 
         totals = SyncBatchTotals(
@@ -155,6 +162,7 @@ class ConnectionEntitySyncActivities:
                 totals=totals,
                 now_utc=now,
                 clock=self._clock,
+                trace_record_link_repo=self._trace_record_links,
             )
         else:
             early_failure = await execute_pull_sync(
@@ -175,6 +183,7 @@ class ConnectionEntitySyncActivities:
                 totals=totals,
                 now_utc=now,
                 clock=self._clock,
+                trace_record_link_repo=self._trace_record_links,
             )
             if early_failure is not None:
                 return early_failure

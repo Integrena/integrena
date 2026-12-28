@@ -171,6 +171,7 @@ class TemporalOpsAdapter(
         sync_run_id: str | None = None,
         raw_event_audit_id: str | None = None,
         sync_strategy: str | None = None,
+        trace_id: str | None = None,
     ) -> Result[str, DomainError]:
         return await dispatch_entity_sync_workflow(
             self._runtime,
@@ -183,6 +184,7 @@ class TemporalOpsAdapter(
             sync_run_id=sync_run_id,
             raw_event_audit_id=raw_event_audit_id,
             sync_strategy=sync_strategy,
+            trace_id=trace_id,
         )
 
     async def cancel_entity_sync(self, *, workflow_id: str) -> Result[None, DomainError]:

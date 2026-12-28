@@ -16,6 +16,10 @@ from strace.domain.lineage import (
     aggregate_trace_lineage_attempts,
     extract_deepest_lineage_context,
 )
+from strace.domain.record_link import (
+    TRACE_RECORD_LINK_ID_PREFIX,
+    TraceRecordLink,
+)
 from strace.domain.replay import (
     TraceBulkReplayFailureItemDTO,
     TraceBulkReplayResultDTO,
@@ -35,6 +39,7 @@ __all__ = [
     "TERMINAL_FAILURE_TRACE_STATUSES",
     "TRACE_EVENT_ID_PREFIX",
     "TRACE_ID_PREFIX",
+    "TRACE_RECORD_LINK_ID_PREFIX",
     "HasTraceLineageFields",
     "TraceBulkReplayFailureItemDTO",
     "TraceBulkReplayResultDTO",
@@ -43,6 +48,7 @@ __all__ = [
     "TraceEventType",
     "TraceLineageContext",
     "TraceLineageItemDTO",
+    "TraceRecordLink",
     "TraceReplayMetadata",
     "TraceReplayResultDTO",
     "TraceStageAttemptRow",

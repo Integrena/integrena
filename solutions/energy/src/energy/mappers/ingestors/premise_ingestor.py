@@ -12,6 +12,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     parse_optional_decimal,
     parse_optional_strenum_result,
@@ -39,7 +40,7 @@ class PremiseRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         _ = correlation_id
         premise_code = first_non_empty_str(record, "premise_code", "premise_id")
         if premise_code is None:
@@ -82,7 +83,17 @@ class PremiseRecordIngestor(EntityRecordIngestorPort):
         save_res = await self._premises.upsert(premise_res.unwrap())
         if save_res.is_err:
             return Result.fail(save_res.unwrap_err())
-        return Result.ok(None)
+        saved = save_res.unwrap()
+        location = ", ".join(part for part in (saved.city, saved.state_region) if part)
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.PREMISE.explorer_key,
+                record_id=saved.id,
+                display_key=saved.premise_code,
+                secondary_key=saved.premise_type.value if saved.premise_type else None,
+                summary=location or saved.country_code,
+            )
+        )
 
 
 __all__ = ["PremiseRecordIngestor"]

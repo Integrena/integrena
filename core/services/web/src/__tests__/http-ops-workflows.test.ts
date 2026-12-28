@@ -112,6 +112,19 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
         raw_event: null,
         deliveries: [],
         batch_records: [],
+        batch_records_total: 250,
+        traces: [
+          {
+            trace_id: 'ig_trc_9',
+            parent_trace_id: null,
+            original_trace_id: 'ig_trc_9',
+            correlation_id: 'batch-9',
+            status: 'COMPLETED',
+            primary_layer: 'trace',
+            replay_count: 0,
+            created_at: '2026-12-15T10:00:00Z',
+          },
+        ],
       });
     });
 
@@ -125,6 +138,8 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
     expect(wfRes.ok).toBe(true);
     if (wfRes.ok) {
       expect(wfRes.value.summary.displayName).toBe('Real-Time Outage Detection & OMS Delivery');
+      expect(wfRes.value.batchRecordsTotal).toBe(250);
+      expect(wfRes.value.traces?.[0]?.traceId).toBe('ig_trc_9');
     }
     expect(requestedUrls).toEqual([
       'https://api.integrena.local/api/v1/workflows/catalog',

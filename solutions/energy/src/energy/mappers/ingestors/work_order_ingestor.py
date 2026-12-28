@@ -13,6 +13,7 @@ from energy.domain.models import (
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
+    IngestedRecordRef,
     first_non_empty_str,
     parse_int_result,
     parse_optional_datetime_result,
@@ -62,7 +63,7 @@ class WorkOrderRecordIngestor(EntityRecordIngestorPort):
         now_utc: datetime,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
-    ) -> Result[None, DomainError]:
+    ) -> Result[IngestedRecordRef, DomainError]:
         ext_wo = str_or_none(record.get("external_work_order_id"))
         sp_id = first_non_empty_str(record, "service_point_code", "service_point_id")
         work_type = str_or_default(record.get("work_type"), "METER_INSPECTION")
@@ -122,7 +123,17 @@ class WorkOrderRecordIngestor(EntityRecordIngestorPort):
         save_wo = await self._work_orders.upsert(wo_res.unwrap())
         if save_wo.is_err:
             return Result.fail(save_wo.unwrap_err())
-        return Result.ok(None)
+        saved = save_wo.unwrap()
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.WORK_ORDER.explorer_key,
+                record_id=saved.id,
+                display_key=saved.external_work_order_id,
+                secondary_key=saved.work_type,
+                summary=saved.service_point_id,
+                status=saved.status.value,
+            )
+        )
 
 
 __all__ = ["WorkOrderRecordIngestor"]

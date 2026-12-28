@@ -70,6 +70,8 @@ def build_activities(context: RuntimeContext) -> tuple[object, ...]:
             secret_provider=context.secret_provider,
             oauth2_token_manager=context.oauth2_token_manager,
             mtls_configured=context.mtls_configured,
+            trace_repo=context.trace_repo,
+            trace_record_link_repo=context.trace_record_link_repo,
         ),
     )
 

@@ -161,6 +161,7 @@ async def dispatch_data_route(
         sync_run_id=saved_run.id,
         raw_event_audit_id=saved_raw.id,
         sync_strategy=entity.sync_strategy.value,
+        trace_id=trace_id,
     )
     if wf_res.is_err:
         wf_err = wf_res.unwrap_err()

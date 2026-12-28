@@ -22,6 +22,8 @@ from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
     ConnectionEntitySyncOutcomeDto,
 )
 from security import scrub_string_value
+from seedwork import TRACE_ID_PREFIX, JsonDict, generate_id
+from strace import TRACE_EVENT_ID_PREFIX, TraceEvent, TraceEventType, TraceRepositoryPort
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
 
@@ -54,9 +56,42 @@ class SyncRunLifecycle:
         *,
         sync_run_repo: SyncRunRepositoryPort,
         clock: Callable[[], datetime],
+        trace_repo: TraceRepositoryPort | None = None,
     ) -> None:
         self._sync_runs = sync_run_repo
         self._clock = clock
+        self._traces = trace_repo
+
+    async def emit_trace_event(
+        self,
+        *,
+        trace_id: str | None,
+        correlation_id: str | None,
+        event_type: TraceEventType,
+        metadata: JsonDict | None = None,
+    ) -> None:
+        if self._traces is None or not trace_id or not trace_id.strip():
+            return
+        event = TraceEvent(
+            id=generate_id(TRACE_EVENT_ID_PREFIX),
+            trace_id=trace_id.strip(),
+            original_trace_id=trace_id.strip(),
+            correlation_id=correlation_id,
+            event_type=event_type.value,
+            actor="worker.connection_entity_sync",
+            created_at=self._clock().astimezone(UTC),
+            metadata=metadata,
+        )
+        res = await self._traces.save_trace_event(event)
+        if res.is_err:
+            err = res.unwrap_err()
+            logger.error(
+                "connection_entity_sync_trace_event_persist_failed",
+                trace_id=trace_id,
+                event_type=event_type.value,
+                error_code=err.code,
+                error=scrub_string_value(err.message),
+            )
 
     async def save_failed_run_best_effort(self, failed_run: SyncRun) -> None:
         save_res = await self._sync_runs.save_run(failed_run)
@@ -87,6 +122,19 @@ class SyncRunLifecycle:
             completed_at_utc=self._clock().astimezone(UTC),
         )
         await self.save_failed_run_best_effort(failed_run)
+        await self.emit_trace_event(
+            trace_id=failed_run.trace_id,
+            correlation_id=failed_run.correlation_id,
+            event_type=TraceEventType.FAILED,
+            metadata={
+                "sync_run_id": failed_run.id,
+                "workflow_id": failed_run.temporal_workflow_id,
+                "error_code": code,
+                "records_fetched": records_fetched,
+                "records_synced": records_synced,
+                "records_failed": records_failed,
+            },
+        )
         raise_temporal_non_retryable_error(code=code, message=message)
 
     async def fail_queued_run_if_present(
@@ -112,11 +160,13 @@ class SyncRunLifecycle:
         *,
         sync_run_id: str | None,
         wf_id: str | None,
+        connection: ConnectionSpec,
         entity: ConnectionEntityConfig,
         trigger_type: str,
         correlation_id: str,
         effective_strategy: SyncStrategy,
         now_utc: datetime,
+        trace_id: str | None = None,
     ) -> SyncRun:
         lookup_run_id = sync_run_id
         deterministic_run_id: str | None = None
@@ -125,13 +175,22 @@ class SyncRunLifecycle:
             deterministic_run_id = f"ig_run_{stable_suffix}"
             lookup_run_id = deterministic_run_id
         existing_run = await self._sync_runs.get_run_by_id(lookup_run_id) if lookup_run_id else None
+        clean_trace = trace_id.strip() if trace_id and trace_id.strip() else None
+        effective_trace_id = (
+            clean_trace
+            or (existing_run.trace_id if existing_run is not None else None)
+            or generate_id(TRACE_ID_PREFIX)
+        )
         if existing_run is not None:
             run = existing_run.mark_running(temporal_workflow_id=wf_id)
+            if run.trace_id != effective_trace_id:
+                run = replace(run, trace_id=effective_trace_id)
         else:
             queued = SyncRun.queued(
                 connection_entity_id=entity.id,
                 trigger_type=parse_trigger_type(trigger_type),
                 correlation_id=correlation_id,
+                trace_id=effective_trace_id,
                 sync_strategy=effective_strategy,
                 temporal_workflow_id=wf_id,
                 now_utc=now_utc,
@@ -142,7 +201,23 @@ class SyncRunLifecycle:
         run_save_res = await self._sync_runs.save_run(run)
         if run_save_res.is_err:
             raise_temporal_for_domain_error(run_save_res.unwrap_err())
-        return run_save_res.unwrap()
+        saved = run_save_res.unwrap()
+        await self.emit_trace_event(
+            trace_id=saved.trace_id,
+            correlation_id=saved.correlation_id,
+            event_type=TraceEventType.STARTED,
+            metadata={
+                "sync_run_id": saved.id,
+                "workflow_id": saved.temporal_workflow_id,
+                "connection_id": connection.id,
+                "source_system": connection.slug,
+                "entity_name": entity.source_entity_name,
+                "canonical_entity_type": entity.canonical_entity_type,
+                "trigger_type": saved.trigger_type.value,
+                "sync_strategy": saved.sync_strategy.value,
+            },
+        )
+        return saved
 
     async def finalize_sync_run(
         self,
@@ -194,9 +269,32 @@ class SyncRunLifecycle:
             )
             raise_temporal_for_domain_error(err)
 
+        terminal_event = (
+            TraceEventType.FAILED
+            if records_failed > 0 and records_synced == 0
+            else TraceEventType.COMPLETED
+        )
+        await self.emit_trace_event(
+            trace_id=final_run.trace_id,
+            correlation_id=final_run.correlation_id,
+            event_type=terminal_event,
+            metadata={
+                "sync_run_id": final_run.id,
+                "workflow_id": final_run.temporal_workflow_id,
+                "connection_id": connection.id,
+                "source_system": connection.slug,
+                "entity_name": entity.source_entity_name,
+                "canonical_entity_type": entity.canonical_entity_type,
+                "status": final_run.status.value,
+                "records_fetched": records_fetched,
+                "records_synced": records_synced,
+                "records_failed": records_failed,
+            },
+        )
         logger.info(
             "connection_entity_sync_completed",
             sync_run_id=final_run.id,
+            trace_id=final_run.trace_id,
             connection_id=connection.id,
             connection_entity_id=entity.id,
             entity_type=entity.canonical_entity_type,
@@ -215,4 +313,5 @@ class SyncRunLifecycle:
             records_failed=records_failed,
             next_cursor=next_cursor,
             error_detail=final_run.error_detail,
+            trace_id=final_run.trace_id,
         )

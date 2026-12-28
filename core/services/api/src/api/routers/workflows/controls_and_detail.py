@@ -33,6 +33,7 @@ from api.routers.workflows._shared import (
     needs_sync_lookup_for_workflows,
     raise_method_not_allowed,
     require_workflow_ops,
+    serialize_workflow_traces,
     sync_workflow_types,
 )
 from api.routers.workflows._trace_detail import (
@@ -229,7 +230,11 @@ async def get_workflow_detail(
                 workflow_type=detail.summary.workflow_type,
             )
             if extracted:
-                pipeline_ctx = replace(pipeline_ctx, batch_records=extracted)
+                pipeline_ctx = replace(
+                    pipeline_ctx,
+                    batch_records=extracted,
+                    batch_records_total=len(extracted),
+                )
 
     summary = detail.summary
     bundle = resolve_module_catalog(runtime)
@@ -331,4 +336,10 @@ async def get_workflow_detail(
             if pipeline_ctx is not None
             else []
         ),
+        batch_records_total=(
+            pipeline_ctx.batch_records_total or len(pipeline_ctx.batch_records)
+            if pipeline_ctx is not None
+            else 0
+        ),
+        traces=(serialize_workflow_traces(pipeline_ctx.traces) if pipeline_ctx is not None else []),
     )

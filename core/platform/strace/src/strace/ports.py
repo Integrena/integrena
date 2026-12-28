@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Protocol
 
+from seedwork import DomainError, Result
 from strace.domain.enums import TraceStatus
 from strace.domain.lineage import TraceLineageItemDTO
+from strace.domain.record_link import TraceRecordLink
 from strace.domain.trace_event import TraceEvent
 
 
@@ -19,7 +21,7 @@ class TraceRepositoryPort(Protocol):
         self, trace_ids: Sequence[str]
     ) -> dict[str, list[TraceEvent]]: ...
 
-    async def save_trace_event(self, event: TraceEvent) -> None: ...
+    async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]: ...
 
     async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None: ...
 
@@ -44,3 +46,27 @@ class TraceRetentionRepositoryPort(Protocol):
     """Port for chunked pruning of expired trace_events."""
 
     async def cleanup_trace_events(self, retention_days: int) -> int: ...
+
+
+class TraceRecordLinkRepositoryPort(Protocol):
+    """Port for idempotent run-to-record lineage links keyed by trace_id."""
+
+    async def bulk_upsert(self, links: Sequence[TraceRecordLink]) -> Result[int, DomainError]: ...
+
+    async def list_by_trace_id(
+        self,
+        trace_id: str,
+        *,
+        limit: int = 200,
+        offset: int = 0,
+    ) -> list[TraceRecordLink]: ...
+
+    async def count_by_trace_id(self, trace_id: str) -> int: ...
+
+    async def list_by_record(
+        self,
+        entity_key: str,
+        record_id: str,
+        *,
+        limit: int = 20,
+    ) -> list[TraceRecordLink]: ...

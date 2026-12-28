@@ -20,6 +20,7 @@ class ConnectionEntitySyncInput:
     sync_run_id: str | None = None
     raw_event_audit_id: str | None = None
     sync_strategy: str | None = None
+    trace_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,7 @@ class ConnectionEntitySyncOutcomeDto:
     records_failed: int
     next_cursor: str | None = None
     error_detail: str | None = None
+    trace_id: str | None = None
 
 
 __all__ = [

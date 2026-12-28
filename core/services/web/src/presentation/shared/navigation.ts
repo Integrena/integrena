@@ -2,6 +2,8 @@ export { parseCockpitDeepLink } from './navigation-deeplink';
 
 export type ConnectionsHubTab = 'catalog' | 'active';
 export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks';
+export type EntityDetailTab = 'data' | 'runs' | 'schema' | 'settings';
+export type WorkflowDefinitionTab = 'data' | 'runs';
 
 export type CockpitNavTarget =
   | { readonly to: '/' }
@@ -32,11 +34,25 @@ export type CockpitNavTarget =
       readonly to: '/connections/$connectionId/entities/$entityId';
       readonly connectionId: string;
       readonly entityId: string;
+      readonly tab?: EntityDetailTab;
     }
   | {
       readonly to: '/connections/$connectionId/entities/$entityId/records/$recordId';
       readonly connectionId: string;
       readonly entityId: string;
+      readonly recordId: string;
+    }
+  | {
+      readonly to: '/connections/$connectionId/entities/$entityId/runs/$workflowId';
+      readonly connectionId: string;
+      readonly entityId: string;
+      readonly workflowId: string;
+    }
+  | {
+      readonly to: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId';
+      readonly connectionId: string;
+      readonly entityId: string;
+      readonly workflowId: string;
       readonly recordId: string;
     }
   | { readonly to: '/workflows' }
@@ -45,8 +61,23 @@ export type CockpitNavTarget =
       readonly workflowType: string;
       readonly connectionId?: string;
       readonly entityId?: string;
+      readonly tab?: WorkflowDefinitionTab;
+    }
+  | {
+      readonly to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId';
+      readonly workflowType: string;
+      readonly entityKey: string;
+      readonly recordId: string;
+      readonly connectionId?: string;
+      readonly entityId?: string;
     }
   | { readonly to: '/workflows/$workflowId'; readonly workflowId: string }
+  | {
+      readonly to: '/workflows/$workflowId/records/$entityKey/$recordId';
+      readonly workflowId: string;
+      readonly entityKey: string;
+      readonly recordId: string;
+    }
   | { readonly to: '/policies' }
   | { readonly to: '/calendar' }
   | { readonly to: '/notifications' }
@@ -113,22 +144,39 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
       return target.tab === 'entities' || target.tab === 'webhooks'
         ? `/connections/${encodeURIComponent(target.connectionId)}?tab=${target.tab}`
         : `/connections/${encodeURIComponent(target.connectionId)}`;
-    case '/connections/$connectionId/entities/$entityId':
-      return `/connections/${encodeURIComponent(target.connectionId)}/entities/${encodeURIComponent(target.entityId)}`;
+    case '/connections/$connectionId/entities/$entityId': {
+      const base = `/connections/${encodeURIComponent(target.connectionId)}/entities/${encodeURIComponent(target.entityId)}`;
+      return target.tab && target.tab !== 'data' ? `${base}?tab=${target.tab}` : base;
+    }
     case '/connections/$connectionId/entities/$entityId/records/$recordId':
       return `/connections/${encodeURIComponent(target.connectionId)}/entities/${encodeURIComponent(target.entityId)}/records/${encodeURIComponent(target.recordId)}`;
+    case '/connections/$connectionId/entities/$entityId/runs/$workflowId':
+      return `/connections/${encodeURIComponent(target.connectionId)}/entities/${encodeURIComponent(target.entityId)}/runs/${encodeURIComponent(target.workflowId)}`;
+    case '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId':
+      return `/connections/${encodeURIComponent(target.connectionId)}/entities/${encodeURIComponent(target.entityId)}/runs/${encodeURIComponent(target.workflowId)}/records/${encodeURIComponent(target.recordId)}`;
     case '/workflows':
       return '/workflows';
     case '/workflows/definitions/$workflowType': {
       const qs = new URLSearchParams();
       if (target.connectionId) qs.set('connectionId', target.connectionId);
       if (target.entityId) qs.set('entityId', target.entityId);
+      if (target.tab) qs.set('tab', target.tab);
       const encoded = qs.toString();
       const base = `/workflows/definitions/${encodeURIComponent(target.workflowType)}`;
       return encoded ? `${base}?${encoded}` : base;
     }
+    case '/workflows/definitions/$workflowType/records/$entityKey/$recordId': {
+      const qs = new URLSearchParams();
+      if (target.connectionId) qs.set('connectionId', target.connectionId);
+      if (target.entityId) qs.set('entityId', target.entityId);
+      const encoded = qs.toString();
+      const base = `/workflows/definitions/${encodeURIComponent(target.workflowType)}/records/${encodeURIComponent(target.entityKey)}/${encodeURIComponent(target.recordId)}`;
+      return encoded ? `${base}?${encoded}` : base;
+    }
     case '/workflows/$workflowId':
       return `/workflows/${encodeURIComponent(target.workflowId)}`;
+    case '/workflows/$workflowId/records/$entityKey/$recordId':
+      return `/workflows/${encodeURIComponent(target.workflowId)}/records/${encodeURIComponent(target.entityKey)}/${encodeURIComponent(target.recordId)}`;
     case '/policies':
       return '/policies';
     case '/calendar':

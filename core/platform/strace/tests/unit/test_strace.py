@@ -296,7 +296,8 @@ async def test_trace_repository_orchestrates_multi_stage_specs() -> None:
 
     assert await repo.list_trace_events_by_trace_ids([]) == {}
     evt = TraceEvent(id="ig_tev_9", trace_id="trc_root", event_type="RECEIVED", actor="sys")
-    await repo.save_trace_event(evt)
+    save_res = await repo.save_trace_event(evt)
+    assert save_res.is_ok
     await repo.save_all_trace_events([])
     await repo.save_all_trace_events([evt])
     assert len(session.added) == 2

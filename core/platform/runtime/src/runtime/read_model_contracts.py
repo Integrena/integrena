@@ -22,6 +22,7 @@ from runtime.record_lineage_contracts import (
 )
 from seedwork import DomainError, JsonDict, JsonValue, OpsPage, Result
 from storage.ports import ObjectStoragePort
+from strace.domain import TraceLineageItemDTO
 from temporal.tenancy_contracts import strip_tenant_workflow_prefix
 
 MAX_WORKFLOW_BATCH_RECORDS = 200
@@ -87,13 +88,15 @@ class WorkflowPipelineBatchRecord:
 
 @dataclass(frozen=True)
 class WorkflowPipelineContext:
-    """Single-session inbound, outbound delivery, and record context for a workflow run."""
+    """Single-session inbound, outbound delivery, trace, and record context for a workflow run."""
 
     trace_id: str | None = None
     correlation_id: str | None = None
     raw_event: RawEventAudit | None = None
     deliveries: tuple[DeliveryLedgerEntry, ...] = ()
     batch_records: tuple[WorkflowPipelineBatchRecord, ...] = ()
+    batch_records_total: int = 0
+    traces: tuple[TraceLineageItemDTO, ...] = ()
 
 
 class WorkflowPipelineEnricherPort(Protocol):

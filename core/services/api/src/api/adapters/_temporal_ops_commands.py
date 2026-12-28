@@ -173,6 +173,7 @@ async def dispatch_entity_sync_workflow(
     sync_run_id: str | None = None,
     raw_event_audit_id: str | None = None,
     sync_strategy: str | None = None,
+    trace_id: str | None = None,
 ) -> Result[str, DomainError]:
     if not workflow_name:
         return Result.fail(
@@ -204,6 +205,7 @@ async def dispatch_entity_sync_workflow(
         "sync_run_id": sync_run_id,
         "raw_event_audit_id": raw_event_audit_id,
         "sync_strategy": sync_strategy,
+        "trace_id": trace_id,
     }
     try:
         await client_res.unwrap().start_workflow(

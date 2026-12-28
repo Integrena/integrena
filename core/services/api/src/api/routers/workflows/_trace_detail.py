@@ -16,7 +16,7 @@ def has_durable_trace_context(ctx: WorkflowPipelineContext | None) -> bool:
     """Return True when the permanent Trace/Pipeline ledger owns evidence for this workflow."""
     if ctx is None:
         return False
-    return bool(ctx.raw_event is not None or ctx.deliveries or ctx.batch_records)
+    return bool(ctx.raw_event is not None or ctx.deliveries or ctx.batch_records or ctx.traces)
 
 
 def build_trace_primary_detail(
