@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from energy.manifest import ENERGY_STREAM_TRIGGERS
-from pubsub.topics import dlq_topic_for
+from pubsub.topics import DATA_WEBHOOK_INGRESS_TOPIC, dlq_topic_for
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILE = REPO_ROOT / "docker" / "docker-compose.local.yml"
@@ -42,7 +42,10 @@ def test_redpanda_init_provisions_every_energy_stream_topic() -> None:
     assert match is not None, "redpanda-init must declare 'for topic in ...;' loop"
     declared_topics = set(match.group(1).split())
 
-    expected_topics: set[str] = set()
+    expected_topics: set[str] = {
+        DATA_WEBHOOK_INGRESS_TOPIC,
+        dlq_topic_for(DATA_WEBHOOK_INGRESS_TOPIC),
+    }
     for trigger in ENERGY_STREAM_TRIGGERS:
         expected_topics.add(trigger.topic)
         expected_topics.add(dlq_topic_for(trigger.topic))

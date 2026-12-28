@@ -74,7 +74,9 @@ export function WorkflowDetailPage({
   const detail = detailQuery.data;
   const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
   const linkedBatches = lineageQuery.data?.batches ?? [];
-  const totalQuarantined = linkedBatches.reduce((sum, b) => sum + b.quarantinedRowCount, 0);
+  const quarantinedEvents = detail?.quarantinedEvents ?? [];
+  const totalQuarantined =
+    linkedBatches.reduce((sum, b) => sum + b.quarantinedRowCount, 0) + quarantinedEvents.length;
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const batchRecordsTotal = detail?.batchRecordsTotal ?? batchRecords.length;
@@ -225,6 +227,7 @@ export function WorkflowDetailPage({
           <TabsContent value="quarantine" className="m-0 space-y-6 outline-none">
             <WorkflowQuarantineTab
               batches={linkedBatches}
+              quarantinedEvents={quarantinedEvents}
               isLoadingBatches={lineageQuery.isLoading}
               canOperate={canOperate}
             />

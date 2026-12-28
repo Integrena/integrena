@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -70,6 +71,8 @@ class RawEventAuditQueryPort(Protocol):
     """CQRS read-side query port for inbound raw event audit correlation lookups."""
 
     async def get_by_id(self, event_id: str) -> RawEventAudit | None: ...
+
+    async def list_by_ids(self, event_ids: Sequence[str]) -> tuple[RawEventAudit, ...]: ...
 
     async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None: ...
 

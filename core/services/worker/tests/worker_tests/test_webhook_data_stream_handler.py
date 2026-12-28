@@ -286,8 +286,16 @@ async def test_stream_handler_isolates_poison_frame_in_500_batch_k02() -> None:
     assert run_repo.runs[0].status is SyncRunStatus.PARTIAL
     assert run_repo.runs[0].records_synced == 499
     assert run_repo.runs[0].records_failed == 1
-    failed_audits = [e for e in raw_repo.by_id.values() if e.status is RawEventStatus.FAILED]
-    assert len(failed_audits) == 1
+    q_audits = [
+        e
+        for e in raw_repo.by_id.values()
+        if e.status is RawEventStatus.QUARANTINED and e.event_type != "webhook.micro_batch"
+    ]
+    assert len(q_audits) == 1 and q_audits[0].quarantine_reason_code == "POISON_RECORD"
+    rollups = [e for e in raw_repo.by_id.values() if e.event_type == "webhook.micro_batch"]
+    assert len(rollups) == 1 and rollups[0].trace_id == run_repo.runs[0].trace_id
+    assert rollups[0].request_payload_json is not None
+    assert rollups[0].request_payload_json["quarantined_raw_event_ids"] == [q_audits[0].id]
 
 
 @pytest.mark.unit
@@ -297,7 +305,6 @@ async def test_stream_handler_dedups_redelivered_frame_idempotently_k04() -> Non
     raw = b'{"external_id":"REC-DUP"}'
     m1 = _frame(conn.id, entity.id, raw, offset=1, trace_id="ig_trc_d1", dedup_key="same-key")
     m2 = _frame(conn.id, entity.id, raw, offset=2, trace_id="ig_trc_d2", dedup_key="same-key")
-
     assert (await handler.handle_batch([m1])).verdict_for(m1) is ConsumerVerdict.ACK
     assert (await handler.handle_batch([m2])).verdict_for(m2) is ConsumerVerdict.ACK
     assert len(ingestor.ingested) == 1
@@ -312,33 +319,24 @@ async def test_stream_handler_nacks_retryable_db_s3_errors_p01_s01_s02_k08() -> 
 
     s3_down = _FakeObjectStorage(
         get_result=Result.fail(
-            TransientError(code="S3_DOWN", message="S3 unreachable", remediation_hint="Retry")
+            TransientError(code="S3_DOWN", message="Down", remediation_hint="Retry")
         )
     )
-    handler_s3, conn2, ent2, _, _, _, _, _ = _make_harness(object_storage=s3_down)
+    handler_s3, c2, e2, _, _, _, _, _ = _make_harness(object_storage=s3_down)
     m_s3 = _frame(
-        conn2.id, ent2.id, b'{"external_id":"BIG-1"}', offset=2, bronze_uri="s3://bronze/big.json"
+        c2.id, e2.id, b'{"external_id":"BIG-1"}', offset=2, bronze_uri="s3://bronze/big.json"
     )
     assert (await handler_s3.handle_batch([m_s3])).verdict_for(m_s3) is ConsumerVerdict.NACK
 
-    s3_tampered = _FakeObjectStorage(get_result=Result.ok(b'{"external_id":"TAMPERED"}'))
-    handler_sha, conn3, ent3, _, _, _, _, _ = _make_harness(object_storage=s3_tampered)
+    s3_bad = _FakeObjectStorage(get_result=Result.ok(b'{"external_id":"TAMPERED"}'))
+    handler_sha, c3, e3, _, _, _, _, _ = _make_harness(object_storage=s3_bad)
     m_sha = _frame(
-        conn3.id,
-        ent3.id,
-        b'{"external_id":"ORIGINAL"}',
-        offset=3,
-        bronze_uri="s3://bronze/orig.json",
+        c3.id, e3.id, b'{"external_id":"ORIG"}', offset=3, bronze_uri="s3://bronze/o.json"
     )
     assert (await handler_sha.handle_batch([m_sha])).verdict_for(m_sha) is ConsumerVerdict.REJECT
 
     m_spoof = _frame(
-        conn3.id,
-        ent3.id,
-        b'{"external_id":"REC-9"}',
-        offset=4,
-        tenant_id="tenant-evil",
-        header_tenant="tenant-good",
+        c3.id, e3.id, b'{"external_id":"REC-9"}', offset=4, tenant_id="evil", header_tenant="good"
     )
     assert (await handler_sha.handle_batch([m_spoof])).verdict_for(
         m_spoof

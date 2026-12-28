@@ -1,9 +1,9 @@
 import { cn } from '@integrena/ui';
-import { Check, Clock, X } from 'lucide-react';
+import { AlertTriangle, Check, Clock, X } from 'lucide-react';
 import React, { useRef } from 'react';
 import { CodeBlockViewer } from '../CodeBlockViewer';
 
-export type PipelineStepState = 'completed' | 'failed' | 'pending' | 'skipped';
+export type PipelineStepState = 'completed' | 'warning' | 'failed' | 'pending' | 'skipped';
 
 export interface PipelineStepperStep<TId extends string = string> {
   readonly id: TId;
@@ -23,8 +23,11 @@ function resolveStepConnectorClass(
   if (fromState === 'completed' && toState === 'failed') {
     return 'bg-destructive';
   }
-  if (fromState === 'completed' && toState === 'pending') {
-    return 'bg-emerald-600/50';
+  if (
+    (fromState === 'completed' || fromState === 'warning') &&
+    (toState === 'warning' || toState === 'pending')
+  ) {
+    return 'bg-status-warning-fg/50';
   }
   return 'bg-border';
 }
@@ -52,6 +55,17 @@ function StepNodeCircle({
           )}
         >
           <Check aria-hidden="true" className="h-3.5 w-3.5 stroke-[2.5]" />
+        </span>
+      );
+    case 'warning':
+      return (
+        <span
+          className={cn(
+            'flex h-7 w-7 items-center justify-center rounded-full border-2 border-status-warning-fg bg-status-warning-bg text-status-warning-fg shadow-xs transition-transform group-hover:scale-105',
+            activeRingClass,
+          )}
+        >
+          <AlertTriangle aria-hidden="true" className="h-3.5 w-3.5 stroke-[2.2]" />
         </span>
       );
     case 'failed':

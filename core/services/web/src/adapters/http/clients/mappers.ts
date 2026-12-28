@@ -62,6 +62,7 @@ export function mapRawEventLineage(r: {
   readonly source_system: string;
   readonly event_type: string;
   readonly status: string;
+  readonly quarantine_reason_code?: string | null;
   readonly payload_sha256: string;
   readonly payload_bytes: number;
   readonly bronze_uri: string | null;
@@ -78,6 +79,7 @@ export function mapRawEventLineage(r: {
     sourceSystem: r.source_system,
     eventType: r.event_type,
     status: r.status,
+    quarantineReasonCode: r.quarantine_reason_code ?? null,
     payloadSha256: r.payload_sha256,
     payloadBytes: r.payload_bytes,
     bronzeUri: r.bronze_uri,

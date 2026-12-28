@@ -93,6 +93,7 @@ class WorkflowPipelineContext:
     trace_id: str | None = None
     correlation_id: str | None = None
     raw_event: RawEventAudit | None = None
+    quarantined_events: tuple[RawEventAudit, ...] = ()
     deliveries: tuple[DeliveryLedgerEntry, ...] = ()
     batch_records: tuple[WorkflowPipelineBatchRecord, ...] = ()
     batch_records_total: int = 0
@@ -234,6 +235,7 @@ def serialize_raw_event_lineage_dict(
         "source_system": raw_event.source_system,
         "event_type": raw_event.event_type,
         "status": raw_event.status.value,
+        "quarantine_reason_code": raw_event.quarantine_reason_code,
         "trace_id": raw_event.trace_id,
         "correlation_id": raw_event.correlation_id,
         "http_status_code": raw_event.http_status_code,
@@ -243,11 +245,9 @@ def serialize_raw_event_lineage_dict(
         "request_payload_json": None if redact_payloads else raw_event.request_payload_json,
         "response_payload_json": None if redact_payloads else raw_event.response_payload_json,
         "received_at_utc": raw_event.received_at_utc.isoformat(),
-        "processed_at_utc": (
-            raw_event.processed_at_utc.isoformat()
-            if raw_event.processed_at_utc is not None
-            else None
-        ),
+        "processed_at_utc": raw_event.processed_at_utc.isoformat()
+        if raw_event.processed_at_utc
+        else None,
     }
 
 

@@ -83,6 +83,7 @@ class RecordRawEventLineageResponse(BaseModel):
     source_system: str
     event_type: str
     status: str
+    quarantine_reason_code: str | None = None
     trace_id: str | None = None
     correlation_id: str | None = None
     http_status_code: int | None = None

@@ -11,6 +11,8 @@ from sqlalchemy.exc import SQLAlchemyError
 
 from audit import (
     OperatorAuditEntry,
+    RawEventAudit,
+    RawEventStatus,
     SqlAlchemyAuditLogRepository,
     SqlAlchemyRawEventAuditRepository,
 )
@@ -247,10 +249,24 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
                         for link in linked_rows
                     )
                 traces = tuple(await trace_repo.get_trace_lineage(resolved_trace_id))
+            quarantined_events: tuple[RawEventAudit, ...] = ()
+            if raw_event is not None:
+                raw_json = raw_event.request_payload_json or {}
+                raw_q_ids = raw_json.get("quarantined_raw_event_ids")
+                q_ids = (
+                    [str(eid) for eid in raw_q_ids if isinstance(eid, str) and eid.strip()]
+                    if isinstance(raw_q_ids, list)
+                    else []
+                )
+                if q_ids:
+                    quarantined_events = await raw_repo.list_by_ids(q_ids)
+                elif raw_event.status in (RawEventStatus.QUARANTINED, RawEventStatus.FAILED):
+                    quarantined_events = (raw_event,)
             return WorkflowPipelineContext(
                 trace_id=resolved_trace_id,
                 correlation_id=resolved_corr_id,
                 raw_event=raw_event,
+                quarantined_events=quarantined_events,
                 deliveries=deliveries,
                 batch_records=batch_records,
                 batch_records_total=batch_records_total,

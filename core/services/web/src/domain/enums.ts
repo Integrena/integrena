@@ -371,6 +371,7 @@ export type ExecutionEngineValue = (typeof ExecutionEngine)[keyof typeof Executi
 export const WorkflowExecutionStatus = {
   RUNNING: 'RUNNING',
   COMPLETED: 'COMPLETED',
+  PARTIAL: 'PARTIAL',
   FAILED: 'FAILED',
   CANCELED: 'CANCELED',
   TERMINATED: 'TERMINATED',
