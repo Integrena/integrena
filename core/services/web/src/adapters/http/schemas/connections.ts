@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { RecordRawEventLineageWireSchema } from './common';
 import {
   CertExpiryStatus,
   CircuitBreakerState,
@@ -200,6 +201,12 @@ export const SyncRunWireSchema = z.object({
 
 export const SyncRunsListWireSchema = z.object({
   items: z.array(SyncRunWireSchema),
+});
+
+export const EntityInboundEventsWireSchema = z.object({
+  items: z.array(RecordRawEventLineageWireSchema),
+  total_count: z.number().int().nonnegative(),
+  quarantined_count: z.number().int().nonnegative(),
 });
 
 export const ConnectionDetailWireSchema = z.object({

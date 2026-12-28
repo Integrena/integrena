@@ -2,7 +2,7 @@ export { parseCockpitDeepLink } from './navigation-deeplink';
 
 export type ConnectionsHubTab = 'catalog' | 'active';
 export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks';
-export type EntityDetailTab = 'data' | 'runs' | 'schema' | 'settings';
+export type EntityDetailTab = 'data' | 'runs' | 'events' | 'quarantine' | 'schema' | 'settings';
 export type WorkflowDefinitionTab = 'data' | 'runs';
 
 export type CockpitNavTarget =

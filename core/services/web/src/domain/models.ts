@@ -391,6 +391,12 @@ export interface DataRecordRawEventLineage {
   readonly processedAtUtc?: string | null;
 }
 
+export interface EntityInboundEventsPage {
+  readonly items: readonly DataRecordRawEventLineage[];
+  readonly totalCount: number;
+  readonly quarantinedCount: number;
+}
+
 export interface DataRecordGemEntry {
   readonly externalSystem: string;
   readonly externalId: string;

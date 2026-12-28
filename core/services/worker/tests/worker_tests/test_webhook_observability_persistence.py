@@ -1,4 +1,4 @@
-"""Unit tests for webhook_stream._observability error handling and status transitions."""
+"""Unit tests for webhook_stream._observability batch persistence & error handling."""
 
 from __future__ import annotations
 
@@ -17,16 +17,24 @@ from connections import (
     ConnectionSpec,
     IngestedRecordRef,
     SyncMode,
-    SyncRun,
-    SyncRunRepositoryPort,
-    SyncRunStatus,
 )
+from pubsub import ConsumerVerdict
 from seedwork import DomainError, Result, TransientError, ValidationError
-from strace import TraceEvent, TraceRecordLink, TraceRecordLinkRepositoryPort, TraceRepositoryPort
+from strace import (
+    TraceEvent,
+    TraceEventType,
+    TraceRecordLink,
+    TraceRecordLinkRepositoryPort,
+    TraceRepositoryPort,
+)
+from webhooks import DataWebhookEnvelope
+from worker.webhook_stream._audit_loader import FramePrepStatus, PreparedWebhookFrame
 from worker.webhook_stream._observability import (
-    finalize_webhook_batch_observability,
-    mark_raw_event_failed,
-    mark_raw_event_normalized,
+    QuarantinedFrameFailure,
+    finalize_frame_audits,
+    finalize_webhook_stream_observability,
+    transition_raw_event_normalized,
+    transition_raw_event_quarantined,
 )
 
 _NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -35,11 +43,13 @@ _NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
 class _StubRawRepo:
     def __init__(self, *, save_err: DomainError | None = None) -> None:
         self._save_err = save_err
+        self.saved_batches: list[list[RawEventAudit]] = []
 
-    async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
         if self._save_err is not None:
             return Result.fail(self._save_err)
-        return Result.ok(event)
+        self.saved_batches.append(list(events))
+        return Result.ok(len(events))
 
 
 class _StubConnRepo:
@@ -63,41 +73,32 @@ class _StubConnRepo:
         return Result.ok(self._entity)
 
 
-class _StubRunRepo:
-    def __init__(self, *, save_err: DomainError | None = None) -> None:
-        self._save_err = save_err
-        self.runs: list[SyncRun] = []
-
-    async def save_run(self, run: SyncRun) -> Result[SyncRun, DomainError]:
-        if self._save_err is not None:
-            return Result.fail(self._save_err)
-        self.runs.append(run)
-        return Result.ok(run)
-
-
 class _StubTraceRepo:
-    def __init__(self, *, save_err: DomainError | None = None) -> None:
-        self._save_err = save_err
+    def __init__(self, *, raise_exc: Exception | None = None) -> None:
+        self._raise_exc = raise_exc
         self.events: list[TraceEvent] = []
+        self.batch_calls = 0
 
-    async def save_trace_event(self, event: TraceEvent) -> Result[TraceEvent, DomainError]:
-        if self._save_err is not None:
-            return Result.fail(self._save_err)
-        self.events.append(event)
-        return Result.ok(event)
+    async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
+        self.batch_calls += 1
+        if self._raise_exc is not None:
+            raise self._raise_exc
+        self.events.extend(events)
 
 
 class _StubLinkRepo:
     def __init__(self, *, upsert_err: DomainError | None = None) -> None:
         self._upsert_err = upsert_err
+        self.links: list[TraceRecordLink] = []
 
     async def bulk_upsert(self, links: Sequence[TraceRecordLink]) -> Result[int, DomainError]:
         if self._upsert_err is not None:
             return Result.fail(self._upsert_err)
+        self.links.extend(links)
         return Result.ok(len(links))
 
 
-def _raw_event() -> RawEventAudit:
+def _raw_event(trace_id: str = "ig_trc_obs_1") -> RawEventAudit:
     payload = b'{"id": 1}'
     return RawEventAudit.received(
         source_system="erp-obs",
@@ -105,7 +106,7 @@ def _raw_event() -> RawEventAudit:
         external_dedup_key=None,
         payload_sha256=hashlib.sha256(payload).hexdigest(),
         payload_bytes=len(payload),
-        trace_id="ig_trc_obs_1",
+        trace_id=trace_id,
         correlation_id="corr-obs-1",
         http_status_code=202,
         request_payload_json={"id": 1},
@@ -133,26 +134,73 @@ def _conn_and_entity() -> tuple[ConnectionSpec, ConnectionEntityConfig]:
     return conn, entity
 
 
+def _prepared_frame(
+    conn: ConnectionSpec, entity: ConnectionEntityConfig, *, ack_token: str, trace_id: str
+) -> PreparedWebhookFrame:
+    raw = b'{"id": 1}'
+    env = DataWebhookEnvelope.from_raw_bytes(
+        trace_id=trace_id,
+        correlation_id=f"corr-{ack_token}",
+        endpoint_slug=conn.slug,
+        event_name="record.updated",
+        connection_id=conn.id,
+        entity_id=entity.id,
+        canonical_entity_type=entity.canonical_entity_type,
+        external_dedup_key=None,
+        payload_sha256=hashlib.sha256(raw).hexdigest(),
+        raw_body=raw,
+        bronze_uri=None,
+        payload_bytes=len(raw),
+        received_at_utc=_NOW,
+        records_count=1,
+    )
+    return PreparedWebhookFrame(
+        status=FramePrepStatus.READY,
+        ack_token=ack_token,
+        envelope=env,
+        raw_event=_raw_event(trace_id),
+        records=({"id": 1},),
+    )
+
+
 @pytest.mark.unit
-@pytest.mark.asyncio
-async def test_mark_raw_event_helpers_handle_invalid_transitions() -> None:
+def test_transition_helpers_handle_invalid_transitions() -> None:
     terminal = _raw_event().mark_normalized(processed_at_utc=_NOW).unwrap()
-    repo = cast("RawEventAuditRepositoryPort", _StubRawRepo())
-    assert await mark_raw_event_normalized(repo, terminal, _NOW) is False
-    assert await mark_raw_event_failed(repo, terminal, "already done", _NOW) is False
+    failure = QuarantinedFrameFailure(
+        reason_code="ALREADY_DONE", message="already done", remediation_hint="none"
+    )
+    assert transition_raw_event_normalized(terminal, _NOW) is None
+    assert transition_raw_event_quarantined(terminal, failure, _NOW) is None
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_mark_raw_event_failed_propagates_retryable_flag() -> None:
-    ev = _raw_event()
+async def test_finalize_frame_audits_propagates_retryable_flag() -> None:
+    conn, entity = _conn_and_entity()
+    f_ok = _prepared_frame(conn, entity, ack_token="ack-1", trace_id="ig_trc_1")
+    f_bad = _prepared_frame(conn, entity, ack_token="ack-2", trace_id="ig_trc_2")
+    failure = QuarantinedFrameFailure(
+        reason_code="BAD_FIELD", message="bad", remediation_hint="fix", record_key="K-1"
+    )
+    verdicts: dict[str, ConsumerVerdict] = {}
+
     retry_repo = cast(
         "RawEventAuditRepositoryPort",
         _StubRawRepo(
             save_err=TransientError(code="DB_LOCK", message="Lock", remediation_hint="Retry")
         ),
     )
-    assert await mark_raw_event_failed(retry_repo, ev, "bad", _NOW) is True
+    assert (
+        await finalize_frame_audits(
+            raw_event_repo=retry_repo,
+            ready_frames=(f_ok, f_bad),
+            quarantined_by_token={"ack-2": failure},
+            verdicts=verdicts,
+            now_utc=_NOW,
+        )
+        is True
+    )
+    assert verdicts == {"ack-1": ConsumerVerdict.ACK, "ack-2": ConsumerVerdict.REJECT}
 
     perm_repo = cast(
         "RawEventAuditRepositoryPort",
@@ -160,109 +208,92 @@ async def test_mark_raw_event_failed_propagates_retryable_flag() -> None:
             save_err=ValidationError(code="DB_CHECK", message="Bad", remediation_hint="Fix")
         ),
     )
-    assert await mark_raw_event_failed(perm_repo, ev, "bad", _NOW) is False
+    assert (
+        await finalize_frame_audits(
+            raw_event_repo=perm_repo,
+            ready_frames=(f_ok,),
+            quarantined_by_token={},
+            verdicts={},
+            now_utc=_NOW,
+        )
+        is False
+    )
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_finalize_observability_records_all_failed_batch_run() -> None:
+async def test_finalize_stream_observability_batches_per_webhook_traces_without_runs() -> None:
     conn, entity = _conn_and_entity()
-    run_repo = _StubRunRepo()
-    trace_repo = _StubTraceRepo(
-        save_err=ValidationError(
-            code="TRACE_ERR", message="Trace write err", remediation_hint="Check"
-        )
+    f_ok = _prepared_frame(conn, entity, ack_token="ack-1", trace_id="ig_trc_ok")
+    f_bad = _prepared_frame(conn, entity, ack_token="ack-2", trace_id="ig_trc_bad")
+    trace_repo = _StubTraceRepo()
+    link_repo = _StubLinkRepo()
+    ref = IngestedRecordRef("sample_record", "rec-1", "EXT-1")
+    failure = QuarantinedFrameFailure(
+        reason_code="MISSING_KEY", message="Missing key", remediation_hint="Provide key"
     )
-    retry = await finalize_webhook_batch_observability(
+
+    retry = await finalize_webhook_stream_observability(
         connection_repo=cast("ConnectionRepositoryPort", _StubConnRepo(entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", run_repo),
         trace_repo=cast("TraceRepositoryPort", trace_repo),
-        trace_record_link_repo=None,
+        trace_record_link_repo=cast("TraceRecordLinkRepositoryPort", link_repo),
         connection=conn,
         entity=entity,
-        batch_trace_id="ig_trc_batch_fail",
-        batch_corr_id="corr-fail",
-        records_fetched=2,
-        records_synced=0,
-        records_failed=2,
-        superseded_count=0,
-        first_error="Validation failed",
-        ingested_links=(),
-        started_at_utc=_NOW,
+        ready_frames=(f_ok, f_bad),
+        quarantined_by_token={"ack-2": failure},
+        ingested_links=(("ig_trc_ok", ref), ("ig_trc_ok", ref)),
+        records_synced=1,
         completed_at_utc=_NOW,
     )
     assert retry is False
-    assert len(run_repo.runs) == 1
-    assert run_repo.runs[0].status is SyncRunStatus.FAILED
+    assert len(link_repo.links) == 1
+    assert trace_repo.batch_calls == 1
+    assert [(ev.trace_id, ev.event_type) for ev in trace_repo.events] == [
+        ("ig_trc_ok", TraceEventType.COMPLETED.value),
+        ("ig_trc_bad", TraceEventType.FAILED.value),
+    ]
+    assert trace_repo.events[1].metadata is not None
+    assert trace_repo.events[1].metadata["quarantine_reason_code"] == "MISSING_KEY"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_finalize_observability_requests_nack_on_retryable_db_failures() -> None:
+async def test_finalize_stream_observability_requests_nack_on_retryable_db_failures() -> None:
     conn, entity = _conn_and_entity()
+    frame = _prepared_frame(conn, entity, ack_token="ack-1", trace_id="ig_trc_1")
     transient = TransientError(code="DB_TIMEOUT", message="Timeout", remediation_hint="Retry")
     ref = IngestedRecordRef("sample_record", "rec-1", "EXT-1")
 
-    retry_run = await finalize_webhook_batch_observability(
+    retry_links = await finalize_webhook_stream_observability(
         connection_repo=cast("ConnectionRepositoryPort", _StubConnRepo(entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", _StubRunRepo(save_err=transient)),
-        trace_repo=None,
-        trace_record_link_repo=None,
-        connection=conn,
-        entity=entity,
-        batch_trace_id="ig_trc_retry_run",
-        batch_corr_id="corr-1",
-        records_fetched=1,
-        records_synced=1,
-        records_failed=0,
-        superseded_count=0,
-        first_error=None,
-        ingested_links=(("ig_trc_1", ref),),
-        started_at_utc=_NOW,
-        completed_at_utc=_NOW,
-    )
-    assert retry_run is True
-
-    retry_links = await finalize_webhook_batch_observability(
-        connection_repo=cast("ConnectionRepositoryPort", _StubConnRepo(entity)),
-        sync_run_repo=cast("SyncRunRepositoryPort", _StubRunRepo()),
         trace_repo=None,
         trace_record_link_repo=cast(
             "TraceRecordLinkRepositoryPort", _StubLinkRepo(upsert_err=transient)
         ),
         connection=conn,
         entity=entity,
-        batch_trace_id="ig_trc_retry_links",
-        batch_corr_id="corr-2",
-        records_fetched=1,
+        ready_frames=(frame,),
+        quarantined_by_token={},
+        ingested_links=(("ig_trc_1", ref),),
         records_synced=1,
-        records_failed=0,
-        superseded_count=0,
-        first_error=None,
-        ingested_links=(("ig_trc_2", ref),),
-        started_at_utc=_NOW,
         completed_at_utc=_NOW,
     )
     assert retry_links is True
 
-    retry_prog = await finalize_webhook_batch_observability(
+    retry_prog = await finalize_webhook_stream_observability(
         connection_repo=cast(
             "ConnectionRepositoryPort", _StubConnRepo(entity, progress_err=transient)
         ),
-        sync_run_repo=cast("SyncRunRepositoryPort", _StubRunRepo()),
-        trace_repo=None,
+        trace_repo=cast(
+            "TraceRepositoryPort", _StubTraceRepo(raise_exc=RuntimeError("trace down"))
+        ),
         trace_record_link_repo=None,
         connection=conn,
         entity=entity,
-        batch_trace_id="ig_trc_retry_prog",
-        batch_corr_id="corr-3",
-        records_fetched=1,
-        records_synced=1,
-        records_failed=0,
-        superseded_count=0,
-        first_error=None,
+        ready_frames=(frame,),
+        quarantined_by_token={},
         ingested_links=(),
-        started_at_utc=_NOW,
+        records_synced=1,
         completed_at_utc=_NOW,
     )
     assert retry_prog is True

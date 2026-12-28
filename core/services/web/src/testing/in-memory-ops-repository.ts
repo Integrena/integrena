@@ -24,6 +24,7 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -115,6 +116,7 @@ export class InMemoryOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public resetEntityCheckpoint(cId: string, eId: string) { return this.entities.resetEntityCheckpoint(cId, eId); }
   public listConnectionRuns(id: string) { return this.entities.listConnectionRuns(id); }
   public listEntityRuns(cId: string, eId: string) { return this.entities.listEntityRuns(cId, eId); }
+  public listEntityInboundEvents(p: ListEntityInboundEventsParams) { return this.entities.listEntityInboundEvents(p); }
   public listConnectionEntityRecords(p: ListConnectionEntityRecordsParams) { return this.entities.listConnectionEntityRecords(p); }
   public getConnectionEntityRecordDetail(cId: string, eId: string, rId: string) { return this.entities.getConnectionEntityRecordDetail(cId, eId, rId); }
 

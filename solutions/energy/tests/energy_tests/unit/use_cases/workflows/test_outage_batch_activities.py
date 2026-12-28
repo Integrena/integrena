@@ -431,6 +431,11 @@ class _InMemoryRawEventRepo:
         self.recorded.append(event)
         return Result.ok(event)
 
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for ev in events:
+            await self.save(ev)
+        return Result.ok(len(events))
+
 
 @pytest.mark.unit
 @pytest.mark.asyncio

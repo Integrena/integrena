@@ -87,8 +87,6 @@ class _CatalogTarget:
 def _sync_mode_to_trigger_kind(mode: SyncMode) -> WorkflowTriggerKind:
     if mode is SyncMode.SCHEDULED:
         return WorkflowTriggerKind.SCHEDULED
-    if mode is SyncMode.WEBHOOK:
-        return WorkflowTriggerKind.WEBHOOK
     return WorkflowTriggerKind.MANUAL
 
 
@@ -106,7 +104,9 @@ def _build_connection_sync_targets(
     defn_by_canonical = {defn.canonical_type.strip().upper(): defn for defn in entity_definitions}
     targets: list[_CatalogTarget] = []
     for ent in entities:
-        if not ent.is_enabled:
+        # Continuous WEBHOOK DATA streams run on Kafka + Stream Worker (zero Temporal Runs)
+        # and live under Connections -> Entity (Inbound Events & Quarantine), not /workflows.
+        if not ent.is_enabled or ent.sync_mode is SyncMode.WEBHOOK:
             continue
         conn = conn_by_id.get(ent.connection_id)
         if conn is None:

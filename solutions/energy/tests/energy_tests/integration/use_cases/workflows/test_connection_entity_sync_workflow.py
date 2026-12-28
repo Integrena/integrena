@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -169,6 +169,11 @@ class _InMemoryRawEventRepo:
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
         self._events[event.id] = event
         return Result.ok(event)
+
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for ev in events:
+            self._events[ev.id] = ev
+        return Result.ok(len(events))
 
     def seed_webhook_records(self, records: tuple[JsonDict, ...]) -> str:
         ev = RawEventAudit.received(

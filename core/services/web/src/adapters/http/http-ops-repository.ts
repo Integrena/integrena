@@ -24,6 +24,7 @@ import type {
   ListBatchesParams,
   ListCalendarEventsParams,
   ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
   ListEntityRecordsParams,
   ListExtractionsParams,
   ListNotificationDeliveriesParams,
@@ -107,6 +108,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public resetEntityCheckpoint(cId: string, eId: string, reason: string) { return this.entities.resetEntityCheckpoint(cId, eId, reason); }
   public listConnectionRuns(id: string, s?: AbortSignal) { return this.entities.listConnectionRuns(id, s); }
   public listEntityRuns(cId: string, eId: string, s?: AbortSignal) { return this.entities.listEntityRuns(cId, eId, s); }
+  public listEntityInboundEvents(p: ListEntityInboundEventsParams, s?: AbortSignal) { return this.entities.listEntityInboundEvents(p, s); }
   public listConnectionEntityRecords(p: ListConnectionEntityRecordsParams, s?: AbortSignal) { return this.entities.listConnectionEntityRecords(p, s); }
   public getConnectionEntityRecordDetail(cId: string, eId: string, rId: string, s?: AbortSignal) { return this.entities.getConnectionEntityRecordDetail(cId, eId, rId, s); }
 

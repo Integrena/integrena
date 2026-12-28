@@ -47,9 +47,6 @@ function resolveInboundState(
 ): PipelineStepState {
   if (rawEvent) {
     const upper = rawEvent.status.toUpperCase();
-    if (upper === 'QUARANTINED' && rawEvent.eventType === 'webhook.micro_batch') {
-      return 'warning';
-    }
     if (
       upper === 'FAILED' ||
       upper === 'QUARANTINED' ||

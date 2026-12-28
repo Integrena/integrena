@@ -4,6 +4,7 @@ import {
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
   type DiscoveredEntity,
+  type EntityInboundEventsPage,
   type SaveConnectionEntityInput,
   type StopEntitySyncResult,
   SyncFromWindow,
@@ -14,7 +15,10 @@ import {
   type SyncStrategyValue,
   SyncTriggerType,
 } from '../../domain';
-import type { ListConnectionEntityRecordsParams } from '../../ports';
+import type {
+  ListConnectionEntityRecordsParams,
+  ListEntityInboundEventsParams,
+} from '../../ports';
 import type { ConnectionsMemoryState } from './connections-store';
 import type { InMemoryRepoContext } from './context';
 import { SEED_DATA_CATALOG } from './data-explorer-fixtures';
@@ -234,6 +238,14 @@ export class InMemoryConnectionEntitiesStore {
     const forced = this.ctx.consumeForcedError<readonly SyncRun[]>();
     if (forced) return forced;
     return ok(this.state.managedRuns.filter((r) => r.connectionEntityId === entityId));
+  }
+
+  public async listEntityInboundEvents(
+    _params: ListEntityInboundEventsParams,
+  ): Promise<Result<EntityInboundEventsPage, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<EntityInboundEventsPage>();
+    if (forced) return forced;
+    return ok({ items: [], totalCount: 0, quarantinedCount: 0 });
   }
 
   private resolveConnectionEntityKey(

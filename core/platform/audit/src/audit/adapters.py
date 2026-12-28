@@ -10,6 +10,11 @@ from sqlalchemy import ColumnElement, Select, desc, func, select
 from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from audit._raw_event_queries import (
+    count_raw_events_by_source_scopes,
+    list_raw_events_by_source_scopes,
+    save_raw_events_batch,
+)
 from audit.domain import (
     ALLOWED_RAW_EVENT_TRANSITIONS,
     OperatorAuditEntry,
@@ -21,6 +26,7 @@ from audit.ports import (
     AuditLogRepositoryPort,
     RawEventAuditQueryPort,
     RawEventAuditRepositoryPort,
+    RawEventSourceScope,
 )
 from database import (
     SessionProviderPort,
@@ -462,6 +468,33 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
         rows = (await self._session.execute(stmt)).scalars().all()
         return tuple(raw_event_audit_to_domain(row) for row in rows)
 
+    async def list_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+        trace_id_query: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[tuple[RawEventAudit, ...], int]:
+        rows, total = await list_raw_events_by_source_scopes(
+            self._session,
+            scopes,
+            status=status,
+            trace_id_query=trace_id_query,
+            limit=limit,
+            offset=offset,
+        )
+        return (tuple(raw_event_audit_to_domain(row) for row in rows), total)
+
+    async def count_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+    ) -> int:
+        return await count_raw_events_by_source_scopes(self._session, scopes, status=status)
+
     async def get_by_correlation_id(self, correlation_id: str) -> RawEventAudit | None:
         clean = correlation_id.strip()
         if not clean:
@@ -561,6 +594,16 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
             )
         return Result.ok(raw_event_audit_to_domain(existing))
 
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        return await save_raw_events_batch(
+            self._session,
+            events,
+            to_record=raw_event_audit_to_record,
+            validate_update=validate_raw_event_update,
+            apply_update=apply_raw_event_update,
+            duplicate_error=duplicate_raw_event_error,
+        )
+
 
 class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAuditQueryPort):
     """Session-per-operation RawEventAuditRepositoryPort backed by SessionProviderPort."""
@@ -576,6 +619,40 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
     async def list_by_ids(self, event_ids: Sequence[str]) -> tuple[RawEventAudit, ...]:
         return await run_db_read(
             self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).list_by_ids(event_ids)
+        )
+
+    async def list_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+        trace_id_query: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[tuple[RawEventAudit, ...], int]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyRawEventAuditRepository(s).list_by_source_scopes(
+                scopes,
+                status=status,
+                trace_id_query=trace_id_query,
+                limit=limit,
+                offset=offset,
+            ),
+        )
+
+    async def count_by_source_scopes(
+        self,
+        scopes: Sequence[RawEventSourceScope],
+        *,
+        status: RawEventStatus | None = None,
+    ) -> int:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyRawEventAuditRepository(s).count_by_source_scopes(
+                scopes,
+                status=status,
+            ),
         )
 
     async def get_by_trace_id(self, trace_id: str) -> RawEventAudit | None:
@@ -629,4 +706,9 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).save(event)
+        )
+
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).save_batch(events)
         )

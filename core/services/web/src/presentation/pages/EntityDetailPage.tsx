@@ -1,21 +1,27 @@
-import { Button, Skeleton, Tabs, TabsContent, TabsList, TabsTrigger } from '@integrena/ui';
-import { Database, History, Settings2, Table2 } from 'lucide-react';
+import { Button, Skeleton, Tabs, TabsContent } from '@integrena/ui';
 import React, { useEffect, useMemo, useState } from 'react';
-import { useConnectionDetail, useEntityRuns, useOperatorSession } from '../../application';
-import { canExecuteReplay, canOperateCockpit, SyncMode, SyncStrategy } from '../../domain';
 import {
-  ApiProblemBanner,
-  type CockpitNavigateFn,
-  type EntityDetailTab,
-  formatInteger,
-} from '../shared';
+  useConnectionDetail,
+  useEntityInboundEvents,
+  useEntityRuns,
+  useOperatorSession,
+} from '../../application';
+import { canExecuteReplay, canOperateCockpit, SyncMode, SyncStrategy } from '../../domain';
+import { ApiProblemBanner, type CockpitNavigateFn, type EntityDetailTab } from '../shared';
 import { parseEntitySchema } from './connections/entity/entity-helpers';
 import { EntityDataTab } from './connections/entity/EntityDataTab';
 import { EntityDetailHeader } from './connections/entity/EntityDetailHeader';
+import { EntityDetailTabBar } from './connections/entity/EntityDetailTabBar';
+import { EntityInboundEventsTab } from './connections/entity/EntityInboundEventsTab';
+import { EntityQuarantineTab } from './connections/entity/EntityQuarantineTab';
 import { EntityRunsTab } from './connections/entity/EntityRunsTab';
 import { EntitySchemaTab } from './connections/entity/EntitySchemaTab';
 import { EntitySettingsTab } from './connections/entity/EntitySettingsTab';
 import { useEntityDetailActions } from './connections/entity/use-entity-detail-actions';
+
+const VALID_ENTITY_TABS: ReadonlySet<string> = new Set([
+  'data', 'runs', 'events', 'quarantine', 'schema', 'settings',
+]);
 
 export interface EntityDetailPageProps {
   readonly connectionId: string;
@@ -36,13 +42,21 @@ export function EntityDetailPage({
     () => detailQuery.data?.entities.find((item) => item.id === entityId) ?? null,
     [detailQuery.data?.entities, entityId],
   );
+  const isWebhookStream = entity?.syncMode === SyncMode.WEBHOOK;
   const runsQuery = useEntityRuns(connectionId, entityId, {
+    enabled: Boolean(entity) && !isWebhookStream,
     watchSchedule: Boolean(entity?.isEnabled && entity.syncMode === SyncMode.SCHEDULED),
   });
+  const eventsSummaryQuery = useEntityInboundEvents(
+    { connectionId, entityId, limit: 1, offset: 0 },
+    { enabled: Boolean(entity) && isWebhookStream },
+  );
   const session = useOperatorSession();
   const canOperate = canOperateCockpit(session.capabilities);
   const canAdmin = canExecuteReplay(session.capabilities);
   const runs = runsQuery.data ?? [];
+  const inboundEventsTotal = eventsSummaryQuery.data?.totalCount ?? 0;
+  const quarantinedEventsTotal = eventsSummaryQuery.data?.quarantinedCount ?? 0;
 
   const [activeTab, setActiveTab] = useState<EntityDetailTab>(initialTab ?? 'data');
   const [unfilteredRecordsTotal, setUnfilteredRecordsTotal] = useState<number | null>(null);
@@ -89,7 +103,8 @@ export function EntityDetailPage({
         entity={entity}
         latestRun={actions.latestRun}
         entityTotalCount={entityTotalCount}
-        isFetching={detailQuery.isFetching || runsQuery.isFetching}
+        quarantinedEventsCount={quarantinedEventsTotal}
+        isFetching={detailQuery.isFetching || runsQuery.isFetching || eventsSummaryQuery.isFetching}
         canOperate={canOperate}
         canStop={actions.canStop}
         hasActiveRun={actions.hasActiveRun}
@@ -98,7 +113,8 @@ export function EntityDetailPage({
         isSyncPending={actions.isSyncPending}
         onRefresh={() => {
           void detailQuery.refetch();
-          void runsQuery.refetch();
+          if (isWebhookStream) actions.invalidateEntityInboundEvents();
+          else void runsQuery.refetch();
           actions.invalidateEntityRecords();
         }}
         onTogglePaused={actions.handleTogglePaused}
@@ -133,37 +149,25 @@ export function EntityDetailPage({
       ) : entity ? (
         <Tabs
           key={entityId}
-          value={activeTab}
+          value={
+            isWebhookStream && activeTab === 'runs'
+              ? 'events'
+              : !isWebhookStream && (activeTab === 'events' || activeTab === 'quarantine')
+                ? 'runs'
+                : activeTab
+          }
           onValueChange={(value) =>
-            setActiveTab(
-              value === 'schema'
-                ? 'schema'
-                : value === 'runs'
-                  ? 'runs'
-                  : value === 'settings'
-                    ? 'settings'
-                    : 'data',
-            )
+            setActiveTab(VALID_ENTITY_TABS.has(value) ? (value as EntityDetailTab) : 'data')
           }
         >
-          <TabsList variant="underline">
-            <TabsTrigger value="data" variant="underline" className="gap-1.5">
-              <Database aria-hidden="true" className="h-4 w-4" />
-              <span>Data ({formatInteger(entityTotalCount)})</span>
-            </TabsTrigger>
-            <TabsTrigger value="runs" variant="underline" className="gap-1.5">
-              <History aria-hidden="true" className="h-4 w-4" />
-              <span>Runs ({runs.length})</span>
-            </TabsTrigger>
-            <TabsTrigger value="schema" variant="underline" className="gap-1.5">
-              <Table2 aria-hidden="true" className="h-4 w-4" />
-              <span>Schema ({parsedSchema.fields.length})</span>
-            </TabsTrigger>
-            <TabsTrigger value="settings" variant="underline" className="gap-1.5">
-              <Settings2 aria-hidden="true" className="h-4 w-4" />
-              <span>Settings &amp; Watermark</span>
-            </TabsTrigger>
-          </TabsList>
+          <EntityDetailTabBar
+            isWebhookStream={isWebhookStream}
+            entityTotalCount={entityTotalCount}
+            runsCount={runs.length}
+            inboundEventsTotal={inboundEventsTotal}
+            quarantinedEventsTotal={quarantinedEventsTotal}
+            schemaFieldCount={parsedSchema.fields.length}
+          />
 
           <TabsContent value="data" className="mt-5">
             <EntityDataTab
@@ -175,28 +179,47 @@ export function EntityDetailPage({
             />
           </TabsContent>
 
+          {isWebhookStream ? (
+            <>
+              <TabsContent value="events" className="mt-5">
+                <EntityInboundEventsTab
+                  connectionId={connectionId}
+                  entity={entity}
+                  onNavigate={onNavigate}
+                />
+              </TabsContent>
+              <TabsContent value="quarantine" className="mt-5">
+                <EntityQuarantineTab
+                  connectionId={connectionId}
+                  entity={entity}
+                  onNavigate={onNavigate}
+                />
+              </TabsContent>
+            </>
+          ) : (
+            <TabsContent value="runs" className="mt-5">
+              <EntityRunsTab
+                entity={entity}
+                runs={runs}
+                isLoading={runsQuery.isLoading}
+                problem={runsQuery.problem}
+                canOperate={canOperate}
+                isStopPending={actions.isStopPending}
+                isSyncPending={actions.isSyncPending}
+                onRetryFetch={() => void runsQuery.refetch()}
+                onStopSync={actions.handleStopSync}
+                onSyncNow={actions.handleSyncNow}
+                onNavigate={onNavigate}
+              />
+            </TabsContent>
+          )}
+
           <TabsContent value="schema" className="mt-5">
             <EntitySchemaTab
               entity={entity}
               primaryKey={parsedSchema.primaryKey}
               cursorField={parsedSchema.cursorField}
               fields={parsedSchema.fields}
-            />
-          </TabsContent>
-
-          <TabsContent value="runs" className="mt-5">
-            <EntityRunsTab
-              entity={entity}
-              runs={runs}
-              isLoading={runsQuery.isLoading}
-              problem={runsQuery.problem}
-              canOperate={canOperate}
-              isStopPending={actions.isStopPending}
-              isSyncPending={actions.isSyncPending}
-              onRetryFetch={() => void runsQuery.refetch()}
-              onStopSync={actions.handleStopSync}
-              onSyncNow={actions.handleSyncNow}
-              onNavigate={onNavigate}
             />
           </TabsContent>
 

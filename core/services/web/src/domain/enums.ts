@@ -368,6 +368,16 @@ export const ExecutionEngine = {
 
 export type ExecutionEngineValue = (typeof ExecutionEngine)[keyof typeof ExecutionEngine];
 
+export const RawEventStatus = {
+  RECEIVED: 'RECEIVED',
+  NORMALIZED: 'NORMALIZED',
+  QUARANTINED: 'QUARANTINED',
+  FAILED: 'FAILED',
+  REJECTED_UNMAPPED_ROUTE: 'REJECTED_UNMAPPED_ROUTE',
+} as const;
+
+export type RawEventStatusValue = (typeof RawEventStatus)[keyof typeof RawEventStatus];
+
 export const WorkflowExecutionStatus = {
   RUNNING: 'RUNNING',
   COMPLETED: 'COMPLETED',

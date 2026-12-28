@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import UTC, datetime
 
 from audit import RawEventAudit
@@ -58,6 +59,11 @@ class _InMemoryRawEventRepo:
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
         self.events[event.id] = event
         return Result.ok(event)
+
+    async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
+        for ev in events:
+            self.events[ev.id] = ev
+        return Result.ok(len(events))
 
 
 class _FakeCorrelationResolver:

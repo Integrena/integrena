@@ -1,4 +1,4 @@
-"""Platform-owned coalesced micro-batch consumer for Kafka-first DATA webhooks (zero Temporal)."""
+"""Platform-owned coalesced continuous consumer for Kafka-first DATA webhooks (zero Temporal, zero fake SyncRuns)."""
 
 from __future__ import annotations
 
@@ -15,7 +15,6 @@ from connections import (
     EntityRecordIngestorPort,
     EntityRecordIngestorRegistry,
     IngestedRecordRef,
-    SyncRunRepositoryPort,
 )
 from pubsub import (
     BatchDisposition,
@@ -27,7 +26,7 @@ from pubsub import (
 from runtime import CallableRef, StreamTriggerSpec
 from runtime.worker import RuntimeContext
 from security import scrub_string_value
-from seedwork import TRACE_ID_PREFIX, generate_id, utc_now
+from seedwork import utc_now
 from storage import ObjectStoragePort
 from strace import TraceRecordLinkRepositoryPort, TraceRepositoryPort
 from temporal import StreamDispatchMode
@@ -38,12 +37,12 @@ from worker.webhook_stream._audit_loader import (
     PreparedWebhookFrame,
     prepare_and_audit_frame,
 )
-from worker.webhook_stream._batch_audit import (
+from worker.webhook_stream._observability import (
     QuarantinedFrameFailure,
     build_coalesced_items,
-    finalize_frame_and_batch_audits,
+    finalize_frame_audits,
+    finalize_webhook_stream_observability,
 )
-from worker.webhook_stream._observability import finalize_webhook_batch_observability
 from worker.webhook_stream.coalescer import coalesce_and_sort_records
 
 logger = structlog.get_logger(__name__)
@@ -75,13 +74,12 @@ def build_platform_webhook_data_trigger(*, app_slug: str | None = None) -> Strea
 
 
 class WebhookDataStreamHandler:
-    """Coalescing micro-batch consumer persisting untouched RawEventAudit + canonical rows + SyncRun."""
+    """Coalescing continuous stream consumer persisting untouched RawEventAudit + canonical rows + Trace."""
 
     def __init__(
         self,
         *,
         connection_repo: ConnectionRepositoryPort,
-        sync_run_repo: SyncRunRepositoryPort,
         raw_event_repo: RawEventAuditRepositoryPort,
         entity_ingestors: EntityRecordIngestorRegistry,
         object_storage: ObjectStoragePort | None = None,
@@ -90,7 +88,6 @@ class WebhookDataStreamHandler:
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._connections = connection_repo
-        self._sync_runs = sync_run_repo
         self._raw_events = raw_event_repo
         self._ingestors = entity_ingestors
         self._storage = object_storage
@@ -218,20 +215,10 @@ class WebhookDataStreamHandler:
         verdicts: dict[str, ConsumerVerdict],
         now_utc: datetime,
     ) -> bool:
-        items = build_coalesced_items(ready_frames)
-        coalesced = coalesce_and_sort_records(items)
-        batch_trace_id = (
-            ready_frames[0].envelope.trace_id
-            if len(ready_frames) == 1
-            else generate_id(TRACE_ID_PREFIX)
-        )
-        batch_corr_id = ready_frames[0].envelope.correlation_id or batch_trace_id
-
+        coalesced = coalesce_and_sort_records(build_coalesced_items(ready_frames))
         failed_tokens: dict[str, QuarantinedFrameFailure] = {}
         ingested_links: list[tuple[str, IngestedRecordRef]] = []
         records_synced = 0
-        records_failed = 0
-        first_error: str | None = None
 
         for winner in coalesced.winners:
             candidates = (
@@ -259,46 +246,35 @@ class WebhookDataStreamHandler:
                         error_code=err.code,
                     )
                     return True
-                records_failed += 1
-                safe_msg = scrub_string_value(err.message)
-                first_error = first_error or f"{err.code}: {safe_msg}"
                 failed_tokens.setdefault(
                     item.ack_token,
                     QuarantinedFrameFailure(
                         reason_code=err.code,
-                        message=safe_msg,
+                        message=scrub_string_value(err.message),
                         remediation_hint=scrub_string_value(err.remediation_hint),
                         record_key=item.natural_key,
                     ),
                 )
 
-        if await finalize_frame_and_batch_audits(
+        if await finalize_frame_audits(
             raw_event_repo=self._raw_events,
             ready_frames=ready_frames,
             quarantined_by_token=failed_tokens,
             verdicts=verdicts,
-            batch_trace_id=batch_trace_id,
-            batch_corr_id=batch_corr_id,
             now_utc=now_utc,
         ):
             return True
 
-        return await finalize_webhook_batch_observability(
+        return await finalize_webhook_stream_observability(
             connection_repo=self._connections,
-            sync_run_repo=self._sync_runs,
             trace_repo=self._traces,
             trace_record_link_repo=self._trace_links,
             connection=connection,
             entity=entity,
-            batch_trace_id=batch_trace_id,
-            batch_corr_id=batch_corr_id,
-            records_fetched=len(items),
-            records_synced=records_synced,
-            records_failed=records_failed,
-            superseded_count=coalesced.superseded_count,
-            first_error=first_error,
+            ready_frames=ready_frames,
+            quarantined_by_token=failed_tokens,
             ingested_links=ingested_links,
-            started_at_utc=now_utc,
+            records_synced=records_synced,
             completed_at_utc=self._clock().astimezone(UTC),
         )
 
@@ -309,7 +285,6 @@ def build_platform_webhook_data_handler(context: RuntimeContext) -> BatchMessage
         raise RuntimeError("RuntimeContext.entity_ingestors must be populated for DATA webhooks.")
     return WebhookDataStreamHandler(
         connection_repo=context.connection_repo,
-        sync_run_repo=context.sync_run_repo,
         raw_event_repo=context.raw_event_repo,
         entity_ingestors=context.entity_ingestors,
         object_storage=context.object_storage,

@@ -19,13 +19,13 @@ import {
 import type { DataRecordRawEventLineage, LineageBatchSummary } from '../../../domain';
 import {
   AuditedActionDialog,
+  QuarantinedInboundEventsCard,
   RawSnippetSheet,
   type RawSnippetTarget,
 } from '../../shared';
 import { buildQuarantineColumns } from '../quarantine/quarantine-columns';
 import { ALL_QUARANTINE_REASONS, buildQuarantineCsv } from '../quarantine/quarantine-csv';
 import { QuarantineRowsCard } from '../quarantine/QuarantineRowsCard';
-import { QuarantinedInboundEventsCard } from './QuarantinedInboundEventsCard';
 
 export interface WorkflowQuarantineTabProps {
   readonly batches: readonly LineageBatchSummary[];
