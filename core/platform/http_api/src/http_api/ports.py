@@ -17,6 +17,12 @@ from runtime.read_model_contracts import (
     IngressTemporalDispatcherPort as IngressTemporalDispatcherPort,
 )
 from runtime.read_model_contracts import (
+    PipelineStageId as PipelineStageId,
+)
+from runtime.read_model_contracts import (
+    PipelineStageOutcomeKind as PipelineStageOutcomeKind,
+)
+from runtime.read_model_contracts import (
     PipelineStageStatusDto as PipelineStageStatusDto,
 )
 from runtime.read_model_contracts import (
@@ -30,6 +36,15 @@ from runtime.read_model_contracts import (
 )
 from runtime.read_model_contracts import (
     WorkflowPipelineContext as WorkflowPipelineContext,
+)
+from runtime.read_model_contracts import (
+    WorkflowRunPipelineSummaryDto as WorkflowRunPipelineSummaryDto,
+)
+from runtime.read_model_contracts import (
+    WorkflowStageSummaryDto as WorkflowStageSummaryDto,
+)
+from runtime.read_model_contracts import (
+    build_sync_run_pipeline_summary as build_sync_run_pipeline_summary,
 )
 from seedwork import DomainError, Result
 from seedwork import OpsPage as OpsPage

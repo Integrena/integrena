@@ -189,9 +189,9 @@ describe('WorkflowDetailPage', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /2\. Workflow/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /2\. Process/i })).toBeInTheDocument();
     });
-    await user.click(screen.getByRole('tab', { name: /2\. Workflow/i }));
+    await user.click(screen.getByRole('tab', { name: /2\. Process/i }));
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
     expect(screen.getByText('energy.execute_connection_entity_sync')).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /Data \(1\)/i })).toBeInTheDocument();

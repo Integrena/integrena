@@ -1166,7 +1166,19 @@ depends_on = ["seedwork", "temporal.contracts"]
 
 [[modules]]
 path = "runtime.record_lineage_contracts"
-depends_on = ["seedwork"]
+depends_on = [
+    "audit",
+    "delivery_ledger",
+    "runtime.entity_specs",
+    "seedwork",
+]
+
+[[modules]]
+path = "runtime.pipeline_summary_contracts"
+depends_on = [
+    "connections",
+    "temporal.contracts",
+]
 
 [[modules]]
 path = "runtime.read_model_contracts"
@@ -1181,6 +1193,7 @@ depends_on = [
     "strace.domain",
     "temporal.tenancy_contracts",
     "runtime.entity_specs",
+    "runtime.pipeline_summary_contracts",
     "runtime.record_lineage_contracts",
 ]
 
@@ -1927,6 +1940,7 @@ depends_on = [
     "runtime.read_model_contracts",
     "storage.ports",
     "strace",
+    "energy.domain.catalog",
     "energy.domain.models",
     "energy.domain.vee.ports",
     "energy.data.repositories",

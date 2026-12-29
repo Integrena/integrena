@@ -113,6 +113,28 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
       ),
     },
     {
+      accessorKey: 'recordsSummary',
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Records" />,
+      cell: ({ row }) => {
+        const text = row.original.recordsSummary;
+        if (!text) {
+          return <span className="text-xs text-muted-foreground">—</span>;
+        }
+        const isNoOp = text.toLowerCase().includes('no new data') || text.toLowerCase().includes('up to date');
+        return (
+          <span
+            className={
+              isNoOp
+                ? 'whitespace-nowrap text-xs font-medium text-muted-foreground'
+                : 'whitespace-nowrap font-mono text-xs font-medium tabular-nums text-foreground/90'
+            }
+          >
+            {text}
+          </span>
+        );
+      },
+    },
+    {
       accessorKey: 'startTimeUtc',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Time" align="right" />,
       meta: { headerClassName: 'text-right', cellClassName: 'text-right' },

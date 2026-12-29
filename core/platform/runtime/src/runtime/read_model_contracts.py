@@ -15,9 +15,19 @@ from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry
 from policies.ports import PolicyRepositoryPort
 from runtime.entity_specs import PiiVisibilityMode
+from runtime.pipeline_summary_contracts import (
+    PipelineStageId,
+    PipelineStageOutcomeKind,
+    WorkflowPipelineStages,
+    WorkflowRunPipelineSummaryDto,
+    WorkflowStageSummaryDto,
+    build_sync_run_pipeline_summary,
+)
 from runtime.record_lineage_contracts import (
     RecordContextItemDto,
     empty_record_lineage_dict,
+    serialize_delivery_lineage_dict,
+    serialize_raw_event_lineage_dict,
     serialize_record_context_item_dict,
 )
 from seedwork import DomainError, JsonDict, JsonValue, OpsPage, Result
@@ -66,10 +76,7 @@ class PipelineMetricsProviderPort(Protocol):
     """Vertical IoC seam computing 24h stage metrics for declarative pipeline graphs."""
 
     async def compute_stage_metrics(
-        self,
-        specs: Sequence[PipelineGraphSpec],
-        *,
-        since_utc: datetime,
+        self, specs: Sequence[PipelineGraphSpec], *, since_utc: datetime
     ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]: ...
 
 
@@ -98,6 +105,7 @@ class WorkflowPipelineContext:
     batch_records: tuple[WorkflowPipelineBatchRecord, ...] = ()
     batch_records_total: int = 0
     traces: tuple[TraceLineageItemDTO, ...] = ()
+    pipeline_summary: WorkflowRunPipelineSummaryDto | None = None
 
 
 class WorkflowPipelineEnricherPort(Protocol):
@@ -223,69 +231,6 @@ class IngressTemporalDispatcherPort(Protocol):
     ) -> Result[bool, DomainError]: ...
 
 
-def serialize_raw_event_lineage_dict(
-    raw_event: RawEventAudit,
-    *,
-    visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
-) -> JsonDict:
-    """Serialize one RawEventAudit domain object to a plain JSON dict (fail-closed masked)."""
-    redact_payloads = visibility_mode is not PiiVisibilityMode.UNMASKED
-    return {
-        "id": raw_event.id,
-        "source_system": raw_event.source_system,
-        "event_type": raw_event.event_type,
-        "status": raw_event.status.value,
-        "quarantine_reason_code": raw_event.quarantine_reason_code,
-        "trace_id": raw_event.trace_id,
-        "correlation_id": raw_event.correlation_id,
-        "http_status_code": raw_event.http_status_code,
-        "payload_sha256": raw_event.payload_sha256,
-        "payload_bytes": raw_event.payload_bytes,
-        "bronze_uri": raw_event.bronze_uri,
-        "request_payload_json": None if redact_payloads else raw_event.request_payload_json,
-        "response_payload_json": None if redact_payloads else raw_event.response_payload_json,
-        "received_at_utc": raw_event.received_at_utc.isoformat(),
-        "processed_at_utc": raw_event.processed_at_utc.isoformat()
-        if raw_event.processed_at_utc
-        else None,
-    }
-
-
-def serialize_delivery_lineage_dict(
-    delivery: DeliveryLedgerEntry,
-    *,
-    visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
-) -> JsonDict:
-    """Serialize one DeliveryLedgerEntry to a plain JSON dict (fail-closed masked)."""
-    redact_payloads = visibility_mode is not PiiVisibilityMode.UNMASKED
-    return {
-        "id": delivery.id,
-        "idempotency_key": delivery.idempotency_key,
-        "target_system": delivery.target_system,
-        "transport": delivery.transport.value,
-        "entity_type": delivery.entity_type,
-        "entity_id": delivery.entity_id,
-        "contains_pii": delivery.contains_pii,
-        "trace_id": delivery.trace_id,
-        "correlation_id": delivery.correlation_id,
-        "status": delivery.status.value,
-        "attempt_count": delivery.attempt_count,
-        "record_count": delivery.record_count,
-        "payload_sha256": delivery.payload_sha256,
-        "external_ack_id": delivery.external_ack_id,
-        "http_status_code": delivery.http_status_code,
-        "error_code": delivery.error_code,
-        "error_detail": delivery.error_detail,
-        "outbound_payload_uri": delivery.outbound_payload_uri,
-        "request_payload_json": None if redact_payloads else delivery.request_payload_json,
-        "response_payload_json": None if redact_payloads else delivery.response_payload_json,
-        "created_at_utc": delivery.created_at_utc.isoformat(),
-        "delivered_at_utc": (
-            delivery.delivered_at_utc.isoformat() if delivery.delivered_at_utc is not None else None
-        ),
-    }
-
-
 _EMPTY_CUSTOM_READERS: Mapping[str, CustomEntityReaderPort] = MappingProxyType({})
 _EMPTY_STATE: Mapping[str, object] = MappingProxyType({})
 
@@ -332,6 +277,8 @@ __all__ = [
     "ModuleProviderContext",
     "ModuleReadModelProviders",
     "PipelineMetricsProviderPort",
+    "PipelineStageId",
+    "PipelineStageOutcomeKind",
     "PipelineStageStatusDto",
     "RecordContextItemDto",
     "RecordLineageResolverPort",
@@ -340,7 +287,11 @@ __all__ = [
     "WorkflowPipelineBatchRecord",
     "WorkflowPipelineContext",
     "WorkflowPipelineEnricherPort",
+    "WorkflowPipelineStages",
     "WorkflowRecordDeliveryStatus",
+    "WorkflowRunPipelineSummaryDto",
+    "WorkflowStageSummaryDto",
+    "build_sync_run_pipeline_summary",
     "empty_record_lineage_dict",
     "extract_workflow_correlation_id",
     "serialize_delivery_lineage_dict",

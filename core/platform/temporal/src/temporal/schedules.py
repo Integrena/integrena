@@ -12,6 +12,7 @@ import structlog
 from temporalio.client import (
     Schedule,
     ScheduleActionStartWorkflow,
+    ScheduleAlreadyRunningError,
     ScheduleIntervalSpec,
     ScheduleOverlapPolicy,
     SchedulePolicy,
@@ -180,6 +181,8 @@ class TemporalScheduleManager:
                 schedule_interval=schedule_interval,
             )
             return Result.ok(schedule_id)
+        except ScheduleAlreadyRunningError:
+            pass
         except RPCError as exc:
             if exc.status != RPCStatusCode.ALREADY_EXISTS:
                 logger.exception(

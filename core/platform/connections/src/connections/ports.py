@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from connections.domain import ConnectionEntityConfig, ConnectionSpec, SyncRun
 from seedwork import DomainError, Result
@@ -78,12 +78,17 @@ class SyncRunRepositoryPort(Protocol):
     async def count_runs_by_connection(self, connection_id: str) -> int: ...
 
 
+@runtime_checkable
 class SyncRunQueryPort(Protocol):
     """CQRS read-side query port for sync-run workflow correlation lookups."""
 
     async def get_correlation_id_by_workflow_id(self, temporal_workflow_id: str) -> str | None: ...
 
     async def get_run_by_workflow_id(self, temporal_workflow_id: str) -> SyncRun | None: ...
+
+    async def list_runs_by_workflow_ids(
+        self, temporal_workflow_ids: Sequence[str]
+    ) -> Mapping[str, SyncRun]: ...
 
     async def get_run_by_trace_id(self, trace_id: str) -> SyncRun | None: ...
 

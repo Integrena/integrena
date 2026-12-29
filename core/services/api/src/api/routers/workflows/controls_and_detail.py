@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import replace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
@@ -18,8 +17,10 @@ from api.application.workflows import (
     GetWorkflowDetailUseCase,
     TerminateWorkflowCommand,
     TerminateWorkflowUseCase,
+    format_pipeline_records_summary,
+    resolve_workflow_pipeline_summary,
 )
-from api.ports import AuthenticatedOperator, PiiVisibilityMode, resolve_module_catalog
+from api.ports import AuthenticatedOperator, resolve_module_catalog
 from api.routers.workflows._shared import (
     RESERVED_SCHEDULE_POST_SUFFIXES,
     RESERVED_WORKFLOW_POST_SUFFIXES,
@@ -33,6 +34,8 @@ from api.routers.workflows._shared import (
     needs_sync_lookup_for_workflows,
     raise_method_not_allowed,
     require_workflow_ops,
+    resolve_workflow_pipeline_visibility,
+    serialize_pipeline_summary,
     serialize_workflow_traces,
     sync_workflow_types,
 )
@@ -44,17 +47,16 @@ from api.routers.workflows._trace_detail import (
     resolve_direct_run_detail,
 )
 from api.runtime import get_api_runtime, require_ops_store
-from audit import OperatorAuditEntry, PlatformAuditAction
 from authz import PlatformCapability
 from http_api import (
     RequireCapability,
     WorkflowPipelineContext,
     raise_http_for_domain_error,
-    resolve_resource_pii_visibility_mode,
     serialize_delivery_lineage,
     serialize_raw_event_lineage,
 )
 from seedwork import NotFoundError
+from temporal import WorkflowPipelineStages
 
 router = APIRouter(prefix="/api/v1/workflows", tags=["workflows"])
 
@@ -79,7 +81,7 @@ async def cancel_workflow(
         raise_http_for_domain_error(
             NotFoundError(
                 code="ROUTE_NOT_FOUND",
-                message="Schedule control endpoints use /api/v1/workflows/schedules/{schedule_id}/{pause|unpause|trigger}.",
+                message="Use /api/v1/workflows/schedules/{schedule_id}/{pause|unpause|trigger}.",
             )
         )
     runtime = get_api_runtime(request)
@@ -89,19 +91,14 @@ async def cancel_workflow(
     )
     res = await use_case.execute(
         CancelWorkflowCommand(
-            workflow_id=workflow_id,
-            reason=body.reason,
-            run_id=body.run_id,
-            operator=operator,
+            workflow_id=workflow_id, reason=body.reason, run_id=body.run_id, operator=operator
         )
     )
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     out = res.unwrap()
     return WorkflowActionResponse(
-        status=out.status.value,
-        resource_id=out.resource_id,
-        audit_log_id=out.audit_log_id,
+        status=out.status.value, resource_id=out.resource_id, audit_log_id=out.audit_log_id
     )
 
 
@@ -181,23 +178,27 @@ async def get_workflow_detail(
     if any(stripped.endswith(suffix) for suffix in RESERVED_WORKFLOW_POST_SUFFIXES):
         raise_method_not_allowed("Workflow control endpoints require HTTP POST.")
     runtime = get_api_runtime(request)
-    # 1. Primary read: resolve permanent Trace & Pipeline context from PostgreSQL ledger.
-    pipeline_ctx: WorkflowPipelineContext | None = (
-        await GetWorkflowPipelineContextUseCase(
+    ctx_use_case = (
+        GetWorkflowPipelineContextUseCase(
             platform_ops_store=runtime.platform_ops_store,
             enricher=runtime.module_extensions.workflow_pipeline_enricher,
-        ).execute(
-            GetWorkflowPipelineContextQuery(
-                workflow_id=workflow_id,
-                workflow_type=TRACE_PRIMARY_WORKFLOW_TYPE,
-            )
         )
         if runtime.platform_ops_store is not None
         else None
     )
 
-    # 2. Direct PostgreSQL SyncRun / Trace runs (STREAM_DIRECT) bypass Temporal completely.
+    pipeline_ctx: WorkflowPipelineContext | None = None
+    # 1. Direct PostgreSQL SyncRun / Trace runs (STREAM_DIRECT) bypass Temporal completely.
     if is_direct_run_identifier(stripped):
+        pipeline_ctx = (
+            await ctx_use_case.execute(
+                GetWorkflowPipelineContextQuery(
+                    workflow_id=workflow_id, workflow_type=TRACE_PRIMARY_WORKFLOW_TYPE
+                )
+            )
+            if ctx_use_case is not None
+            else None
+        )
         direct_detail = await resolve_direct_run_detail(
             workflow_id=stripped, sync_run_repo=runtime.sync_run_repo, pipeline_ctx=pipeline_ctx
         )
@@ -211,6 +212,12 @@ async def get_workflow_detail(
         res = await use_case.execute(GetWorkflowDetailQuery(workflow_id=workflow_id, run_id=run_id))
         if res.is_err:
             err = res.unwrap_err()
+            if isinstance(err, NotFoundError) and ctx_use_case is not None:
+                pipeline_ctx = await ctx_use_case.execute(
+                    GetWorkflowPipelineContextQuery(
+                        workflow_id=workflow_id, workflow_type=TRACE_PRIMARY_WORKFLOW_TYPE
+                    )
+                )
             if (
                 not isinstance(err, NotFoundError)
                 or pipeline_ctx is None
@@ -220,22 +227,13 @@ async def get_workflow_detail(
             detail = build_trace_primary_detail(workflow_id=workflow_id, ctx=pipeline_ctx)
         else:
             detail = res.unwrap()
-            enricher = runtime.module_extensions.workflow_pipeline_enricher
-            if (
-                pipeline_ctx is not None
-                and enricher is not None
-                and not pipeline_ctx.batch_records
-                and detail.summary.workflow_type
-            ):
-                extracted = enricher.extract_batch_records(
-                    deliveries=pipeline_ctx.deliveries,
-                    raw_event=pipeline_ctx.raw_event,
-                    workflow_type=detail.summary.workflow_type,
-                )
-                if extracted:
-                    pipeline_ctx = replace(
-                        pipeline_ctx, batch_records=extracted, batch_records_total=len(extracted)
+            if ctx_use_case is not None:
+                pipeline_ctx = await ctx_use_case.execute(
+                    GetWorkflowPipelineContextQuery(
+                        workflow_id=workflow_id,
+                        workflow_type=detail.summary.workflow_type or TRACE_PRIMARY_WORKFLOW_TYPE,
                     )
+                )
 
     summary = detail.summary
     bundle = resolve_module_catalog(runtime)
@@ -248,33 +246,25 @@ async def get_workflow_detail(
         ),
     )
     pres = resolver.resolve_run(summary)
-    # Fail CLOSED by default: only allowlisted non-PII workflows expose payloads
-    # without PII_VIEWER + audit-first PII_RECORD_VIEW.
-    pipeline_visibility = PiiVisibilityMode.MASKED
-    if summary.workflow_type in bundle.non_pii_workflow_types:
-        pipeline_visibility = PiiVisibilityMode.UNMASKED
-    elif runtime.platform_ops_store is not None:
-        pii_mode = await resolve_resource_pii_visibility_mode(
-            request,
-            operator=operator,
-            resource_type=f"workflow:{summary.workflow_type}",
-            resource_id=summary.workflow_id,
-        )
-        if pii_mode is PiiVisibilityMode.UNMASKED:
-            audit_res = await runtime.platform_ops_store.append_audit_log(
-                OperatorAuditEntry.create(
-                    actor_subject=operator.subject,
-                    action=PlatformAuditAction.PII_RECORD_VIEW.value,
-                    resource_type=f"workflow:{summary.workflow_type}",
-                    resource_id=summary.workflow_id,
-                    reason="Viewed unmasked pipeline payload on workflow detail",
-                    metadata=operator.audit_context_metadata(),
-                )
-            )
-            if audit_res.is_err:
-                raise_http_for_domain_error(audit_res.unwrap_err())
-            pipeline_visibility = PiiVisibilityMode.UNMASKED
+    pipeline_visibility = await resolve_workflow_pipeline_visibility(
+        request,
+        runtime=runtime,
+        bundle=bundle,
+        operator=operator,
+        summary=summary,
+    )
 
+    catalog_entry = bundle.workflow_catalog_by_type.get(summary.workflow_type)
+    stages_shape = (
+        catalog_entry.pipeline_stages
+        if catalog_entry is not None
+        else WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND
+    )
+    resolved_summary = resolve_workflow_pipeline_summary(
+        stages_shape=stages_shape,
+        wf_status=summary.status,
+        ctx=pipeline_ctx,
+    )
     return WorkflowDetailResponse(
         summary=WorkflowSummaryResponse(
             workflow_id=summary.workflow_id,
@@ -290,6 +280,7 @@ async def get_workflow_detail(
             close_time_utc=summary.close_time_utc,
             execution_duration_ms=summary.execution_duration_ms,
             history_length=summary.history_length,
+            records_summary=format_pipeline_records_summary(resolved_summary),
         ),
         steps=[
             WorkflowTimelineStepResponse(
@@ -343,4 +334,5 @@ async def get_workflow_detail(
             else 0
         ),
         traces=(serialize_workflow_traces(pipeline_ctx.traces) if pipeline_ctx is not None else []),
+        pipeline_summary=serialize_pipeline_summary(resolved_summary),
     )

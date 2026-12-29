@@ -1,28 +1,103 @@
-"""Energy WorkflowPipelineEnricherPort resolving DeviceCommandBatch and outage batch records."""
+"""Open-Closed Energy WorkflowPipelineEnricherPort registry covering all Energy workflows."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
+from types import MappingProxyType
 
-from audit import RawEventAudit, SqlAlchemyRawEventAuditRepository
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from audit import RawEventAudit
 from database import SessionProviderPort
-from delivery_ledger import DeliveryLedgerEntry, SqlAlchemyDeliveryLedgerRepository
-from energy.data.repositories import SqlAlchemyOpsReadRepository
-from energy.domain.models import (
-    DeviceCommandBatch,
-    EnergyEntity,
-    MeterEventStatus,
+from delivery_ledger import DeliveryLedgerEntry
+from energy.data.read_models._enricher_bulk_extract import enrich_bulk_extract_workflow
+from energy.data.read_models._enricher_commands_outages import (
+    enrich_outage_escalation_workflow,
+    enrich_remote_disconnect_workflow,
 )
+from energy.data.read_models._enricher_erp_sync import enrich_outbound_entity_sync_workflow
+from energy.data.read_models._enricher_profile_read import enrich_profile_read_workflow
+from energy.domain.catalog import EnergyWorkflowType
+from energy.domain.models import EnergyEntity, MeterEventStatus
 from runtime.read_model_contracts import (
     MAX_WORKFLOW_BATCH_RECORDS,
     WorkflowPipelineBatchRecord,
     WorkflowPipelineContext,
     WorkflowPipelineEnricherPort,
-    WorkflowRecordDeliveryStatus,
     extract_workflow_correlation_id,
 )
 
 _OUTAGE_WORKFLOW_TOKEN = "Outage"
+_PROFILE_READ_WF_PREFIX = "profile-read:"
+
+type _TypedWorkflowEnricherFn = Callable[
+    [AsyncSession, str, str, str],
+    Awaitable[WorkflowPipelineContext | None],
+]
+
+
+async def _handle_profile_read(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_profile_read_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_bulk_extract(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_bulk_extract_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_remote_disconnect(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_remote_disconnect_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_outage_escalation(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_outage_escalation_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_erp_sync(
+    session: AsyncSession, workflow_id: str, wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_outbound_entity_sync_workflow(
+        session=session,
+        workflow_id=workflow_id,
+        workflow_type=wf_type,
+        fallback_corr_id=fallback_corr,
+    )
+
+
+ENERGY_WORKFLOW_ENRICHER_REGISTRY: Mapping[str, _TypedWorkflowEnricherFn] = MappingProxyType(
+    {
+        EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.INSTANTANEOUS_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DAILY_LOAD_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DAILY_LOAD_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DELTA_LOAD_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DELTA_LOAD_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.BILLING_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.BILLING_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.MDM_HES_EXTRACT.value: _handle_bulk_extract,
+        EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value: _handle_bulk_extract,
+        EnergyWorkflowType.REMOTE_DISCONNECT_BATCH.value: _handle_remote_disconnect,
+        EnergyWorkflowType.OUTAGE_ESCALATION_SWEEP.value: _handle_outage_escalation,
+        EnergyWorkflowType.METER_ASSET_SYNC.value: _handle_erp_sync,
+        EnergyWorkflowType.SERVICE_ORDER_SYNC.value: _handle_erp_sync,
+        EnergyWorkflowType.WORK_ORDER_SYNC.value: _handle_erp_sync,
+    }
+)
 
 
 def extract_workflow_batch_records(
@@ -101,97 +176,8 @@ def extract_workflow_batch_records(
     return tuple(records)
 
 
-async def _build_device_command_batch_context(
-    *,
-    ops_repo: SqlAlchemyOpsReadRepository,
-    delivery_repo: SqlAlchemyDeliveryLedgerRepository,
-    raw_repo: SqlAlchemyRawEventAuditRepository,
-    cmd_batch: DeviceCommandBatch,
-    clean_wf: str,
-    fallback_corr_id: str,
-) -> WorkflowPipelineContext:
-    raw_event = (
-        await raw_repo.get_by_id(cmd_batch.raw_event_id)
-        if cmd_batch.raw_event_id
-        else (
-            await raw_repo.get_by_trace_id(cmd_batch.trace_id)
-            if cmd_batch.trace_id
-            else await raw_repo.get_by_correlation_id(fallback_corr_id)
-        )
-    )
-    query_keys = [cmd_batch.id, clean_wf]
-    if cmd_batch.trace_id:
-        query_keys.append(cmd_batch.trace_id)
-    if raw_event is not None and raw_event.trace_id:
-        query_keys.append(raw_event.trace_id)
-    if raw_event is not None and raw_event.correlation_id:
-        query_keys.append(raw_event.correlation_id)
-    candidate_deliveries = await delivery_repo.find_matching_queries(tuple(query_keys), limit=100)
-    deliveries = tuple(
-        d
-        for d in candidate_deliveries
-        if d.entity_type == EnergyEntity.DEVICE_COMMAND_BATCH and d.entity_id == cmd_batch.id
-    )
-    commands = await ops_repo.list_device_commands_by_batch(
-        cmd_batch.id,
-        limit=MAX_WORKFLOW_BATCH_RECORDS,
-    )
-    dlv_status_by_id: dict[str, str] = {d.id: d.status.value for d in deliveries}
-    missing_dlv_ids = [
-        cmd.hes_delivery_ledger_id
-        for cmd in commands
-        if cmd.hes_delivery_ledger_id is not None
-        and cmd.hes_delivery_ledger_id not in dlv_status_by_id
-    ]
-    if missing_dlv_ids:
-        for dlv in await delivery_repo.get_by_ids(missing_dlv_ids):
-            dlv_status_by_id[dlv.id] = dlv.status.value
-    cmd_records = tuple(
-        WorkflowPipelineBatchRecord(
-            entity_key=EnergyEntity.DEVICE_COMMAND.explorer_key,
-            record_id=cmd.id,
-            display_key=cmd.meter_serial,
-            secondary_key=cmd.meter_serial,
-            summary=(
-                cmd.outcome_detail
-                or (cmd.outcome_reason_code.value if cmd.outcome_reason_code else None)
-            ),
-            status=cmd.status.value,
-            delivery_status=(
-                dlv_status_by_id.get(
-                    cmd.hes_delivery_ledger_id, WorkflowRecordDeliveryStatus.UNKNOWN.value
-                )
-                if cmd.hes_delivery_ledger_id is not None
-                else (
-                    WorkflowRecordDeliveryStatus.SKIPPED.value
-                    if cmd.is_terminal
-                    else WorkflowRecordDeliveryStatus.PENDING.value
-                )
-            ),
-        )
-        for cmd in commands
-    )
-    effective_trace = (
-        cmd_batch.trace_id
-        or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
-        or next((d.trace_id for d in deliveries if d.trace_id), None)
-    )
-    effective_corr = (
-        raw_event.correlation_id
-        if raw_event is not None and raw_event.correlation_id
-        else fallback_corr_id
-    )
-    return WorkflowPipelineContext(
-        trace_id=effective_trace,
-        correlation_id=effective_corr,
-        raw_event=raw_event,
-        deliveries=deliveries,
-        batch_records=cmd_records,
-    )
-
-
 class EnergyWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
-    """Enriches workflow detail with Energy DeviceCommandBatch context and outage batch records."""
+    """OCP workflow pipeline enricher dispatching via ENERGY_WORKFLOW_ENRICHER_REGISTRY."""
 
     def __init__(self, *, db_provider: SessionProviderPort | None = None) -> None:
         self._db_provider = db_provider
@@ -203,7 +189,6 @@ class EnergyWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
         workflow_type: str,
         correlation_id: str | None,
     ) -> WorkflowPipelineContext | None:
-        _ = workflow_type
         clean_wf = workflow_id.strip()
         if not clean_wf or self._db_provider is None:
             return None
@@ -212,84 +197,25 @@ class EnergyWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
             if correlation_id and correlation_id.strip()
             else extract_workflow_correlation_id(clean_wf)
         )
+        handler = ENERGY_WORKFLOW_ENRICHER_REGISTRY.get(workflow_type.strip())
         async with self._db_provider.read_only_snapshot_session() as session:
-            ops_repo = SqlAlchemyOpsReadRepository(session)
-            delivery_repo = SqlAlchemyDeliveryLedgerRepository(session)
-            raw_repo = SqlAlchemyRawEventAuditRepository(session)
-            cmd_batch = await ops_repo.get_device_command_batch_by_workflow_id(clean_wf)
-            if cmd_batch is not None:
-                return await _build_device_command_batch_context(
-                    ops_repo=ops_repo,
-                    delivery_repo=delivery_repo,
-                    raw_repo=raw_repo,
-                    cmd_batch=cmd_batch,
-                    clean_wf=clean_wf,
-                    fallback_corr_id=fallback_corr,
+            if handler is not None:
+                return await handler(session, clean_wf, workflow_type.strip(), fallback_corr)
+            if clean_wf.startswith(_PROFILE_READ_WF_PREFIX):
+                return await enrich_profile_read_workflow(
+                    session=session, workflow_id=clean_wf, fallback_corr_id=fallback_corr
                 )
-            matched_events = tuple(
-                ev
-                for ev in await ops_repo.find_meter_events_matching(
-                    clean_wf, limit=MAX_WORKFLOW_BATCH_RECORDS
-                )
-                if ev.escalation_group_workflow_id == clean_wf
+            cmd_ctx = await enrich_remote_disconnect_workflow(
+                session=session, workflow_id=clean_wf, fallback_corr_id=fallback_corr
             )
-            if not matched_events:
-                return None
-            event_trace_id = next(
-                (ev.trace_id for ev in matched_events if ev.trace_id and ev.trace_id.strip()),
-                None,
+            if cmd_ctx is not None:
+                return cmd_ctx
+            extract_ctx = await enrich_bulk_extract_workflow(
+                session=session, workflow_id=clean_wf, fallback_corr_id=fallback_corr
             )
-            raw_event = (
-                await raw_repo.get_by_trace_id(event_trace_id)
-                if event_trace_id
-                else await raw_repo.get_by_trace_id(clean_wf)
-            )
-            if raw_event is None:
-                raw_event = await raw_repo.get_by_correlation_id(clean_wf)
-            query_keys: list[str] = [clean_wf]
-            if event_trace_id and event_trace_id != clean_wf:
-                query_keys.append(event_trace_id)
-            if fallback_corr and fallback_corr != clean_wf:
-                query_keys.append(fallback_corr)
-            if raw_event is not None and raw_event.trace_id:
-                query_keys.append(raw_event.trace_id)
-            deliveries = tuple(
-                await delivery_repo.find_matching_queries(tuple(query_keys), limit=50)
-            )
-            dlv_status = deliveries[0].status.value if deliveries else None
-            ev_records = tuple(
-                WorkflowPipelineBatchRecord(
-                    entity_key=EnergyEntity.METER_EVENT.explorer_key,
-                    record_id=ev.id,
-                    display_key=ev.external_event_id,
-                    secondary_key=ev.meter_serial,
-                    summary=" · ".join(
-                        p
-                        for p in (
-                            ev.severity.value,
-                            ev.feeder_id or "",
-                            ev.transformer_id or "",
-                        )
-                        if p
-                    )
-                    or None,
-                    status=ev.status.value,
-                    delivery_status=dlv_status,
-                )
-                for ev in matched_events
-            )
-            resolved_trace = (
-                event_trace_id
-                or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
-                or next((d.trace_id for d in deliveries if d.trace_id), None)
-            )
-            return WorkflowPipelineContext(
-                trace_id=resolved_trace,
-                correlation_id=clean_wf,
-                raw_event=raw_event,
-                deliveries=deliveries,
-                batch_records=ev_records,
-            )
+            if extract_ctx is not None:
+                return extract_ctx
+            return None
 
     def extract_batch_records(
         self,
@@ -306,6 +232,7 @@ class EnergyWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
 
 
 __all__ = [
+    "ENERGY_WORKFLOW_ENRICHER_REGISTRY",
     "EnergyWorkflowPipelineEnricher",
     "extract_workflow_batch_records",
 ]

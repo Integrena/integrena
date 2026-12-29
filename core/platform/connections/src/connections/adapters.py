@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime
 
 import structlog
@@ -616,6 +616,25 @@ class SqlAlchemySyncRunRepository(SyncRunRepositoryPort, SyncRunQueryPort):
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if row is None else sync_run_to_domain(row)
 
+    async def list_runs_by_workflow_ids(
+        self, temporal_workflow_ids: Sequence[str]
+    ) -> Mapping[str, SyncRun]:
+        cleaned = tuple({wf_id.strip() for wf_id in temporal_workflow_ids if wf_id.strip()})
+        if not cleaned:
+            return {}
+        stmt = (
+            select(SyncRunRecord)
+            .where(SyncRunRecord.temporal_workflow_id.in_(cleaned))
+            .order_by(desc(SyncRunRecord.started_at_utc), desc(SyncRunRecord.id))
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        result: dict[str, SyncRun] = {}
+        for row in rows:
+            wf_id = row.temporal_workflow_id
+            if wf_id and wf_id not in result:
+                result[wf_id] = sync_run_to_domain(row)
+        return result
+
     async def get_run_by_trace_id(self, trace_id: str) -> SyncRun | None:
         clean = trace_id.strip()
         if not clean:
@@ -960,6 +979,16 @@ class DatabaseProviderSyncRunRepository(SyncRunRepositoryPort, SyncRunQueryPort)
         return await run_db_read(
             self._db,
             lambda s: SqlAlchemySyncRunRepository(s).get_run_by_workflow_id(temporal_workflow_id),
+        )
+
+    async def list_runs_by_workflow_ids(
+        self, temporal_workflow_ids: Sequence[str]
+    ) -> Mapping[str, SyncRun]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemySyncRunRepository(s).list_runs_by_workflow_ids(
+                temporal_workflow_ids
+            ),
         )
 
     async def get_run_by_trace_id(self, trace_id: str) -> SyncRun | None:

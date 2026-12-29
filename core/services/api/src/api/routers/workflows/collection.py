@@ -10,6 +10,7 @@ from api.application.workflows import (
     ListWorkflowCatalogUseCase,
     ListWorkflowsQuery,
     ListWorkflowsUseCase,
+    format_sync_run_records_summary,
     workflow_types_for_tag,
 )
 from api.ports import AuthenticatedOperator, resolve_module_catalog
@@ -25,8 +26,8 @@ from api.routers.workflows._shared import (
 )
 from api.runtime import get_api_runtime
 from authz import PlatformCapability
-from connections import ConnectionEntityConfig, ConnectionSpec
-from http_api import RequireCapability, raise_http_for_domain_error
+from connections import ConnectionEntityConfig, ConnectionSpec, SyncRun, SyncRunQueryPort
+from http_api import RequireCapability, raise_http_for_domain_error, strip_tenant_workflow_prefix
 from temporal import WorkflowEntityFilterDto, WorkflowExecutionStatus
 
 router = APIRouter(prefix="/api/v1/workflows", tags=["workflows"])
@@ -154,6 +155,20 @@ async def list_workflows(
         ),
     )
 
+    sync_runs_by_wf: dict[str, SyncRun] = {}
+    if isinstance(runtime.sync_run_repo, SyncRunQueryPort) and raw_items:
+        lookup_ids: list[str] = []
+        for item in raw_items:
+            if item.workflow_type in sync_types:
+                lookup_ids.append(item.workflow_id)
+                stripped_id = strip_tenant_workflow_prefix(item.workflow_id)
+                if stripped_id != item.workflow_id:
+                    lookup_ids.append(stripped_id)
+        if lookup_ids:
+            sync_runs_by_wf = dict(
+                await runtime.sync_run_repo.list_runs_by_workflow_ids(lookup_ids)
+            )
+
     enriched: list[WorkflowSummaryResponse] = []
     for item in raw_items:
         pres = resolver.resolve_run(item)
@@ -161,6 +176,9 @@ async def list_workflows(
             t.strip().lower() == normalized_tag for t in pres.tags
         ):
             continue
+        matched_run = sync_runs_by_wf.get(item.workflow_id) or sync_runs_by_wf.get(
+            strip_tenant_workflow_prefix(item.workflow_id)
+        )
         enriched.append(
             WorkflowSummaryResponse(
                 workflow_id=item.workflow_id,
@@ -176,6 +194,11 @@ async def list_workflows(
                 close_time_utc=item.close_time_utc,
                 execution_duration_ms=item.execution_duration_ms,
                 history_length=item.history_length,
+                records_summary=(
+                    format_sync_run_records_summary(matched_run)
+                    if matched_run is not None
+                    else None
+                ),
             )
         )
     return WorkflowListResponse(

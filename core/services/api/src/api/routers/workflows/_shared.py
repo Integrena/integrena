@@ -7,16 +7,25 @@ from datetime import datetime
 from typing import NoReturn
 
 import structlog
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 
 from api.application.workflows import WorkflowPresentationResolver
-from api.ports import ApiRuntime, WorkflowOperationsPort, resolve_module_catalog
+from api.ports import (
+    ApiRuntime,
+    AuthenticatedOperator,
+    PiiVisibilityMode,
+    WorkflowOperationsPort,
+    resolve_module_catalog,
+)
+from audit import OperatorAuditEntry, PlatformAuditAction
 from connections import SYNC_SCHEDULE_ID_PREFIX, SYNC_WORKFLOW_ID_PREFIX
 from http_api import (
     RecordLineageDeliveryResponse,
     RecordRawEventLineageResponse,
+    WorkflowRunPipelineSummaryDto,
     raise_http_for_domain_error,
+    resolve_resource_pii_visibility_mode,
     strip_tenant_workflow_prefix,
 )
 from runtime.catalog import ApiModuleCatalog
@@ -72,6 +81,7 @@ class WorkflowSummaryResponse(BaseModel):
     close_time_utc: datetime | None
     execution_duration_ms: int | None
     history_length: int
+    records_summary: str | None = None
 
 
 class WorkflowListResponse(BaseModel):
@@ -157,6 +167,49 @@ def serialize_workflow_traces(
     ]
 
 
+class WorkflowStageSummaryResponse(BaseModel):
+    stage_id: str
+    label: str
+    outcome: str
+    headline: str
+    detail: str | None = None
+    record_count: int = 0
+
+
+class WorkflowRunPipelineSummaryResponse(BaseModel):
+    stages_shape: str
+    headline: str
+    records_fetched: int = 0
+    records_processed: int = 0
+    records_quarantined: int = 0
+    records_delivered: int = 0
+    stages: list[WorkflowStageSummaryResponse] = Field(default_factory=list)
+
+
+def serialize_pipeline_summary(
+    summary: WorkflowRunPipelineSummaryDto,
+) -> WorkflowRunPipelineSummaryResponse:
+    return WorkflowRunPipelineSummaryResponse(
+        stages_shape=summary.stages_shape.value,
+        headline=summary.headline,
+        records_fetched=summary.records_fetched,
+        records_processed=summary.records_processed,
+        records_quarantined=summary.records_quarantined,
+        records_delivered=summary.records_delivered,
+        stages=[
+            WorkflowStageSummaryResponse(
+                stage_id=s.stage_id,
+                label=s.label,
+                outcome=s.outcome.value,
+                headline=s.headline,
+                detail=s.detail,
+                record_count=s.record_count,
+            )
+            for s in summary.stages
+        ],
+    )
+
+
 class WorkflowDetailResponse(BaseModel):
     summary: WorkflowSummaryResponse
     steps: list[WorkflowTimelineStepResponse]
@@ -170,6 +223,7 @@ class WorkflowDetailResponse(BaseModel):
     batch_records: list[WorkflowBatchRecordResponse] = Field(default_factory=list)
     batch_records_total: int = 0
     traces: list[WorkflowTraceLineageResponse] = Field(default_factory=list)
+    pipeline_summary: WorkflowRunPipelineSummaryResponse | None = None
 
 
 class ScheduleSummaryResponse(BaseModel):
@@ -256,3 +310,39 @@ def needs_sync_lookup_for_schedules(
         or item.workflow_type in sync_workflow_types_set
         for item in items
     )
+
+
+async def resolve_workflow_pipeline_visibility(
+    request: Request,
+    *,
+    runtime: ApiRuntime,
+    bundle: ApiModuleCatalog,
+    operator: AuthenticatedOperator,
+    summary: WorkflowExecutionSummary,
+) -> PiiVisibilityMode:
+    """Fail closed by default unless non-PII allowlisted or audited PII_RECORD_VIEW."""
+    if summary.workflow_type in bundle.non_pii_workflow_types:
+        return PiiVisibilityMode.UNMASKED
+    if runtime.platform_ops_store is None:
+        return PiiVisibilityMode.MASKED
+    pii_mode = await resolve_resource_pii_visibility_mode(
+        request,
+        operator=operator,
+        resource_type=f"workflow:{summary.workflow_type}",
+        resource_id=summary.workflow_id,
+    )
+    if pii_mode is not PiiVisibilityMode.UNMASKED:
+        return PiiVisibilityMode.MASKED
+    audit_res = await runtime.platform_ops_store.append_audit_log(
+        OperatorAuditEntry.create(
+            actor_subject=operator.subject,
+            action=PlatformAuditAction.PII_RECORD_VIEW.value,
+            resource_type=f"workflow:{summary.workflow_type}",
+            resource_id=summary.workflow_id,
+            reason="Viewed unmasked pipeline payload on workflow detail",
+            metadata=operator.audit_context_metadata(),
+        )
+    )
+    if audit_res.is_err:
+        raise_http_for_domain_error(audit_res.unwrap_err())
+    return PiiVisibilityMode.UNMASKED

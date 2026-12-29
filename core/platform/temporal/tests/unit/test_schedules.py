@@ -6,7 +6,13 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 
 import pytest
-from temporalio.client import Schedule, ScheduleOverlapPolicy, ScheduleUpdate, ScheduleUpdateInput
+from temporalio.client import (
+    Schedule,
+    ScheduleAlreadyRunningError,
+    ScheduleOverlapPolicy,
+    ScheduleUpdate,
+    ScheduleUpdateInput,
+)
 from temporalio.service import RPCError, RPCStatusCode
 
 from temporal.contracts import WorkflowTaskQueue, egress_task_queue
@@ -225,3 +231,34 @@ def test_egress_task_queue_normalizes_valid_connection_slugs() -> None:
 def test_egress_task_queue_rejects_invalid_connection_slug(bad_slug: str) -> None:
     with pytest.raises(ValueError, match="connection_slug"):
         egress_task_queue(bad_slug)
+
+
+class _AlreadyRunningScheduleClient:
+    def __init__(self) -> None:
+        self.handle = _FakeScheduleHandle()
+
+    async def create_schedule(self, id: str, schedule: Schedule) -> _FakeScheduleHandle:
+        _ = (id, schedule)
+        raise ScheduleAlreadyRunningError()
+
+    def get_schedule_handle(self, id: str) -> _FakeScheduleHandle:
+        _ = id
+        return self.handle
+
+
+@pytest.mark.unit
+async def test_upsert_schedule_updates_when_sdk_raises_schedule_already_running() -> None:
+    mgr = TemporalScheduleManager()
+    client = _AlreadyRunningScheduleClient()
+    res = await mgr.upsert_schedule(
+        client,
+        schedule_id="sync-sched-existing",
+        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_id_prefix="sync:c1:e1",
+        workflow_arg={"connection_id": "c1"},
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
+        schedule_interval="15m",
+    )
+    assert res.is_ok
+    assert res.unwrap() == "sync-sched-existing"
+    assert client.handle.updated is True

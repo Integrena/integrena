@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
+import urllib.parse
 
 from gridtwin.certification.client import (
     SAP_CONNECTION_SLUG,
@@ -12,6 +13,10 @@ from gridtwin.certification.client import (
     SAP_WEBHOOK_SLUG,
     LiveCellClient,
     OperatorRole,
+)
+from gridtwin.certification.exhaustive_bootstrap import (
+    ensure_scheduled_entity,
+    trigger_and_wait_scheduled_sync,
 )
 from gridtwin.certification.models import FlowCategory, SlaCheckResult
 
@@ -83,12 +88,12 @@ async def check_security_negative_matrix(cell: LiveCellClient) -> SlaCheckResult
             f"op_bulk_exec={op_bulk_exec}, bad_hmac={bad_hmac}, bad_window={inverted_window}"
         ),
         metrics={
-            "unauth_status": unauth,
-            "viewer_audit_status": viewer_audit,
-            "admin_audit_status": admin_audit,
-            "operator_bulk_execute_status": op_bulk_exec,
-            "bad_hmac_status": bad_hmac,
-            "inverted_window_status": inverted_window,
+            "unauth": unauth,
+            "viewer_audit": viewer_audit,
+            "admin_audit": admin_audit,
+            "op_bulk": op_bulk_exec,
+            "bad_hmac": bad_hmac,
+            "bad_window": inverted_window,
         },
     )
 
@@ -121,84 +126,102 @@ async def check_flow1_master_sync(cell: LiveCellClient) -> SlaCheckResult:
     detail_resp = await cell.http.get(f"{api}/api/v1/connections/{conn_id}", headers=hdr)
     detail_resp.raise_for_status()
     entities = detail_resp.json().get("entities", [])
+    enabled = [e for e in entities if e.get("is_enabled")]
     target_ent = next(
-        (e for e in entities if e.get("sync_mode") != "WEBHOOK" and e.get("is_enabled")),
-        None,
-    )
+        (e for e in enabled if e.get("source_entity_name") == "ServiceOrders"), None
+    ) or next((e for e in enabled if e.get("sync_mode") != "WEBHOOK"), None)
     if target_ent is None:
         return SlaCheckResult(
             check_id="FLOW-01",
-            name="Flow #1 Master Sync Workflow & FK Integrity",
+            name="Flow #1 Scheduled Master Sync & FK Integrity",
             category=FlowCategory.SYNC_BATCH,
             passed=False,
             actual_ms=(time.perf_counter() - t0) * 1000.0,
             sla_ms=30_000.0,
-            summary="No enabled SCHEDULED/MANUAL entity found on gridtwin-sap-isu.",
+            summary="No enabled entity found on gridtwin-sap-isu.",
         )
 
     ent_id = str(target_ent["id"])
-    trig = await cell.http.post(
-        f"{api}/api/v1/connections/{conn_id}/entities/{ent_id}/sync",
-        headers=hdr,
+    schedule_id = await ensure_scheduled_entity(
+        cell, conn_id=conn_id, entities=entities, target_ent=target_ent, hdr=hdr
     )
-    wf_status = "TRIGGER_FAILED"
-    records_synced = 0
-    if trig.status_code == 202:
-        sync_run_id = str(trig.json().get("id", ""))
-        for _ in range(60):
-            row = await cell.fetch_first_row(
-                "SELECT status, records_synced FROM sync_runs WHERE id = :id",
-                {"id": sync_run_id},
-            )
-            if row is not None and str(row["status"]) in {
-                "COMPLETED",
-                "PARTIAL",
-                "FAILED",
-                "CANCELED",
-            }:
-                wf_status = str(row["status"])
-                records_synced = int(str(row["records_synced"]))
-                break
-            await asyncio.sleep(0.5)
+    gt_token = cell.config.gridtwin_admin_token.strip()
+    gt_hdr = {"Authorization": f"Bearer {gt_token}"} if gt_token else {}
+    await cell.http.post(
+        f"{cell.config.gridtwin_base_url}/twin/components/cis_sap_isu/tick",
+        headers=gt_hdr,
+    )
+    (
+        trig_status,
+        wf_status,
+        trigger_type,
+        records_synced,
+        wf_id,
+    ) = await trigger_and_wait_scheduled_sync(
+        cell, ent_id=ent_id, schedule_id=schedule_id or "", hdr=hdr
+    )
+
+    detail_trigger_label, stages_shape, summary_headline = "", "", ""
+    if wf_id:
+        enc_wf = "/".join(urllib.parse.quote(seg, safe="") for seg in wf_id.split("/"))
+        wf_det = await cell.http.get(f"{api}/api/v1/workflows/{enc_wf}", headers=hdr)
+        if wf_det.status_code == 200:
+            body = wf_det.json()
+            detail_trigger_label = str(body.get("summary", {}).get("trigger_label", ""))
+            ps = body.get("pipeline_summary") or {}
+            stages_shape = str(ps.get("stages_shape", ""))
+            summary_headline = str(ps.get("headline", ""))
 
     # Reconciliation: check FK integrity on service_points -> premises by business premise_code
     orphan_sp = await cell.fetch_scalar_int(
-        """
-        SELECT count(*) FROM service_points sp
-        LEFT JOIN premises p ON p.premise_code = sp.premise_code
-        WHERE sp.premise_code IS NOT NULL AND p.premise_code IS NULL
-        """
+        "SELECT count(*) FROM service_points sp "
+        "LEFT JOIN premises p ON p.premise_code = sp.premise_code "
+        "WHERE sp.premise_code IS NOT NULL AND p.premise_code IS NULL"
     )
     catalog_t0 = time.perf_counter()
     cat_resp = await cell.http.get(f"{api}/api/v1/workflows/catalog", headers=hdr)
     catalog_ms = (time.perf_counter() - catalog_t0) * 1000.0
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     passed = (
-        trig.status_code == 202
+        trig_status == 202
         and wf_status == "COMPLETED"
+        and trigger_type == "SCHEDULED"
+        and detail_trigger_label == "Scheduled"
+        and stages_shape == "INBOUND_PROCESS"
+        and bool(summary_headline)
         and orphan_sp == 0
         and cat_resp.status_code == 200
         and elapsed_ms <= 30_000.0
     )
     return SlaCheckResult(
         check_id="FLOW-01",
-        name="Flow #1 Master Sync Workflow & FK Integrity",
+        name="Flow #1 Scheduled Master Sync & FK Integrity",
         category=FlowCategory.SYNC_BATCH,
         passed=passed,
         actual_ms=elapsed_ms,
         sla_ms=30_000.0,
         summary=(
-            f"entity={target_ent['source_entity_name']}, status={wf_status}, "
-            f"synced={records_synced}, fk_orphans={orphan_sp}, catalog_read={catalog_ms:.1f}ms"
+            f"entity={target_ent['source_entity_name']}, trigger={trigger_type}/{detail_trigger_label}, "
+            f"shape={stages_shape}, status={wf_status}, synced={records_synced}, "
+            f"fk_orphans={orphan_sp}, catalog_read={catalog_ms:.1f}ms"
         ),
         metrics={
-            "trigger_http": trig.status_code,
+            "trigger_http": trig_status,
+            "trigger_type": trigger_type,
+            "stages_shape": stages_shape,
             "sync_status": wf_status,
             "records_synced": records_synced,
             "fk_orphans": orphan_sp,
             "catalog_read_ms": round(catalog_ms, 2),
         },
     )
+
+
+_NON_SCHEDULED_SYNC_WF_SQL = (
+    "SELECT count(*) FROM workflow_executions_index "
+    "WHERE workflow_type = 'energy.ConnectionEntitySyncWorkflow' "
+    "AND workflow_id NOT LIKE 'sync:%-20%Z'"
+)
 
 
 async def check_flow2_realtime_webhook(
@@ -211,10 +234,7 @@ async def check_flow2_realtime_webhook(
     run_id = int(time.time())
     ts_int = run_id
 
-    wf_before = await cell.fetch_scalar_int(
-        "SELECT count(*) FROM workflow_executions_index "
-        "WHERE workflow_type = 'energy.ConnectionEntitySyncWorkflow'"
-    )
+    wf_before = await cell.fetch_scalar_int(_NON_SCHEDULED_SYNC_WF_SQL)
     quar_before = await cell.fetch_scalar_int(
         "SELECT count(*) FROM raw_event_audit "
         "WHERE source_system = :src AND status = 'QUARANTINED'",
@@ -241,9 +261,8 @@ async def check_flow2_realtime_webhook(
         )
         statuses.append(resp.status_code)
 
-    coros = []
-    for idx in range(unique_count):
-        coros.append(
+    coros = [
+        *(
             _post_one(
                 {
                     "account_number": f"ACC-CERT-{run_id}-{idx:04d}",
@@ -253,9 +272,9 @@ async def check_flow2_realtime_webhook(
                 },
                 f"cert-{run_id}-u-{idx}",
             )
-        )
-    for idx in range(dup_count):
-        coros.append(
+            for idx in range(unique_count)
+        ),
+        *(
             _post_one(
                 {
                     "account_number": f"ACC-CERT-{run_id}-0000",
@@ -265,11 +284,13 @@ async def check_flow2_realtime_webhook(
                 },
                 f"cert-{run_id}-d-{idx}",
             )
-        )
-    for idx in range(malformed_count):
-        coros.append(
+            for idx in range(dup_count)
+        ),
+        *(
             _post_one({"corrupt_cert_payload": f"bad-{run_id}-{idx}"}, f"cert-{run_id}-m-{idx}")
-        )
+            for idx in range(malformed_count)
+        ),
+    ]
 
     t_ing = time.perf_counter()
     await asyncio.gather(*coros)
@@ -292,10 +313,7 @@ async def check_flow2_realtime_webhook(
             break
         await asyncio.sleep(0.25)
 
-    wf_after = await cell.fetch_scalar_int(
-        "SELECT count(*) FROM workflow_executions_index "
-        "WHERE workflow_type = 'energy.ConnectionEntitySyncWorkflow'"
-    )
+    wf_after = await cell.fetch_scalar_int(_NON_SCHEDULED_SYNC_WF_SQL)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     total_sent = unique_count + dup_count + malformed_count
     temporal_spawned = wf_after - wf_before

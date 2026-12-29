@@ -7,15 +7,20 @@ import {
   FormSection,
   StatusBadge,
 } from '@integrena/ui';
-import { ArrowDownLeft } from 'lucide-react';
+import { ArrowDownLeft, CheckCircle2 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
-import type { DataRecordRawEventLineage } from '../../../domain';
+import {
+  type DataRecordRawEventLineage,
+  PipelineStageOutcomeKind,
+  type WorkflowStageSummary,
+} from '../../../domain';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatBytesCompact, mapOpsStatusTone } from '../status-mapping';
 import { PayloadBodyBlock } from './PipelineSharedBlocks';
 
 export interface InboundStageViewProps {
   readonly rawEvent: DataRecordRawEventLineage | null | undefined;
+  readonly stageSummary?: WorkflowStageSummary | null;
   readonly recordFocusId?: string | null;
   readonly recordFocusExternalId?: string | null;
   readonly fallbackSourceSystem?: string | null;
@@ -28,6 +33,7 @@ function isRecordObject(value: unknown): value is Record<string, unknown> {
 
 export function InboundStageView({
   rawEvent,
+  stageSummary,
   recordFocusId,
   recordFocusExternalId,
   fallbackSourceSystem,
@@ -82,28 +88,40 @@ export function InboundStageView({
   }, [rawEvent, recordFocusId, recordFocusExternalId, showFullBatch]);
 
   if (!rawEvent) {
+    const isHealthyStage =
+      stageSummary?.outcome === PipelineStageOutcomeKind.NO_NEW_DATA ||
+      stageSummary?.outcome === PipelineStageOutcomeKind.UNCHANGED_SKIPPED ||
+      stageSummary?.outcome === PipelineStageOutcomeKind.DATA_PROCESSED;
     return (
       <div className="space-y-6">
-        <FormSection title="Inbound Event Overview">
+        <FormSection title="Inbound Overview">
           <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
-            <ArrowDownLeft
-              aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-            />
+            {isHealthyStage ? (
+              <CheckCircle2
+                aria-hidden="true"
+                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+              />
+            ) : (
+              <ArrowDownLeft
+                aria-hidden="true"
+                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+              />
+            )}
             <div className="space-y-1 text-xs text-muted-foreground">
               <p className="font-medium text-foreground">
-                No inline inbound audit payload recorded for this run.
+                {stageSummary?.headline ?? 'No inline inbound audit payload recorded for this run.'}
               </p>
               <p>
-                {fallbackSourceSystem
-                  ? `Received from ${fallbackSourceSystem}${
-                      fallbackReceivedAtUtc
-                        ? ` at ${formatLocalTimestamp(fallbackReceivedAtUtc)}`
-                        : ''
-                    }. `
-                  : ''}
-                New stream batches and API/webhook ingestions persist full inbound request and
-                response JSON in the audit ledger.
+                {stageSummary?.detail ??
+                  `${
+                    fallbackSourceSystem
+                      ? `Received from ${fallbackSourceSystem}${
+                          fallbackReceivedAtUtc
+                            ? ` at ${formatLocalTimestamp(fallbackReceivedAtUtc)}`
+                            : ''
+                        }. `
+                      : ''
+                  }New stream batches and API/webhook ingestions persist full inbound request and response JSON in the audit ledger.`}
               </p>
             </div>
           </div>

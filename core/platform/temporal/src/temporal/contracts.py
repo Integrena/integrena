@@ -68,6 +68,14 @@ class WorkflowTriggerKind(StrEnum):
     EVENT = "EVENT"
 
 
+class WorkflowPipelineStages(StrEnum):
+    """Declarative stage topology shown in the Cockpit Run Pipeline stepper."""
+
+    INBOUND_PROCESS = "INBOUND_PROCESS"
+    INBOUND_PROCESS_OUTBOUND = "INBOUND_PROCESS_OUTBOUND"
+    PROCESS_OUTBOUND = "PROCESS_OUTBOUND"
+
+
 @dataclass(frozen=True)
 class WorkflowEntityFilterDto:
     """Declarative server-side filter scoping a workflow's Data tab for one entity_key."""
@@ -90,6 +98,7 @@ class WorkflowCatalogEntryDto:
     entity_keys: tuple[str, ...] = ()
     entity_filters: tuple[WorkflowEntityFilterDto, ...] = ()
     bulk_view: WorkflowBulkViewKind | None = None
+    pipeline_stages: WorkflowPipelineStages = WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND
     is_system: bool = False
     contains_pii: bool = True
 
@@ -190,10 +199,13 @@ class TemporalTlsConfig:
         dom = _reject_blank_optional(self.domain, field_name="domain")
         if bool(cert) != bool(key):
             raise ValueError("client_cert_path and client_key_path must both be set for mTLS")
-        object.__setattr__(self, "ca_cert_path", ca)
-        object.__setattr__(self, "client_cert_path", cert)
-        object.__setattr__(self, "client_key_path", key)
-        object.__setattr__(self, "domain", dom)
+        for attr, val in (
+            ("ca_cert_path", ca),
+            ("client_cert_path", cert),
+            ("client_key_path", key),
+            ("domain", dom),
+        ):
+            object.__setattr__(self, attr, val)
 
 
 @dataclass(frozen=True)
@@ -206,16 +218,14 @@ class TemporalConnectionConfig:
     identity: str | None = None
 
     def __post_init__(self) -> None:
-        host = self.target_host.strip()
-        ns = self.namespace.strip()
-        if not host:
-            raise ValueError("target_host must be non-empty")
-        if not ns:
-            raise ValueError("namespace must be non-empty")
-        ident = _reject_blank_optional(self.identity, field_name="identity")
+        host, ns = self.target_host.strip(), self.namespace.strip()
+        if not host or not ns:
+            raise ValueError("target_host and namespace must be non-empty")
         object.__setattr__(self, "target_host", host)
         object.__setattr__(self, "namespace", ns)
-        object.__setattr__(self, "identity", ident)
+        object.__setattr__(
+            self, "identity", _reject_blank_optional(self.identity, field_name="identity")
+        )
 
 
 @dataclass(frozen=True)
