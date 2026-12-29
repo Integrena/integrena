@@ -2856,6 +2856,19 @@ depends_on = [
 ]
 
 [[modules]]
+path = "gridtwin.certification"
+depends_on = [
+    "seedwork",
+    "security",
+    "database",
+    "pubsub",
+    "storage",
+    "storage.adapters",
+    "temporal",
+    "gridtwin.benchmarks",
+]
+
+[[modules]]
 path = "gridtwin"
 depends_on = [
     "security",
@@ -2883,4 +2896,5 @@ depends_on = [
     "gridtwin.control",
     "gridtwin.replay_gate",
     "gridtwin.benchmarks",
+    "gridtwin.certification",
 ]

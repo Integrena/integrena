@@ -51,6 +51,17 @@ jobs:
       - name: Audit JavaScript dependencies (high/critical)
         run: pnpm audit --audit-level=high
 
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.11.24"
+          python-version: "3.13"
+
+      - name: Audit Python dependencies (pip-audit)
+        run: |
+          uv export --frozen --all-packages --no-dev --no-hashes --no-emit-workspace --format requirements-txt -o "${RUNNER_TEMP}/integrena-reqs.txt"
+          uv run --with "pip-audit==2.9.0" pip-audit -r "${RUNNER_TEMP}/integrena-reqs.txt" --strict --progress-spinner off
+
   container-image-audit:
     name: Container Image Audit (${{ matrix.image }})
     runs-on: ubuntu-latest

@@ -58,6 +58,8 @@ dev = [
     "lxml-stubs>=0.5.1",
     "pyarrow-stubs>=19.0",
     "sqlalchemy>=2.0.36",
+    "hypothesis>=6.179.0",
+    "schemathesis>=4.36.5",
 ]
 
 [tool.ruff]

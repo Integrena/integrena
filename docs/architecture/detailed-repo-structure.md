@@ -29,15 +29,17 @@ integrena/
 │   ├── actions/                                     # Repo-local composite actions (actionlint, docs-check)
 │   └── workflows/
 │       ├── ci.yml                                   # Unified change-gated CI (Python, Web, Docker+Trivy, Docs, actionlint, secret-scan -> quality-gates)
+│       ├── e2e-certification.yml                    # Nightly full-stack live cell certification (Infra, 6 Flows, Toxiproxy/GridTwin Chaos, Playwright+axe-core)
+│       ├── release-certification.yml                # Pre-release SLA gate (Hypothesis nightly fuzzing, k6 99.9% uptime load/soak, Chaos & All-6-Flow)
 │       ├── release-images.yml                       # 3-stage zero-trust SemVer tag -> Cosign-signed OCI images + SBOM/provenance
-│       └── security-audit.yml                       # Weekly CVE & secret drift audit (Trivy fs/images + pnpm audit)
+│       └── security-audit.yml                       # Weekly CVE & secret drift audit (Trivy fs/images, pip-audit & pnpm audit)
 ├── .semgrep/
 │   └── integrena-rules.yml                          # Cloud-agnostic & enterprise static analysis rules
 ├── docs/                                            # Application, domain, strategy & solution specs (DevOps docs -> Integrena/infra/docs/)
 │   ├── README.md                                    # Canonical master index & role-based reading paths
 │   ├── architecture/                                # Platform architecture, Medallion, Temporal, protocols, API/UI & multi-tenancy
 │   ├── strategy/                                    # Product roadmap, declarative UI & AI governance/copilot strategy
-│   ├── guides/                                      # Developer, QA & local testing guides
+│   ├── guides/                                      # Developer, QA & SRP testing/certification playbooks (guides/testing/)
 │   ├── solutions/energy/                            # Industry-isolated specs (use-cases/, hes-on-demand-profile-read/, vendors/)
 │   └── adr/                                         # Architecture Decision Records (0000-template.md + chronological ADRs)
 │
@@ -76,7 +78,7 @@ integrena/
 │   └── services/
 │       ├── api/                                     # Pure HTTP Operations Cockpit API Host (auto-wires enabled solutions via ModuleManifest)
 │       ├── worker/                                  # Dedicated Temporal workload-tier workers & Pub/Sub stream bridge (zero solution imports)
-│       └── web/                                     # Operations Cockpit UI (React 19 + TS + TanStack + Tailwind v4)
+│       └── web/                                     # Operations Cockpit UI (React 19 + TS + TanStack + Tailwind v4 + Playwright/axe-core e2e/)
 │
 ├── connectors/                                      # LAYER 2A: EXTERNAL APP & PROTOCOL DRIVERS (ZERO solutions/* imports)
 │   ├── pyproject.toml                               # Minimal base deps (API-safe); optional [clients] & [parsers] extras for workers
@@ -109,15 +111,18 @@ integrena/
 │
 ├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
-│   └── gridtwin/                                    # Non-production Virtual Utility (10 systems, physics, scenarios, backfill & Studio UI)
+│   └── gridtwin/                                    # Non-production Virtual Utility (10 systems, physics, scenarios, backfill, certification & Studio UI)
 │       ├── .env.example                             # Self-contained GRIDTWIN_* config template (ESO *_FILE secrets supported)
 │       ├── Dockerfile                               # Strictly non-prod 2-stage container (excluded from release-images.yml; rejects prod)
-│       ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks}/
+│       ├── load/k6/                                 # Grafana k6 load burst & 99.9% uptime soak scripts (local/ci/prod profiles)
+│       ├── chaos/toxiproxy/                         # Declarative Toxiproxy TCP fault proxies (PG16, Redpanda, RustFS)
+│       ├── src/gridtwin/{domain,physics,world,chaos,scenarios,backfill,systems,control,replay_gate,benchmarks,certification}/
 │       ├── tests/
 │       │   ├── fixtures/temporal_histories/         # Append-only golden Temporal replay history fixtures
 │       │   └── gridtwin_tests/{unit,integration,e2e}/ # 1:1 src/ mirror
 │       └── web/                                     # @integrena/gridtwin-web (:5175, React 19 + @integrena/ui AppShell & theme.css)
 │
+├── conftest.py                                      # Root pytest config registering deterministic Hypothesis ci/nightly profiles
 ├── migrations/                                      # Repo-root Utility Cell Alembic Composition Root
 ├── scripts/
 │   └── check_coverage.py                            # Per-package coverage enforcer (>=90% pure domain, >=80% all other packages)
