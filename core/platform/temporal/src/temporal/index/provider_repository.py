@@ -46,6 +46,22 @@ class DatabaseProviderWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowInd
             lambda s: SqlAlchemyWorkflowIndexRepository(s).list_schedules(limit=limit),
         )
 
+    async def get_catalog_snapshot(
+        self,
+        specs: Sequence[CatalogLatestLookupSpec],
+        *,
+        schedule_limit: int = 500,
+    ) -> Result[
+        tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
+        DomainError,
+    ]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyWorkflowIndexRepository(s).get_catalog_snapshot(
+                specs, schedule_limit=schedule_limit
+            ),
+        )
+
     async def upsert_executions(
         self,
         executions: Sequence[WorkflowExecutionSummary],

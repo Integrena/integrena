@@ -1,21 +1,26 @@
-"""High-throughput librdkafka (confluent-kafka) pipelined publisher adapter."""
+"""High-throughput librdkafka (confluent-kafka) pipelined publisher with single-poller async Futures."""
 
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
 import time
 from collections.abc import Sequence
 
 import structlog
-from confluent_kafka import KafkaError, KafkaException
+from confluent_kafka import KafkaException
 
 from pubsub.adapters.kafka._auth import (
     ConfluentProducerAdapter,
     LibrdkafkaConfigValue,
-    LibrdkafkaMessageProtocol,
     LibrdkafkaProducerProtocol,
     build_librdkafka_security_config,
+)
+from pubsub.adapters.kafka._delivery_tracker import (
+    BatchDeliveryTracker,
+    enqueue_batch_envelopes,
+    finalize_batch_delivery,
 )
 from pubsub.domain import (
     KAFKA_WIRE_FRAMING_HEADROOM_BYTES,
@@ -35,95 +40,25 @@ from seedwork import DomainError, InternalError, Result, TransientError, Validat
 
 logger = structlog.get_logger(__name__)
 
+_ACTIVE_POLL_SECONDS = 0.01
+_IDLE_POLL_SECONDS = 0.05
+_ZERO_SERVED_SPIN_THRESHOLD_SECONDS = 0.002
+_SPIN_BACKOFF_SECONDS = 0.005
+_POLLER_JOIN_TIMEOUT_SECONDS = 2.0
 
-class _BatchDeliveryTracker:
-    """Thread-safe per-batch delivery tracker isolating concurrent publish_batch callers."""
 
-    __slots__ = (
-        "_destination_uri",
-        "_done",
-        "_errors",
-        "_lock",
-        "_receipts",
-        "_remaining",
-        "_topic",
+def _producer_closed_error(
+    message: str = "KafkaMessagePublisher has already been closed.",
+) -> InternalError:
+    return InternalError(
+        code="PRODUCER_CLOSED",
+        message=message,
+        remediation_hint="Create a new KafkaMessagePublisher instance before publishing.",
     )
-
-    def __init__(self, *, destination_uri: str, topic: str, count: int) -> None:
-        self._destination_uri = destination_uri
-        self._topic = topic
-        self._receipts: list[PublishReceipt | None] = [None] * count
-        self._errors: list[str] = []
-        self._remaining = count
-        self._lock = threading.Lock()
-        self._done = threading.Event()
-        if count == 0:
-            self._done.set()
-
-    def record_delivery(
-        self, slot: int, err: KafkaError | None, delivered: LibrdkafkaMessageProtocol
-    ) -> None:
-        with self._lock:
-            if err is not None:
-                self._errors.append(scrub_string_value(str(err)))
-            else:
-                msg_topic = delivered.topic() or self._topic
-                msg_part = delivered.partition()
-                msg_off = delivered.offset()
-                if msg_part is None or msg_part < 0 or msg_off is None or msg_off < 0:
-                    self._errors.append(
-                        f"Broker returned invalid delivery coordinates (partition={msg_part}, offset={msg_off})"
-                    )
-                else:
-                    self._receipts[slot] = PublishReceipt(
-                        destination_uri=self._destination_uri,
-                        topic=msg_topic,
-                        message_id=f"{msg_topic}:{msg_part}:{msg_off}",
-                        broker_ref=f"{msg_part}:{msg_off}",
-                        partition=msg_part,
-                        offset=msg_off,
-                    )
-            self._remaining -= 1
-            if self._remaining <= 0:
-                self._done.set()
-
-    def record_enqueue_abort(self, *, unqueued_count: int, reason: str | None = None) -> None:
-        with self._lock:
-            if reason is not None:
-                self._errors.append(reason)
-            if unqueued_count > 0:
-                self._remaining -= unqueued_count
-            if self._remaining <= 0:
-                self._done.set()
-
-    @property
-    def is_done(self) -> bool:
-        return self._done.is_set()
-
-    def has_errors(self) -> bool:
-        with self._lock:
-            return bool(self._errors)
-
-    def snapshot(self) -> tuple[list[PublishReceipt | None], list[str], int]:
-        with self._lock:
-            return (list(self._receipts), list(self._errors), self._remaining)
-
-
-class _SlotDeliveryCallback:
-    """Zero-closure slotted callback binding a batch tracker and slot index."""
-
-    __slots__ = ("_slot", "_tracker")
-
-    def __init__(self, tracker: _BatchDeliveryTracker, slot: int) -> None:
-        self._tracker = tracker
-        self._slot = slot
-
-    def __call__(self, err: KafkaError | None, delivered: LibrdkafkaMessageProtocol) -> None:
-        self._tracker.record_delivery(self._slot, err, delivered)
 
 
 class KafkaMessagePublisher(MessagePublisherPort):
-    """Pipelined librdkafka producer with per-batch isolation and deadline-bounded backpressure."""
+    """Pipelined librdkafka producer driven by one shared poller thread and asyncio Futures."""
 
     def __init__(
         self,
@@ -146,6 +81,8 @@ class KafkaMessagePublisher(MessagePublisherPort):
         self._lifecycle_lock = asyncio.Lock()
         self._all_drained = asyncio.Event()
         self._all_drained.set()
+        self._poller_stop = threading.Event()
+        self._poller_thread: threading.Thread | None = None
 
     def _build_producer_config(
         self, *, event_loop: asyncio.AbstractEventLoop | None = None
@@ -173,24 +110,69 @@ class KafkaMessagePublisher(MessagePublisherPort):
     def _on_fatal_error(self, message: str) -> None:
         self._fatal_error = message
 
+    def _start_poller_thread(self, producer: LibrdkafkaProducerProtocol) -> None:
+        if self._poller_thread is not None and self._poller_thread.is_alive():
+            return
+        self._poller_stop.clear()
+
+        def _poll_loop() -> None:
+            while not self._poller_stop.is_set():
+                poll_timeout = (
+                    _ACTIVE_POLL_SECONDS if self._in_flight_publishes > 0 else _IDLE_POLL_SECONDS
+                )
+                t0 = time.monotonic()
+                try:
+                    served = producer.poll(poll_timeout)
+                except (KafkaException, OSError, RuntimeError) as exc:
+                    logger.error(
+                        "kafka_producer_poller_error",
+                        client_id=self._config.client_id,
+                        error=scrub_string_value(str(exc)),
+                    )
+                    self._poller_stop.wait(_IDLE_POLL_SECONDS)
+                    continue
+                if served == 0 and (time.monotonic() - t0) < _ZERO_SERVED_SPIN_THRESHOLD_SECONDS:
+                    self._poller_stop.wait(_SPIN_BACKOFF_SECONDS)
+
+        thread = threading.Thread(
+            target=_poll_loop,
+            name=f"kafka-poll-{self._config.client_id[:32]}",
+            daemon=True,
+        )
+        thread.start()
+        self._poller_thread = thread
+
+    async def _stop_poller_thread(self) -> None:
+        self._poller_stop.set()
+        thread = self._poller_thread
+        self._poller_thread = None
+        if thread is not None and thread.is_alive():
+            await asyncio.to_thread(thread.join, _POLLER_JOIN_TIMEOUT_SECONDS)
+
+    async def _ensure_producer_started_locked(self) -> None:
+        if self._started:
+            return
+        if self._producer is None:
+            loop = asyncio.get_running_loop()
+            cfg = self._build_producer_config(event_loop=loop)
+            self._producer = await asyncio.to_thread(
+                ConfluentProducerAdapter, cfg, on_fatal_error=self._on_fatal_error
+            )
+        self._started = True
+        self._start_poller_thread(self._producer)
+
     async def start(self) -> None:
         async with self._lifecycle_lock:
             if self._closed or self._closing:
                 raise RuntimeError("KafkaMessagePublisher has been closed and cannot be restarted.")
             if self._started:
                 return
-            if self._producer is None:
-                loop = asyncio.get_running_loop()
-                cfg = self._build_producer_config(event_loop=loop)
-                try:
-                    self._producer = await asyncio.to_thread(
-                        ConfluentProducerAdapter, cfg, on_fatal_error=self._on_fatal_error
-                    )
-                except KafkaException as exc:
-                    safe_err = scrub_string_value(str(exc))
-                    logger.error("kafka_producer_start_failed", error=safe_err)
-                    raise RuntimeError(f"librdkafka producer start failed: {safe_err}") from None
-            self._started = True
+            try:
+                await self._ensure_producer_started_locked()
+            except KafkaException as exc:
+                safe_err = scrub_string_value(str(exc))
+                logger.error("kafka_producer_start_failed", error=safe_err)
+                raise RuntimeError(f"librdkafka producer start failed: {safe_err}") from None
 
     async def flush(self) -> None:
         if self._producer is not None and self._started:
@@ -211,6 +193,7 @@ class KafkaMessagePublisher(MessagePublisherPort):
         await self._all_drained.wait()
         async with self._lifecycle_lock:
             try:
+                await self._stop_poller_thread()
                 if self._producer is not None and self._started:
                     timeout_s = self._config.delivery_timeout_ms / 1000.0
                     remaining = await asyncio.to_thread(self._producer.flush, timeout_s)
@@ -236,72 +219,15 @@ class KafkaMessagePublisher(MessagePublisherPort):
             return Result.fail(res.unwrap_err())
         return Result.ok(res.unwrap()[0])
 
-    async def publish_batch(
-        self,
-        destination_uri: str,
-        envelopes: Sequence[PubSubEnvelope],
-    ) -> Result[tuple[PublishReceipt, ...], DomainError]:
-        if self._fatal_error is not None:
-            return Result.fail(
-                InternalError(
-                    code="KAFKA_PRODUCER_FATAL",
-                    message=f"librdkafka producer entered a fatal error state: {self._fatal_error}",
-                    remediation_hint="Recreate the KafkaMessagePublisher instance after resolving the broker/ACL fault.",
-                )
-            )
-        if self._closed or self._closing:
-            return Result.fail(
-                InternalError(
-                    code="PRODUCER_CLOSED",
-                    message="KafkaMessagePublisher has already been closed.",
-                    remediation_hint="Create a new KafkaMessagePublisher instance before publishing.",
-                )
-            )
-        parsed = parse_broker_uri(destination_uri)
-        if parsed.is_err:
-            return Result.fail(parsed.unwrap_err())
-        scheme, topic = parsed.unwrap()
-        if scheme != BrokerScheme.KAFKA.value:
-            return Result.fail(
-                ValidationError(
-                    code="UNSUPPORTED_BROKER_SCHEME",
-                    message=(
-                        f"KafkaMessagePublisher only supports 'kafka://' URIs (got '{scheme}://')."
-                    ),
-                    remediation_hint="Route non-Kafka URIs via BrokerTransportRegistry.",
-                )
-            )
-        if not envelopes:
-            return Result.ok(())
-
-        if self._schema_validator is not None:
-            for env in envelopes:
-                val_res = self._schema_validator.validate(
-                    topic=topic,
-                    payload_bytes=env.payload_bytes,
-                    schema_id=env.schema_id,
-                )
-                if val_res.is_err:
-                    return Result.fail(val_res.unwrap_err())
-
+    async def _acquire_active_producer(
+        self, topic: str
+    ) -> Result[LibrdkafkaProducerProtocol, DomainError]:
         async with self._lifecycle_lock:
             if self._closed or self._closing:
-                return Result.fail(
-                    InternalError(
-                        code="PRODUCER_CLOSED",
-                        message="KafkaMessagePublisher has already been closed.",
-                        remediation_hint="Create a new KafkaMessagePublisher instance before publishing.",
-                    )
-                )
+                return Result.fail(_producer_closed_error())
             if not self._started:
                 try:
-                    if self._producer is None:
-                        loop = asyncio.get_running_loop()
-                        cfg = self._build_producer_config(event_loop=loop)
-                        self._producer = await asyncio.to_thread(
-                            ConfluentProducerAdapter, cfg, on_fatal_error=self._on_fatal_error
-                        )
-                    self._started = True
+                    await self._ensure_producer_started_locked()
                 except ValueError as exc:
                     safe_err = scrub_string_value(str(exc))
                     logger.error("kafka_producer_config_invalid", topic=topic, error=safe_err)
@@ -325,147 +251,91 @@ class KafkaMessagePublisher(MessagePublisherPort):
             producer = self._producer
             if producer is None:
                 return Result.fail(
-                    InternalError(
-                        code="PRODUCER_CLOSED",
-                        message="KafkaMessagePublisher is not initialized.",
-                        remediation_hint="Create a new KafkaMessagePublisher instance before publishing.",
-                    )
+                    _producer_closed_error("KafkaMessagePublisher is not initialized.")
                 )
             self._in_flight_publishes += 1
             self._all_drained.clear()
+            return Result.ok(producer)
+
+    async def publish_batch(
+        self,
+        destination_uri: str,
+        envelopes: Sequence[PubSubEnvelope],
+    ) -> Result[tuple[PublishReceipt, ...], DomainError]:
+        if self._fatal_error is not None:
+            return Result.fail(
+                InternalError(
+                    code="KAFKA_PRODUCER_FATAL",
+                    message=f"librdkafka producer entered a fatal error state: {self._fatal_error}",
+                    remediation_hint="Recreate the KafkaMessagePublisher instance after resolving the broker/ACL fault.",
+                )
+            )
+        if self._closed or self._closing:
+            return Result.fail(_producer_closed_error())
+        parsed = parse_broker_uri(destination_uri)
+        if parsed.is_err:
+            return Result.fail(parsed.unwrap_err())
+        scheme, topic = parsed.unwrap()
+        if scheme != BrokerScheme.KAFKA.value:
+            return Result.fail(
+                ValidationError(
+                    code="UNSUPPORTED_BROKER_SCHEME",
+                    message=f"KafkaMessagePublisher only supports 'kafka://' URIs (got '{scheme}://').",
+                    remediation_hint="Route non-Kafka URIs via BrokerTransportRegistry.",
+                )
+            )
+        if not envelopes:
+            return Result.ok(())
+
+        if self._schema_validator is not None:
+            for env in envelopes:
+                val_res = self._schema_validator.validate(
+                    topic=topic, payload_bytes=env.payload_bytes, schema_id=env.schema_id
+                )
+                if val_res.is_err:
+                    return Result.fail(val_res.unwrap_err())
+
+        prod_res = await self._acquire_active_producer(topic)
+        if prod_res.is_err:
+            return Result.fail(prod_res.unwrap_err())
+        producer = prod_res.unwrap()
 
         try:
+            loop = asyncio.get_running_loop()
             timeout_s = self._config.delivery_timeout_ms / 1000.0
-            tracker = _BatchDeliveryTracker(
-                destination_uri=destination_uri, topic=topic, count=len(envelopes)
+            deadline = time.monotonic() + timeout_s
+            tracker = BatchDeliveryTracker(
+                destination_uri=destination_uri, topic=topic, count=len(envelopes), loop=loop
             )
-
-            def _produce_and_wait() -> tuple[list[PublishReceipt | None], list[str], int]:
-                deadline = time.monotonic() + timeout_s
-                backpressure_retries = 0
-                enqueued_count = 0
-
-                for idx, env in enumerate(envelopes):
-                    key_bytes = env.partition_key.encode("utf-8") if env.partition_key else None
-                    hdr_list: list[tuple[str, bytes | str | None]] = [
-                        (k, v.encode("utf-8")) for k, v in env.to_wire_headers().items()
-                    ]
-                    callback = _SlotDeliveryCallback(tracker, idx)
-
-                    enqueued = False
-                    while True:
-                        try:
-                            producer.produce(
-                                topic,
-                                value=env.payload_bytes,
-                                key=key_bytes,
-                                headers=hdr_list,
-                                on_delivery=callback,
-                            )
-                            enqueued = True
-                            enqueued_count += 1
-                            break
-                        except BufferError:
-                            backpressure_retries += 1
-                            rem_s = deadline - time.monotonic()
-                            if rem_s <= 0.0:
-                                tracker.record_enqueue_abort(
-                                    unqueued_count=len(envelopes) - enqueued_count,
-                                    reason="librdkafka producer queue remained full until timeout",
-                                )
-                                break
-                            producer.poll(min(0.05, rem_s))
-                            if tracker.has_errors():
-                                tracker.record_enqueue_abort(
-                                    unqueued_count=len(envelopes) - enqueued_count,
-                                )
-                                break
-                        except (KafkaException, OSError, RuntimeError) as exc:
-                            tracker.record_enqueue_abort(
-                                unqueued_count=len(envelopes) - enqueued_count,
-                                reason=scrub_string_value(str(exc)),
-                            )
-                            break
-
-                    if not enqueued:
-                        break
-                    if tracker.has_errors():
-                        tracker.record_enqueue_abort(
-                            unqueued_count=len(envelopes) - enqueued_count,
-                        )
-                        break
-
-                if backpressure_retries > 0:
-                    logger.warning(
-                        "kafka_producer_backpressure_polled",
-                        topic=topic,
-                        batch_size=len(envelopes),
-                        backpressure_retries=backpressure_retries,
-                    )
-
-                # Drain callbacks for all enqueued messages via poll() without blocking unrelated callers.
-                while not tracker.is_done:
-                    remaining_s = deadline - time.monotonic()
-                    if remaining_s <= 0.0:
-                        break
-                    producer.poll(min(0.05, remaining_s))
-
-                if not tracker.is_done:
-                    producer.poll(0.0)
-
-                return tracker.snapshot()
-
-            raw_receipts, delivery_errors, remaining = await asyncio.to_thread(_produce_and_wait)
-        finally:
-            async with self._lifecycle_lock:
-                self._in_flight_publishes -= 1
-                if self._in_flight_publishes <= 0:
-                    self._in_flight_publishes = 0
-                    self._all_drained.set()
-
-        if remaining > 0:
-            delivery_errors.append(f"{remaining} messages timed out before broker acknowledgment")
-
-        if delivery_errors:
-            joined = "; ".join(delivery_errors[:3])
-            logger.error(
-                "kafka_publish_delivery_failed",
+            backpressure_retries = await enqueue_batch_envelopes(
+                producer=producer,
                 topic=topic,
-                batch_size=len(envelopes),
-                fatal=self._fatal_error is not None,
-                error=joined,
+                envelopes=envelopes,
+                tracker=tracker,
+                deadline=deadline,
             )
-            if self._fatal_error is not None:
-                return Result.fail(
-                    InternalError(
-                        code="KAFKA_PRODUCER_FATAL",
-                        message=(
-                            f"librdkafka producer entered a fatal error state during delivery to "
-                            f"'{topic}': {self._fatal_error}"
-                        ),
-                        remediation_hint=(
-                            "Recreate the KafkaMessagePublisher instance after resolving the broker fault."
-                        ),
-                    )
+            if backpressure_retries > 0:
+                logger.warning(
+                    "kafka_producer_backpressure_polled",
+                    topic=topic,
+                    batch_size=len(envelopes),
+                    backpressure_retries=backpressure_retries,
                 )
-            return Result.fail(
-                TransientError(
-                    code="KAFKA_PUBLISH_FAILED",
-                    message=f"Delivery failed for topic '{topic}': {joined}",
-                    remediation_hint="Check broker ISR health, topic ACLs, and delivery timeout.",
-                )
-            )
 
-        final_receipts = tuple(r for r in raw_receipts if r is not None)
-        if len(final_receipts) != len(envelopes):
-            return Result.fail(
-                TransientError(
-                    code="KAFKA_PUBLISH_FAILED",
-                    message=(
-                        f"Incomplete delivery receipts for '{topic}': "
-                        f"expected {len(envelopes)}, received {len(final_receipts)}."
-                    ),
-                    remediation_hint="Retry publication idempotently and inspect broker delivery logs.",
-                )
-            )
-        return Result.ok(final_receipts)
+            if not tracker.is_done:
+                rem_s = max(0.0, deadline - time.monotonic())
+                if rem_s > 0.0:
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(asyncio.shield(tracker.done_future), timeout=rem_s)
+        finally:
+            # Synchronous zero-await decrement guarantees CancelledError cannot deadlock close().
+            self._in_flight_publishes = max(0, self._in_flight_publishes - 1)
+            if self._in_flight_publishes == 0:
+                self._all_drained.set()
+
+        return finalize_batch_delivery(
+            tracker=tracker,
+            topic=topic,
+            expected_count=len(envelopes),
+            fatal_error=self._fatal_error,
+        )

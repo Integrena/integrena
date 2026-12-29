@@ -213,15 +213,7 @@ class ListWorkflowCatalogUseCase:
             )
             for idx, target in enumerate(targets)
         )
-        schedules_res, latest_res = await asyncio.gather(
-            index_repo.list_schedules(),
-            index_repo.get_latest_executions_for_catalog(specs),
-        )
-        if schedules_res.is_err:
-            return Result.fail(schedules_res.unwrap_err())
-        if latest_res.is_err:
-            return Result.fail(latest_res.unwrap_err())
-        return Result.ok((schedules_res.unwrap(), latest_res.unwrap()))
+        return await index_repo.get_catalog_snapshot(specs)
 
     async def _load_from_temporal_fallback(
         self,

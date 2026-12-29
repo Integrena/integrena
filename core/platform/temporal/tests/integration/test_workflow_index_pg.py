@@ -284,3 +284,40 @@ async def test_r04_sync_schedules_snapshot_prunes_deleted_schedules_pg(
 
     assert (await repo.delete_schedule(schedule_id="pg-sched-b")).is_ok
     assert (await repo.list_schedules()).unwrap() == ()
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_catalog_snapshot_reads_unified_index_in_one_session_pg(
+    db_session: AsyncSession,
+) -> None:
+    repo = SqlAlchemyWorkflowIndexRepository(db_session)
+    t0 = datetime(2026, 12, 28, 15, 0, 0, tzinfo=UTC)
+    sched = WorkflowScheduleSummary(
+        schedule_id="pg-snap-sched",
+        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        paused=False,
+        notes=None,
+        cadence_label="Every 10m",
+        next_action_utc=t0 + timedelta(minutes=10),
+        recent_action_count=1,
+    )
+    exec_row = _exec(
+        "sync:snap_conn:snap_ent-1",
+        "energy.ConnectionEntitySyncWorkflow",
+        WorkflowExecutionStatus.COMPLETED,
+        t0,
+    )
+    assert (await repo.upsert_schedule_summary(sched, synced_at_utc=t0)).is_ok
+    assert (await repo.upsert_executions((exec_row,), synced_at_utc=t0)).unwrap() == 1
+
+    specs = (
+        CatalogLatestLookupSpec(
+            key="snap-0",
+            workflow_type="energy.ConnectionEntitySyncWorkflow",
+            workflow_id_prefix="sync:snap_conn:snap_ent",
+        ),
+    )
+    schedules, latest = (await repo.get_catalog_snapshot(specs)).unwrap()
+    assert any(item.schedule_id == "pg-snap-sched" for item in schedules)
+    assert latest["snap-0"].workflow_id == "sync:snap_conn:snap_ent-1"

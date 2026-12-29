@@ -76,7 +76,7 @@ Open **`http://localhost:5173`** (redirects to `http://localhost:8088/realms/int
 
 | Role | Email / Username | Org Units | Expected Capabilities |
 | :--- | :--- | :--- | :--- |
-| **Full Admin** *(start here)* | `admin@utility.local` | `opco_root`, `div_north`, `div_south` | All read screens, Connections CRUD, Discover & Sync, Workflows Cancel/Terminate & Schedule controls, 4-Stage Replay execution, Alert Rules, Audit Log |
+| **Full Admin** *(start here)* | `admin@utility.local` | `opco_root`, `div_north`, `div_south` | All read screens, Connections CRUD, Discover & Sync, Workflows Cancel/Terminate & Schedule controls, Universal 3-Checkpoint Replay (`INGRESS` / `QUARANTINE` / `EGRESS`) & Filtered Bulk Replay, Alert Rules, Audit Log |
 | **Operator** | `operator@utility.local` | `div_north` | Preview replays, reprocess quarantine, Connections create/test/sync, Workflows Cancel & Schedule Trigger/Pause/Resume, Retry failed notifications; **denied (403)** on admin replay, Terminate, connection delete, or `/audit-log` |
 | **Viewer** | `viewer@utility.local` | `div_south` | Read-only across all screens; all mutating actions disabled/hidden and **denied (403)** by API |
 
@@ -105,7 +105,7 @@ Open **`http://localhost:5173`** (redirects to `http://localhost:8088/realms/int
 ### 1C. Signed Webhooks & Service / Work Order Orchestration
 | Test ID | Action | Pass Criteria |
 | :--- | :--- | :--- |
-| **TX-3.1** | Configure `cis_sap_isu` with the seeded HMAC secret (`/tmp/integrena-secrets/sap_isu_webhook_hmac`) and tick:<br>`export SIM_CIS_SECRET="$(cat /tmp/integrena-secrets/sap_isu_webhook_hmac)"`<br>`uv run python -m gridtwin.control.cli set cis_sap_isu --webhook-url http://127.0.0.1:8000/api/v1/ingress/sap-isu --webhook-secret-env SIM_CIS_SECRET`<br>`uv run python -m gridtwin.control.cli tick cis_sap_isu` | API returns `202 Accepted`; raw webhook lands in `raw_event_audit` / RustFS; `ConnectionEntitySyncWorkflow` persists `CIS-SO-SIM-*` in **Data Explorer**. |
+| **TX-3.1** | Configure `cis_sap_isu` with the seeded HMAC secret (`/tmp/integrena-secrets/sap_isu_webhook_hmac`) and tick:<br>`export SIM_CIS_SECRET="$(cat /tmp/integrena-secrets/sap_isu_webhook_hmac)"`<br>`uv run python -m gridtwin.control.cli set cis_sap_isu --webhook-url http://127.0.0.1:8000/api/v1/ingress/sap-isu --webhook-secret-env SIM_CIS_SECRET`<br>`uv run python -m gridtwin.control.cli tick cis_sap_isu` | API returns `202 Accepted` (`< 20 ms`, `0` Temporal workflows for DATA webhooks); raw bytes publish to Kafka (`integrena.webhooks.data.ingress`), land in `raw_event_audit` / RustFS, and persist `CIS-SO-SIM-*` via coalesced bulk `UNNEST` in **Data Explorer**. |
 | **TX-3.2** | **Tampered HMAC Rejection:** Set `export SIM_BAD_SECRET="wrong-secret"`, reconfigure `cis_sap_isu`, and `tick`. | API rejects with `401`; `emit_errors` increments; zero unverified orders persisted. |
 | **TX-3.3** | In **Workflows** (`/workflows`) → **Schedules**, test **Trigger Now**, **Pause** (with note), and **Resume** on an active schedule. | Mutations succeed and appear in **Audit Log** (`/audit-log`). |
 
@@ -120,8 +120,10 @@ Open **`http://localhost:5173`** (redirects to `http://localhost:8088/realms/int
 | Test ID | Action | Pass Criteria |
 | :--- | :--- | :--- |
 | **TX-5.1** | Open **Notifications** (`/notifications`): verify unread bell count, **Mark Read**, **Acknowledge**, **Retry** failed delivery, **Send Test Alert** (`POST /api/v1/notifications/test`), and **My Preferences**. | Unread badge updates; `IN_APP` / `LOCAL_SINK` mark `DELIVERED`; safety-critical outage alerts remain non-suppressible. |
-| **TX-5.2** | Open **Lineage** (`/lineage`) and search by `correlation_id` (e.g., `corr-mdm-local-001` or a fresh batch). | Full causal timeline renders (`BRONZE_LANDED → PREVEE_COMPLETED → DELIVERY_CONFIRMED`). |
-| **TX-5.3** | Inspect a record in **Data Explorer** (`/explorer/<entityKey>/<recordId>`), click **Preview Blast Radius** (`POST /api/v1/replay/preview`), enter an incident reason, and click **Execute Replay** (`POST /api/v1/replay/execute`) as `admin@utility.local`. | `energy.ReplayWorkflow` executes idempotently with zero duplicate OMS/MDM side effects and logs actor + reason in **Audit Log** (`/audit-log`). |
+| **TX-5.2** | Open **Lineage** (`/lineage`) and search by `trace_id` (`ig_trc_*`) or external `correlation_id` (e.g., `corr-mdm-local-001` or a fresh batch). | Full causal timeline renders in `< 2s` (`BRONZE_LANDED → PREVEE_COMPLETED → DELIVERY_CONFIRMED`). |
+| **TX-5.3** | Inspect a record in **Data Explorer** (`/explorer/<entityKey>/<recordId>`), select a universal checkpoint (`INGRESS`, `QUARANTINE`, or `EGRESS`), click **Preview Blast Radius** (`POST /api/v1/replay/preview`), enter an incident reason, and click **Execute Replay** (`POST /api/v1/replay/execute`) as `admin@utility.local`. | Replay executes idempotently via Kafka (`RAW_EVENT` flows, `0` Temporal runs) or `energy.ReplayWorkflow` (MDM/ERP/OMS/HES egress & AMI batches) with zero duplicate downstream side effects and logs actor + reason in **Audit Log** (`/audit-log`). |
+| **TX-5.4** | Run Filtered Bulk Raw-Event Replay: `POST /api/v1/replay/bulk/preview` then `POST /api/v1/replay/bulk/execute` (`target_stage: QUARANTINE` or `INGRESS`, bounded `<= 1,000` rows, `rate_limit_per_sec`). | Preview returns exact blast radius; execute dispatches rate-limited Kafka frames with `x-integrena-trace-id` + `x-integrena-parent-trace-id` + `x-integrena-replay-id` (`0` Temporal runs) and enforces idempotency + NERC CIP audit. |
+| **TX-5.5** | Call `GET /api/v1/workflows/catalog` after a sync completes. | Served from PostgreSQL CQRS `workflow_executions_index` (`< 15 ms`, `0` Temporal RPCs); latest run status matches `/workflows` UI within `<= 3s`. |
 
 ---
 
@@ -142,7 +144,7 @@ Open **`http://localhost:5173`** (redirects to `http://localhost:8088/realms/int
 ### 2B. Automated Determinism, Edge-Case Matrix & High-Volume Burst Certification
 
 ```bash
-# 1. Temporal Replay Non-Determinism Gate (all 11 golden workflow histories)
+# 1. Temporal Replay Non-Determinism Gate (all 19 golden workflow histories)
 uv run python -m gridtwin.replay_gate.cli \
   --history-dir apps/gridtwin/tests/fixtures/temporal_histories \
   --require-all-workflows
@@ -160,7 +162,7 @@ pnpm check
 ```
 
 **Pass Criteria:**
-- Replay gate: `all_passed: true`, `11/11` histories passed, `0` missing workflow types.
+- Replay gate: `all_passed: true`, `19/19` histories passed, `0` missing workflow types.
 - Burst benchmark: `<5s` P99 outage detection-to-OMS latency, `raw == valid + quarantined + duplicate`, `0` lost or duplicate events across SIGKILL crash recovery, bounded RSS memory.
 - `pnpm check`: 100% green (`ruff`, `mypy --strict`, `tach`, `pytest`, `oxlint`, `tsc`, `vitest`).
 
