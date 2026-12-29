@@ -4,6 +4,7 @@ __pycache__/
 *$py.class
 .venv/
 .pytest_cache/
+.hypothesis/
 .mypy_cache/
 .ruff_cache/
 .coverage
@@ -19,6 +20,8 @@ node_modules/
 .turbo/
 core/services/web/dist/
 core/ui/dist/
+playwright-report/
+test-results/
 *.tsbuildinfo
 
 # Local secrets & environment overrides

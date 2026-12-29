@@ -63,7 +63,7 @@ export function EmailFirstSignInView({
               name="email"
               type="email"
               inputMode="email"
-              autoComplete="username email"
+              autoComplete="email"
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}

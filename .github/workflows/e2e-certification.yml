@@ -1,0 +1,92 @@
+name: Nightly E2E, Chaos & Browser Certification
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.24"
+  PYTHON_VERSION: "3.13"
+
+concurrency:
+  group: e2e-certification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  live-cell-certification:
+    name: Full Live Utility Cell Certification (Infra, 6 Flows, Chaos & Playwright/A11y)
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm (from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js (from .node-version)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".node-version"
+          cache: pnpm
+
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install frozen Python & Node dependencies
+        run: |
+          cp .env.example .env
+          uv sync --frozen --all-packages --dev
+          pnpm install --frozen-lockfile
+          pnpm --filter @integrena/web exec playwright install --with-deps chromium
+
+      - name: Start Real Local Utility Cell Infrastructure + Toxiproxy
+        run: |
+          pnpm infra:up
+          pnpm infra:up:testing
+          pnpm db:migrate
+          pnpm db:seed
+
+      - name: Start Live API, Worker, GridTwin & Cockpit Services
+        run: |
+          nohup pnpm dev > "${RUNNER_TEMP}/dev-stack.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:9100/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:5173 >/dev/null 2>&1; then
+              echo "All live cell services are healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 100 "${RUNNER_TEMP}/dev-stack.log" || true
+          exit 1
+
+      - name: Layer-1 Live Infrastructure Contracts (PG16 EXPLAIN, Redpanda, RustFS)
+        run: pnpm certify:infra
+
+      - name: Exhaustive 21/21 Workflow & Pipeline Live E2E Certification
+        run: |
+          uv run --env-file .env python -m gridtwin.certification.cli --profile exhaustive --output-json "${RUNNER_TEMP}/flows-scorecard.json" --output-md "${RUNNER_TEMP}/flows-scorecard.md"
+          cat "${RUNNER_TEMP}/flows-scorecard.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: 7-Category Break-Every-Tool Chaos Certification (Toxiproxy + GridTwin)
+        run: |
+          uv run --env-file .env python -m gridtwin.certification.chaos_runner --output-json "${RUNNER_TEMP}/chaos-scorecard.json" --output-md "${RUNNER_TEMP}/chaos-scorecard.md"
+          cat "${RUNNER_TEMP}/chaos-scorecard.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Playwright Browser E2E & WCAG 2.1 AA Accessibility Certification
+        run: pnpm certify:web
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose -f docker/docker-compose.local.yml --profile full --profile testing down -v --remove-orphans || true

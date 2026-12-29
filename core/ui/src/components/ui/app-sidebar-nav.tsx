@@ -90,7 +90,7 @@ export function AppSidebarNav({
         }
         return (
           <div key={group.heading} className="space-y-0.5">
-            <div className="px-2.5 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground/75">
+            <div className="px-2.5 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-muted-foreground">
               {group.heading}
             </div>
             {visibleItems.map((item) => {

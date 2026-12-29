@@ -216,6 +216,24 @@ services:
       - "4318:4318"
       - "13133:13133"
 
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.11.0
+    profiles: ["testing"]
+    ports:
+      - "8474:8474"
+      - "15432:15432"
+      - "29092:29092"
+      - "19000:19000"
+
+  k6:
+    image: grafana/k6:0.57.0
+    profiles: ["testing"]
+    entrypoint: ["k6"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ../apps/gridtwin/load/k6:/scripts:ro
+
 volumes:
   pg_data:
   rustfs_data:

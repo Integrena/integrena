@@ -95,3 +95,16 @@ def test_polaris_local_realm_matches_bootstrap_credentials() -> None:
     assert "POLARIS_BOOTSTRAP_CREDENTIALS: default-realm,root,s3cr3t" in polaris_block
     assert "POLARIS_REALM_CONTEXT_REALMS: default-realm" in polaris_block
     assert 'POLARIS_REALM_CONTEXT_REQUIRE_HEADER: "false"' in polaris_block
+
+
+@pytest.mark.unit
+def test_testing_profile_pins_toxiproxy_k6_images() -> None:
+    compose_text = COMPOSE_FILE.read_text(encoding="utf-8")
+    toxi_block = _extract_indented_block(compose_text, "toxiproxy", indent=2)
+    k6_block = _extract_indented_block(compose_text, "k6", indent=2)
+    assert 'profiles: ["testing"]' in toxi_block
+    assert "ghcr.io/shopify/toxiproxy:2.11.0" in toxi_block
+    assert ":latest" not in toxi_block
+    assert 'profiles: ["testing"]' in k6_block
+    assert "grafana/k6:0.57.0" in k6_block
+    assert ":latest" not in k6_block

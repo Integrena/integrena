@@ -38,6 +38,14 @@ Single source of truth for **Integrena Platform**, **Domain Architecture**, **Pr
 ### Frontend / Operations Cockpit Engineer
 1. [Operations Cockpit & API](./architecture/operations-cockpit-and-api.md)
 2. [Local Manual Testing Guide](./guides/local-manual-testing-guide.md)
+3. [Browser E2E & WCAG 2.1 AA Guide](./guides/testing/browser-e2e-and-accessibility.md)
+
+### QA, Testing & Reliability Engineer
+1. [Testing & Certification Guides Index (SRP)](./guides/testing/README.md)
+2. [Unit, Property & Contract Testing](./guides/testing/unit-property-and-contracts.md)
+3. [Live Flows & Infrastructure Certification (21/21)](./guides/testing/live-flows-and-infra-certification.md)
+4. [Load, Chaos & Multi-Day Endurance](./guides/testing/load-chaos-and-endurance.md)
+5. [CI, Nightly & Release Gates](./guides/testing/ci-and-release-gates.md)
 
 ### Energy Sector SME / Integration Engineer
 1. [Real-Time Outage Detection & OMS Delivery](./solutions/energy/use-cases/outage-detection-and-oms.md)

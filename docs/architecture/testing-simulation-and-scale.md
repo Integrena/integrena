@@ -5,15 +5,17 @@
 
 ---
 
-## 1. The 5-Layer Testing Pyramid
+## 1. The 7-Layer Enterprise Testing & Certification Pyramid
 
 | Layer | Scope & Tooling | Speed | What It Proves |
 | :--- | :--- | :--- | :--- |
-| **Layer 1: Pure Domain & VEE Unit Tests** | `pytest` (zero mocks, zero DB, zero Docker) | <2 sec | IEC 61968-9 invariants, `Result[T, E]` paths, DST 23h/25h edge cases, CT/PT multipliers, solar bi-directional flow, 5/6-digit register rollovers, zero-loss reconciliation math. |
-| **Layer 2: Golden-File Parser Contract Tests** | `pytest` + Polars/PyArrow against real sanitized vendor payloads | <5 sec | Exact parsing & Quarantine behavior on real Landis+Gyr CMEP, Itron MultiSpeak XML, **ZONOS DLMS/OBIS JSON** (`ZONOS_sample_DBReadfor_Profiles.json`), Siemens EnergyIP XML/NDJSON, malformed UTF-8, and duplicate/revised records. |
-| **Layer 3: Temporal Workflow Time-Skipping & Replay Tests** | `WorkflowEnvironment.start_time_skipping()` + `temporalio.worker.Replayer` | <5 sec | Tests **6-hour MDM extract SLA timeouts**, per-HES Child Workflows, out-of-order async signals, live `@workflow.query` progress, AND **NonDeterminism regression checks** against exported production histories in CI. |
-| **Layer 4: Narrow Integration Tests** | Real local PostgreSQL 16 (nested `SAVEPOINT` rollbacks) + Redpanda + MinIO S3 + Polaris Iceberg REST (and optional ClickHouse container) | <30 sec | SQLAlchemy explicit mappers, SCD-2 meter-swap joins, `ck_batch_zero_loss` DB constraint, `delivery_ledger` two-phase idempotency, Iceberg/ClickHouse `SilverReadingsSinkPort` contract parity, FastAPI OIDC/RBAC fail-closed `503`. |
-| **Layer 5: Scale, Soak & Outage-Burst Chaos Verification** | `apps/gridtwin/` (`outage_burst_bench`) + `utility-reference-sandbox` on a Kubernetes Utility Cell | 15–30 min (release gate) | Proves 10M-meter / 1B-interval throughput, bounded worker RAM (<2 GB), zero data loss on worker `SIGKILL`, and **<5s Outage Burst SLA during simultaneous 50M-row billing backfill**. |
+| **Layer 1: Pure Domain, Property Fuzzing & Open-Closed Contracts** | `pytest` + `Hypothesis` (`ci` 75 / `nightly` 400 examples in root `conftest.py`) + Open-Closed Connector & Workflow Contract Suites (zero mocks, zero DB) | <5 sec | IEC 61968-9 / OBIS invariants, DST 23h/25h edge cases, 4–7 digit rollovers, HMAC/AES-GCM/SSRF/UTC/JSON security & seedwork invariants, automatic contract compliance for all current & future Connectors and Workflows, and multi-solution coexistence. |
+| **Layer 2: Golden-File Parser & OpenAPI Schema Fuzzing** | `pytest` + Polars/PyArrow + `Schemathesis` (`from_asgi("/openapi.json", app)`) | <10 sec | Exact parsing & Quarantine behavior on real Landis+Gyr CMEP, Itron MultiSpeak XML, **ZONOS DLMS/OBIS JSON**, Siemens EnergyIP XML/NDJSON, AND automated OpenAPI contract & Hypothesis query fuzzing proving `0` HTTP 500s and fail-closed `401`/`403`/`503` across all roles. |
+| **Layer 3: Temporal Workflow Time-Skipping & Replay Gates** | `WorkflowEnvironment.start_time_skipping()` + `temporalio.worker.Replayer` + `verify_golden_replay_coverage` | <5 sec | Tests **6-hour MDM extract SLA timeouts**, per-HES Child Workflows, out-of-order async signals, live `@workflow.query` progress, AND **NonDeterminism regression checks** against structured JSON golden histories in CI. |
+| **Layer 4: Real-Infra Narrow Integration & PG16 `EXPLAIN` Gates** | Real local PostgreSQL 16 (nested `SAVEPOINT` rollbacks + `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` index-scan gates on 5 hot tables) + live Redpanda (`test_kafka_live_contracts.py`) + live RustFS (`test_s3_bronze_live_contracts.py`) | <30 sec | Zero unintended `Seq Scan` regressions on `workflow_executions_index`, `raw_event_audit`, `delivery_ledger`, `webhook_endpoints`, and `trace_events`; single-poller Kafka ACK/DLQ/drain; Bronze WORM SHA-256 & Byte-Range GET; Multi-Tenant RLS isolation; two-phase idempotency. |
+| **Layer 5: All-6-Flow Live E2E & Reconciliation (`pnpm certify:flows`)** | `apps/gridtwin/src/gridtwin/certification/` (`--profile smoke\|full`) against live API + Worker + Temporal + Redpanda + PG16 + RustFS + Keycloak + GridTwin | ~15 sec | Automated **Actual vs. SLA** JSON/Markdown scorecard across Security/Negative RBAC Matrix (`SEC-01`) + all 6 data-flow categories (`FLOW-01`..`FLOW-06`: Sync, DATA Webhooks, Commands, Real-Time Outage Stream, Bulk AMI `<2 GB RSS`, Universal Replay & `<2s` Lineage). |
+| **Layer 6: Load, 99.9% Uptime Soak & 7-Category Chaos (`pnpm certify:load\|soak\|chaos`)** | `Grafana k6` (`apps/gridtwin/load/k6/`, `local`/`ci`/`prod` profiles, hard `http_req_failed < 0.001` = `>= 99.9%` uptime) + `Toxiproxy` (`--profile testing`) & GridTwin 7-category Break-Every-Tool chaos runner | 1–60 min | Proves sustained `>= 99.9%` availability under webhook bursts, catalog storms, and mixed-traffic soak; proves fail-closed recovery under real TCP latency/reset faults on PG16 & RustFS, GridTwin `FAULTED`/`DEGRADED` external systems, 10x concurrent idempotency storms, and graceful `SIGTERM` drain. |
+| **Layer 7: Browser E2E & WCAG 2.1 AA Accessibility (`pnpm certify:web`)** | `Playwright` (Chromium) + `@axe-core/playwright` (`core/services/web/e2e/`) | ~30 sec | Real Keycloak OIDC login flows, 4-Layer RBAC UI guardrails (`viewer` vs `admin`), live Cockpit routes (`/`, `/connections`, `/workflows`, `/lineage` `<2s`, `/quarantine`, `/notifications`), `0` console/5xx errors, and `0` critical/serious WCAG 2.1 AA violations. |
 
 ---
 
@@ -66,3 +68,11 @@ Included inside `integrena` so engineers and CI never depend on live utility net
 2. `pnpm run lint:web` (`oxlint`)
 3. `pnpm run test:web` (`vitest run`)
 4. `pnpm run build:web`
+
+### Live Cell & Release Certification Guides (SRP Operational Docs)
+See [Testing & Certification Guides Index](../guides/testing/README.md) for dedicated SRP playbooks:
+1. [Unit, Property & Contract Testing](../guides/testing/unit-property-and-contracts.md) — `Hypothesis`, `Schemathesis`, Open-Closed Connector/Workflow contracts & Temporal Replay Gate
+2. [Live Flows & Infrastructure Certification](../guides/testing/live-flows-and-infra-certification.md) — `pnpm certify:infra`, `certify:smoke`, `certify:flows`, and `certify:exhaustive` (**21/21** workflows & pipelines live)
+3. [Load, Chaos & Multi-Day Endurance](../guides/testing/load-chaos-and-endurance.md) — `pnpm certify:load`, `certify:soak` (`99.9%` uptime), `certify:chaos` (`Toxiproxy` + GridTwin), and `certify:endurance` (24h–7d+ continuous watchdog)
+4. [Browser E2E & Accessibility](../guides/testing/browser-e2e-and-accessibility.md) — `pnpm certify:web` (`Playwright` + `@axe-core/playwright` WCAG 2.1 AA)
+5. [CI, Nightly & Release Gates](../guides/testing/ci-and-release-gates.md) — `ci.yml`, `e2e-certification.yml`, `release-certification.yml`, and `security-audit.yml` (`pip-audit` + Trivy)
