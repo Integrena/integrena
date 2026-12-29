@@ -55,7 +55,18 @@ async def test_sqlalchemy_energy_ops_store_queries_pg(
             workflow_type="energy.MdmHesExtractWorkflow",
             correlation_id=seed.corr_id,
         )
-        assert ctx is None
+        assert ctx is not None
+        assert ctx.correlation_id == seed.corr_id
+        assert ctx.pipeline_summary is not None
+        assert len(ctx.batch_records) == 1
+        assert (
+            await enricher.resolve_workflow_context(
+                workflow_id="wf-missing-extract-none",
+                workflow_type="energy.MdmHesExtractWorkflow",
+                correlation_id="corr-missing-none",
+            )
+            is None
+        )
         batch_records = enricher.extract_batch_records(
             deliveries=(seed.oms_dlv,),
             raw_event=None,
