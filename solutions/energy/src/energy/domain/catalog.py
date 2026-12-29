@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from enum import StrEnum
+
 from connections import (
     PipelineEdge,
     PipelineGraphSpec,
@@ -14,12 +16,34 @@ from temporal.contracts import (
     WorkflowBulkViewKind,
     WorkflowCatalogEntryDto,
     WorkflowEntityFilterDto,
+    WorkflowPipelineStages,
     WorkflowTaskQueue,
     WorkflowTriggerKind,
 )
 
 ENERGY_REPLAY_WORKFLOW_NAME = "energy.ReplayWorkflow"
 ENERGY_CONNECTION_SYNC_WORKFLOW_NAME = "energy.ConnectionEntitySyncWorkflow"
+
+
+class EnergyWorkflowType(StrEnum):
+    """Single-source canonical workflow type identifiers for Energy solution workflows."""
+
+    INSTANTANEOUS_HESDB_PROFILE_READ = "energy.InstantaneousHesdbProfileReadWorkflow"
+    INSTANTANEOUS_METER_PROFILE_READ = "energy.InstantaneousMeterProfileReadWorkflow"
+    DAILY_LOAD_HESDB_PROFILE_READ = "energy.DailyLoadHesdbProfileReadWorkflow"
+    DAILY_LOAD_METER_PROFILE_READ = "energy.DailyLoadMeterProfileReadWorkflow"
+    DELTA_LOAD_HESDB_PROFILE_READ = "energy.DeltaLoadHesdbProfileReadWorkflow"
+    DELTA_LOAD_METER_PROFILE_READ = "energy.DeltaLoadMeterProfileReadWorkflow"
+    BILLING_HESDB_PROFILE_READ = "energy.BillingHesdbProfileReadWorkflow"
+    BILLING_METER_PROFILE_READ = "energy.BillingMeterProfileReadWorkflow"
+    MDM_HES_EXTRACT = "energy.MdmHesExtractWorkflow"
+    HES_VENDOR_EXTRACT_CHILD = "energy.HesVendorExtractChildWorkflow"
+    REMOTE_DISCONNECT_BATCH = "energy.RemoteDisconnectBatchWorkflow"
+    OUTAGE_ESCALATION_SWEEP = "energy.OutageEscalationSweepWorkflow"
+    METER_ASSET_SYNC = "energy.MeterAssetSyncWorkflow"
+    SERVICE_ORDER_SYNC = "energy.ServiceOrderSyncWorkflow"
+    WORK_ORDER_SYNC = "energy.WorkOrderSyncWorkflow"
+
 
 ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
     WorkflowCatalogEntryDto(
@@ -36,6 +60,7 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         ),
         trigger_kind=WorkflowTriggerKind.SCHEDULED,
         task_queue=WorkflowTaskQueue.CRITICAL.value,
+        pipeline_stages=WorkflowPipelineStages.PROCESS_OUTBOUND,
         description=(
             "Sweeps overdue open outages and escalates unresolved feeder or transformer incidents."
         ),
@@ -114,6 +139,7 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
             EnergyEntity.GRID_TOPOLOGY.explorer_key,
         ),
         bulk_view=WorkflowBulkViewKind.INGEST_BATCHES,
+        pipeline_stages=WorkflowPipelineStages.INBOUND_PROCESS,
         trigger_kind=WorkflowTriggerKind.SCHEDULED,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(

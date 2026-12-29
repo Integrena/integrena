@@ -10,12 +10,14 @@ import {
   FormSection,
   StatusBadge,
 } from '@integrena/ui';
-import { AlertTriangle, RotateCcw, Send } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, RotateCcw, Send } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   DeliveryStatus,
   type LineageDeliverySummary,
+  PipelineStageOutcomeKind,
   PlatformCapability,
+  type WorkflowStageSummary,
 } from '../../../domain';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatInteger, mapOpsStatusTone } from '../status-mapping';
@@ -23,6 +25,7 @@ import { PayloadBodyBlock } from './PipelineSharedBlocks';
 
 export interface OutboundStageViewProps {
   readonly deliveries: readonly LineageDeliverySummary[];
+  readonly stageSummary?: WorkflowStageSummary | null;
   readonly recordFocusId?: string | null;
   readonly recordFocusExternalId?: string | null;
   readonly canReplay?: boolean;
@@ -35,6 +38,7 @@ function isRecordObject(value: unknown): value is Record<string, unknown> {
 
 export function OutboundStageView({
   deliveries,
+  stageSummary,
   recordFocusId,
   recordFocusExternalId,
   canReplay = false,
@@ -102,14 +106,28 @@ export function OutboundStageView({
   }, [active, recordFocusId, recordFocusExternalId, showFullBatchRequest]);
 
   if (!active) {
+    const isHealthyStage =
+      stageSummary?.outcome === PipelineStageOutcomeKind.NO_NEW_DATA ||
+      stageSummary?.outcome === PipelineStageOutcomeKind.UNCHANGED_SKIPPED ||
+      stageSummary?.outcome === PipelineStageOutcomeKind.DELIVERED;
     return (
       <FormSection title="Outbound Delivery">
         <div className="flex items-start gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-6">
-          <Send aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          {isHealthyStage ? (
+            <CheckCircle2
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+            />
+          ) : (
+            <Send aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+          )}
           <div className="space-y-1 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">No outbound deliveries recorded</p>
+            <p className="font-medium text-foreground">
+              {stageSummary?.headline ?? 'No outbound deliveries recorded'}
+            </p>
             <p>
-              This record has not triggered an outbound delivery to an external destination system.
+              {stageSummary?.detail ??
+                'This record has not triggered an outbound delivery to an external destination system.'}
             </p>
           </div>
         </div>

@@ -1,19 +1,40 @@
 import { DataTable, FormSection } from '@integrena/ui';
 import { Database } from 'lucide-react';
 import React, { useMemo } from 'react';
-import type { WorkflowBatchRecord } from '../../../domain';
+import {
+  PipelineStageOutcomeKind,
+  type WorkflowBatchRecord,
+  type WorkflowRunPipelineSummary,
+} from '../../../domain';
 import { formatInteger } from '../../shared';
 import { buildWorkflowRecordColumns } from './workflow-record-columns';
 
 export interface WorkflowRecordsTabProps {
   readonly records: readonly WorkflowBatchRecord[];
   readonly totalCount?: number;
+  readonly pipelineSummary?: WorkflowRunPipelineSummary | null;
   readonly onSelectRecord: (record: WorkflowBatchRecord) => void;
+}
+
+function resolveEmptyDataTitle(summary: WorkflowRunPipelineSummary | null | undefined): string {
+  if (!summary) {
+    return 'No records processed in this run';
+  }
+  const hasNoNew = summary.stages.some(
+    (s) =>
+      s.outcome === PipelineStageOutcomeKind.NO_NEW_DATA ||
+      s.outcome === PipelineStageOutcomeKind.UNCHANGED_SKIPPED,
+  );
+  if (hasNoNew) {
+    return summary.headline || 'No new data fetched in this run';
+  }
+  return summary.headline || 'No individual records linked to this run';
 }
 
 export function WorkflowRecordsTab({
   records,
   totalCount,
+  pipelineSummary,
   onSelectRecord,
 }: WorkflowRecordsTabProps): React.JSX.Element {
   const columns = useMemo(() => buildWorkflowRecordColumns(onSelectRecord), [onSelectRecord]);
@@ -38,7 +59,7 @@ export function WorkflowRecordsTab({
         getRowId={(r) => `${r.entityKey}:${r.recordId}`}
         onRowClick={(r) => onSelectRecord(r)}
         emptyIcon={<Database aria-hidden="true" className="h-6 w-6" />}
-        emptyTitle="No individual records linked to this workflow run"
+        emptyTitle={resolveEmptyDataTitle(pipelineSummary)}
       />
     </FormSection>
   );

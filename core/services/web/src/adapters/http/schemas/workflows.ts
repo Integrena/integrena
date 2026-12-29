@@ -1,7 +1,9 @@
 import { z } from 'zod';
 import {
+  PipelineStageOutcomeKind,
   WorkflowBulkViewKind,
   WorkflowExecutionStatus,
+  WorkflowPipelineStages,
   WorkflowTriggerKind,
 } from '../../../domain';
 import {
@@ -49,6 +51,7 @@ export const WorkflowSummaryWireSchema = z.object({
   close_time_utc: z.string().nullable(),
   execution_duration_ms: z.number().nullable(),
   history_length: z.number(),
+  records_summary: z.string().nullable().optional(),
 });
 
 export const WorkflowCatalogItemWireSchema = z.object({
@@ -92,6 +95,38 @@ export const WorkflowBatchRecordWireSchema = z.object({
   delivery_status: z.string().nullable().optional(),
 });
 
+export const WorkflowStageSummaryWireSchema = z.object({
+  stage_id: z.string(),
+  label: z.string(),
+  outcome: z.enum([
+    PipelineStageOutcomeKind.DATA_PROCESSED,
+    PipelineStageOutcomeKind.NO_NEW_DATA,
+    PipelineStageOutcomeKind.UNCHANGED_SKIPPED,
+    PipelineStageOutcomeKind.DELIVERED,
+    PipelineStageOutcomeKind.PARTIAL,
+    PipelineStageOutcomeKind.FAILED,
+    PipelineStageOutcomeKind.RUNNING,
+    PipelineStageOutcomeKind.NOT_APPLICABLE,
+  ]),
+  headline: z.string(),
+  detail: z.string().nullable().optional(),
+  record_count: z.number().int().nonnegative().default(0),
+});
+
+export const WorkflowRunPipelineSummaryWireSchema = z.object({
+  stages_shape: z.enum([
+    WorkflowPipelineStages.INBOUND_PROCESS,
+    WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND,
+    WorkflowPipelineStages.PROCESS_OUTBOUND,
+  ]),
+  headline: z.string(),
+  records_fetched: z.number().int().nonnegative().default(0),
+  records_processed: z.number().int().nonnegative().default(0),
+  records_quarantined: z.number().int().nonnegative().default(0),
+  records_delivered: z.number().int().nonnegative().default(0),
+  stages: z.array(WorkflowStageSummaryWireSchema).default([]),
+});
+
 export const WorkflowDetailWireSchema = z.object({
   summary: WorkflowSummaryWireSchema,
   steps: z.array(
@@ -116,6 +151,7 @@ export const WorkflowDetailWireSchema = z.object({
   batch_records: z.array(WorkflowBatchRecordWireSchema).optional(),
   batch_records_total: z.number().int().nonnegative().optional(),
   traces: z.array(LineageTraceItemWireSchema).optional(),
+  pipeline_summary: WorkflowRunPipelineSummaryWireSchema.nullable().optional(),
 });
 
 export const ScheduleListWireSchema = z.object({

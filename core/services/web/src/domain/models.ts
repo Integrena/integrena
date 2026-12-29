@@ -608,6 +608,7 @@ export interface WorkflowExecutionSummary {
   readonly closeTimeUtc: string | null;
   readonly executionDurationMs: number | null;
   readonly historyLength: number;
+  readonly recordsSummary?: string | null;
 }
 
 export interface WorkflowCatalogItem {
@@ -658,6 +659,53 @@ export interface WorkflowBatchRecord {
   readonly deliveryStatus: string | null;
 }
 
+export const WorkflowPipelineStages = {
+  INBOUND_PROCESS: 'INBOUND_PROCESS',
+  INBOUND_PROCESS_OUTBOUND: 'INBOUND_PROCESS_OUTBOUND',
+  PROCESS_OUTBOUND: 'PROCESS_OUTBOUND',
+} as const;
+export type WorkflowPipelineStagesValue =
+  (typeof WorkflowPipelineStages)[keyof typeof WorkflowPipelineStages];
+
+export const PipelineStageOutcomeKind = {
+  DATA_PROCESSED: 'DATA_PROCESSED',
+  NO_NEW_DATA: 'NO_NEW_DATA',
+  UNCHANGED_SKIPPED: 'UNCHANGED_SKIPPED',
+  DELIVERED: 'DELIVERED',
+  PARTIAL: 'PARTIAL',
+  FAILED: 'FAILED',
+  RUNNING: 'RUNNING',
+  NOT_APPLICABLE: 'NOT_APPLICABLE',
+} as const;
+export type PipelineStageOutcomeKindValue =
+  (typeof PipelineStageOutcomeKind)[keyof typeof PipelineStageOutcomeKind];
+
+export const PipelineStageId = {
+  INBOUND: 'inbound',
+  WORKFLOW: 'workflow',
+  OUTBOUND: 'outbound',
+} as const;
+export type PipelineStageIdValue = (typeof PipelineStageId)[keyof typeof PipelineStageId];
+
+export interface WorkflowStageSummary {
+  readonly stageId: string;
+  readonly label: string;
+  readonly outcome: PipelineStageOutcomeKindValue;
+  readonly headline: string;
+  readonly detail: string | null;
+  readonly recordCount: number;
+}
+
+export interface WorkflowRunPipelineSummary {
+  readonly stagesShape: WorkflowPipelineStagesValue;
+  readonly headline: string;
+  readonly recordsFetched: number;
+  readonly recordsProcessed: number;
+  readonly recordsQuarantined: number;
+  readonly recordsDelivered: number;
+  readonly stages: readonly WorkflowStageSummary[];
+}
+
 export interface WorkflowExecutionDetail {
   readonly summary: WorkflowExecutionSummary;
   readonly steps: readonly WorkflowTimelineStep[];
@@ -671,6 +719,7 @@ export interface WorkflowExecutionDetail {
   readonly batchRecords?: readonly WorkflowBatchRecord[];
   readonly batchRecordsTotal?: number;
   readonly traces?: readonly LineageTraceItem[];
+  readonly pipelineSummary?: WorkflowRunPipelineSummary | null;
 }
 
 export interface WorkflowScheduleSummary {

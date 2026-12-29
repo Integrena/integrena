@@ -24,7 +24,7 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     expect(await screen.findByText('Inbound Event Overview')).toBeInTheDocument();
     expect(screen.getByText('Inbound Payloads (What We Received & Response)')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /2\. Workflow/i }));
+    await user.click(screen.getByRole('tab', { name: /2\. Process/i }));
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /3\. Outbound/i }));
@@ -179,6 +179,119 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     expect(screen.getByText('MISSING_CONSUMER_KEYS')).toBeInTheDocument();
     expect(
       screen.getByText('Consumer record requires non-empty account_number and full_name.'),
+    ).toBeInTheDocument();
+  });
+
+  it('renders 2-step INBOUND_PROCESS with plain-English no-new-data summary and collapsed technical details', async () => {
+    const user = userEvent.setup();
+    const repo = new InMemoryOpsCockpitRepository();
+    vi.spyOn(repo, 'getWorkflowDetail').mockResolvedValue({
+      ok: true,
+      value: {
+        summary: {
+          workflowId: 'sync:ig_con_sap:ig_ent_so:1',
+          runId: 'run-so-empty',
+          workflowType: 'energy.ConnectionEntitySyncWorkflow',
+          displayName: 'SAP IS-U → ServiceOrders',
+          tags: ['connection-sync'],
+          triggerLabel: 'Scheduled',
+          targetSummary: 'SAP IS-U',
+          status: WorkflowExecutionStatus.COMPLETED,
+          taskQueue: 'default',
+          startTimeUtc: '2026-12-29T10:00:00Z',
+          closeTimeUtc: '2026-12-29T10:00:01Z',
+          executionDurationMs: 420,
+          historyLength: 14,
+          recordsSummary: 'No new data',
+        },
+        steps: [
+          {
+            eventId: 5,
+            stepKind: 'ACTIVITY',
+            name: 'sync_connection_entity_activity',
+            status: 'COMPLETED',
+            attempt: 1,
+            timestampUtc: '2026-12-29T10:00:00Z',
+            durationMs: 300,
+            errorMessage: null,
+          },
+        ],
+        historyTruncated: false,
+        totalHistoryLength: 14,
+        traceId: null,
+        correlationId: 'corr-so-empty',
+        rawEvent: null,
+        quarantinedEvents: [],
+        deliveries: [],
+        batchRecords: [],
+        batchRecordsTotal: 0,
+        traces: [],
+        pipelineSummary: {
+          stagesShape: 'INBOUND_PROCESS',
+          headline: 'No new data fetched — source returned 0 changes since the previous sync.',
+          recordsFetched: 0,
+          recordsProcessed: 0,
+          recordsQuarantined: 0,
+          recordsDelivered: 0,
+          stages: [
+            {
+              stageId: 'inbound',
+              label: 'Inbound',
+              outcome: 'NO_NEW_DATA',
+              headline: 'No new data fetched',
+              detail: 'Polled source successfully — 0 new or updated records since the last sync.',
+              recordCount: 0,
+            },
+            {
+              stageId: 'workflow',
+              label: 'Process',
+              outcome: 'NO_NEW_DATA',
+              headline: 'Up to date · 0 processed',
+              detail: 'Canonical catalog is already up to date with the source.',
+              recordCount: 0,
+            },
+          ],
+        },
+      },
+    });
+
+    renderWithCockpit(
+      <WorkflowDetailPage workflowId="sync:ig_con_sap:ig_ent_so:1" onNavigate={vi.fn()} />,
+      {
+        repository: repo,
+        session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
+      },
+    );
+
+    expect(
+      await screen.findByText(
+        'No new data fetched — source returned 0 changes since the previous sync.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /1\. Inbound \(completed\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /2\. Process \(completed\)/i })).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Outbound/i })).not.toBeInTheDocument();
+
+    const techToggle = screen.getByRole('button', { name: /Technical Details/i });
+    expect(techToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Execution Timeline/i)).not.toBeInTheDocument();
+
+    await user.click(techToggle);
+    expect(techToggle).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /1\. Inbound/i }));
+    expect(
+      await screen.findByText(
+        'Polled source successfully — 0 new or updated records since the last sync.',
+      ),
+    ).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Data \(0\)/i }));
+    expect(
+      await screen.findByText(
+        'No new data fetched — source returned 0 changes since the previous sync.',
+      ),
     ).toBeInTheDocument();
   });
 });

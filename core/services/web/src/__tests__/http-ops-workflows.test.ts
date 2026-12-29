@@ -146,4 +146,62 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
       'https://api.integrena.local/api/v1/workflows/outage-esc%3AFDR-9',
     ]);
   });
+
+  it('maps records_summary and pipeline_summary fields on workflow detail responses', async () => {
+    const repo = makeRepo(async () =>
+      buildJsonResponse({
+        summary: {
+          workflow_id: 'sync:sap:service-orders:1',
+          run_id: 'run-so-1',
+          workflow_type: 'energy.ConnectionEntitySyncWorkflow',
+          display_name: 'SAP IS-U → ServiceOrders',
+          status: 'COMPLETED',
+          task_queue: 'default',
+          start_time_utc: '2026-12-29T10:00:00Z',
+          close_time_utc: '2026-12-29T10:00:01Z',
+          execution_duration_ms: 410,
+          history_length: 12,
+          records_summary: 'No new data',
+        },
+        steps: [],
+        history_truncated: false,
+        total_history_length: 12,
+        pipeline_summary: {
+          stages_shape: 'INBOUND_PROCESS',
+          headline: 'No new data fetched — source returned 0 changes since the previous sync.',
+          records_fetched: 0,
+          records_processed: 0,
+          records_quarantined: 0,
+          records_delivered: 0,
+          stages: [
+            {
+              stage_id: 'inbound',
+              label: 'Inbound',
+              outcome: 'NO_NEW_DATA',
+              headline: 'No new data fetched',
+              detail: 'Polled source successfully.',
+              record_count: 0,
+            },
+            {
+              stage_id: 'workflow',
+              label: 'Process',
+              outcome: 'NO_NEW_DATA',
+              headline: 'Up to date · 0 processed',
+              detail: null,
+              record_count: 0,
+            },
+          ],
+        },
+      }),
+    );
+
+    const res = await repo.getWorkflowDetail('sync:sap:service-orders:1');
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.value.summary.recordsSummary).toBe('No new data');
+      expect(res.value.pipelineSummary?.stagesShape).toBe('INBOUND_PROCESS');
+      expect(res.value.pipelineSummary?.stages).toHaveLength(2);
+      expect(res.value.pipelineSummary?.stages[0]?.outcome).toBe('NO_NEW_DATA');
+    }
+  });
 });

@@ -2,6 +2,12 @@
 
 from api.application.workflows.catalog import ListWorkflowCatalogUseCase, WorkflowCatalogItemDto
 from api.application.workflows.models import AuditedWorkflowActionDto, WorkflowControlActionStatus
+from api.application.workflows.pipeline_summary import (
+    build_sync_run_pipeline_summary,
+    format_pipeline_records_summary,
+    format_sync_run_records_summary,
+    resolve_workflow_pipeline_summary,
+)
 from api.application.workflows.presentation import (
     ResolvedWorkflowPresentation,
     WorkflowPresentationResolver,
@@ -53,5 +59,9 @@ __all__ = [
     "WorkflowCatalogItemDto",
     "WorkflowControlActionStatus",
     "WorkflowPresentationResolver",
+    "build_sync_run_pipeline_summary",
+    "format_pipeline_records_summary",
+    "format_sync_run_records_summary",
+    "resolve_workflow_pipeline_summary",
     "workflow_types_for_tag",
 ]

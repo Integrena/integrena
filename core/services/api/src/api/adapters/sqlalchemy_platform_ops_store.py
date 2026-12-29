@@ -30,6 +30,7 @@ from http_api import (
     PlatformOpsStorePort,
     WorkflowPipelineBatchRecord,
     WorkflowPipelineContext,
+    build_sync_run_pipeline_summary,
     extract_workflow_correlation_id,
     strip_tenant_workflow_prefix,
 )
@@ -262,6 +263,9 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
                     quarantined_events = await raw_repo.list_by_ids(q_ids)
                 elif raw_event.status in (RawEventStatus.QUARANTINED, RawEventStatus.FAILED):
                     quarantined_events = (raw_event,)
+            pipeline_summary = (
+                build_sync_run_pipeline_summary(sync_run) if sync_run is not None else None
+            )
             return WorkflowPipelineContext(
                 trace_id=resolved_trace_id,
                 correlation_id=resolved_corr_id,
@@ -271,4 +275,5 @@ class SqlAlchemyPlatformOpsStore(PlatformOpsStorePort):
                 batch_records=batch_records,
                 batch_records_total=batch_records_total,
                 traces=traces,
+                pipeline_summary=pipeline_summary,
             )

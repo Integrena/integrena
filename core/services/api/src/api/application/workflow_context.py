@@ -45,6 +45,14 @@ class GetWorkflowPipelineContextUseCase:
                 correlation_id=corr_id,
             )
             if enriched is not None:
+                if not enriched.traces or enriched.raw_event is None:
+                    base = await self._platform_ops_store.get_platform_workflow_context(
+                        workflow_id=clean_wf,
+                        workflow_type=query.workflow_type,
+                    )
+                    merged = merge_workflow_pipeline_context(base, enriched)
+                    if merged is not None:
+                        return merged
                 if enriched.batch_records and enriched.batch_records_total == 0:
                     return replace(enriched, batch_records_total=len(enriched.batch_records))
                 return enriched
@@ -66,3 +74,28 @@ class GetWorkflowPipelineContextUseCase:
         if not records:
             return base
         return replace(base, batch_records=records, batch_records_total=len(records))
+
+
+def merge_workflow_pipeline_context(
+    base: WorkflowPipelineContext | None,
+    enriched: WorkflowPipelineContext | None,
+) -> WorkflowPipelineContext | None:
+    """Merge type-aware plugin enrichment onto base platform context without dropping evidence."""
+    if enriched is None:
+        return base
+    if base is None:
+        total = enriched.batch_records_total or len(enriched.batch_records)
+        return replace(enriched, batch_records_total=total)
+    records = enriched.batch_records or base.batch_records
+    total = enriched.batch_records_total or base.batch_records_total or len(records)
+    return WorkflowPipelineContext(
+        trace_id=enriched.trace_id or base.trace_id,
+        correlation_id=enriched.correlation_id or base.correlation_id,
+        raw_event=enriched.raw_event or base.raw_event,
+        quarantined_events=enriched.quarantined_events or base.quarantined_events,
+        deliveries=enriched.deliveries or base.deliveries,
+        batch_records=records,
+        batch_records_total=total,
+        traces=enriched.traces or base.traces,
+        pipeline_summary=enriched.pipeline_summary or base.pipeline_summary,
+    )

@@ -4,10 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import os
+import urllib.parse
+from collections.abc import Callable, Mapping, Sequence
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from gridtwin.certification.client import LiveCellClient, OperatorRole
+from seedwork import utc_now
 from storage.adapters import ObstoreObjectStorage
 
 ZONOS_VENDOR = "zonos"
@@ -154,7 +157,7 @@ async def _ensure_zonos_connection_id(cell: LiveCellClient) -> str:
         headers=admin_hdr,
         json={
             "slug": _ZONOS_CONNECTION_SLUG,
-            "name": "GridTwin ZONOS DLMS HES",
+            "name": "ZONOS DLMS HES",
             "category": "HES",
             "vendor": ZONOS_VENDOR,
             "protocol": "REST",
@@ -189,7 +192,8 @@ async def ensure_zonos_bound_meter(cell: LiveCellClient) -> str:
                     "source_entity_name": _ZONOS_ENTITY_NAME,
                     "canonical_entity_type": "METER_HES_BINDING",
                     "is_enabled": True,
-                    "sync_mode": "MANUAL",
+                    "sync_mode": "SCHEDULED",
+                    "schedule_interval": "1h",
                 }
             ]
         },
@@ -201,24 +205,102 @@ async def ensure_zonos_bound_meter(cell: LiveCellClient) -> str:
         None,
     )
     if binding_entity is not None:
-        sync_resp = await cell.http.post(
-            f"{api}/api/v1/connections/{zonos_conn_id}/entities/{binding_entity['id']}/sync",
-            headers=op_hdr,
-            json={},
-        )
-        sync_resp.raise_for_status()
-        for _ in range(60):
-            synced = await cell.fetch_strings(
-                "SELECT meter_serial FROM meter_hes_bindings "
-                "WHERE lower(hes_vendor) = :vendor ORDER BY meter_serial LIMIT 1",
-                {"vendor": ZONOS_VENDOR},
+        sched_id = str(binding_entity.get("temporal_schedule_id") or "")
+        if sched_id:
+            await trigger_and_wait_scheduled_sync(
+                cell, ent_id=str(binding_entity["id"]), schedule_id=sched_id, hdr=op_hdr
             )
-            if synced:
-                return synced[0]
-            await asyncio.sleep(0.25)
+        synced = await cell.fetch_strings(
+            "SELECT meter_serial FROM meter_hes_bindings "
+            "WHERE lower(hes_vendor) = :vendor ORDER BY meter_serial LIMIT 1",
+            {"vendor": ZONOS_VENDOR},
+        )
+        if synced:
+            return synced[0]
 
     fallback = await cell.fetch_strings("SELECT meter_serial FROM meter_assets LIMIT 1")
     return fallback[0] if fallback else "ZON-4200001"
+
+
+async def ensure_scheduled_entity(
+    cell: LiveCellClient,
+    *,
+    conn_id: str,
+    entities: Sequence[Mapping[str, object]],
+    target_ent: Mapping[str, object],
+    hdr: dict[str, str],
+    schedule_interval: str = "15m",
+) -> str | None:
+    """Ensure a connection entity is configured in SCHEDULED mode and return its schedule ID."""
+    ent_id = str(target_ent["id"])
+    schedule_id = target_ent.get("temporal_schedule_id")
+    if target_ent.get("sync_mode") == "SCHEDULED" and schedule_id:
+        return str(schedule_id)
+    updated_entities = [
+        {
+            "source_entity_name": e["source_entity_name"],
+            "canonical_entity_type": e["canonical_entity_type"],
+            "is_enabled": bool(e.get("is_enabled", True)),
+            "sync_mode": "SCHEDULED" if str(e["id"]) == ent_id else e["sync_mode"],
+            "sync_strategy": e.get("sync_strategy", "INCREMENTAL"),
+            "sync_from": e.get("sync_from", "ALL"),
+            "sync_from_at_utc": e.get("sync_from_at_utc"),
+            "schedule_interval": (
+                schedule_interval if str(e["id"]) == ent_id else e.get("schedule_interval")
+            ),
+            "entity_schema": e.get("entity_schema") or {},
+        }
+        for e in entities
+    ]
+    put_resp = await cell.http.put(
+        f"{cell.config.api_base_url}/api/v1/connections/{conn_id}/entities",
+        headers=hdr,
+        json={"entities": updated_entities},
+    )
+    put_resp.raise_for_status()
+    refreshed = next(
+        (e for e in put_resp.json().get("items", []) if str(e.get("id")) == ent_id),
+        None,
+    )
+    sid = refreshed.get("temporal_schedule_id") if refreshed else None
+    return str(sid) if sid else None
+
+
+async def trigger_and_wait_scheduled_sync(
+    cell: LiveCellClient,
+    *,
+    ent_id: str,
+    schedule_id: str,
+    hdr: dict[str, str],
+    clock: Callable[[], datetime] = utc_now,
+) -> tuple[int, str, str, int, str]:
+    """Trigger one Temporal Schedule and poll sync_runs for the newly started scheduled run."""
+    triggered_at = clock()
+    enc_sched = urllib.parse.quote(schedule_id, safe="")
+    trig = await cell.http.post(
+        f"{cell.config.api_base_url}/api/v1/workflows/schedules/{enc_sched}/trigger",
+        headers=hdr,
+        json={"reason": "Certification Flow #1 scheduled utility sync verification"},
+    )
+    if trig.status_code != 202:
+        return (trig.status_code, "TRIGGER_FAILED", "", 0, "")
+    for _ in range(60):
+        row = await cell.fetch_first_row(
+            "SELECT status, trigger_type, records_synced, temporal_workflow_id "
+            "FROM sync_runs WHERE connection_entity_id = :eid AND started_at_utc >= :since "
+            "ORDER BY started_at_utc DESC LIMIT 1",
+            {"eid": ent_id, "since": triggered_at},
+        )
+        if row is not None and str(row["status"]) in {"COMPLETED", "PARTIAL", "FAILED", "CANCELED"}:
+            return (
+                trig.status_code,
+                str(row["status"]),
+                str(row["trigger_type"]),
+                int(str(row["records_synced"])),
+                str(row["temporal_workflow_id"] or ""),
+            )
+        await asyncio.sleep(0.5)
+    return (trig.status_code, "TIMEOUT", "", 0, "")
 
 
 __all__ = [
@@ -230,7 +312,9 @@ __all__ = [
     "build_local_object_store",
     "build_profile_read_payload",
     "ensure_active_disconnect_policy",
+    "ensure_scheduled_entity",
     "ensure_zonos_bound_meter",
     "is_valid_workflow_outcome",
     "select_sync_target",
+    "trigger_and_wait_scheduled_sync",
 ]

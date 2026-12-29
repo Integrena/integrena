@@ -211,6 +211,7 @@ export function WorkflowDetailPage({
             <WorkflowRecordsTab
               records={batchRecords}
               totalCount={batchRecordsTotal}
+              pipelineSummary={detail.pipelineSummary ?? null}
               onSelectRecord={(record) =>
                 onNavigate(
                   buildWorkflowRunRecordTarget({

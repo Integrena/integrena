@@ -41,6 +41,7 @@ function mapWorkflowSummary(
     closeTimeUtc: item.close_time_utc,
     executionDurationMs: item.execution_duration_ms,
     historyLength: item.history_length,
+    recordsSummary: item.records_summary ?? null,
   };
 }
 
@@ -167,6 +168,24 @@ export class WorkflowsHttpClient {
         })),
         batchRecordsTotal: w.batch_records_total ?? (w.batch_records?.length ?? 0),
         traces: (w.traces ?? []).map((t) => mapLineageTrace(t)),
+        pipelineSummary: w.pipeline_summary
+          ? {
+              stagesShape: w.pipeline_summary.stages_shape,
+              headline: w.pipeline_summary.headline,
+              recordsFetched: w.pipeline_summary.records_fetched,
+              recordsProcessed: w.pipeline_summary.records_processed,
+              recordsQuarantined: w.pipeline_summary.records_quarantined,
+              recordsDelivered: w.pipeline_summary.records_delivered,
+              stages: w.pipeline_summary.stages.map((st) => ({
+                stageId: st.stage_id,
+                label: st.label,
+                outcome: st.outcome,
+                headline: st.headline,
+                detail: st.detail ?? null,
+                recordCount: st.record_count,
+              })),
+            }
+          : null,
       }),
       'GET /api/v1/workflows/{workflow_id}',
       this.logger,
