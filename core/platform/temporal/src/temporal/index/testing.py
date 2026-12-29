@@ -110,6 +110,23 @@ class InMemoryWorkflowIndex(WorkflowIndexReadPort, WorkflowIndexWritePort):
         ordered = sorted(self.schedules.values(), key=lambda s: s.schedule_id)
         return Result.ok(tuple(ordered[:limit]))
 
+    async def get_catalog_snapshot(
+        self,
+        specs: Sequence[CatalogLatestLookupSpec],
+        *,
+        schedule_limit: int = 500,
+    ) -> Result[
+        tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
+        DomainError,
+    ]:
+        sched_res = await self.list_schedules(limit=schedule_limit)
+        if sched_res.is_err:
+            return Result.fail(sched_res.unwrap_err())
+        latest_res = await self.get_latest_executions_for_catalog(specs)
+        if latest_res.is_err:
+            return Result.fail(latest_res.unwrap_err())
+        return Result.ok((sched_res.unwrap(), latest_res.unwrap()))
+
     async def upsert_executions(
         self,
         executions: Sequence[WorkflowExecutionSummary],

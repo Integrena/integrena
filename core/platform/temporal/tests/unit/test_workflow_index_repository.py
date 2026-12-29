@@ -238,3 +238,9 @@ async def test_repository_maps_sqlalchemy_errors_to_transient_error() -> None:
     ).unwrap_err().code == WORKFLOW_INDEX_WRITE_ERROR_CODE
     assert provider.read_calls == 3
     assert provider.write_calls == 9
+
+    snap_res = await repo.get_catalog_snapshot((spec,))
+    assert snap_res.is_err
+    assert snap_res.unwrap_err().code == WORKFLOW_INDEX_UNAVAILABLE_CODE
+    # Single-session guarantee: get_catalog_snapshot consumes exactly ONE DB session checkout
+    assert provider.read_calls == 4

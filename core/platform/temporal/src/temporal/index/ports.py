@@ -64,6 +64,16 @@ class WorkflowIndexReadPort(Protocol):
         limit: int = 500,
     ) -> Result[tuple[WorkflowScheduleSummary, ...], DomainError]: ...
 
+    async def get_catalog_snapshot(
+        self,
+        specs: Sequence[CatalogLatestLookupSpec],
+        *,
+        schedule_limit: int = 500,
+    ) -> Result[
+        tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
+        DomainError,
+    ]: ...
+
 
 class WorkflowIndexWritePort(Protocol):
     """Write-side CQRS port updated by the background syncer and optimistic API write-through."""

@@ -11,6 +11,8 @@ from fastapi import FastAPI
 
 from api._lifespan_authz import build_authz_runtime, resolve_startup_tenancy
 from api.adapters import (
+    CachingConnectionRepository,
+    CachingWebhookEndpointRepository,
     DatabaseProviderReplayLedgerAdapter,
     DeclarativePipelineCatalogAdapter,
     KafkaDataWebhookIngressAdapter,
@@ -154,13 +156,20 @@ def build_production_lifespan(
                 secret_provider = base_secret_provider
                 directory = base_directory
 
+            tenant_scope_resolver = (
+                tenancy_bundle.active_tenant_scope if tenancy_bundle is not None else None
+            )
             platform_ops_store = SqlAlchemyPlatformOpsStore(db_provider=db_provider)
-            connection_repo = DatabaseProviderConnectionRepository(db_provider=db_provider)
+            connection_repo = CachingConnectionRepository(
+                DatabaseProviderConnectionRepository(db_provider=db_provider),
+                tenant_scope_resolver=tenant_scope_resolver,
+            )
             correlation_repo = DatabaseProviderCorrelationRepository(db_provider=db_provider)
             sync_run_repo = DatabaseProviderSyncRunRepository(db_provider=db_provider)
             raw_event_repo = DatabaseProviderRawEventRepository(db_provider=db_provider)
-            webhook_endpoint_repo = DatabaseProviderWebhookEndpointRepository(
-                db_provider=db_provider
+            webhook_endpoint_repo = CachingWebhookEndpointRepository(
+                DatabaseProviderWebhookEndpointRepository(db_provider=db_provider),
+                tenant_scope_resolver=tenant_scope_resolver,
             )
             policy_repo = DatabaseProviderPolicyRepository(db_provider=db_provider)
             policy_registry = module_catalog.policy_type_registry
@@ -230,9 +239,7 @@ def build_production_lifespan(
                     connection_repo=connection_repo,
                     default_app_slug=resolved.mt_app_slug,
                     require_tenant_id=resolved.tenancy_mode is TenancyMode.MULTI_TENANT,
-                    tenant_scope_resolver=(
-                        tenancy_bundle.active_tenant_scope if tenancy_bundle is not None else None
-                    ),
+                    tenant_scope_resolver=tenant_scope_resolver,
                 )
                 if data_webhook_ingress is not None
                 else None
