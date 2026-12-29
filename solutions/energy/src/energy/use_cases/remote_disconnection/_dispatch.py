@@ -45,7 +45,7 @@ async def await_disconnect_window_gate(
             return FinalizationReason.CANCELLED
         if state.payment_signals or state.hes_signals:
             await drain_buffered_signals(
-                state, batch_id=batch_id, correlation_id=cmd.correlation_id
+                state, batch_id=batch_id, correlation_id=cmd.effective_correlation_id
             )
 
         window_res: EvaluateBatchWindowResultDto = await workflow.execute_activity(
@@ -82,7 +82,7 @@ async def await_disconnect_window_gate(
                 return FinalizationReason.CANCELLED
             if state.payment_signals or state.hes_signals:
                 await drain_buffered_signals(
-                    state, batch_id=batch_id, correlation_id=cmd.correlation_id
+                    state, batch_id=batch_id, correlation_id=cmd.effective_correlation_id
                 )
                 if should_continue_as_new():
                     await trigger_continue_as_new(

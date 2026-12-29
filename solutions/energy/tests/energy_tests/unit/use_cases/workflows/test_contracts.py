@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from temporalio.converter import DataConverter
 
 from energy.domain.catalog import default_energy_pipeline_specs
 from energy.domain.models import UtilityTopic
@@ -15,6 +16,7 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     SliceDeliverRequestDto,
 )
 from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
+from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
 from temporal import DEFAULT_EGRESS_RATE_LIMIT_RPS, WorkflowTaskQueue, egress_task_queue
 
 
@@ -99,3 +101,27 @@ def test_mdm_extract_delivery_dtos_reject_blank_requested_by_system() -> None:
         SliceDeliverRequestDto("c1", "  ", "s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron")
     with pytest.raises(ValueError, match="requested_by_system"):
         ConsolidatedDeliverRequestDto("c1", "", "j1", [])
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_remote_disconnect_input_decodes_webhook_claim_check_via_temporal_converter() -> None:
+    claim_check_wire_payload: dict[str, object] = {
+        "raw_event_id": "ig_raw_123",
+        "trace_id": "ig_trc_123",
+        "correlation_id": None,
+        "endpoint_slug": "gridtwin-sap-isu-realtime",
+        "event_name": "meter.remote_disconnect",
+        "bronze_uri": "bronze/webhooks/2026/12/29/ig_raw_123.json",
+        "policy_key": "credit_disconnect_default",
+    }
+    converter = DataConverter.default
+    encoded = await converter.encode([claim_check_wire_payload])
+    decoded = await converter.decode(encoded, [RemoteDisconnectBatchInput])
+    dto = decoded[0]
+    assert isinstance(dto, RemoteDisconnectBatchInput)
+    assert dto.trace_id == "ig_trc_123"
+    assert dto.correlation_id is None
+    assert dto.effective_correlation_id == "ig_trc_123"
+    assert dto.raw_event_id == "ig_raw_123"
+    assert dto.policy_key == "credit_disconnect_default"

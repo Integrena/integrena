@@ -21,6 +21,7 @@ IDEMPOTENCY_KEY_HEADER = "Idempotency-Key"
 DEFAULT_MAX_JSON_REQUEST_BYTES = 16 * 1024 * 1024  # 16 MiB
 DEFAULT_MAX_IDEMPOTENCY_KEYS = 50_000
 _SAFE_KEY_SEGMENT_RE = re.compile(r"\A[A-Za-z0-9._-]{1,128}\Z")
+_ID_NAMESPACE_RE = re.compile(r"\A[A-Za-z0-9_-]{1,24}\Z")
 
 
 def validate_safe_key_segment(value: str, *, field_name: str) -> Result[str, str]:
@@ -77,10 +78,21 @@ class IdempotencyTracker:
     ``loop.call_soon_threadsafe`` keeps cross-thread ``reset()`` safe.
     """
 
-    def __init__(self, *, max_entries: int = DEFAULT_MAX_IDEMPOTENCY_KEYS) -> None:
+    def __init__(
+        self,
+        *,
+        max_entries: int = DEFAULT_MAX_IDEMPOTENCY_KEYS,
+        id_namespace: str = "",
+    ) -> None:
         if isinstance(max_entries, bool) or max_entries < 1:
             raise ValueError(f"max_entries must be >= 1, got {max_entries!r}")
+        cleaned_ns = id_namespace.strip()
+        if cleaned_ns and _ID_NAMESPACE_RE.fullmatch(cleaned_ns) is None:
+            raise ValueError(
+                "id_namespace must contain only 1-24 ASCII letters, digits, '_' or '-'."
+            )
         self._max_entries = max_entries
+        self._id_namespace = cleaned_ns
         self._lock = threading.Lock()
         self._seen: OrderedDict[str, str] = OrderedDict()
         self._in_flight: dict[str, _InFlightEntry] = {}
@@ -109,6 +121,11 @@ class IdempotencyTracker:
         while len(self._seen) > self._max_entries:
             self._seen.popitem(last=False)
 
+    def _format_ack_id(self, prefix: str, next_seq: int) -> str:
+        if self._id_namespace:
+            return f"{prefix}-{self._id_namespace}-{next_seq:06d}"
+        return f"{prefix}-{next_seq:06d}"
+
     async def reserve(self, *, idempotency_key: str, prefix: str) -> IdempotencyReservation:
         """Await any in-flight owner, return committed duplicate, or claim a new ack_id."""
         clean_key = idempotency_key.strip()
@@ -132,7 +149,7 @@ class IdempotencyTracker:
                     else:
                         next_seq = self._counters.get(prefix, 0) + 1
                         self._counters[prefix] = next_seq
-                        ack_id = f"{prefix}-{next_seq:06d}"
+                        ack_id = self._format_ack_id(prefix, next_seq)
                         self._in_flight[clean_key] = _InFlightEntry(
                             ack_id=ack_id,
                             generation=gen,
@@ -148,7 +165,7 @@ class IdempotencyTracker:
                     next_seq = self._counters.get(prefix, 0) + 1
                     self._counters[prefix] = next_seq
                     return IdempotencyReservation(
-                        ack_id=f"{prefix}-{next_seq:06d}",
+                        ack_id=self._format_ack_id(prefix, next_seq),
                         is_duplicate=False,
                         generation=gen,
                     )

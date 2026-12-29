@@ -19,6 +19,7 @@ class CertificationProfile(StrEnum):
 
     SMOKE = "smoke"
     FULL = "full"
+    SCENARIOS = "scenarios"
     EXHAUSTIVE = "exhaustive"
     LOAD = "load"
     SOAK = "soak"
@@ -37,6 +38,7 @@ class FlowCategory(StrEnum):
     BULK_AMI = "FLOW_5_BULK_AMI"
     REPLAY_LINEAGE = "FLOW_6_REPLAY_LINEAGE"
     EXHAUSTIVE_WORKFLOWS = "EXHAUSTIVE_WORKFLOWS"
+    ALL_SCENARIOS = "ALL_SCENARIOS"
     LOAD_SOAK_999 = "LOAD_SOAK_999"
     CHAOS_RESILIENCE = "CHAOS_RESILIENCE"
     CONTINUOUS_ENDURANCE = "CONTINUOUS_ENDURANCE"

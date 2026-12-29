@@ -7,6 +7,7 @@ external dependencies required by default; never imported by production runtime 
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -158,6 +159,7 @@ def create_gridtwin_app(
         initial_health=initial_health,
         clock=clock,
         checkpoint_path=resolved_checkpoint,
+        id_namespace=uuid.uuid4().hex[:8].upper(),
     )
     supervisor = SimulatorEmitterSupervisor(registry)
     run_supervisor = auto_emit if auto_emit is not None else resolved_settings.auto_tick

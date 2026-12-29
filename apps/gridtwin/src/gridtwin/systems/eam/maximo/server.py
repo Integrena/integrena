@@ -26,6 +26,7 @@ from gridtwin.systems.common.discovery_routes import (
     attach_component_health_route,
     attach_entity_discovery_routes,
 )
+from gridtwin.systems.common.living_mutations import build_eam_meter_asset_mutation
 from gridtwin.systems.common.ports import WebhookTransportPort
 from gridtwin.systems.common.webhook_dispatcher import SignedWebhookDispatcher
 from gridtwin.world import UtilityAssetRegistry
@@ -218,11 +219,18 @@ class MaximoEamComponent:
 
         serials = self._registry.all_meter_serials()
         records: list[JsonDict] = []
+        errors: list[str] = []
         iso_ts = ts.isoformat()
         for idx in range(min(profile.batch_size, max(1, len(serials)))):
             serial = serials[(tick_seq + idx) % len(serials)] if serials else f"MTR-{idx + 1:05d}"
             topo = self._registry.topology_for_meter(serial)
             sp_code = str(topo["service_point_code"]) if topo is not None else f"SP-{idx + 1:05d}"
+            meter_rec = build_eam_meter_asset_mutation(
+                tick_seq=tick_seq,
+                idx=idx,
+                sp_code=sp_code,
+                iso_ts=iso_ts,
+            )
             wo_rec: JsonDict = {
                 "external_work_order_id": f"EAM-WO-SIM-T{tick_seq:05d}-{idx + 1:04d}",
                 "service_point_id": sp_code,
@@ -234,10 +242,13 @@ class MaximoEamComponent:
                 "created_at_utc": iso_ts,
                 "updated_at_utc": iso_ts,
             }
-            self._registry.record_mutation("WorkOrders", wo_rec, recorded_at_utc=ts)
+            for ent_name, rec in (("MeterAssets", meter_rec), ("WorkOrders", wo_rec)):
+                mut_res = self._registry.record_mutation(ent_name, rec, recorded_at_utc=ts)
+                if mut_res.is_err:
+                    mut_err = mut_res.unwrap_err()
+                    errors.append(f"mutation:{ent_name}:{mut_err.code}:{mut_err.message}")
             records.append(wo_rec)
 
-        errors: list[str] = []
         webhook_deliveries = 0
         wh_corr_id = (
             self._correlation_tracker.next_correlation_id(prefix="gtn-corr-eam")

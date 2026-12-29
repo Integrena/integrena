@@ -98,7 +98,8 @@ class RemoteDisconnectBatchInput:
     """Transport-agnostic Claim-Check workflow input from Unified Webhook Ingress or Kafka Bridge."""
 
     raw_event_id: str
-    correlation_id: str
+    correlation_id: str | None = None
+    trace_id: str | None = None
     endpoint_slug: str = ""
     event_name: str = "meter.remote_disconnect"
     bronze_uri: str | None = None
@@ -114,6 +115,15 @@ class RemoteDisconnectBatchInput:
     dispatched_phase_complete: bool = False
     hes_signals_backlog: tuple[HesCommandResultSignal, ...] = ()
     payment_signals_backlog: tuple[PaymentClearedSignal, ...] = ()
+
+    @property
+    def effective_correlation_id(self) -> str:
+        """Return external correlation_id, falling back to Integrena trace_id or raw_event_id."""
+        if self.correlation_id and self.correlation_id.strip():
+            return self.correlation_id.strip()
+        if self.trace_id and self.trace_id.strip():
+            return self.trace_id.strip()
+        return self.raw_event_id
 
 
 @dataclass(frozen=True)

@@ -39,6 +39,7 @@ def build_default_utility_suite(
     initial_health: HealthProfile = HealthProfile.HEALTHY,
     clock: SimulationClock | None = None,
     checkpoint_path: Path | None = None,
+    id_namespace: str = "",
 ) -> ComponentSimulatorRegistry:
     """Build the complete 10-component GridTwin Utility Suite backed by one WorldRuntime."""
     resolved_clock = clock or SimulationClock(mode=ClockMode.LIVE_REALTIME)
@@ -80,6 +81,7 @@ def build_default_utility_suite(
         initial_load=initial_load,
         initial_health=initial_health,
         seed=seed + 100,
+        id_namespace=id_namespace,
     )
     suite.register(cis, cis.app).unwrap()
 

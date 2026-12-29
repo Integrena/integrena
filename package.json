@@ -38,6 +38,7 @@
     "test:e2e": "uv run pytest -q -m e2e",
     "certify:infra": "INTEGRENA_LIVE_INFRA_TESTS=1 uv run --env-file .env pytest core/platform/pubsub/tests/integration/test_kafka_live_contracts.py core/platform/storage/tests/integration/test_s3_bronze_live_contracts.py core/platform/database/tests/integration/test_explain_plan_gates_pg.py -p no:tach -W error::ResourceWarning",
     "certify:flows": "uv run --env-file .env python -m gridtwin.certification.cli --profile full",
+    "certify:scenarios": "uv run --env-file .env python -m gridtwin.certification.cli --profile scenarios",
     "certify:exhaustive": "uv run --env-file .env python -m gridtwin.certification.cli --profile exhaustive",
     "certify:smoke": "uv run --env-file .env python -m gridtwin.certification.cli --profile smoke",
     "certify:load": "uv run --env-file .env python -m gridtwin.certification.k6_runner --suite load",

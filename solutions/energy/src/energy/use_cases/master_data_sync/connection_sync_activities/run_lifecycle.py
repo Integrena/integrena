@@ -154,6 +154,7 @@ class SyncRunLifecycle:
         *,
         sync_run_id: str | None,
         wf_id: str | None,
+        wf_run_id: str | None = None,
         connection: ConnectionSpec,
         entity: ConnectionEntityConfig,
         trigger_type: str,
@@ -166,7 +167,8 @@ class SyncRunLifecycle:
         lookup_run_id = sync_run_id
         deterministic_run_id: str | None = None
         if lookup_run_id is None and wf_id is not None:
-            stable_suffix = hashlib.sha256(f"{wf_id}:{entity.id}".encode()).hexdigest()[:20]
+            run_scope = f"{wf_id}:{wf_run_id}:{entity.id}" if wf_run_id else f"{wf_id}:{entity.id}"
+            stable_suffix = hashlib.sha256(run_scope.encode()).hexdigest()[:20]
             deterministic_run_id = f"ig_run_{stable_suffix}"
             lookup_run_id = deterministic_run_id
         existing_run = await self._sync_runs.get_run_by_id(lookup_run_id) if lookup_run_id else None
