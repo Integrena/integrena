@@ -13,8 +13,12 @@ import httpx
 from sqlalchemy import text
 
 from database import DatabaseProvider
-from pubsub import KafkaMessagePublisher, KafkaProducerConfig, PubSubEnvelope
-from pubsub.topics import DATA_WEBHOOK_INGRESS_TOPIC
+from pubsub import (
+    DATA_WEBHOOK_INGRESS_TOPIC,
+    KafkaMessagePublisher,
+    KafkaProducerConfig,
+    PubSubEnvelope,
+)
 from security import HmacSha256Signer
 
 SAP_CONNECTION_SLUG = "gridtwin-sap-isu"

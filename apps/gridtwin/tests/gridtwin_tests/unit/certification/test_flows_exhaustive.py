@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 import pytest
 
 from gridtwin.certification.exhaustive_bootstrap import (
+    build_local_object_store,
     build_profile_read_payload,
     is_valid_workflow_outcome,
 )
@@ -59,3 +60,5 @@ def test_workflow_outcome_guard_rejects_failed_or_none_results() -> None:
     assert not is_valid_workflow_outcome({"status": "FAILED"})
     assert not is_valid_workflow_outcome({"status": "TIMED_OUT"})
     assert is_valid_workflow_outcome({"status": "COMPLETED", "completed_slices": 1})
+    store = build_local_object_store()
+    assert store is not None

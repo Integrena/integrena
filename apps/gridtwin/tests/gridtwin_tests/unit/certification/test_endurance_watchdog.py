@@ -8,6 +8,7 @@ import pytest
 
 from gridtwin.certification.endurance_watchdog import (
     EnduranceCycleSnapshot,
+    _current_rss_mb,
     evaluate_endurance_window,
 )
 
@@ -96,3 +97,30 @@ def test_endurance_window_fails_when_availability_drops_below_99_9_percent() -> 
     assert not report.all_passed
     avail_check = next(c for c in report.checks if c.check_id == "END-01")
     assert not avail_check.passed
+
+
+@pytest.mark.unit
+def test_endurance_window_fails_when_empty_or_orphans_appear() -> None:
+    t0 = datetime(2026, 12, 29, 0, 0, tzinfo=UTC)
+    empty_report = evaluate_endurance_window((), started_at_utc=t0, finished_at_utc=t0)
+    assert not empty_report.all_passed
+
+    snap = EnduranceCycleSnapshot(
+        cycle_index=1,
+        recorded_at_utc=t0,
+        passed_checks=6,
+        total_checks=6,
+        rss_mb=200.0,
+        pg_active_connections=120,
+        fk_orphans=3,
+        readyz_ok=True,
+        chaos_ran=False,
+        cycle_ms=5000.0,
+    )
+    as_json = snap.to_json_dict()
+    assert as_json["fk_orphans"] == 3
+    assert _current_rss_mb() > 0.0
+    orphan_report = evaluate_endurance_window((snap,), started_at_utc=t0, finished_at_utc=t0)
+    assert not orphan_report.all_passed
+    db_check = next(c for c in orphan_report.checks if c.check_id == "END-03")
+    assert not db_check.passed

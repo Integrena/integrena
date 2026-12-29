@@ -6,9 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from gridtwin.certification.client import SAP_WEBHOOK_SECRET_REF, CertificationConfig
 from gridtwin.certification.k6_runner import (
     LOAD_SCENARIOS,
     SOAK_SCENARIOS,
+    _read_webhook_secret,
     parse_k6_summary,
     resolve_docker_network_and_api_url,
 )
@@ -65,3 +67,34 @@ def test_resolve_docker_network_darwin_uses_host_docker_internal() -> None:
     flags, url = resolve_docker_network_and_api_url("http://127.0.0.1:8000", platform_name="darwin")
     assert flags == ["--add-host=host.docker.internal:host-gateway"]
     assert url == "http://host.docker.internal:8000"
+
+
+@pytest.mark.unit
+def test_parse_k6_summary_handles_nested_values_missing_metrics() -> None:
+    missing = parse_k6_summary({})
+    assert missing["failed_rate"] == 1.0
+    assert missing["requests"] == 0.0
+
+    nested = parse_k6_summary(
+        {
+            "metrics": {
+                "http_reqs": {"values": {"count": 42, "rate": 7.5}},
+                "http_req_duration": {"values": {"p(95)": 12.0, "p(99)": 20.0}},
+                "http_req_failed": "malformed",
+                "checks": {"value": True},
+            }
+        }
+    )
+    assert nested["requests"] == 42.0
+    assert nested["p95_ms"] == 12.0
+    assert nested["failed_rate"] == 0.0
+    assert nested["checks_rate"] == 1.0
+
+
+@pytest.mark.unit
+def test_read_webhook_secret_resolves_file_or_raises(tmp_path: Path) -> None:
+    empty_cfg = CertificationConfig(secrets_dirs=(tmp_path,))
+    with pytest.raises(FileNotFoundError):
+        _read_webhook_secret(empty_cfg)
+    (tmp_path / SAP_WEBHOOK_SECRET_REF).write_text("hmac-val\n", encoding="utf-8")
+    assert _read_webhook_secret(empty_cfg) == "hmac-val"

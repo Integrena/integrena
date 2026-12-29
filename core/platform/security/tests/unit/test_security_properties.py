@@ -6,7 +6,7 @@ import ipaddress
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from hypothesis import given
+from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from security import (
@@ -124,8 +124,10 @@ def test_scrub_string_value_strips_embedded_bearer_credentials(
     token: str,
     prefix: str,
 ) -> None:
+    assume(token not in prefix)
     raw = f"{prefix} Authorization: Bearer {token} end"
     scrubbed = scrub_string_value(raw)
+    assert "Bearer [REDACTED]" in scrubbed
     assert token not in scrubbed
 
 

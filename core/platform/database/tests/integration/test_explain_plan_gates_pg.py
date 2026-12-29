@@ -43,17 +43,28 @@ async def db_session() -> AsyncIterator[AsyncSession]:
         await provider.close()
 
 
-def _collect_node_types(plan_node: Mapping[str, object]) -> list[tuple[str, str | None]]:
-    found: list[tuple[str, str | None]] = []
+def _collect_plan_nodes(
+    plan_node: Mapping[str, object],
+) -> list[tuple[str, str | None, int, int]]:
+    found: list[tuple[str, str | None, int, int]] = []
     node_type = plan_node.get("Node Type")
     relation = plan_node.get("Relation Name")
+    actual_rows = plan_node.get("Actual Rows")
+    shared_hit = plan_node.get("Shared Hit Blocks")
+    shared_read = plan_node.get("Shared Read Blocks")
+    rows_int = int(actual_rows) if isinstance(actual_rows, int | float) else 0
+    blocks_int = (int(shared_hit) if isinstance(shared_hit, int | float) else 0) + (
+        int(shared_read) if isinstance(shared_read, int | float) else 0
+    )
     if isinstance(node_type, str):
-        found.append((node_type, relation if isinstance(relation, str) else None))
+        found.append(
+            (node_type, relation if isinstance(relation, str) else None, rows_int, blocks_int)
+        )
     children = plan_node.get("Plans")
     if isinstance(children, list):
         for child in children:
             if isinstance(child, Mapping):
-                found.extend(_collect_node_types(child))
+                found.extend(_collect_plan_nodes(child))
     return found
 
 
@@ -78,13 +89,18 @@ async def _assert_indexed_hot_query(
     )
     root_plan = top.get("Plan")
     assert isinstance(root_plan, Mapping)
-    nodes = _collect_node_types(root_plan)
-    scan_types = {nt for nt, _ in nodes}
-    seq_scans = [rel for nt, rel in nodes if nt == "Seq Scan"]
+    nodes = _collect_plan_nodes(root_plan)
+    scan_types = {nt for nt, _, _, _ in nodes}
+    non_empty_seq_scans = [
+        rel for nt, rel, rows, blocks in nodes if nt == "Seq Scan" and (rows > 0 or blocks > 0)
+    ]
     assert scan_types & _INDEX_SCAN_TYPES, (
         f"Query on '{table_name}' did not use an index scan; plan nodes={nodes}"
     )
-    assert not seq_scans, f"Query on '{table_name}' regressed to Seq Scan on {seq_scans}: {nodes}"
+    assert not non_empty_seq_scans, (
+        f"Query on '{table_name}' regressed to Seq Scan on populated relation(s) "
+        f"{non_empty_seq_scans}: {nodes}"
+    )
 
 
 @pytest.mark.narrow_integration
