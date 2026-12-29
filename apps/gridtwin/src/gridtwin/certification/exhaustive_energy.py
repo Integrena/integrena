@@ -8,7 +8,7 @@ import json
 import time
 from datetime import datetime, timedelta
 
-from gridtwin.certification.client import SAP_WEBHOOK_SLUG, LiveCellClient
+from gridtwin.certification.client import LiveCellClient
 from gridtwin.certification.exhaustive_bootstrap import (
     ORACLE_MDM_SYSTEM,
     SAP_TARGET_SYSTEM,
@@ -21,13 +21,14 @@ from gridtwin.certification.exhaustive_bootstrap import (
     select_sync_target,
 )
 from gridtwin.certification.models import FlowCategory, SlaCheckResult
+from gridtwin.certification.scenario_bootstrap import dispatch_signed_remote_disconnect_ingress
 from seedwork import utc_now
 from storage import StorageLayer
 from storage.adapters import ObstoreObjectStorage
 from temporal import TemporalConnectionConfig, WorkflowTaskQueue, connect_temporal_client
 
 
-async def _run_mdm_extract_e2e(
+async def run_mdm_extract_e2e(
     cell: LiveCellClient,
     store: ObstoreObjectStorage,
     *,
@@ -183,48 +184,19 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
     if is_valid_workflow_outcome(sweep_res):
         completed.append("energy.OutageEscalationSweepWorkflow")
 
-    if await _run_mdm_extract_e2e(cell, store, meter_serial=meter_serial, now=now, ts=ts):
+    if await run_mdm_extract_e2e(cell, store, meter_serial=meter_serial, now=now, ts=ts):
         completed.extend(("energy.MdmHesExtractWorkflow", "energy.HesVendorExtractChildWorkflow"))
 
-    disc_bytes = json.dumps(
-        {
-            "batch_id": f"CERT-EXH-DISC-{ts}",
-            "source_system": SAP_TARGET_SYSTEM,
-            "commands": [
-                {
-                    "meter_serial": meter_serial,
-                    "command_type": "DISCONNECT",
-                    "reason": "CERTIFICATION_PROBE",
-                }
-            ],
-        }
-    ).encode("utf-8")
-    bronze_res = await store.put_partitioned(
-        layer=StorageLayer.BRONZE,
-        stream_name="certification-disconnect",
-        batch_id=f"disc-{ts}",
-        data=disc_bytes,
-        extension="json",
-        content_type="application/json",
-        partition_date_utc=now,
+    disc_http, disc_accepted = await dispatch_signed_remote_disconnect_ingress(
+        cell,
+        batch_id=f"CERT-EXH-DISC-{ts}",
+        meter_serial=meter_serial,
+        policy_key=policy_key,
     )
-    if bronze_res.is_ok:
+    disc_wf_id = str(disc_accepted.get("workflow_id") or "")
+    if disc_http == 202 and disc_wf_id:
         disc_res: object = await asyncio.wait_for(
-            tc.execute_workflow(
-                "energy.RemoteDisconnectBatchWorkflow",
-                {
-                    "raw_event_id": "",
-                    "correlation_id": f"cert-exh-disc-{ts}",
-                    "endpoint_slug": SAP_WEBHOOK_SLUG,
-                    "event_name": "meter.remote_disconnect",
-                    "bronze_uri": bronze_res.unwrap(),
-                    "source_transport": "KAFKA",
-                    "policy_key": policy_key,
-                },
-                id=f"cert-exh-remote-disconnect-{ts}",
-                task_queue=WorkflowTaskQueue.DEFAULT.value,
-                execution_timeout=timedelta(seconds=30),
-            ),
+            tc.get_workflow_handle(disc_wf_id).result(),
             timeout=25.0,
         )
         if is_valid_workflow_outcome(disc_res):
@@ -300,4 +272,4 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
     )
 
 
-__all__ = ["check_exhaustive_remaining_energy_workflows"]
+__all__ = ["check_exhaustive_remaining_energy_workflows", "run_mdm_extract_e2e"]

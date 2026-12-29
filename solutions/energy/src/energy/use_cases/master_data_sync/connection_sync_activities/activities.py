@@ -120,11 +120,14 @@ class ConnectionEntitySyncActivities:
             )
             raise_temporal_non_retryable_error(code="UNSUPPORTED_SYNC_ENTITY_TYPE", message=msg)
 
-        wf_id = activity.info().workflow_id if activity.in_activity() else None
+        in_act = activity.in_activity()
+        wf_id = activity.info().workflow_id if in_act else None
+        wf_run_id = activity.info().workflow_run_id if in_act else None
         effective_strategy = parse_sync_strategy(cmd.sync_strategy, entity.sync_strategy)
         run = await self._lifecycle.start_running_sync_run(
             sync_run_id=cmd.sync_run_id,
             wf_id=wf_id,
+            wf_run_id=wf_run_id,
             connection=connection,
             entity=entity,
             trigger_type=cmd.trigger_type,

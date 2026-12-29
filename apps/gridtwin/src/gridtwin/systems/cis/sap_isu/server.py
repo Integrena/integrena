@@ -40,6 +40,7 @@ from gridtwin.systems.common.http_parsing import (
     evaluate_rest_chaos_response,
     parse_json_object,
 )
+from gridtwin.systems.common.living_mutations import build_cis_onboarding_bundle
 from gridtwin.systems.common.ports import WebhookTransportPort
 from gridtwin.systems.common.webhook_dispatcher import SignedWebhookDispatcher
 from gridtwin.world import UtilityAssetRegistry, WorldRuntime
@@ -175,10 +176,12 @@ def create_sap_isu_simulator_app(
     default_page_size_fn: Callable[[], int] | None = None,
     is_degraded_fn: Callable[[], bool] | None = None,
     on_request_served: Callable[[int], None] | None = None,
+    id_namespace: str = "",
 ) -> tuple[FastAPI, SapIsuSimulatorState]:
     """Build a standalone FastAPI ASGI simulator for SAP IS-U CIS/ERP OData & discovery endpoints."""
     state = SapIsuSimulatorState(
         chaos=ChaosEngine(chaos_policy),
+        idempotency=IdempotencyTracker(id_namespace=id_namespace),
         oauth=OAuthTokenState(
             require_auth=require_auth,
             expire_every_n=auth_expire_every_n,
@@ -613,6 +616,7 @@ class SapIsuCisComponent:
         initial_load: LoadProfile = LoadProfile.NORMAL,
         initial_health: HealthProfile = HealthProfile.HEALTHY,
         seed: int = 101,
+        id_namespace: str = "",
     ) -> None:
         self._registry = registry
         self._world = world
@@ -649,6 +653,7 @@ class SapIsuCisComponent:
             default_page_size_fn=lambda: self._profile.page_size,
             is_degraded_fn=lambda: self._profile.health_profile is HealthProfile.DEGRADED,
             on_request_served=self._record_discovery_served,
+            id_namespace=id_namespace,
         )
         self._app = app
         self._state = state
@@ -771,11 +776,17 @@ class SapIsuCisComponent:
             )
 
         records: list[JsonDict] = []
+        errors: list[str] = []
         iso_ts = ts.isoformat()
         for idx in range(profile.batch_size):
             serial = serials[(tick_seq + idx) % len(serials)]
             topo = self._registry.topology_for_meter(serial)
             sp_code = str(topo["service_point_code"]) if topo is not None else f"SP-{idx + 1:05d}"
+            consumer_rec, premise_rec, sp_rec = build_cis_onboarding_bundle(
+                tick_seq=tick_seq,
+                idx=idx,
+                iso_ts=iso_ts,
+            )
             order_rec: JsonDict = {
                 "external_order_id": f"CIS-SO-SIM-T{tick_seq:05d}-{idx + 1:04d}",
                 "service_point_id": sp_code,
@@ -785,10 +796,18 @@ class SapIsuCisComponent:
                 "requested_at_utc": iso_ts,
                 "updated_at_utc": iso_ts,
             }
-            self._registry.record_mutation("ServiceOrders", order_rec, recorded_at_utc=ts)
+            for ent_name, rec in (
+                ("Consumers", consumer_rec),
+                ("Premises", premise_rec),
+                ("ServicePoints", sp_rec),
+                ("ServiceOrders", order_rec),
+            ):
+                mut_res = self._registry.record_mutation(ent_name, rec, recorded_at_utc=ts)
+                if mut_res.is_err:
+                    mut_err = mut_res.unwrap_err()
+                    errors.append(f"mutation:{ent_name}:{mut_err.code}:{mut_err.message}")
             records.append(order_rec)
 
-        errors: list[str] = []
         webhook_deliveries = 0
         wh_corr_id = (
             self._correlation_tracker.next_correlation_id(prefix="gtn-corr-cis")

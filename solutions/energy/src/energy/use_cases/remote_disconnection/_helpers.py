@@ -97,6 +97,7 @@ def build_continue_as_new_input(
     return RemoteDisconnectBatchInput(
         raw_event_id=cmd.raw_event_id,
         correlation_id=cmd.correlation_id,
+        trace_id=cmd.trace_id,
         endpoint_slug=cmd.endpoint_slug,
         event_name=cmd.event_name,
         bronze_uri=cmd.bronze_uri,
@@ -199,7 +200,7 @@ async def trigger_continue_as_new(
         await drain_buffered_signals(
             state,
             batch_id=batch_id,
-            correlation_id=cmd.correlation_id,
+            correlation_id=cmd.effective_correlation_id,
             max_batches=10,
         )
     workflow.continue_as_new(

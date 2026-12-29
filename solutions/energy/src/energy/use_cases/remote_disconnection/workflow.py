@@ -112,7 +112,7 @@ class RemoteDisconnectBatchWorkflow:
                     state,
                     batch_id=batch_id,
                     policy_key=state.policy_key,
-                    correlation_id=cmd.correlation_id,
+                    correlation_id=cmd.effective_correlation_id,
                     finalization_reason=abort_reason,
                     cancel_reason=state.cancel_reason,
                 )
@@ -120,14 +120,14 @@ class RemoteDisconnectBatchWorkflow:
             state.phase = DisconnectBatchPhase.PLANNING
             if state.payment_signals or state.hes_signals:
                 await drain_buffered_signals(
-                    state, batch_id=batch_id, correlation_id=cmd.correlation_id
+                    state, batch_id=batch_id, correlation_id=cmd.effective_correlation_id
                 )
             plan_res: PlanDispatchResultDto = await workflow.execute_activity(
                 ACTIVITY_PLAN_DISCONNECT_DISPATCH,
                 PlanDispatchRequestDto(
                     batch_id=batch_id,
                     policy_key=state.policy_key,
-                    correlation_id=cmd.correlation_id,
+                    correlation_id=cmd.effective_correlation_id,
                     now_utc=workflow.now(),
                 ),
                 task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -153,7 +153,7 @@ class RemoteDisconnectBatchWorkflow:
                     return await dispatch_hes_group(
                         state,
                         batch_id=batch_id,
-                        correlation_id=cmd.correlation_id,
+                        correlation_id=cmd.effective_correlation_id,
                         group=group,
                         chunk_size=chunk_size,
                     )
@@ -185,7 +185,7 @@ class RemoteDisconnectBatchWorkflow:
                 any_needs_can = any_needs_can or group_can
 
             await reconcile_signals_and_async_count(
-                state, batch_id=batch_id, correlation_id=cmd.correlation_id
+                state, batch_id=batch_id, correlation_id=cmd.effective_correlation_id
             )
 
             if any_needs_can and not state.cancel_requested and not state.is_expired():
@@ -215,7 +215,7 @@ class RemoteDisconnectBatchWorkflow:
                 ACTIVITY_INIT_DISCONNECT_BATCH,
                 InitializeBatchRequestDto(
                     raw_event_id=cmd.raw_event_id,
-                    correlation_id=cmd.correlation_id,
+                    correlation_id=cmd.effective_correlation_id,
                     workflow_id=workflow.info().workflow_id,
                     endpoint_slug=cmd.endpoint_slug,
                     bronze_uri=cmd.bronze_uri,
@@ -239,7 +239,7 @@ class RemoteDisconnectBatchWorkflow:
                     state,
                     batch_id=batch_id,
                     policy_key=state.policy_key,
-                    correlation_id=cmd.correlation_id,
+                    correlation_id=cmd.effective_correlation_id,
                     finalization_reason=FinalizationReason.COMPLETED,
                 )
         else:
@@ -259,7 +259,7 @@ class RemoteDisconnectBatchWorkflow:
         while state.pending_async_count > 0 and not state.cancel_requested:
             if state.hes_signals or state.payment_signals:
                 await drain_buffered_signals(
-                    state, batch_id=batch_id, correlation_id=cmd.correlation_id
+                    state, batch_id=batch_id, correlation_id=cmd.effective_correlation_id
                 )
                 if state.pending_async_count <= 0:
                     break
@@ -298,7 +298,7 @@ class RemoteDisconnectBatchWorkflow:
             state,
             batch_id=batch_id,
             policy_key=state.policy_key,
-            correlation_id=cmd.correlation_id,
+            correlation_id=cmd.effective_correlation_id,
             finalization_reason=stage6_reason,
             cancel_reason=state.cancel_reason,
         )
