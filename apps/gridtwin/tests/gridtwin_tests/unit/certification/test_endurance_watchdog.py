@@ -100,11 +100,15 @@ def test_endurance_window_fails_when_availability_drops_below_99_9_percent() -> 
 
 
 @pytest.mark.unit
-def test_endurance_window_fails_when_empty_or_orphans_appear() -> None:
+def test_endurance_window_fails_when_empty() -> None:
     t0 = datetime(2026, 12, 29, 0, 0, tzinfo=UTC)
     empty_report = evaluate_endurance_window((), started_at_utc=t0, finished_at_utc=t0)
     assert not empty_report.all_passed
 
+
+@pytest.mark.unit
+def test_endurance_window_fails_on_fk_orphan_drift() -> None:
+    t0 = datetime(2026, 12, 29, 0, 0, tzinfo=UTC)
     snap = EnduranceCycleSnapshot(
         cycle_index=1,
         recorded_at_utc=t0,
@@ -117,8 +121,7 @@ def test_endurance_window_fails_when_empty_or_orphans_appear() -> None:
         chaos_ran=False,
         cycle_ms=5000.0,
     )
-    as_json = snap.to_json_dict()
-    assert as_json["fk_orphans"] == 3
+    assert snap.to_json_dict()["fk_orphans"] == 3
     assert _current_rss_mb() > 0.0
     orphan_report = evaluate_endurance_window((snap,), started_at_utc=t0, finished_at_utc=t0)
     assert not orphan_report.all_passed

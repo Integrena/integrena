@@ -60,5 +60,8 @@ def test_workflow_outcome_guard_rejects_failed_or_none_results() -> None:
     assert not is_valid_workflow_outcome({"status": "FAILED"})
     assert not is_valid_workflow_outcome({"status": "TIMED_OUT"})
     assert is_valid_workflow_outcome({"status": "COMPLETED", "completed_slices": 1})
-    store = build_local_object_store()
-    assert store is not None
+
+
+@pytest.mark.unit
+def test_build_local_object_store_creates_adapter() -> None:
+    assert build_local_object_store() is not None

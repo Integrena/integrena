@@ -97,19 +97,27 @@ class CertificationConfig:
 class LiveCellClient:
     """Async resource holder providing OIDC tokens, signed webhooks, SQL queries, and Kafka publish."""
 
-    def __init__(self, config: CertificationConfig) -> None:
+    def __init__(
+        self,
+        config: CertificationConfig,
+        *,
+        http_client: httpx.AsyncClient | None = None,
+    ) -> None:
         self.config = config
-        self._http: httpx.AsyncClient | None = None
+        self._http: httpx.AsyncClient | None = http_client
+        self._owns_http: bool = http_client is None
         self._db: DatabaseProvider | None = None
         self._kafka: KafkaMessagePublisher | None = None
         self._tokens: dict[OperatorRole, str] = {}
         self._signer = HmacSha256Signer()
 
     async def __aenter__(self) -> LiveCellClient:
-        self._http = httpx.AsyncClient(
-            timeout=20.0,
-            limits=httpx.Limits(max_connections=64, max_keepalive_connections=32),
-        )
+        if self._http is None:
+            self._http = httpx.AsyncClient(
+                timeout=20.0,
+                limits=httpx.Limits(max_connections=64, max_keepalive_connections=32),
+            )
+            self._owns_http = True
         self._db = DatabaseProvider.from_url(self.config.database_url, pool_size=4, max_overflow=4)
         self._kafka = KafkaMessagePublisher(
             KafkaProducerConfig(
@@ -133,7 +141,7 @@ class LiveCellClient:
             await self._kafka.close()
         if self._db is not None:
             await self._db.close()
-        if self._http is not None:
+        if self._http is not None and self._owns_http:
             await self._http.aclose()
 
     @property
