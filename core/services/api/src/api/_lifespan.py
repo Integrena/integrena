@@ -35,7 +35,10 @@ from connections import (
     DatabaseProviderSyncRunRepository,
     GenericRestDiscoveryConnector,
 )
-from correlation import DatabaseProviderCorrelationRepository
+from correlation import (
+    DatabaseProviderCorrelationRepository,
+    DatabaseProviderWorkflowLinkRepository,
+)
 from database import DatabaseProvider, SessionProviderPort
 from http_api import ApiTenancyBundle, PlatformCommandCorrelationResolver
 from http_client import (
@@ -167,6 +170,7 @@ def build_production_lifespan(
                 tenant_scope_resolver=tenant_scope_resolver,
             )
             correlation_repo = DatabaseProviderCorrelationRepository(db_provider=db_provider)
+            workflow_link_repo = DatabaseProviderWorkflowLinkRepository(db_provider=db_provider)
             sync_run_repo = DatabaseProviderSyncRunRepository(db_provider=db_provider)
             raw_event_repo = DatabaseProviderRawEventRepository(db_provider=db_provider)
             webhook_endpoint_repo = CachingWebhookEndpointRepository(
@@ -340,6 +344,7 @@ def build_production_lifespan(
                 workflow_query=temporal_ops,
                 workflow_ops=temporal_ops,
                 workflow_index=workflow_index_repo,
+                workflow_link_repo=workflow_link_repo,
                 notification_inbox=notification_inbox,
                 notification_admin=notification_admin,
                 notification_prefs=notification_prefs,

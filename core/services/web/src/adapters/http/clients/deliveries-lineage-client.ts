@@ -19,7 +19,7 @@ import {
   ReplayExecuteWireSchema,
   ReplayPreviewWireSchema,
 } from '../schemas';
-import { mapLineageBatch, mapLineageTrace } from './mappers';
+import { mapLineageBatch, mapLineageTrace, mapWorkflowLinkNode } from './mappers';
 
 export class DeliveriesLineageHttpClient {
   private readonly http: HttpClientPort;
@@ -103,6 +103,7 @@ export class DeliveriesLineageHttpClient {
         serviceOrderId: w.service_order_id,
         workOrderId: w.work_order_id,
         traces: w.traces.map((t) => mapLineageTrace(t)),
+        workflowLinks: w.workflow_links.map((item) => mapWorkflowLinkNode(item)),
       }),
       'GET /api/v1/lineage/search',
       this.logger,

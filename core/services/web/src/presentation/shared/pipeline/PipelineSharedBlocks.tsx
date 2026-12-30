@@ -93,6 +93,7 @@ function StepNodeCircle({
     case 'skipped':
       return (
         <span
+          aria-hidden="true"
           className={cn(
             'flex h-7 w-7 items-center justify-center rounded-full border border-border bg-background text-xs font-medium text-muted-foreground transition-transform group-hover:scale-105',
             activeRingClass,
@@ -151,7 +152,7 @@ export function PipelineProgressStepper<TId extends string>({
         const nextStep = index < steps.length - 1 ? steps[index + 1] : undefined;
         const isSelected = activeStepId === step.id;
         const stepNumber = index + 1;
-        const accessibleLabel = `${stepNumber}. ${step.label} (${step.state}) — ${step.subtitle}`;
+        const accessibleLabel = `${step.label} ${step.subtitle} (step ${stepNumber}, ${step.state})`;
         const labelClass =
           step.state === 'failed'
             ? 'font-semibold text-destructive'

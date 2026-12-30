@@ -1,6 +1,7 @@
 """CQRS Use Cases and presentation helpers for Temporal workflows and schedules."""
 
 from api.application.workflows.catalog import ListWorkflowCatalogUseCase, WorkflowCatalogItemDto
+from api.application.workflows.links import GetWorkflowLinksQuery, GetWorkflowLinksUseCase
 from api.application.workflows.models import AuditedWorkflowActionDto, WorkflowControlActionStatus
 from api.application.workflows.pipeline_summary import (
     build_sync_run_pipeline_summary,
@@ -42,6 +43,8 @@ __all__ = [
     "CancelWorkflowUseCase",
     "GetWorkflowDetailQuery",
     "GetWorkflowDetailUseCase",
+    "GetWorkflowLinksQuery",
+    "GetWorkflowLinksUseCase",
     "ListSchedulesQuery",
     "ListSchedulesUseCase",
     "ListWorkflowCatalogUseCase",

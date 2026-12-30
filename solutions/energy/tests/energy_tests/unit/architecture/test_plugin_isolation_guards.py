@@ -18,30 +18,24 @@ _REPO_ROOT = Path(__file__).resolve().parents[6]
 _DEP_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
-def _imported_modules(py_file: Path) -> set[str]:
+def _imported_modules(py_file: Path, *, top_level_only: bool = False) -> set[str]:
     tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
     found: set[str] = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                found.add(alias.name)
-                found.add(alias.name.split(".", 1)[0])
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            found.add(node.module)
-            found.add(node.module.split(".", 1)[0])
+        names = (
+            [alias.name for alias in node.names]
+            if isinstance(node, ast.Import)
+            else ([node.module] if isinstance(node, ast.ImportFrom) and node.module else [])
+        )
+        for mod in names:
+            found.add(mod.split(".", 1)[0])
+            if not top_level_only:
+                found.add(mod)
     return found
 
 
 def _top_level_imports(py_file: Path) -> set[str]:
-    tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
-    found: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            for alias in node.names:
-                found.add(alias.name.split(".", 1)[0])
-        elif isinstance(node, ast.ImportFrom) and node.module:
-            found.add(node.module.split(".", 1)[0])
-    return found
+    return _imported_modules(py_file, top_level_only=True)
 
 
 def _iter_python_files(root: Path) -> list[Path]:
@@ -194,6 +188,7 @@ def test_energy_parent_inits_remain_empty_for_container_isolation() -> None:
         energy_src / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_src / "use_cases" / "bulk_ami_extract" / "__init__.py",
         energy_src / "use_cases" / "master_data_sync" / "__init__.py",
+        energy_src / "use_cases" / "profile_read" / "__init__.py",
         energy_src / "use_cases" / "replay" / "__init__.py",
     )
     for init_file in parent_inits:
@@ -294,8 +289,14 @@ def test_energy_enabled_boot_exposes_100_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 100
+    assert len(op_signatures) == 101
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
+        (
+            "get",
+            "/api/v1/workflows/{workflow_id}/links",
+            ("workflows",),
+            "get_workflow_links_api_v1_workflows__workflow_id__links_get",
+        ),
         (
             "get",
             "/api/v1/health/overview",
@@ -322,12 +323,7 @@ def test_energy_enabled_boot_exposes_100_openapi_operations() -> None:
             ("calendar",),
             "create_calendar_event_api_v1_calendar_events_post",
         ),
-        (
-            "get",
-            "/api/v1/obis-codes",
-            ("obis-codes",),
-            "list_obis_codes_api_v1_obis_codes_get",
-        ),
+        ("get", "/api/v1/obis-codes", ("obis-codes",), "list_obis_codes_api_v1_obis_codes_get"),
         (
             "get",
             "/api/v1/obis-codes/explain",

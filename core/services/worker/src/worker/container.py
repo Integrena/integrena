@@ -83,6 +83,31 @@ async def _close_resources_safely(
         raise pending_base_exc
 
 
+async def close_partial_startup_resources(
+    *,
+    notification_http_client: httpx.AsyncClient | None,
+    module_bundles: Sequence[WorkerModuleBundle],
+    command_message_publisher: ConnectionBackedCommandMessagePublisher | None,
+    oauth2_token_manager: DistributedOAuth2TokenManager | None,
+    http_client: ResilientHttpClient | None,
+    db_closers: Sequence[tuple[str, Callable[[], Awaitable[None]]]],
+) -> None:
+    """Close partially constructed worker startup resources in reverse dependency order."""
+    teardown: list[tuple[str, Callable[[], Awaitable[None]]]] = []
+    if notification_http_client is not None:
+        teardown.append(("notification_http_client", notification_http_client.aclose))
+    for built_bundle in reversed(module_bundles):
+        teardown.append((f"module:{built_bundle.module_name}", built_bundle.aclose))
+    if command_message_publisher is not None:
+        teardown.append(("command_message_publisher", command_message_publisher.aclose))
+    if oauth2_token_manager is not None:
+        teardown.append(("oauth2_token_manager", oauth2_token_manager.aclose))
+    if http_client is not None:
+        teardown.append(("http_client", http_client.aclose))
+    teardown.extend(db_closers)
+    await _close_resources_safely(teardown)
+
+
 @dataclass
 class WorkerDependencies:
     """Lifecycle-managed Layer-1 worker dependencies + composed module bundles."""
@@ -211,5 +236,6 @@ __all__ = [
     "WorkerDependencies",
     "_close_resources_safely",
     "assemble_module_bundles",
+    "close_partial_startup_resources",
     "merge_notification_link_templates",
 ]

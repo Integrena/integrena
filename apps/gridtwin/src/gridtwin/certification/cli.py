@@ -33,6 +33,9 @@ from gridtwin.certification.flows_scenarios_commands import (
     check_scen3_remote_disconnect_ingress_and_rules,
     check_scen4_oracle_mdm_and_extract_matrix,
 )
+from gridtwin.certification.flows_scenarios_connected import (
+    check_scen6_connected_async_workflows,
+)
 from gridtwin.certification.flows_scenarios_onboarding import (
     check_scen5_capability_driven_onboarding,
 )
@@ -160,6 +163,13 @@ def _build_scenario_check_specs(cell: LiveCellClient) -> list[_CheckSpec]:
             30_000.0,
             lambda: check_scen5_capability_driven_onboarding(cell),
         ),
+        (
+            "SCEN-06",
+            "Connected Async Workflows (202 ACK -> Signed Webhook -> Run Tree & Lineage)",
+            FlowCategory.ALL_SCENARIOS,
+            30_000.0,
+            lambda: check_scen6_connected_async_workflows(cell),
+        ),
     ]
 
 
@@ -220,7 +230,7 @@ async def run_live_certification(
                     (
                         "FLOW-05",
                         "Flow #5 Bulk AMI & Storm Bulkhead",
-                        FlowCategory.BULK_AMI,
+                        FlowCategory.BULK,
                         30_000.0,
                         lambda: check_flow5_bulk_ami_and_storm_bulkhead(cell),
                     )

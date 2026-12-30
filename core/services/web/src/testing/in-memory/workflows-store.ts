@@ -1,14 +1,21 @@
 import { type ApiProblem, err, ok, type Result } from '@integrena/ui/network';
-import type {
-  WorkflowActionResult,
-  WorkflowCatalogItem,
-  WorkflowExecutionDetail,
-  WorkflowExecutionPage,
-  WorkflowExecutionSummary,
-  WorkflowSchedulePage,
-  WorkflowScheduleSummary,
+import {
+  type WorkflowActionResult,
+  type WorkflowCatalogItem,
+  type WorkflowExecutionDetail,
+  type WorkflowExecutionPage,
+  type WorkflowExecutionSummary,
+  type WorkflowLinkNode,
+  WorkflowLinkStatus,
+  type WorkflowRunLinkTree,
+  type WorkflowSchedulePage,
+  type WorkflowScheduleSummary,
 } from '../../domain';
-import type { ListSchedulesParams, ListWorkflowsParams } from '../../ports';
+import type {
+  GetWorkflowLinksParams,
+  ListSchedulesParams,
+  ListWorkflowsParams,
+} from '../../ports';
 import { SEED_DELIVERIES } from '../seed-fixtures';
 import type { InMemoryRepoContext } from './context';
 import {
@@ -22,9 +29,14 @@ export class InMemoryWorkflowsStore {
 
   private workflowsData: WorkflowExecutionSummary[] = [...SEED_WORKFLOW_EXECUTIONS];
   private schedulesData: WorkflowScheduleSummary[] = [...SEED_WORKFLOW_SCHEDULES];
+  private linksData: WorkflowLinkNode[] = [];
 
   constructor(ctx: InMemoryRepoContext) {
     this.ctx = ctx;
+  }
+
+  public setWorkflowLinks(links: readonly WorkflowLinkNode[]): void {
+    this.linksData = [...links];
   }
 
   public async listWorkflowCatalog(): Promise<Result<readonly WorkflowCatalogItem[], ApiProblem>> {
@@ -161,6 +173,40 @@ export class InMemoryWorkflowsStore {
           createdAt: found.startTimeUtc ?? '2026-12-11T06:30:00Z',
         },
       ],
+    });
+  }
+
+  public async getWorkflowLinks(
+    params: GetWorkflowLinksParams,
+  ): Promise<Result<WorkflowRunLinkTree, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<WorkflowRunLinkTree>();
+    if (forced) return forced;
+    const parentLink =
+      this.linksData.find((item) => item.childWorkflowId === params.workflowId) ?? null;
+    const children = this.linksData.filter((item) => item.parentWorkflowId === params.workflowId);
+    const counts = {
+      waiting: children.filter((x) => x.status === WorkflowLinkStatus.WAITING).length,
+      running: children.filter((x) => x.status === WorkflowLinkStatus.RUNNING).length,
+      completed: children.filter((x) => x.status === WorkflowLinkStatus.COMPLETED).length,
+      failed: children.filter((x) => x.status === WorkflowLinkStatus.FAILED).length,
+      expired: children.filter((x) => x.status === WorkflowLinkStatus.EXPIRED).length,
+      lateSuppressed: children.filter((x) => x.status === WorkflowLinkStatus.LATE_SUPPRESSED)
+        .length,
+      total: children.length,
+    };
+    const filtered = params.status
+      ? children.filter((x) => x.status === params.status)
+      : children;
+    const offset = params.cursor ? Number.parseInt(params.cursor, 10) || 0 : 0;
+    const limit = params.limit ?? 20;
+    const page = filtered.slice(offset, offset + limit);
+    const nextCursor = offset + limit < filtered.length ? String(offset + limit) : null;
+    return ok({
+      workflowId: params.workflowId,
+      parentLink,
+      counts,
+      items: page,
+      nextCursor,
     });
   }
 

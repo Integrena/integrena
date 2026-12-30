@@ -57,6 +57,14 @@ class ProfileReadRepositoryPort(Protocol):
         self, command_ids: Sequence[str]
     ) -> tuple[ProfileReadCommand, ...]: ...
 
+    async def get_command_by_hes_job_id(
+        self, *, hes_vendor: str, hes_job_id: str
+    ) -> ProfileReadCommand | None: ...
+
+    async def list_overdue_awaiting_commands(
+        self, *, now_utc: datetime, limit: int = 250
+    ) -> tuple[ProfileReadCommand, ...]: ...
+
     async def claim_due_chunk(
         self,
         *,
@@ -76,6 +84,18 @@ class ProfileReadRepositoryPort(Protocol):
         error_message: str,
         hes_vendor: str | None = None,
         hes_connection_id: str | None = None,
+        bronze_uri: str | None = None,
+        now_utc: datetime,
+    ) -> Result[None, DomainError]: ...
+
+    async def mark_command_awaiting_hes_data(
+        self,
+        *,
+        command_id: str,
+        attempts_used: int,
+        hes_vendor: str,
+        hes_connection_id: str | None,
+        hes_job_id: str,
         bronze_uri: str | None = None,
         now_utc: datetime,
     ) -> Result[None, DomainError]: ...

@@ -3,6 +3,8 @@ import {
   PipelineStageOutcomeKind,
   WorkflowBulkViewKind,
   WorkflowExecutionStatus,
+  WorkflowLinkKind,
+  WorkflowLinkStatus,
   WorkflowPipelineStages,
   WorkflowTriggerKind,
 } from '../../../domain';
@@ -74,6 +76,71 @@ export const WorkflowCatalogItemWireSchema = z.object({
   latest_run_id: z.string().nullable().optional(),
   latest_run_status: WorkflowStatusSchema.nullable().optional(),
   latest_run_started_at_utc: z.string().nullable().optional(),
+  flow_group_key: z.string().nullable().optional(),
+  flow_group_label: z.string().nullable().optional(),
+  parent_workflow_type: z.string().nullable().optional(),
+  step_order: z.number().int().default(0),
+  waiting_links_count: z.number().int().nonnegative().default(0),
+});
+
+const WorkflowLinkKindSchema = z.enum([
+  WorkflowLinkKind.ASYNC_CALLBACK,
+  WorkflowLinkKind.CHILD_WORKFLOW,
+  WorkflowLinkKind.CONTINUATION,
+  WorkflowLinkKind.EXPIRY_SWEEP,
+  WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+]);
+
+const WorkflowLinkStatusSchema = z.enum([
+  WorkflowLinkStatus.WAITING,
+  WorkflowLinkStatus.RUNNING,
+  WorkflowLinkStatus.COMPLETED,
+  WorkflowLinkStatus.FAILED,
+  WorkflowLinkStatus.EXPIRED,
+  WorkflowLinkStatus.LATE_SUPPRESSED,
+]);
+
+export const WorkflowLinkNodeWireSchema = z.object({
+  id: z.string(),
+  module_name: z.string(),
+  root_workflow_id: z.string(),
+  parent_workflow_id: z.string(),
+  parent_workflow_type: z.string(),
+  child_workflow_id: z.string().nullable().optional(),
+  child_workflow_type: z.string().nullable().optional(),
+  link_kind: WorkflowLinkKindSchema,
+  status: WorkflowLinkStatusSchema,
+  correlation_key: z.string(),
+  secondary_key: z.string().nullable().optional(),
+  item_label: z.string().nullable().optional(),
+  waiting_on_label: z.string().nullable().optional(),
+  root_trace_id: z.string().nullable().optional(),
+  child_trace_id: z.string().nullable().optional(),
+  connection_id: z.string().nullable().optional(),
+  vendor: z.string().nullable().optional(),
+  expires_at_utc: z.string().nullable().optional(),
+  linked_at_utc: z.string().nullable().optional(),
+  completed_at_utc: z.string().nullable().optional(),
+  created_at_utc: z.string(),
+  updated_at_utc: z.string(),
+});
+
+export const WorkflowLinkStatusCountsWireSchema = z.object({
+  waiting: z.number().int().nonnegative().default(0),
+  running: z.number().int().nonnegative().default(0),
+  completed: z.number().int().nonnegative().default(0),
+  failed: z.number().int().nonnegative().default(0),
+  expired: z.number().int().nonnegative().default(0),
+  late_suppressed: z.number().int().nonnegative().default(0),
+  total: z.number().int().nonnegative().default(0),
+});
+
+export const WorkflowRunLinksWireSchema = z.object({
+  workflow_id: z.string(),
+  parent_link: WorkflowLinkNodeWireSchema.nullable().optional(),
+  counts: WorkflowLinkStatusCountsWireSchema,
+  items: z.array(WorkflowLinkNodeWireSchema).default([]),
+  next_cursor: z.string().nullable().optional(),
 });
 
 export const WorkflowCatalogListWireSchema = z.object({

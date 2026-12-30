@@ -428,8 +428,12 @@ depends_on = [
 
 # 100% domain-agnostic Temporal runtime engine: isolate deterministic contracts/errors from I/O runtime!
 [[modules]]
-path = "temporal.contracts"
+path = "temporal.stream_contracts"
 depends_on = ["seedwork"]
+
+[[modules]]
+path = "temporal.contracts"
+depends_on = ["seedwork", "temporal.stream_contracts"]
 
 [[modules]]
 path = "temporal.tenancy_contracts"
@@ -523,11 +527,16 @@ depends_on = [
 ]
 
 [[modules]]
+path = "temporal.index.sources"
+depends_on = ["seedwork", "temporal.inspector"]
+
+[[modules]]
 path = "temporal.index.syncer"
 depends_on = [
     "security",
     "seedwork",
     "temporal.index.ports",
+    "temporal.index.sources",
     "temporal.inspector",
 ]
 
@@ -546,6 +555,7 @@ depends_on = [
     "temporal.index.ports",
     "temporal.index.provider_repository",
     "temporal.index.repository",
+    "temporal.index.sources",
     "temporal.index.syncer",
 ]
 
@@ -1089,6 +1099,65 @@ path = "correlation.service"
 depends_on = ["seedwork", "database", "security", "temporal", "correlation.ports"]
 
 [[modules]]
+path = "correlation.links_domain"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "correlation.links_ports"
+depends_on = ["seedwork", "correlation.links_domain"]
+
+[[modules]]
+path = "correlation.links_models"
+depends_on = ["database"]
+
+[[modules]]
+path = "correlation._links_mapping"
+depends_on = [
+    "seedwork",
+    "correlation.links_domain",
+    "correlation.links_models",
+    "correlation.links_ports",
+]
+
+[[modules]]
+path = "correlation._links_queries"
+depends_on = [
+    "seedwork",
+    "correlation._links_mapping",
+    "correlation.links_domain",
+    "correlation.links_models",
+]
+
+[[modules]]
+path = "correlation._links_writes"
+depends_on = ["correlation._links_mapping", "correlation.links_domain", "correlation.links_models"]
+
+[[modules]]
+path = "correlation.links_adapters"
+depends_on = [
+    "seedwork",
+    "security",
+    "database",
+    "correlation._links_mapping",
+    "correlation._links_queries",
+    "correlation._links_writes",
+    "correlation.links_domain",
+    "correlation.links_ports",
+    "correlation.links_models",
+]
+
+[[modules]]
+path = "correlation.links_db_provider"
+depends_on = [
+    "seedwork",
+    "security",
+    "database",
+    "correlation.links_domain",
+    "correlation.links_ports",
+    "correlation.links_adapters",
+]
+
+[[modules]]
 path = "correlation"
 depends_on = [
     "correlation.domain",
@@ -1097,6 +1166,11 @@ depends_on = [
     "correlation.adapters",
     "correlation.db_provider_repo",
     "correlation.service",
+    "correlation.links_domain",
+    "correlation.links_ports",
+    "correlation.links_models",
+    "correlation.links_adapters",
+    "correlation.links_db_provider",
 ]
 
 # SFTP (Hardened outbound SFTP transfer port & atomic temp+rename client)
@@ -1944,6 +2018,7 @@ depends_on = [
     "database",
     "audit",
     "connections",
+    "correlation",
     "delivery_ledger",
     "entity_map",
     "policies.ports",
@@ -2536,13 +2611,23 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.use_cases.profile_read.response_workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.registry",
+    "energy.use_cases.profile_read.contracts",
+]
+
+[[modules]]
 path = "energy.use_cases.profile_read"
 depends_on = [
     "seedwork",
     "security",
     "connections",
+    "correlation",
     "http_client",
     "runtime.worker",
+    "temporal.errors",
     "temporal.registry",
     "connectors.apps.zonos.entities.profiles",
     "energy.domain.models",
@@ -2720,6 +2805,7 @@ depends_on = [
 path = "gridtwin.systems.hes"
 depends_on = [
     "seedwork",
+    "security",
     "storage",
     "storage.ports",
     "http_client",

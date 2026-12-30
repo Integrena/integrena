@@ -119,8 +119,10 @@ from http_api.schemas import (
     RecordLineageGemResponse,
     RecordLineageTraceResponse,
     RecordRawEventLineageResponse,
+    WorkflowLinkNodeResponse,
     serialize_delivery_lineage,
     serialize_raw_event_lineage,
+    serialize_workflow_link,
 )
 from http_api.sqlalchemy_entity_store import (
     GenericEntityStorePort,
@@ -202,6 +204,7 @@ __all__ = [
     "SqlAlchemyGenericEntityStore",
     "TemporalWorkflowQueryPort",
     "TenantContextBinderFn",
+    "WorkflowLinkNodeResponse",
     "WorkflowOperationsPort",
     "WorkflowPipelineBatchRecord",
     "WorkflowPipelineContext",
@@ -237,6 +240,7 @@ __all__ = [
     "serialize_delivery_lineage",
     "serialize_entity_row",
     "serialize_raw_event_lineage",
+    "serialize_workflow_link",
     "strip_tenant_workflow_prefix",
     "to_entity_descriptor",
     "to_json_scalar",

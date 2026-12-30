@@ -38,7 +38,8 @@ class ProfileReadBatchRecord(Base):
             name="ck_prb_priority",
         ),
         CheckConstraint(
-            "status IN ('RECEIVED', 'PROCESSING', 'COMPLETED', 'PARTIAL', 'FAILED', 'EXPIRED')",
+            "status IN ('RECEIVED', 'PROCESSING', 'AWAITING_HES_DATA', "
+            "'COMPLETED', 'PARTIAL', 'FAILED', 'EXPIRED')",
             name="ck_prb_status",
         ),
         CheckConstraint("total_devices >= 1", name="ck_prb_total_devices_pos"),
@@ -100,8 +101,8 @@ class ProfileReadCommandRecord(Base):
     __table_args__ = (
         UniqueConstraint("batch_id", "tracking_id", name="uq_prc_batch_tracking"),
         CheckConstraint(
-            "status IN ('PENDING', 'DISPATCHING', 'RETRY_SCHEDULED', 'SUCCESS', "
-            "'PARTIAL_SUCCESS', 'NO_DATA', 'FAILED', 'EXPIRED')",
+            "status IN ('PENDING', 'DISPATCHING', 'RETRY_SCHEDULED', 'AWAITING_HES_DATA', "
+            "'SUCCESS', 'PARTIAL_SUCCESS', 'NO_DATA', 'FAILED', 'EXPIRED')",
             name="ck_prc_status",
         ),
         CheckConstraint("attempts_used >= 0", name="ck_prc_attempts_non_neg"),
@@ -118,6 +119,13 @@ class ProfileReadCommandRecord(Base):
             "batch_id",
             "dispatch_lease_expires_at_utc",
             postgresql_where=text("status = 'DISPATCHING'"),
+        ),
+        Index(
+            "uq_prc_vendor_hes_job_id",
+            "hes_vendor",
+            "hes_job_id",
+            unique=True,
+            postgresql_where=text("hes_job_id IS NOT NULL"),
         ),
     )
 
@@ -144,6 +152,7 @@ class ProfileReadCommandRecord(Base):
     hes_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), nullable=True
     )
+    hes_job_id: Mapped[str | None] = mapped_column(String(160), nullable=True)
     bronze_uri: Mapped[str | None] = mapped_column(String(512), nullable=True)
     delivery_ledger_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     status_delivery_ledger_id: Mapped[str | None] = mapped_column(

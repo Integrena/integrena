@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 from audit import RawEventAudit
+from correlation import WorkflowLink
 from delivery_ledger import DeliveryLedgerEntry
 from http_api.ports import PiiVisibilityMode
 from runtime.read_model_contracts import (
@@ -115,4 +118,59 @@ def serialize_delivery_lineage(
     """Serialize one DeliveryLedgerEntry to its wire DTO (fail-closed masked by default)."""
     return RecordLineageDeliveryResponse.model_validate(
         serialize_delivery_lineage_dict(delivery, visibility_mode=visibility_mode)
+    )
+
+
+class WorkflowLinkNodeResponse(BaseModel):
+    """Canonical wire schema for a single connected workflow link node."""
+
+    id: str
+    module_name: str
+    root_workflow_id: str
+    parent_workflow_id: str
+    parent_workflow_type: str
+    child_workflow_id: str | None = None
+    child_workflow_type: str | None = None
+    link_kind: str
+    status: str
+    correlation_key: str
+    secondary_key: str | None = None
+    item_label: str | None = None
+    waiting_on_label: str | None = None
+    root_trace_id: str | None = None
+    child_trace_id: str | None = None
+    connection_id: str | None = None
+    vendor: str | None = None
+    expires_at_utc: datetime | None = None
+    linked_at_utc: datetime | None = None
+    completed_at_utc: datetime | None = None
+    created_at_utc: datetime
+    updated_at_utc: datetime
+
+
+def serialize_workflow_link(link: WorkflowLink) -> WorkflowLinkNodeResponse:
+    """Single-source serializer for ``WorkflowLink`` across workflow trees and global search."""
+    return WorkflowLinkNodeResponse(
+        id=link.id,
+        module_name=link.module_name,
+        root_workflow_id=link.root_workflow_id,
+        parent_workflow_id=link.parent_workflow_id,
+        parent_workflow_type=link.parent_workflow_type,
+        child_workflow_id=link.child_workflow_id,
+        child_workflow_type=link.child_workflow_type,
+        link_kind=link.link_kind.value,
+        status=link.status.value,
+        correlation_key=link.correlation_key,
+        secondary_key=link.secondary_key,
+        item_label=link.item_label,
+        waiting_on_label=link.waiting_on_label,
+        root_trace_id=link.root_trace_id,
+        child_trace_id=link.child_trace_id,
+        connection_id=link.connection_id,
+        vendor=link.vendor,
+        expires_at_utc=link.expires_at_utc,
+        linked_at_utc=link.linked_at_utc,
+        completed_at_utc=link.completed_at_utc,
+        created_at_utc=link.created_at_utc,
+        updated_at_utc=link.updated_at_utc,
     )

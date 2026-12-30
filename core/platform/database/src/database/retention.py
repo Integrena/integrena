@@ -91,6 +91,12 @@ DEFAULT_PLATFORM_RETENTION_POLICIES: tuple[RetentionPolicy, ...] = (
         retention_days=90,
         terminal_where_sql="status <> 'RUNNING'",
     ),
+    RetentionPolicy(
+        table_name="platform_workflow_links",
+        timestamp_column="created_at_utc",
+        retention_days=90,
+        terminal_where_sql="status NOT IN ('WAITING', 'RUNNING')",
+    ),
 )
 
 

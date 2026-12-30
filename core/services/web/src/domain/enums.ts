@@ -259,6 +259,28 @@ export const DiscoveryStrategy = {
   NONE: 'none',
 } as const;
 
+export const WorkflowLinkKind = {
+  ASYNC_CALLBACK: 'ASYNC_CALLBACK',
+  CHILD_WORKFLOW: 'CHILD_WORKFLOW',
+  CONTINUATION: 'CONTINUATION',
+  EXPIRY_SWEEP: 'EXPIRY_SWEEP',
+  LATE_CALLBACK_SUPPRESSED: 'LATE_CALLBACK_SUPPRESSED',
+} as const;
+
+export type WorkflowLinkKindValue = (typeof WorkflowLinkKind)[keyof typeof WorkflowLinkKind];
+
+export const WorkflowLinkStatus = {
+  WAITING: 'WAITING',
+  RUNNING: 'RUNNING',
+  COMPLETED: 'COMPLETED',
+  FAILED: 'FAILED',
+  EXPIRED: 'EXPIRED',
+  LATE_SUPPRESSED: 'LATE_SUPPRESSED',
+} as const;
+
+export type WorkflowLinkStatusValue =
+  (typeof WorkflowLinkStatus)[keyof typeof WorkflowLinkStatus];
+
 export type DiscoveryStrategyValue =
   (typeof DiscoveryStrategy)[keyof typeof DiscoveryStrategy];
 

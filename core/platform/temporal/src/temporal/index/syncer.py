@@ -4,15 +4,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import UTC, datetime, timedelta
-from typing import Protocol
 
 import structlog
-from temporalio.client import Client
 
 from security import scrub_string_value
-from seedwork import DomainError, Result, TransientError
+from seedwork import DomainError, Result, TransientError, utc_now
 from temporal.index.ports import (
     DEFAULT_TEMPORAL_NAMESPACE,
     WORKFLOW_INDEX_SYNC_TIMEOUT_CODE,
@@ -20,11 +18,12 @@ from temporal.index.ports import (
     WorkflowIndexSyncStats,
     WorkflowIndexWritePort,
 )
+from temporal.index.sources import (
+    TemporalClientWorkflowIndexSource,
+    WorkflowIndexSourcePort,
+)
 from temporal.inspector import (
-    TemporalWorkflowInspector,
-    WorkflowExecutionPage,
     WorkflowExecutionSummary,
-    WorkflowSchedulePage,
     WorkflowScheduleSummary,
 )
 
@@ -38,10 +37,6 @@ DEFAULT_LEADER_ID = "workflow-index-syncer"
 DEFAULT_SYNC_PAGE_SIZE = 100
 DEFAULT_MAX_EXECUTION_PAGES = 10
 DEFAULT_MAX_SCHEDULE_PAGES = 10
-
-
-def _utc_now() -> datetime:
-    return datetime.now(UTC)
 
 
 def format_temporal_visibility_iso(ts_utc: datetime) -> str:
@@ -62,64 +57,6 @@ def build_incremental_visibility_query(
     return f'StartTime >= "{iso}" OR CloseTime >= "{iso}"'
 
 
-class WorkflowIndexSourcePort(Protocol):
-    """Minimal read-only Temporal Visibility & Schedule source port for ``WorkflowIndexSyncer``."""
-
-    async def list_executions_page(
-        self,
-        *,
-        extra_query: str | None,
-        page_size: int,
-        next_page_token: str | None,
-    ) -> Result[WorkflowExecutionPage, DomainError]: ...
-
-    async def list_schedules_page(
-        self,
-        *,
-        page_size: int,
-        next_page_token: str | None,
-    ) -> Result[WorkflowSchedulePage, DomainError]: ...
-
-
-class TemporalClientWorkflowIndexSource(WorkflowIndexSourcePort):
-    """Production ``WorkflowIndexSourcePort`` backed by ``TemporalWorkflowInspector`` + ``Client``."""
-
-    def __init__(
-        self,
-        client: Client,
-        *,
-        inspector: TemporalWorkflowInspector | None = None,
-    ) -> None:
-        self._client = client
-        self._inspector = inspector or TemporalWorkflowInspector()
-
-    async def list_executions_page(
-        self,
-        *,
-        extra_query: str | None,
-        page_size: int,
-        next_page_token: str | None,
-    ) -> Result[WorkflowExecutionPage, DomainError]:
-        return await self._inspector.list_workflows(
-            self._client,
-            extra_query=extra_query,
-            page_size=page_size,
-            next_page_token=next_page_token,
-        )
-
-    async def list_schedules_page(
-        self,
-        *,
-        page_size: int,
-        next_page_token: str | None,
-    ) -> Result[WorkflowSchedulePage, DomainError]:
-        return await self._inspector.list_schedules(
-            self._client,
-            page_size=page_size,
-            next_page_token=next_page_token,
-        )
-
-
 class WorkflowIndexSyncer:
     """Lease-elected incremental syncer projecting Temporal executions & schedules to PostgreSQL.
 
@@ -135,7 +72,7 @@ class WorkflowIndexSyncer:
         writer: WorkflowIndexWritePort,
         namespace: str,
         leader_id: str,
-        clock: Callable[[], datetime] = _utc_now,
+        clock: Callable[[], datetime] = utc_now,
         sync_interval_seconds: float = DEFAULT_SYNC_INTERVAL_SECONDS,
         overlap_seconds: float = DEFAULT_CLOCK_SKEW_OVERLAP_SECONDS,
         lease_seconds: float = DEFAULT_LEADER_LEASE_SECONDS,
@@ -143,6 +80,10 @@ class WorkflowIndexSyncer:
         page_size: int = DEFAULT_SYNC_PAGE_SIZE,
         max_execution_pages: int = DEFAULT_MAX_EXECUTION_PAGES,
         max_schedule_pages: int = DEFAULT_MAX_SCHEDULE_PAGES,
+        on_executions_synced: (
+            Callable[[Sequence[WorkflowExecutionSummary]], Awaitable[Result[None, DomainError]]]
+            | None
+        ) = None,
     ) -> None:
         self._source = source
         self._writer = writer
@@ -158,6 +99,7 @@ class WorkflowIndexSyncer:
         self._page_size = max(1, min(page_size, 100))
         self._max_execution_pages = max(1, max_execution_pages)
         self._max_schedule_pages = max(1, max_schedule_pages)
+        self._on_executions_synced = on_executions_synced
 
     async def _fetch_executions(
         self,
@@ -255,6 +197,16 @@ class WorkflowIndexSyncer:
         upsert_exec_res = await self._writer.upsert_executions(executions, synced_at_utc=synced_at)
         if upsert_exec_res.is_err:
             return Result.fail(upsert_exec_res.unwrap_err())
+        if self._on_executions_synced is not None and executions:
+            hook_res = await self._on_executions_synced(executions)
+            if hook_res.is_err:
+                hook_err = hook_res.unwrap_err()
+                logger.error(
+                    "workflow_index_on_executions_synced_failed",
+                    namespace=self._namespace,
+                    error_code=hook_err.code,
+                    error=scrub_string_value(hook_err.message),
+                )
 
         if sched_truncated:
             logger.error(

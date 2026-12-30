@@ -23,9 +23,10 @@ from gridtwin.systems.common.http_parsing import (
     parse_json_object,
     parse_optional_str,
 )
+from gridtwin.systems.hes.zonos._async_callback import ZonosAsyncCallbackMode
 from gridtwin.systems.hes.zonos.profile_read_fixtures import build_zonos_profile_captures
 from gridtwin.world.world_runtime import WorldRuntime
-from seedwork import JsonDict, utc_now
+from seedwork import JsonDict, generate_id, utc_now
 
 if TYPE_CHECKING:
     from gridtwin.systems.hes.zonos.server import ZonosSimulatorState
@@ -51,6 +52,7 @@ class ZonosProfileReadRecord:
     from_utc: datetime | None
     to_utc: datetime | None
     capture_count: int
+    hes_job_id: str | None = None
 
 
 def attach_zonos_profile_read_routes(
@@ -188,6 +190,8 @@ def attach_zonos_profile_read_routes(
                         for key, val in list(cap.items()):
                             if isinstance(val, (int, float)) and not isinstance(val, bool):
                                 cap[key] = 0.0
+        is_async_mode = state.async_profile_config.mode is not ZonosAsyncCallbackMode.SYNC
+        hes_job_id = generate_id("zonos_job") if is_async_mode else None
         state.profile_read_requests.append(
             ZonosProfileReadRecord(
                 destination=destination,
@@ -196,9 +200,80 @@ def attach_zonos_profile_read_routes(
                 from_utc=from_utc,
                 to_utc=to_utc,
                 capture_count=len(captures),
+                hes_job_id=hes_job_id,
             )
         )
+        if is_async_mode and hes_job_id is not None:
+            state.async_scheduler.schedule(
+                config=state.async_profile_config,
+                hes_job_id=hes_job_id,
+                profile_obis_canonical=canonical_obis,
+                captures=captures,
+                destination=destination,
+                clock=resolved_clock,
+            )
+            return JSONResponse(
+                status_code=202,
+                content={
+                    "success": True,
+                    "accepted": True,
+                    "hesJobId": hes_job_id,
+                    "deviceId": device_id,
+                    "profileObis": canonical_obis,
+                    "destination": destination.value,
+                },
+            )
         return JSONResponse(status_code=200, content=[{"success": True, "value": captures}])
+
+    @app.get("/twin/async-profile-config")
+    async def get_async_profile_config() -> JSONResponse:
+        cfg = state.async_profile_config
+        return JSONResponse(
+            status_code=200,
+            content={
+                "mode": cfg.mode.value,
+                "callback_url": cfg.callback_url,
+                "has_secret": bool(cfg.callback_secret),
+                "delay_seconds": cfg.delay_seconds,
+                "callbacks_sent": state.async_scheduler.deliveries.total_count,
+            },
+        )
+
+    @app.put("/twin/async-profile-config")
+    async def update_async_profile_config(request: Request) -> Response:
+        body_res = await parse_json_object(request)
+        if body_res.is_err:
+            return body_res.unwrap_err()
+        body = body_res.unwrap()
+        raw_mode = str(body.get("mode", state.async_profile_config.mode.value)).strip().upper()
+        try:
+            mode = ZonosAsyncCallbackMode(raw_mode)
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={"error": "INVALID_MODE", "message": f"Unknown mode '{raw_mode}'."},
+            )
+        cfg = state.async_profile_config
+        cfg.mode = mode
+        if "callback_url" in body:
+            raw_url = body["callback_url"]
+            cfg.callback_url = (
+                str(raw_url).strip() if isinstance(raw_url, str) and raw_url.strip() else None
+            )
+        if "callback_secret" in body:
+            raw_sec = body["callback_secret"]
+            cfg.callback_secret = str(raw_sec) if isinstance(raw_sec, str) and raw_sec else None
+        if "delay_seconds" in body and isinstance(body["delay_seconds"], (int, float)):
+            cfg.delay_seconds = max(0.0, min(float(body["delay_seconds"]), 30.0))
+        return JSONResponse(
+            status_code=200,
+            content={
+                "mode": cfg.mode.value,
+                "callback_url": cfg.callback_url,
+                "has_secret": bool(cfg.callback_secret),
+                "delay_seconds": cfg.delay_seconds,
+            },
+        )
 
     @app.post(ZONOS_HESDB_PROFILE_READ_PATH)
     async def read_hesdb_profile(request: Request) -> Response:

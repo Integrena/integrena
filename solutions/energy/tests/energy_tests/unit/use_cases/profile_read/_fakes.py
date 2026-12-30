@@ -36,6 +36,7 @@ class PublishedKafkaRecord:
     entity_id: str | None
     contains_pii: bool
     payload_bytes: bytes
+    correlation_id: str | None = None
 
 
 class FakeProfileRuntimeContext:
@@ -49,6 +50,10 @@ class FakeProfileRuntimeContext:
         kafka_conn: ConnectionSpec | None = None,
         publish_error: DomainError | None = None,
         policy_repo: object | None = None,
+        workflow_link_repo: object | None = None,
+        raw_event_repo: object | None = None,
+        object_storage: object | None = None,
+        connection_repo: object | None = None,
     ) -> None:
         self.clock = clock
         self._hes_conn = hes_conn or ConnectionSpec(
@@ -65,6 +70,10 @@ class FakeProfileRuntimeContext:
         self._kafka_conn = kafka_conn
         self._publish_error = publish_error
         self.policy_repo = policy_repo
+        self.workflow_link_repo = workflow_link_repo
+        self.raw_event_repo = raw_event_repo
+        self.object_storage = object_storage
+        self.connection_repo = connection_repo
         self.bronze_writes: list[tuple[str, str, bytes]] = []
         self.kafka_publishes: list[PublishedKafkaRecord] = []
 
@@ -122,7 +131,7 @@ class FakeProfileRuntimeContext:
         audit_payload_json: JsonValue | None = None,
         correlation_id: str | None = None,
     ) -> Result[DeliveryReceipt, DomainError]:
-        _ = (event_type, record_count, connection, audit_payload_json, correlation_id)
+        _ = (event_type, record_count, connection, audit_payload_json)
         if self._publish_error is not None:
             return Result.fail(self._publish_error)
         self.kafka_publishes.append(
@@ -134,6 +143,7 @@ class FakeProfileRuntimeContext:
                 entity_id=entity_id,
                 contains_pii=contains_pii,
                 payload_bytes=payload_bytes,
+                correlation_id=correlation_id,
             )
         )
         return Result.ok(

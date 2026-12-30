@@ -9,6 +9,7 @@ from fastapi import HTTPException, Request
 
 from authz import AuthzReasonCode
 from config import RuntimeSettings
+from correlation import WorkflowLinkRepositoryPort
 from http_api.module_extensions import ApiModuleExtensions
 from http_api.ports import (
     AuthzRuntimePort,
@@ -34,6 +35,7 @@ class ApiHostServices:
     module_extensions: ApiModuleExtensions = field(default_factory=ApiModuleExtensions)
     readiness_probe: ReadinessProbePort | None = None
     tenant_context_binder: TenantContextBinderFn | None = None
+    workflow_link_repo: WorkflowLinkRepositoryPort | None = None
 
     def resolved_module_catalog(self) -> ApiModuleCatalog:
         """Return active ApiModuleCatalog or a fail-closed platform-only catalog."""

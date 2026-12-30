@@ -1,10 +1,11 @@
-"""Pure read-only ZONOS HESDB and live-meter profile read client (zero delivery_ledger)."""
+"""Pure read-only ZONOS HESDB and live-meter profile read client (HTTP 200 data & 202 Sync ACK)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 
 from http_client import HttpClientPort, execute_json_fetch
 from http_client.response_parsing import validate_endpoint_url_format
@@ -13,6 +14,15 @@ from seedwork import DomainError, JsonDict, JsonValue, Result, UpstreamFailureEr
 ZONOS_HESDB_PROFILE_READ_PATH = "/api/dbread/profiles/read"
 ZONOS_METER_PROFILE_READ_PATH = "/api/meter/profiles/read"
 _ZONOS_ERROR_PREFIX = "ZONOS_PROFILE_READ"
+_ASYNC_ACK_STATUS_CODE = 202
+_JOB_ID_KEYS: tuple[str, ...] = ("hesJobId", "jobId", "correlationId")
+
+
+class ZonosProfileReadResponseKind(StrEnum):
+    """Discriminated wire outcome returned by ZONOS profile read endpoints."""
+
+    SYNC_DATA = "SYNC_DATA"
+    ASYNC_ACCEPTED = "ASYNC_ACCEPTED"
 
 
 @dataclass(frozen=True)
@@ -29,11 +39,13 @@ class ZonosProfileReadRequest:
 
 @dataclass(frozen=True)
 class ZonosProfileReadResponse:
-    """Raw bytes (for Bronze WORM) and parsed top-level JSON array returned by ZONOS."""
+    """Raw bytes (for Bronze WORM) plus either sync JSON array envelopes or async 202 job ID."""
 
     status_code: int
     raw_bytes: bytes
     envelopes: tuple[JsonDict, ...]
+    response_kind: ZonosProfileReadResponseKind = ZonosProfileReadResponseKind.SYNC_DATA
+    hes_job_id: str | None = None
 
 
 def _build_request_body(request: ZonosProfileReadRequest) -> JsonDict:
@@ -71,6 +83,28 @@ def _validate_zonos_envelopes(parsed: JsonValue) -> Result[tuple[JsonDict, ...],
     return Result.ok(tuple(envelopes))
 
 
+def _parse_async_ack_job_id(parsed: JsonValue) -> Result[str, DomainError]:
+    if not isinstance(parsed, dict):
+        return Result.fail(
+            UpstreamFailureError(
+                code=f"{_ZONOS_ERROR_PREFIX}_INVALID_ACK",
+                message="ZONOS HTTP 202 async ACK must be a JSON object containing hesJobId.",
+                remediation_hint="Inspect ZONOS 202 Sync ACK payload in Bronze raw audit.",
+            )
+        )
+    for key in _JOB_ID_KEYS:
+        raw_val = parsed.get(key)
+        if isinstance(raw_val, str) and raw_val.strip():
+            return Result.ok(raw_val.strip())
+    return Result.fail(
+        UpstreamFailureError(
+            code=f"{_ZONOS_ERROR_PREFIX}_INVALID_ACK",
+            message="ZONOS HTTP 202 async ACK is missing a non-blank hesJobId/jobId.",
+            remediation_hint="Ensure ZONOS returns hesJobId in its 202 Accepted response.",
+        )
+    )
+
+
 async def _fetch_zonos_profile(
     *,
     base_url: str,
@@ -93,6 +127,19 @@ async def _fetch_zonos_profile(
     if fetch_res.is_err:
         return Result.fail(fetch_res.unwrap_err())
     receipt = fetch_res.unwrap()
+    if receipt.status_code == _ASYNC_ACK_STATUS_CODE:
+        job_res = _parse_async_ack_job_id(receipt.parsed_json)
+        if job_res.is_err:
+            return Result.fail(job_res.unwrap_err())
+        return Result.ok(
+            ZonosProfileReadResponse(
+                status_code=receipt.status_code,
+                raw_bytes=receipt.raw_bytes,
+                envelopes=(),
+                response_kind=ZonosProfileReadResponseKind.ASYNC_ACCEPTED,
+                hes_job_id=job_res.unwrap(),
+            )
+        )
     env_res = _validate_zonos_envelopes(receipt.parsed_json)
     if env_res.is_err:
         return Result.fail(env_res.unwrap_err())
@@ -101,6 +148,8 @@ async def _fetch_zonos_profile(
             status_code=receipt.status_code,
             raw_bytes=receipt.raw_bytes,
             envelopes=env_res.unwrap(),
+            response_kind=ZonosProfileReadResponseKind.SYNC_DATA,
+            hes_job_id=None,
         )
     )
 
@@ -142,6 +191,7 @@ __all__ = [
     "ZONOS_METER_PROFILE_READ_PATH",
     "ZonosProfileReadRequest",
     "ZonosProfileReadResponse",
+    "ZonosProfileReadResponseKind",
     "fetch_hesdb_profile",
     "fetch_meter_profile",
 ]

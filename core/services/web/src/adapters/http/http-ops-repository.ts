@@ -20,6 +20,7 @@ import type {
 } from '../../domain';
 import type {
   GetRawSnippetParams,
+  GetWorkflowLinksParams,
   ListAuditLogParams,
   ListBatchesParams,
   ListCalendarEventsParams,
@@ -117,6 +118,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public listWorkflowCatalog(s?: AbortSignal) { return this.workflows.listWorkflowCatalog(s); }
   public listWorkflows(p?: ListWorkflowsParams, s?: AbortSignal) { return this.workflows.listWorkflows(p, s); }
   public getWorkflowDetail(id: string, runId?: string, s?: AbortSignal) { return this.workflows.getWorkflowDetail(id, runId, s); }
+  public getWorkflowLinks(p: GetWorkflowLinksParams, s?: AbortSignal) { return this.workflows.getWorkflowLinks(p, s); }
   public cancelWorkflow(id: string, reason: string, runId?: string) { return this.workflows.cancelWorkflow(id, reason, runId); }
   public terminateWorkflow(id: string, reason: string, runId?: string) { return this.workflows.terminateWorkflow(id, reason, runId); }
   public listWorkflowSchedules(p?: ListSchedulesParams, s?: AbortSignal) { return this.workflows.listWorkflowSchedules(p, s); }

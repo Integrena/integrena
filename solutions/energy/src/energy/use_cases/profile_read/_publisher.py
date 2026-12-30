@@ -35,6 +35,7 @@ class CommandExecutionOutcome:
 
     is_terminal: bool
     is_retry_scheduled: bool
+    is_awaiting_callback: bool = False
 
 
 def map_domain_error_to_profile_code(err: DomainError) -> ProfileReadErrorCode:
@@ -72,9 +73,11 @@ async def publish_terminal_profile_outcome(
     hes_connection_id: str | None = None,
     error_code: str | None = None,
     error_message: str | None = None,
+    delivery_correlation_id: str | None = None,
 ) -> Result[CommandExecutionOutcome, DomainError]:
     """Publish terminal MDMS UTF-8 JSON array via Two-Phase Delivery Ledger and update Postgres."""
     now_utc = ctx.clock()
+    effective_correlation_id = delivery_correlation_id or batch.temporal_workflow_id
     catalog_entry = PROFILE_READ_CATALOG[(batch.profile_name, batch.command_to)]
     safe_error_message = scrub_string_value(error_message) if error_message is not None else None
     target_system = (
@@ -110,7 +113,7 @@ async def publish_terminal_profile_outcome(
         record_count=serialized.capture_count,
         payload_bytes=serialized.payload_bytes,
         audit_payload_json=serialized.audit_payload_json,
-        correlation_id=batch.temporal_workflow_id,
+        correlation_id=effective_correlation_id,
     )
     if delivery_res.is_err:
         return Result.fail(delivery_res.unwrap_err())
@@ -146,7 +149,7 @@ async def publish_terminal_profile_outcome(
             record_count=1,
             payload_bytes=status_bytes,
             audit_payload_json=status_json,
-            correlation_id=batch.temporal_workflow_id,
+            correlation_id=effective_correlation_id,
         )
         if status_res.is_err:
             return Result.fail(status_res.unwrap_err())

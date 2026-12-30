@@ -66,6 +66,26 @@ class DatabaseProviderProfileReadRepository(ProfileReadRepositoryPort):
             lambda s: SqlAlchemyProfileReadRepository(s).get_commands_by_ids(command_ids),
         )
 
+    async def get_command_by_hes_job_id(
+        self, *, hes_vendor: str, hes_job_id: str
+    ) -> ProfileReadCommand | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).get_command_by_hes_job_id(
+                hes_vendor=hes_vendor, hes_job_id=hes_job_id
+            ),
+        )
+
+    async def list_overdue_awaiting_commands(
+        self, *, now_utc: datetime, limit: int = 250
+    ) -> tuple[ProfileReadCommand, ...]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).list_overdue_awaiting_commands(
+                now_utc=now_utc, limit=limit
+            ),
+        )
+
     async def claim_due_chunk(
         self,
         *,
@@ -107,6 +127,30 @@ class DatabaseProviderProfileReadRepository(ProfileReadRepositoryPort):
                 error_message=error_message,
                 hes_vendor=hes_vendor,
                 hes_connection_id=hes_connection_id,
+                bronze_uri=bronze_uri,
+                now_utc=now_utc,
+            ),
+        )
+
+    async def mark_command_awaiting_hes_data(
+        self,
+        *,
+        command_id: str,
+        attempts_used: int,
+        hes_vendor: str,
+        hes_connection_id: str | None,
+        hes_job_id: str,
+        bronze_uri: str | None = None,
+        now_utc: datetime,
+    ) -> Result[None, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).mark_command_awaiting_hes_data(
+                command_id=command_id,
+                attempts_used=attempts_used,
+                hes_vendor=hes_vendor,
+                hes_connection_id=hes_connection_id,
+                hes_job_id=hes_job_id,
                 bronze_uri=bronze_uri,
                 now_utc=now_utc,
             ),

@@ -21,12 +21,13 @@ from energy.domain.models import (
     ProfileReadRepositoryPort,
 )
 from energy.domain.rules import is_profile_read_error_retryable
+from energy.use_cases.profile_read._async_links import record_awaiting_profile_command
 from energy.use_cases.profile_read._publisher import (
     CommandExecutionOutcome,
     map_domain_error_to_profile_code,
     publish_terminal_profile_outcome,
 )
-from energy.use_cases.profile_read.ports import HesProfileReaderPort
+from energy.use_cases.profile_read.ports import HesProfileReaderPort, HesProfileReadOutcomeKind
 from runtime.worker import RuntimeContext
 from security import scrub_string_value
 from seedwork import (
@@ -223,6 +224,24 @@ async def execute_single_profile_command(
             hes_connection_id=hes_conn.id,
             error_code=ProfileReadErrorCode.COMMAND_EXPIRED.value,
             error_message="Hard expiryTimestamp elapsed before publication; stale payload suppressed.",
+        )
+
+    # 6.5. Async 202 Sync ACK: persist AWAITING_HES_DATA + register WAITING platform link
+    if (
+        read_out.outcome_kind is HesProfileReadOutcomeKind.ASYNC_ACCEPTED
+        and read_out.hes_job_id is not None
+    ):
+        return await record_awaiting_profile_command(
+            ctx=ctx,
+            profile_repo=profile_repo,
+            batch=batch,
+            command=command,
+            attempts_used=attempt_num,
+            vendor=vendor,
+            hes_conn=hes_conn,
+            hes_job_id=read_out.hes_job_id,
+            bronze_uri=bronze_uri,
+            now_utc=after_utc,
         )
 
     # 7. Classify terminal success / partial / no_data and publish UTF-8 JSON array

@@ -61,6 +61,7 @@ def test_retention_policy_rejects_unsafe_configuration() -> None:
         "raw_event_audit",
         "sync_runs",
         "platform_workflow_correlations",
+        "platform_workflow_links",
         "workflow_executions_index",
     }
     ledger_policy = next(

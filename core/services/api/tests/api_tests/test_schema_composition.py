@@ -12,6 +12,7 @@ from connections import (
     ConnectionRecord,
     SyncRunRecord,
 )
+from correlation.links_models import WorkflowLinkRecord
 from correlation.models import WorkflowCorrelationRecord
 from database import Base
 from delivery_ledger import DeliveryLedgerRecord
@@ -64,12 +65,13 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
         "notification_inbox_states",
         "notification_user_preferences",
         "platform_workflow_correlations",
+        "platform_workflow_links",
     }
 )
 
 
 @pytest.mark.unit
-def test_platform_base_metadata_composes_all_26_layer1_tables() -> None:
+def test_platform_base_metadata_composes_all_27_layer1_tables() -> None:
     registered_tablenames = {
         DeliveryLedgerRecord.__tablename__,
         AuditLogRecord.__tablename__,
@@ -97,6 +99,7 @@ def test_platform_base_metadata_composes_all_26_layer1_tables() -> None:
         NotificationInboxStateRecord.__tablename__,
         NotificationUserPreferenceRecord.__tablename__,
         WorkflowCorrelationRecord.__tablename__,
+        WorkflowLinkRecord.__tablename__,
     }
     assert registered_tablenames == EXPECTED_LAYER1_TABLES
     assert EXPECTED_LAYER1_TABLES.issubset(set(Base.metadata.tables.keys()))

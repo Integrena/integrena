@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request
+from pydantic import BaseModel, Field
 
 from api.application.workflows import (
     ListWorkflowCatalogUseCase,
@@ -15,8 +17,6 @@ from api.application.workflows import (
 )
 from api.ports import AuthenticatedOperator, resolve_module_catalog
 from api.routers.workflows._shared import (
-    WorkflowCatalogItemResponse,
-    WorkflowCatalogListResponse,
     WorkflowListResponse,
     WorkflowSummaryResponse,
     build_presentation_resolver,
@@ -31,6 +31,37 @@ from http_api import RequireCapability, raise_http_for_domain_error, strip_tenan
 from temporal import WorkflowEntityFilterDto, WorkflowExecutionStatus
 
 router = APIRouter(prefix="/api/v1/workflows", tags=["workflows"])
+
+
+class WorkflowCatalogItemResponse(BaseModel):
+    workflow_type: str
+    display_name: str
+    tags: list[str] = Field(default_factory=list)
+    trigger_kind: str
+    task_queue: str
+    description: str
+    entity_keys: list[str] = Field(default_factory=list)
+    entity_filters: dict[str, dict[str, str]] = Field(default_factory=dict)
+    bulk_view: str | None = None
+    is_system: bool = False
+    connection_id: str | None = None
+    connection_entity_id: str | None = None
+    workflow_id_prefix: str | None = None
+    schedule_id: str | None = None
+    active_schedule_count: int = 0
+    next_scheduled_run_utc: datetime | None = None
+    latest_run_id: str | None = None
+    latest_run_status: str | None = None
+    latest_run_started_at_utc: datetime | None = None
+    flow_group_key: str | None = None
+    flow_group_label: str | None = None
+    parent_workflow_type: str | None = None
+    step_order: int = 0
+    waiting_links_count: int = 0
+
+
+class WorkflowCatalogListResponse(BaseModel):
+    items: list[WorkflowCatalogItemResponse]
 
 
 def _serialize_entity_filters(
@@ -64,6 +95,7 @@ async def list_workflow_catalog(
             else require_workflow_ops(runtime)
         ),
         workflow_index=runtime.workflow_index,
+        workflow_link_repo=runtime.workflow_link_repo,
         catalog=bundle.workflow_catalog,
         default_connection_sync_workflow_name=bundle.default_connection_sync_workflow_name,
         connections=connections,
@@ -97,6 +129,11 @@ async def list_workflow_catalog(
                     item.latest_run_status.value if item.latest_run_status is not None else None
                 ),
                 latest_run_started_at_utc=item.latest_run_started_at_utc,
+                flow_group_key=item.flow_group_key,
+                flow_group_label=item.flow_group_label,
+                parent_workflow_type=item.parent_workflow_type,
+                step_order=item.step_order,
+                waiting_links_count=item.waiting_links_count,
             )
             for item in res.unwrap()
         ]

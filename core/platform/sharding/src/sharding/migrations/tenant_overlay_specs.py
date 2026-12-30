@@ -44,12 +44,15 @@ PLATFORM_0008_TENANT_TABLES: tuple[str, ...] = (
     "workflow_index_checkpoints",
 )
 
+PLATFORM_0010_TENANT_TABLES: tuple[str, ...] = ("platform_workflow_links",)
+
 PLATFORM_TENANT_TABLES: tuple[str, ...] = (
     PLATFORM_0001_TENANT_TABLES
     + PLATFORM_0002_TENANT_TABLES
     + PLATFORM_0005_TENANT_TABLES
     + PLATFORM_0007_TENANT_TABLES
     + PLATFORM_0008_TENANT_TABLES
+    + PLATFORM_0010_TENANT_TABLES
 )
 
 PLATFORM_SCOPED_UNIQUE_CONSTRAINTS: tuple[ScopedUniqueOverlaySpec, ...] = (
@@ -135,6 +138,15 @@ PLATFORM_SCOPED_PARTIAL_INDEXES: tuple[ScopedPartialIndexOverlaySpec, ...] = (
     ),
 )
 
+PLATFORM_0010_SCOPED_PARTIAL_INDEXES: tuple[ScopedPartialIndexOverlaySpec, ...] = (
+    ScopedPartialIndexOverlaySpec(
+        table="platform_workflow_links",
+        index_name="uq_pwl_active_corr_key",
+        columns=("module_name", "correlation_key"),
+        where_sql="link_kind <> 'LATE_CALLBACK_SUPPRESSED'",
+    ),
+)
+
 PLATFORM_COMPOSITE_FK_PARENTS: tuple[str, ...] = (
     "connections",
     "connection_entities",
@@ -187,10 +199,10 @@ PLATFORM_COMPOSITE_FOREIGN_KEYS: tuple[CompositeFkOverlaySpec, ...] = (
 
 def _assemble_overlay_specs(
     tables: tuple[str, ...],
-    unique_constraints: tuple[ScopedUniqueOverlaySpec, ...],
-    partial_indexes: tuple[ScopedPartialIndexOverlaySpec, ...],
-    composite_fks: tuple[CompositeFkOverlaySpec, ...],
-    fk_parents: frozenset[str],
+    unique_constraints: tuple[ScopedUniqueOverlaySpec, ...] = (),
+    partial_indexes: tuple[ScopedPartialIndexOverlaySpec, ...] = (),
+    composite_fks: tuple[CompositeFkOverlaySpec, ...] = (),
+    fk_parents: frozenset[str] = frozenset(),
 ) -> tuple[TenantTableOverlaySpec, ...]:
     return tuple(
         TenantTableOverlaySpec(
@@ -218,61 +230,44 @@ def build_platform_0001_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
 def build_platform_0002_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
     """Assemble overlay specs for ``platform_workflow_correlations`` (``platform_0002``)."""
     return _assemble_overlay_specs(
-        PLATFORM_0002_TENANT_TABLES,
-        PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS,
-        (),
-        (),
-        frozenset(),
+        PLATFORM_0002_TENANT_TABLES, PLATFORM_0002_SCOPED_UNIQUE_CONSTRAINTS
     )
 
 
 def build_platform_0005_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
     """Assemble overlay specs for ``operational_calendar_events`` (``platform_0005``)."""
-    return _assemble_overlay_specs(
-        PLATFORM_0005_TENANT_TABLES,
-        (),
-        (),
-        (),
-        frozenset(),
-    )
+    return _assemble_overlay_specs(PLATFORM_0005_TENANT_TABLES)
 
 
 def build_platform_0007_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
     """Assemble overlay specs for ``trace_record_links`` (``platform_0007``)."""
     return _assemble_overlay_specs(
-        PLATFORM_0007_TENANT_TABLES,
-        PLATFORM_0007_SCOPED_UNIQUE_CONSTRAINTS,
-        (),
-        (),
-        frozenset(),
+        PLATFORM_0007_TENANT_TABLES, PLATFORM_0007_SCOPED_UNIQUE_CONSTRAINTS
     )
 
 
 def build_platform_0008_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
-    """Assemble overlay specs for workflow index tables (``platform_0008``).
+    """Assemble overlay specs for workflow index tables (``platform_0008``)."""
+    return _assemble_overlay_specs(PLATFORM_0008_TENANT_TABLES)
 
-    Note: ``temporal.index`` is currently enabled only in ``TenancyMode.DEDICATED`` cells.
-    Before activating multi-tenant CQRS sync, migrate ``workflow_index_checkpoints`` to a
-    composite ``(tenant_id, namespace)`` primary key so tenants sharing a Temporal namespace
-    never collide on ``namespace``.
-    """
+
+def build_platform_0010_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
+    """Assemble overlay specs for ``platform_workflow_links`` (``platform_0010``)."""
     return _assemble_overlay_specs(
-        PLATFORM_0008_TENANT_TABLES,
-        (),
-        (),
-        (),
-        frozenset(),
+        PLATFORM_0010_TENANT_TABLES,
+        partial_indexes=PLATFORM_0010_SCOPED_PARTIAL_INDEXES,
     )
 
 
 def build_platform_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
-    """Assemble ``TenantTableOverlaySpec`` sequence representing all 26 platform tenant tables."""
+    """Assemble ``TenantTableOverlaySpec`` sequence representing all 27 platform tenant tables."""
     return (
         build_platform_0001_overlay_specs()
         + build_platform_0002_overlay_specs()
         + build_platform_0005_overlay_specs()
         + build_platform_0007_overlay_specs()
         + build_platform_0008_overlay_specs()
+        + build_platform_0010_overlay_specs()
     )
 
 
@@ -291,6 +286,9 @@ PLATFORM_0007_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
 PLATFORM_0008_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
     build_platform_0008_overlay_specs()
 )
+PLATFORM_0010_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
+    build_platform_0010_overlay_specs()
+)
 PLATFORM_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = build_platform_overlay_specs()
 
 __all__ = [
@@ -306,6 +304,9 @@ __all__ = [
     "PLATFORM_0007_TENANT_TABLES",
     "PLATFORM_0008_OVERLAY_SPECS",
     "PLATFORM_0008_TENANT_TABLES",
+    "PLATFORM_0010_OVERLAY_SPECS",
+    "PLATFORM_0010_SCOPED_PARTIAL_INDEXES",
+    "PLATFORM_0010_TENANT_TABLES",
     "PLATFORM_COMPOSITE_FK_PARENTS",
     "PLATFORM_COMPOSITE_FOREIGN_KEYS",
     "PLATFORM_OVERLAY_SPECS",
@@ -317,5 +318,6 @@ __all__ = [
     "build_platform_0005_overlay_specs",
     "build_platform_0007_overlay_specs",
     "build_platform_0008_overlay_specs",
+    "build_platform_0010_overlay_specs",
     "build_platform_overlay_specs",
 ]

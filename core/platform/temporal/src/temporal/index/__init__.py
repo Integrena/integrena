@@ -25,13 +25,15 @@ from temporal.index.repository import (
     execution_record_to_summary,
     schedule_record_to_summary,
 )
+from temporal.index.sources import (
+    TemporalClientWorkflowIndexSource,
+    WorkflowIndexSourcePort,
+)
 from temporal.index.syncer import (
     DEFAULT_CLOCK_SKEW_OVERLAP_SECONDS,
     DEFAULT_FETCH_TIMEOUT_SECONDS,
     DEFAULT_LEADER_LEASE_SECONDS,
     DEFAULT_SYNC_INTERVAL_SECONDS,
-    TemporalClientWorkflowIndexSource,
-    WorkflowIndexSourcePort,
     WorkflowIndexSyncer,
     build_incremental_visibility_query,
     format_temporal_visibility_iso,

@@ -11,7 +11,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import intercept_db_errors
-from energy.data.repositories._profile_read_claim import claim_due_profile_read_chunk
+from energy.data.repositories._profile_read_claim import (
+    claim_due_profile_read_chunk,
+    finalize_profile_read_batch_in_session,
+    list_overdue_awaiting_commands_in_session,
+)
 from energy.data.repositories._profile_read_mapper import (
     profile_read_batch_to_domain,
     profile_read_batch_to_record,
@@ -29,7 +33,6 @@ from energy.domain.models import (
     ProfileReadRepositoryPort,
     ProfileReadValidationErrorCode,
 )
-from energy.domain.rules import compute_batch_terminal_status
 from security import scrub_string_value
 from seedwork import (
     ConflictError,
@@ -125,18 +128,12 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
             return Result.fail(
                 ConflictError(
                     code=ProfileReadValidationErrorCode.DUPLICATE_REQUEST_ID_CONFLICT.value,
-                    message=(
-                        f"requestId '{existing.request_id}' already exists for "
-                        f"'{existing.source_system}' with a different payload."
-                    ),
+                    message=f"requestId '{existing.request_id}' already exists with a different payload.",
                     remediation_hint="Use a new requestId for modified request parameters.",
                 )
             )
         return Result.ok(
-            ProfileReadCreateReceipt(
-                batch=profile_read_batch_to_domain(existing),
-                is_replay=True,
-            )
+            ProfileReadCreateReceipt(batch=profile_read_batch_to_domain(existing), is_replay=True)
         )
 
     async def get_batch_by_id(self, batch_id: str) -> ProfileReadBatch | None:
@@ -181,19 +178,36 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
     ) -> tuple[ProfileReadCommand, ...]:
         if not command_ids:
             return ()
-        rows = (
-            (
-                await self._session.execute(
-                    select(ProfileReadCommandRecord).where(
-                        ProfileReadCommandRecord.id.in_(list(command_ids))
-                    )
-                )
-            )
-            .scalars()
-            .all()
+        stmt = select(ProfileReadCommandRecord).where(
+            ProfileReadCommandRecord.id.in_(list(command_ids))
         )
+        rows = (await self._session.execute(stmt)).scalars().all()
         by_id = {row.id: profile_read_command_to_domain(row) for row in rows}
         return tuple(by_id[cid] for cid in command_ids if cid in by_id)
+
+    async def get_command_by_hes_job_id(
+        self, *, hes_vendor: str, hes_job_id: str
+    ) -> ProfileReadCommand | None:
+        clean_vendor = hes_vendor.strip().lower()
+        clean_job = hes_job_id.strip()
+        if not clean_vendor or not clean_job:
+            return None
+        row = (
+            await self._session.execute(
+                select(ProfileReadCommandRecord).where(
+                    ProfileReadCommandRecord.hes_vendor == clean_vendor,
+                    ProfileReadCommandRecord.hes_job_id == clean_job,
+                )
+            )
+        ).scalar_one_or_none()
+        return profile_read_command_to_domain(row) if row is not None else None
+
+    async def list_overdue_awaiting_commands(
+        self, *, now_utc: datetime, limit: int = 250
+    ) -> tuple[ProfileReadCommand, ...]:
+        return await list_overdue_awaiting_commands_in_session(
+            self._session, now_utc=now_utc, limit=limit
+        )
 
     async def claim_due_chunk(
         self,
@@ -211,6 +225,27 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
             limit=limit,
         )
 
+    async def _update_command_row(
+        self, command_id: str, values: dict[str, object]
+    ) -> Result[None, DomainError]:
+        stmt = (
+            update(ProfileReadCommandRecord)
+            .where(ProfileReadCommandRecord.id == command_id)
+            .values(**values)
+            .returning(ProfileReadCommandRecord.id)
+        )
+        res = await self._session.execute(stmt)
+        await self._session.flush()
+        if res.scalar_one_or_none() is None:
+            return Result.fail(
+                NotFoundError(
+                    code=ProfileReadValidationErrorCode.PROFILE_READ_COMMAND_NOT_FOUND.value,
+                    message=f"Profile read command '{command_id}' not found.",
+                    remediation_hint="Verify command_id exists before updating.",
+                )
+            )
+        return Result.ok(None)
+
     async def mark_command_retry(
         self,
         *,
@@ -224,33 +259,47 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
         bronze_uri: str | None = None,
         now_utc: datetime,
     ) -> Result[None, DomainError]:
-        res = await self._session.execute(
-            update(ProfileReadCommandRecord)
-            .where(ProfileReadCommandRecord.id == command_id)
-            .values(
-                status=ProfileReadCommandStatus.RETRY_SCHEDULED.value,
-                attempts_used=attempts_used,
-                next_attempt_at_utc=next_attempt_at_utc,
-                dispatch_lease_expires_at_utc=None,
-                error_code=error_code,
-                error_message=error_message[:1000],
-                hes_vendor=hes_vendor,
-                hes_connection_id=hes_connection_id,
-                bronze_uri=bronze_uri,
-                updated_at_utc=now_utc,
-            )
-            .returning(ProfileReadCommandRecord.id)
+        return await self._update_command_row(
+            command_id,
+            {
+                "status": ProfileReadCommandStatus.RETRY_SCHEDULED.value,
+                "attempts_used": attempts_used,
+                "next_attempt_at_utc": next_attempt_at_utc,
+                "dispatch_lease_expires_at_utc": None,
+                "error_code": error_code,
+                "error_message": error_message[:1000],
+                "hes_vendor": hes_vendor,
+                "hes_connection_id": hes_connection_id,
+                "bronze_uri": bronze_uri,
+                "updated_at_utc": now_utc,
+            },
         )
-        await self._session.flush()
-        if res.scalar_one_or_none() is None:
-            return Result.fail(
-                NotFoundError(
-                    code=ProfileReadValidationErrorCode.PROFILE_READ_COMMAND_NOT_FOUND.value,
-                    message=f"Profile read command '{command_id}' not found.",
-                    remediation_hint="Verify command_id exists in profile_read_commands before updating.",
-                )
-            )
-        return Result.ok(None)
+
+    async def mark_command_awaiting_hes_data(
+        self,
+        *,
+        command_id: str,
+        attempts_used: int,
+        hes_vendor: str,
+        hes_connection_id: str | None,
+        hes_job_id: str,
+        bronze_uri: str | None = None,
+        now_utc: datetime,
+    ) -> Result[None, DomainError]:
+        return await self._update_command_row(
+            command_id,
+            {
+                "status": ProfileReadCommandStatus.AWAITING_HES_DATA.value,
+                "attempts_used": attempts_used,
+                "next_attempt_at_utc": None,
+                "dispatch_lease_expires_at_utc": None,
+                "hes_vendor": hes_vendor.strip().lower(),
+                "hes_connection_id": hes_connection_id,
+                "hes_job_id": hes_job_id.strip(),
+                "bronze_uri": bronze_uri,
+                "updated_at_utc": now_utc,
+            },
+        )
 
     async def mark_command_terminal(
         self,
@@ -268,81 +317,32 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
         error_message: str | None,
         now_utc: datetime,
     ) -> Result[None, DomainError]:
-        res = await self._session.execute(
-            update(ProfileReadCommandRecord)
-            .where(ProfileReadCommandRecord.id == command_id)
-            .values(
-                status=status.value,
-                attempts_used=attempts_used,
-                next_attempt_at_utc=None,
-                dispatch_lease_expires_at_utc=None,
-                records_published=records_published,
-                delivery_ledger_id=delivery_ledger_id,
-                status_delivery_ledger_id=status_delivery_ledger_id,
-                bronze_uri=bronze_uri,
-                hes_vendor=hes_vendor,
-                hes_connection_id=hes_connection_id,
-                error_code=error_code,
-                error_message=error_message[:1000] if error_message else None,
-                completed_at_utc=now_utc,
-                updated_at_utc=now_utc,
-            )
-            .returning(ProfileReadCommandRecord.id)
+        return await self._update_command_row(
+            command_id,
+            {
+                "status": status.value,
+                "attempts_used": attempts_used,
+                "next_attempt_at_utc": None,
+                "dispatch_lease_expires_at_utc": None,
+                "records_published": records_published,
+                "delivery_ledger_id": delivery_ledger_id,
+                "status_delivery_ledger_id": status_delivery_ledger_id,
+                "bronze_uri": bronze_uri,
+                "hes_vendor": hes_vendor,
+                "hes_connection_id": hes_connection_id,
+                "error_code": error_code,
+                "error_message": error_message[:1000] if error_message else None,
+                "completed_at_utc": now_utc,
+                "updated_at_utc": now_utc,
+            },
         )
-        await self._session.flush()
-        if res.scalar_one_or_none() is None:
-            return Result.fail(
-                NotFoundError(
-                    code=ProfileReadValidationErrorCode.PROFILE_READ_COMMAND_NOT_FOUND.value,
-                    message=f"Profile read command '{command_id}' not found.",
-                    remediation_hint="Verify command_id exists in profile_read_commands before updating.",
-                )
-            )
-        return Result.ok(None)
 
     async def finalize_batch(
         self, *, batch_id: str, now_utc: datetime
     ) -> Result[ProfileReadBatch, DomainError]:
-        batch_row = (
-            await self._session.execute(
-                select(ProfileReadBatchRecord)
-                .where(ProfileReadBatchRecord.id == batch_id)
-                .with_for_update()
-            )
-        ).scalar_one_or_none()
-        if batch_row is None:
-            return Result.fail(
-                NotFoundError(
-                    code=ProfileReadValidationErrorCode.PROFILE_READ_BATCH_NOT_FOUND.value,
-                    message=f"Profile read batch '{batch_id}' was not found.",
-                    remediation_hint="Verify batch_id from GET /api/v1/profile-reads before finalizing.",
-                )
-            )
-
-        counts_rows = (
-            await self._session.execute(
-                select(ProfileReadCommandRecord.status, func.count())
-                .where(ProfileReadCommandRecord.batch_id == batch_id)
-                .group_by(ProfileReadCommandRecord.status)
-            )
-        ).all()
-        counts = {str(status): int(cnt) for status, cnt in counts_rows}
-        batch_row.succeeded_count = counts.get(ProfileReadCommandStatus.SUCCESS.value, 0)
-        batch_row.partial_count = counts.get(ProfileReadCommandStatus.PARTIAL_SUCCESS.value, 0)
-        batch_row.no_data_count = counts.get(ProfileReadCommandStatus.NO_DATA.value, 0)
-        batch_row.failed_count = counts.get(ProfileReadCommandStatus.FAILED.value, 0)
-        batch_row.expired_count = counts.get(ProfileReadCommandStatus.EXPIRED.value, 0)
-        batch_row.status = compute_batch_terminal_status(
-            total_devices=batch_row.total_devices,
-            succeeded_count=batch_row.succeeded_count,
-            partial_count=batch_row.partial_count,
-            no_data_count=batch_row.no_data_count,
-            failed_count=batch_row.failed_count,
-            expired_count=batch_row.expired_count,
-        ).value
-        batch_row.completed_at_utc = now_utc
-        await self._session.flush()
-        return Result.ok(profile_read_batch_to_domain(batch_row))
+        return await finalize_profile_read_batch_in_session(
+            self._session, batch_id=batch_id, now_utc=now_utc
+        )
 
 
 __all__ = ["SqlAlchemyProfileReadRepository"]

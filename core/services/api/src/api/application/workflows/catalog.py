@@ -18,6 +18,7 @@ from connections import (
     schedule_id_for,
     sync_workflow_id_prefix_for,
 )
+from correlation import WorkflowLinkRepositoryPort
 from http_api import strip_tenant_workflow_prefix
 from runtime import EntityDefinition
 from seedwork import DomainError, Result, TransientError
@@ -64,6 +65,11 @@ class WorkflowCatalogItemDto:
     latest_run_id: str | None = None
     latest_run_status: WorkflowExecutionStatus | None = None
     latest_run_started_at_utc: datetime | None = None
+    flow_group_key: str | None = None
+    flow_group_label: str | None = None
+    parent_workflow_type: str | None = None
+    step_order: int = 0
+    waiting_links_count: int = 0
 
 
 @dataclass(frozen=True)
@@ -82,6 +88,10 @@ class _CatalogTarget:
     connection_entity_id: str | None = None
     workflow_id_prefix: str | None = None
     schedule_id: str | None = None
+    flow_group_key: str | None = None
+    flow_group_label: str | None = None
+    parent_workflow_type: str | None = None
+    step_order: int = 0
 
 
 def _sync_mode_to_trigger_kind(mode: SyncMode) -> WorkflowTriggerKind:
@@ -152,6 +162,7 @@ class ListWorkflowCatalogUseCase:
         *,
         workflow_ops: WorkflowOperationsPort | None = None,
         workflow_index: WorkflowIndexReadPort | None = None,
+        workflow_link_repo: WorkflowLinkRepositoryPort | None = None,
         catalog: Sequence[WorkflowCatalogEntryDto] = (),
         default_connection_sync_workflow_name: str | None = None,
         connections: Sequence[ConnectionSpec] = (),
@@ -160,6 +171,7 @@ class ListWorkflowCatalogUseCase:
     ) -> None:
         self._workflow_ops = workflow_ops
         self._workflow_index = workflow_index
+        self._workflow_link_repo = workflow_link_repo
         self._catalog: tuple[WorkflowCatalogEntryDto, ...] = tuple(catalog)
         self._default_sync_workflow_name = default_connection_sync_workflow_name
         self._connections: tuple[ConnectionSpec, ...] = tuple(connections)
@@ -179,6 +191,10 @@ class ListWorkflowCatalogUseCase:
                 entity_filters=defn.entity_filters,
                 bulk_view=defn.bulk_view,
                 is_system=defn.is_system,
+                flow_group_key=defn.flow_group_key,
+                flow_group_label=defn.flow_group_label,
+                parent_workflow_type=defn.parent_workflow_type,
+                step_order=defn.step_order,
             )
             for defn in self._catalog
         )
@@ -267,6 +283,12 @@ class ListWorkflowCatalogUseCase:
         if loaded_res.is_err:
             return Result.fail(loaded_res.unwrap_err())
         schedules, latest_by_idx = loaded_res.unwrap()
+        waiting_counts: dict[str, int] = {}
+        if self._workflow_link_repo is not None:
+            waiting_res = await self._workflow_link_repo.count_waiting_by_parent_workflow_type()
+            if waiting_res.is_err:
+                return Result.fail(waiting_res.unwrap_err())
+            waiting_counts = dict(waiting_res.unwrap())
 
         schedules_by_type: dict[str, list[WorkflowScheduleSummary]] = {}
         schedules_by_id: dict[str, WorkflowScheduleSummary] = {}
@@ -311,6 +333,11 @@ class ListWorkflowCatalogUseCase:
                     latest_run_started_at_utc=(
                         latest.start_time_utc if latest is not None else None
                     ),
+                    flow_group_key=target.flow_group_key,
+                    flow_group_label=target.flow_group_label,
+                    parent_workflow_type=target.parent_workflow_type,
+                    step_order=target.step_order,
+                    waiting_links_count=waiting_counts.get(target.workflow_type, 0),
                 )
             )
         return Result.ok(tuple(entries))

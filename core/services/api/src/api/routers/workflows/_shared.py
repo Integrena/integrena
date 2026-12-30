@@ -89,32 +89,6 @@ class WorkflowListResponse(BaseModel):
     next_page_token: str | None
 
 
-class WorkflowCatalogItemResponse(BaseModel):
-    workflow_type: str
-    display_name: str
-    tags: list[str] = Field(default_factory=list)
-    trigger_kind: str
-    task_queue: str
-    description: str
-    entity_keys: list[str] = Field(default_factory=list)
-    entity_filters: dict[str, dict[str, str]] = Field(default_factory=dict)
-    bulk_view: str | None = None
-    is_system: bool = False
-    connection_id: str | None = None
-    connection_entity_id: str | None = None
-    workflow_id_prefix: str | None = None
-    schedule_id: str | None = None
-    active_schedule_count: int = 0
-    next_scheduled_run_utc: datetime | None = None
-    latest_run_id: str | None = None
-    latest_run_status: str | None = None
-    latest_run_started_at_utc: datetime | None = None
-
-
-class WorkflowCatalogListResponse(BaseModel):
-    items: list[WorkflowCatalogItemResponse]
-
-
 class WorkflowTimelineStepResponse(BaseModel):
     event_id: int
     step_kind: str
