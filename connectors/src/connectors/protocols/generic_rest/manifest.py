@@ -6,13 +6,17 @@ from connections.domain import (
     ConnectionAuthType,
     ConnectionProtocol,
     PlatformConnectionCategory,
+    SyncMode,
 )
-from connections.manifests import ConnectorCatalogItemDto
+from connections.manifests import (
+    ConnectorCatalogItemDto,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
+)
 from connectors.contracts import (
     ConnectorKind,
     ConnectorManifest,
     DeclarativeHttpSpec,
-    DiscoveryStrategy,
     HttpActionSpec,
 )
 
@@ -27,9 +31,14 @@ MANIFEST = ConnectorManifest(
             "Connect any enterprise or partner system via REST API and live entity discovery."
         ),
         default_auth_type=ConnectionAuthType.API_KEY,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.GENERIC_REST,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://api.partner.internal",
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=True,
     declarative_http=DeclarativeHttpSpec(
         check_action=HttpActionSpec(path="/health", method="GET"),

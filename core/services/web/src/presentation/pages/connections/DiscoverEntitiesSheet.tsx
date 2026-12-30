@@ -8,9 +8,12 @@ import {
   SheetHeader,
   SheetTitle,
   Skeleton,
+  StatusBadge,
+  StatusTone,
 } from '@integrena/ui';
 import { RefreshCw, Search } from 'lucide-react';
 import React from 'react';
+import { DiscoverySource } from '../../../domain';
 import { ApiProblemBanner } from '../../shared';
 import { DiscoveredEntityCard } from './DiscoveredEntityCard';
 import { useDiscoverEntities } from './use-discover-entities';
@@ -38,8 +41,24 @@ export function DiscoverEntitiesSheet({
       >
         <SheetHeader className="border-b border-border px-6 py-4 pr-12 text-left">
           <div className="flex items-center justify-between gap-3">
-            <div>
-              <SheetTitle className="text-base">Discover &amp; Add Entities</SheetTitle>
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <SheetTitle className="text-base">Discover &amp; Add Entities</SheetTitle>
+                {state.discoverySource ? (
+                  <StatusBadge
+                    tone={
+                      state.discoverySource === DiscoverySource.LIVE_METADATA
+                        ? StatusTone.HEALTHY
+                        : StatusTone.NEUTRAL
+                    }
+                    label={
+                      state.discoverySource === DiscoverySource.LIVE_METADATA
+                        ? 'Live Metadata'
+                        : 'Connector Catalog'
+                    }
+                  />
+                ) : null}
+              </div>
               <SheetDescription className="text-xs">
                 Select upstream entities to subscribe and sync.
               </SheetDescription>

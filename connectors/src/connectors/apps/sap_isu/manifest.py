@@ -6,13 +6,16 @@ from connections.domain import (
     ConnectionAuthType,
     ConnectionProtocol,
     PlatformConnectionCategory,
+    SyncMode,
 )
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
-from connectors.contracts import ConnectorManifest, DiscoveryStrategy
+from connectors.contracts import ConnectorManifest
 from seedwork import CallableRef
 
 _FALLBACK_ENTITIES: tuple[DiscoveredEntitySchema, ...] = (
@@ -96,11 +99,16 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="OData v2/v4 ERP connector for master data, orders, and device synchronization.",
         default_auth_type=ConnectionAuthType.OAUTH2_CC,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.ODATA,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://sap-isu.enterprise.internal/api",
         vendor_aliases=("sap", "erp"),
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.ODATA,
     supports_egress_queue=True,
     default_max_rps=25.0,
     client_factory_ref=CallableRef("connectors.apps.sap_isu.client", "build_client"),

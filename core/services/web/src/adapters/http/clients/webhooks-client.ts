@@ -7,12 +7,14 @@ import type {
   UpdateWebhookEndpointCommand,
   WebhookEndpoint,
   WebhookEventRoute,
+  WebhookRecentSample,
 } from '../../../domain';
 import { parseAndMapResult } from '../parse-wire';
 import {
   WebhookEndpointListWireSchema,
   WebhookEndpointWireSchema,
   WebhookEventRouteWireSchema,
+  WebhookRecentSamplesWireSchema,
 } from '../schemas';
 import { mapVoidResult } from './mappers';
 
@@ -195,5 +197,32 @@ export class WebhooksHttpClient {
       `/api/v1/webhook-endpoints/${encodeURIComponent(endpointId)}/routes/${encodeURIComponent(routeId)}`,
     );
     return mapVoidResult(raw);
+  }
+
+  public async listRecentWebhookSamples(
+    endpointId: string,
+    limit = 5,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly WebhookRecentSample[], ApiProblem>> {
+    const raw = await this.http.get<unknown>(
+      `/api/v1/webhook-endpoints/${encodeURIComponent(endpointId)}/recent-samples`,
+      { signal, params: { limit } },
+    );
+    return parseAndMapResult(
+      raw,
+      WebhookRecentSamplesWireSchema,
+      (w) =>
+        w.items.map((s) => ({
+          rawEventId: s.raw_event_id,
+          traceId: s.trace_id,
+          eventType: s.event_type,
+          matchStatus: s.match_status,
+          payloadBytes: s.payload_bytes,
+          receivedAtUtc: s.received_at_utc,
+          payloadPreview: s.payload_preview,
+        })),
+      'GET /api/v1/webhook-endpoints/{id}/recent-samples',
+      this.logger,
+    );
   }
 }

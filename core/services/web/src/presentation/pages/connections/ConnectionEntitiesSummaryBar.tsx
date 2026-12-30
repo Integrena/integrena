@@ -8,8 +8,9 @@ import {
   StatusBadge,
   StatusTone,
 } from '@integrena/ui';
-import { Compass, Play, RefreshCw, Search } from 'lucide-react';
+import { BookOpen, Compass, Play, RefreshCw, Search } from 'lucide-react';
 import React from 'react';
+import { DiscoveryStrategy, type OnboardingCapabilityProfile } from '../../../domain';
 import type { ConnectionEntitySummary } from './entity-sync-helpers';
 
 export interface ConnectionEntitiesSummaryBarProps {
@@ -20,7 +21,7 @@ export interface ConnectionEntitiesSummaryBarProps {
   readonly isFetching: boolean;
   readonly isSyncingSelected: boolean;
   readonly canOperate: boolean;
-  readonly supportsDiscovery: boolean;
+  readonly capabilities: OnboardingCapabilityProfile;
   readonly onSearchChange: (value: string) => void;
   readonly onRefresh: () => void;
   readonly onOpenDiscover: () => void;
@@ -35,17 +36,22 @@ export function ConnectionEntitiesSummaryBar({
   isFetching,
   isSyncingSelected,
   canOperate,
-  supportsDiscovery,
+  capabilities,
   onSearchChange,
   onRefresh,
   onOpenDiscover,
   onSyncSelected,
 }: ConnectionEntitiesSummaryBarProps): React.JSX.Element {
+  const isCuratedCatalog = capabilities.discoveryStrategy === DiscoveryStrategy.CURATED_CATALOG;
+  const supportsEntityDiscovery = capabilities.supportsEntityDiscovery;
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
           <h2 className="text-base font-semibold text-foreground">Entities</h2>
+          {isCuratedCatalog ? (
+            <StatusBadge tone={StatusTone.NEUTRAL} label="Connector Catalog" />
+          ) : null}
           {summary.activeSyncCount > 0 ? (
             <StatusBadge tone={StatusTone.REPLAY} label={`${summary.activeSyncCount} Syncing`} />
           ) : summary.failedCount > 0 ? (
@@ -64,10 +70,14 @@ export function ConnectionEntitiesSummaryBar({
             <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isFetching ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
           </Button>
-          {canOperate && supportsDiscovery ? (
+          {canOperate && supportsEntityDiscovery ? (
             <Button type="button" variant="outline" size="sm" onClick={onOpenDiscover} className="gap-1.5">
-              <Compass aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>Discover Entities</span>
+              {isCuratedCatalog ? (
+                <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+              ) : (
+                <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+              )}
+              <span>{isCuratedCatalog ? 'Browse Catalog Entities' : 'Discover Entities'}</span>
             </Button>
           ) : null}
           {canOperate ? (

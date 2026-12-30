@@ -6,7 +6,11 @@ import math
 from dataclasses import dataclass
 from enum import StrEnum
 
-from connections.manifests import ConnectorCatalogItemDto
+from connections.manifests import (
+    ConnectorCatalogItemDto,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
+)
 from connectors.contracts.declarative import ConnectorPropertySchema, DeclarativeHttpSpec
 from seedwork import CallableRef
 
@@ -18,21 +22,15 @@ class ConnectorKind(StrEnum):
     EXTERNAL_APP = "EXTERNAL_APP"
 
 
-class DiscoveryStrategy(StrEnum):
-    """Live schema discovery mechanism supported by a connector."""
-
-    GENERIC_REST = "generic_rest"
-    ODATA = "odata"
-    SOAP = "soap"
-    OPENAPI = "openapi"
-    NONE = "none"
-
-
 @dataclass(frozen=True)
 class ConnectorManifest:
     """Single manifest-first contract owned by every connector in ``connectors/``.
 
     Invariants:
+    - ``catalog_item.capabilities`` is the single source of truth for discovery strategy
+      and native onboarding capabilities (zero duplicated booleans or parallel enums).
+    - If ``discovery_strategy`` is ``CURATED_CATALOG``, ``catalog_item.fallback_entities``
+      MUST be non-empty so operators never receive a silent empty catalog.
     - All ``catalog_item.fallback_entities`` MUST leave ``canonical_entity_type=None`` so
       connectors stay 100% domain-agnostic (cells/apps map vendor entities via overlays).
     - Heavy worker clients and parsers are referenced lazily via ``CallableRef`` so API
@@ -41,7 +39,6 @@ class ConnectorManifest:
 
     catalog_item: ConnectorCatalogItemDto
     kind: ConnectorKind = ConnectorKind.EXTERNAL_APP
-    discovery_strategy: DiscoveryStrategy = DiscoveryStrategy.GENERIC_REST
     supports_egress_queue: bool = False
     default_max_rps: float | None = None
     property_schema: ConnectorPropertySchema | None = None
@@ -58,6 +55,14 @@ class ConnectorManifest:
             or self.default_max_rps <= 0.0
         ):
             raise ValueError("ConnectorManifest.default_max_rps must be a positive finite float.")
+        if (
+            self.catalog_item.capabilities.discovery_strategy is DiscoveryStrategy.CURATED_CATALOG
+            and not self.catalog_item.fallback_entities
+        ):
+            raise ValueError(
+                f"Connector '{self.catalog_item.vendor}' uses CURATED_CATALOG discovery "
+                "and must declare at least one entity in catalog_item.fallback_entities."
+            )
         for entity in self.catalog_item.fallback_entities:
             if entity.canonical_entity_type is not None:
                 raise ValueError(
@@ -68,6 +73,14 @@ class ConnectorManifest:
     @property
     def vendor(self) -> str:
         return self.catalog_item.vendor
+
+    @property
+    def capabilities(self) -> OnboardingCapabilityProfile:
+        return self.catalog_item.capabilities
+
+    @property
+    def discovery_strategy(self) -> DiscoveryStrategy:
+        return self.catalog_item.capabilities.discovery_strategy
 
 
 __all__ = ["ConnectorKind", "ConnectorManifest", "DiscoveryStrategy"]

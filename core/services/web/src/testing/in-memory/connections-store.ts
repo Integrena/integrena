@@ -9,7 +9,9 @@ import {
   ConnectionTestStatus,
   type ConnectorCatalogItem,
   type CreateConnectionCommand,
+  type PathInspectionResult,
   type SyncRun,
+  type TopicInspectionResult,
   type UpdateConnectionCommand,
 } from '../../domain';
 import { SEED_CONNECTIONS } from '../seed-fixtures';
@@ -17,6 +19,7 @@ import {
   createSeedConnections,
   createSeedEntities,
   createSeedRuns,
+  resolveSeedCapabilities,
   SEED_CONNECTOR_CATALOG,
 } from './connections-fixtures';
 import type { InMemoryRepoContext } from './context';
@@ -85,6 +88,7 @@ export class InMemoryConnectionsStore {
     const entityIds = new Set(entities.map((e) => e.id));
     return ok({
       connection: conn,
+      capabilities: resolveSeedCapabilities(conn.vendor, conn.protocol),
       entities,
       recentRuns: this.state.managedRuns.filter((r) => entityIds.has(r.connectionEntityId)),
       health: SEED_CONNECTIONS.find((h) => h.connectionId === conn.id) ?? null,
@@ -177,6 +181,69 @@ export class InMemoryConnectionsStore {
       status: ConnectionTestStatus.HEALTHY,
       detail: `HTTP 200 OK (${conn.endpointUrl}/health)`,
       testedAtUtc,
+    });
+  }
+
+  public async inspectConnectionTopics(
+    connectionId: string,
+    params?: { readonly peekTopic?: string | null; readonly peekLimit?: number },
+  ): Promise<Result<TopicInspectionResult, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<TopicInspectionResult>();
+    if (forced) return forced;
+    const topics = [
+      { topic: 'energy.outages.realtime', partitionCount: 3 },
+      { topic: 'energy.ami.intervals', partitionCount: 6 },
+    ];
+    const samples =
+      params?.peekTopic && (params.peekLimit ?? 0) > 0
+        ? [
+            {
+              topic: params.peekTopic,
+              partition: 0,
+              offset: 101,
+              key: 'MTR-0001',
+              payloadPreview: '{"meter":"MTR-0001","event":"POWER_OUTAGE"}',
+              timestampUtc: '2026-12-29T12:00:00Z',
+              truncated: false,
+            },
+          ]
+        : [];
+    return ok({ connectionId, topics, samples });
+  }
+
+  public async inspectConnectionPaths(
+    connectionId: string,
+    params?: { readonly directory?: string; readonly globPattern?: string },
+  ): Promise<Result<PathInspectionResult, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<PathInspectionResult>();
+    if (forced) return forced;
+    const dir = (params?.directory ?? '').trim();
+    if (dir.includes('..')) {
+      return err({
+        status: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Path traversal segment is forbidden during directory inspection.',
+      });
+    }
+    const glob = (params?.globPattern ?? '*').trim() || '*';
+    const regex = new RegExp(
+      `^${glob.replace(/[.+^${}()|[\]\\]/g, '\\$&').replaceAll('*', '.*').replaceAll('?', '.')}$`,
+    );
+    const rawFiles = ['ami_intervals_01.xml', 'ami_intervals_02.xml', 'readme.txt'];
+    const entries = rawFiles.map((name) => ({
+      path: dir ? `${dir}/${name}` : name,
+      name,
+      sizeBytes: 2048,
+      modifiedAtUtc: '2026-12-29T11:30:00Z',
+      isDirectory: false,
+      matchesGlob: regex.test(name),
+    }));
+    return ok({
+      connectionId,
+      directory: dir || '/',
+      globPattern: glob,
+      matchedCount: entries.filter((e) => e.matchesGlob).length,
+      entries,
     });
   }
 }

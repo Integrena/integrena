@@ -11,7 +11,10 @@ interface ConnectionDetailSearch {
 function validateConnectionDetailSearch(search: Record<string, unknown>): ConnectionDetailSearch {
   return {
     tab:
-      search.tab === 'entities' || search.tab === 'webhooks'
+      search.tab === 'entities' ||
+      search.tab === 'webhooks' ||
+      search.tab === 'topics' ||
+      search.tab === 'paths'
         ? search.tab
         : undefined,
   };

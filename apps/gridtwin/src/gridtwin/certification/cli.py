@@ -33,6 +33,9 @@ from gridtwin.certification.flows_scenarios_commands import (
     check_scen3_remote_disconnect_ingress_and_rules,
     check_scen4_oracle_mdm_and_extract_matrix,
 )
+from gridtwin.certification.flows_scenarios_onboarding import (
+    check_scen5_capability_driven_onboarding,
+)
 from gridtwin.certification.flows_scenarios_sync import (
     check_scen1_living_master_data_matrix,
     check_scen2_outbound_erp_sync_matrix,
@@ -149,6 +152,13 @@ def _build_scenario_check_specs(cell: LiveCellClient) -> list[_CheckSpec]:
             FlowCategory.ALL_SCENARIOS,
             35_000.0,
             lambda: check_scen4_oracle_mdm_and_extract_matrix(cell),
+        ),
+        (
+            "SCEN-05",
+            "Capability-Driven Onboarding Matrix (Live, Curated, Webhook, Topics, Paths)",
+            FlowCategory.ALL_SCENARIOS,
+            30_000.0,
+            lambda: check_scen5_capability_driven_onboarding(cell),
         ),
     ]
 

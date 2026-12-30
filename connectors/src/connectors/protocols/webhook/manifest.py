@@ -6,9 +6,14 @@ from connections.domain import (
     ConnectionAuthType,
     ConnectionProtocol,
     PlatformConnectionCategory,
+    SyncMode,
 )
-from connections.manifests import ConnectorCatalogItemDto
-from connectors.contracts import ConnectorKind, ConnectorManifest, DiscoveryStrategy
+from connections.manifests import (
+    ConnectorCatalogItemDto,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
+)
+from connectors.contracts import ConnectorKind, ConnectorManifest
 
 MANIFEST = ConnectorManifest(
     kind=ConnectorKind.PROTOCOL,
@@ -22,11 +27,13 @@ MANIFEST = ConnectorManifest(
             "and command workflow triggers."
         ),
         default_auth_type=ConnectionAuthType.HMAC,
-        supports_discovery=False,
-        supports_webhooks=True,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.NONE,
+            supports_webhook_ingress=True,
+            supported_sync_modes=(SyncMode.WEBHOOK,),
+        ),
         sample_endpoint_url="https://api.partner.internal/api/v1/ingress/partner",
     ),
-    discovery_strategy=DiscoveryStrategy.NONE,
     supports_egress_queue=False,
 )
 

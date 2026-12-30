@@ -7,6 +7,9 @@ import {
   ConnectionProtocol,
   ConnectionStatus,
   ConnectionTestStatus,
+  DiscoverySource,
+  DiscoveryStrategy,
+  ResourceInspectionKind,
   SyncFromWindow,
   SyncMode,
   SyncRunStatus,
@@ -102,6 +105,36 @@ const SyncRunStatusSchema = z.enum([
   SyncRunStatus.CANCELED,
 ]);
 
+const DiscoveryStrategySchema = z.enum([
+  DiscoveryStrategy.GENERIC_REST,
+  DiscoveryStrategy.ODATA,
+  DiscoveryStrategy.SOAP,
+  DiscoveryStrategy.OPENAPI,
+  DiscoveryStrategy.CURATED_CATALOG,
+  DiscoveryStrategy.NONE,
+]);
+
+const DiscoverySourceSchema = z.enum([
+  DiscoverySource.LIVE_METADATA,
+  DiscoverySource.CURATED_CATALOG,
+]);
+
+const ResourceInspectionKindSchema = z.enum([
+  ResourceInspectionKind.ENTITIES,
+  ResourceInspectionKind.WEBHOOKS,
+  ResourceInspectionKind.TOPICS,
+  ResourceInspectionKind.PATHS,
+]);
+
+export const OnboardingCapabilityProfileWireSchema = z.object({
+  discovery_strategy: DiscoveryStrategySchema,
+  supports_entity_discovery: z.boolean(),
+  supports_webhook_ingress: z.boolean(),
+  supports_topic_inspection: z.boolean(),
+  supports_path_inspection: z.boolean(),
+  inspection_tabs: z.array(ResourceInspectionKindSchema),
+});
+
 export const ConnectorCatalogItemWireSchema = z.object({
   vendor: z.string(),
   name: z.string(),
@@ -109,8 +142,7 @@ export const ConnectorCatalogItemWireSchema = z.object({
   protocol: ConnectionProtocolSchema,
   description: z.string(),
   default_auth_type: ConnectionAuthTypeSchema,
-  supports_discovery: z.boolean(),
-  supports_webhooks: z.boolean(),
+  capabilities: OnboardingCapabilityProfileWireSchema,
   sample_endpoint_url: z.string(),
 });
 
@@ -211,6 +243,7 @@ export const EntityInboundEventsWireSchema = z.object({
 
 export const ConnectionDetailWireSchema = z.object({
   connection: ConnectionSpecWireSchema,
+  capabilities: OnboardingCapabilityProfileWireSchema,
   entities: z.array(ConnectionEntityWireSchema),
   recent_runs: z.array(SyncRunWireSchema),
   health: ConnectionHealthItemWireSchema.nullable(),
@@ -225,6 +258,7 @@ export const ConnectionTestWireSchema = z.object({
 
 export const DiscoverEntitiesWireSchema = z.object({
   connection_id: z.string(),
+  discovery_source: DiscoverySourceSchema,
   items: z.array(
     z.object({
       name: z.string(),
@@ -239,6 +273,44 @@ export const DiscoverEntitiesWireSchema = z.object({
         }),
       ),
       already_selected: z.boolean(),
+    }),
+  ),
+});
+
+export const InspectTopicsWireSchema = z.object({
+  connection_id: z.string(),
+  topics: z.array(
+    z.object({
+      topic: z.string(),
+      partition_count: z.number(),
+    }),
+  ),
+  samples: z.array(
+    z.object({
+      topic: z.string(),
+      partition: z.number(),
+      offset: z.number(),
+      key: z.string().nullable(),
+      payload_preview: z.string(),
+      timestamp_utc: z.string().nullable(),
+      truncated: z.boolean(),
+    }),
+  ),
+});
+
+export const InspectPathsWireSchema = z.object({
+  connection_id: z.string(),
+  directory: z.string(),
+  glob_pattern: z.string(),
+  matched_count: z.number(),
+  entries: z.array(
+    z.object({
+      path: z.string(),
+      name: z.string(),
+      size_bytes: z.number(),
+      modified_at_utc: z.string().nullable(),
+      is_directory: z.boolean(),
+      matches_glob: z.boolean(),
     }),
   ),
 });

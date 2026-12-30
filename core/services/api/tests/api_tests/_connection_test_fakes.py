@@ -10,14 +10,28 @@ from audit import RawEventAudit
 from connections import (
     ConnectionEntityConfig,
     ConnectionSpec,
+    DiscoveredEntitiesResult,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoverySource,
+    DiscoveryStrategy,
     EntityBatchPage,
     SyncRun,
     SyncRunStatus,
 )
 from seedwork import DomainError, NotFoundError, Result
-from webhooks import WebhookEndpoint, WebhookEndpointRepositoryPort, WebhookEventRoute
+
+from ._webhook_test_fakes import InMemoryWebhookEndpointRepo
+
+__all__ = [
+    "FakeDiscoveryConnector",
+    "FakeSecretProvider",
+    "FakeSyncOrchestrator",
+    "InMemoryConnectionRepo",
+    "InMemoryRawEventRepo",
+    "InMemorySyncRunRepo",
+    "InMemoryWebhookEndpointRepo",
+]
 
 
 class InMemoryConnectionRepo:
@@ -114,11 +128,11 @@ class InMemorySyncRunRepo:
         return tuple(matched[offset : offset + limit])
 
     async def list_active_runs_by_entity(self, connection_entity_id: str) -> tuple[SyncRun, ...]:
+        active = {SyncRunStatus.QUEUED, SyncRunStatus.RUNNING}
         return tuple(
             r
             for r in self.runs.values()
-            if r.connection_entity_id == connection_entity_id
-            and r.status in {SyncRunStatus.QUEUED, SyncRunStatus.RUNNING}
+            if r.connection_entity_id == connection_entity_id and r.status in active
         )
 
     async def count_runs_by_connection(self, connection_id: str) -> int:
@@ -143,9 +157,8 @@ class InMemoryRawEventRepo:
             (
                 e
                 for e in self.events
-                if e.source_system == source_system
-                and e.event_type == event_type
-                and e.external_dedup_key == external_dedup_key
+                if (e.source_system, e.event_type, e.external_dedup_key)
+                == (source_system, event_type, external_dedup_key)
             ),
             None,
         )
@@ -157,7 +170,7 @@ class InMemoryRawEventRepo:
             (
                 e
                 for e in self.events
-                if e.source_system == source_system and e.external_dedup_key == external_dedup_key
+                if (e.source_system, e.external_dedup_key) == (source_system, external_dedup_key)
             ),
             None,
         )
@@ -187,28 +200,34 @@ class FakeDiscoveryConnector:
         return Result.ok(f"HTTP 200 OK ({endpoint_url}/health)")
 
     async def discover_entities(
-        self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-    ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-        _ = (endpoint_url, vendor)
+        self,
+        endpoint_url: str,
+        *,
+        vendor: str,
+        headers: Mapping[str, str] | None = None,
+        strategy: DiscoveryStrategy | None = None,
+    ) -> Result[DiscoveredEntitiesResult, DomainError]:
+        _ = (endpoint_url, vendor, strategy)
         self.last_headers = headers
-        return Result.ok(
-            (
-                DiscoveredEntitySchema(
-                    name="MeterAssets",
-                    canonical_entity_type="meter_asset",
-                    primary_key="meter_serial",
-                    description="Smart meter fleet",
-                    fields=(DiscoveredEntityField("meter_serial", "string", False),),
-                ),
-                DiscoveredEntitySchema(
-                    name="ServiceOrders",
-                    canonical_entity_type="service_order",
-                    primary_key="external_order_id",
-                    description="CIS orders",
-                    fields=(DiscoveredEntityField("external_order_id", "string", False),),
-                ),
-            )
+        mk = DiscoveredEntitySchema
+        fld = DiscoveredEntityField
+        entities = (
+            mk(
+                "MeterAssets",
+                "meter_asset",
+                "meter_serial",
+                "Smart meter fleet",
+                (fld("meter_serial", "string", False),),
+            ),
+            mk(
+                "ServiceOrders",
+                "service_order",
+                "external_order_id",
+                "CIS orders",
+                (fld("external_order_id", "string", False),),
+            ),
         )
+        return Result.ok(DiscoveredEntitiesResult(DiscoverySource.LIVE_METADATA, entities))
 
     async def fetch_entity_batch(
         self,
@@ -274,70 +293,12 @@ class FakeSecretProvider:
 
     def get_secret(self, secret_ref: str) -> Result[str, DomainError]:
         val = self._secrets.get(secret_ref)
-        if val is None:
-            return Result.fail(
-                NotFoundError(
-                    code="SECRET_NOT_FOUND",
-                    message=f"Secret '{secret_ref}' not found",
-                    remediation_hint="Configure secret",
-                )
-            )
-        return Result.ok(val)
-
-
-class InMemoryWebhookEndpointRepo(WebhookEndpointRepositoryPort):
-    def __init__(self) -> None:
-        self.endpoints: dict[str, WebhookEndpoint] = {}
-        self.routes: dict[str, WebhookEventRoute] = {}
-
-    def _hydrate(self, ep: WebhookEndpoint) -> WebhookEndpoint:
-        routes = tuple(
-            sorted(
-                (r for r in self.routes.values() if r.endpoint_id == ep.id),
-                key=lambda r: (r.priority, r.event_pattern, r.id),
+        if val is not None:
+            return Result.ok(val)
+        return Result.fail(
+            NotFoundError(
+                code="SECRET_NOT_FOUND",
+                message=f"Secret '{secret_ref}' not found",
+                remediation_hint="Configure secret",
             )
         )
-        return replace(ep, event_routes=routes)
-
-    async def list_endpoints(
-        self, *, bound_connection_id: str | None = None
-    ) -> tuple[WebhookEndpoint, ...]:
-        return tuple(
-            self._hydrate(ep)
-            for ep in self.endpoints.values()
-            if bound_connection_id is None or ep.bound_connection_id == bound_connection_id
-        )
-
-    async def get_by_id(self, endpoint_id: str) -> WebhookEndpoint | None:
-        ep = self.endpoints.get(endpoint_id)
-        return None if ep is None else self._hydrate(ep)
-
-    async def get_by_slug(self, endpoint_slug: str) -> WebhookEndpoint | None:
-        slug = endpoint_slug.strip().lower()
-        for ep in self.endpoints.values():
-            if ep.endpoint_slug == slug:
-                return self._hydrate(ep)
-        return None
-
-    async def save_endpoint(
-        self, endpoint: WebhookEndpoint
-    ) -> Result[WebhookEndpoint, DomainError]:
-        self.endpoints[endpoint.id] = endpoint
-        return Result.ok(self._hydrate(endpoint))
-
-    async def delete_endpoint(self, endpoint_id: str) -> Result[bool, DomainError]:
-        removed = self.endpoints.pop(endpoint_id, None) is not None
-        for rid in [k for k, v in self.routes.items() if v.endpoint_id == endpoint_id]:
-            self.routes.pop(rid, None)
-        return Result.ok(removed)
-
-    async def save_route(self, route: WebhookEventRoute) -> Result[WebhookEventRoute, DomainError]:
-        self.routes[route.id] = route
-        return Result.ok(route)
-
-    async def delete_route(self, *, endpoint_id: str, route_id: str) -> Result[bool, DomainError]:
-        existing = self.routes.get(route_id)
-        if existing is None or existing.endpoint_id != endpoint_id:
-            return Result.ok(False)
-        del self.routes[route_id]
-        return Result.ok(True)

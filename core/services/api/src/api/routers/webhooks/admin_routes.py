@@ -14,6 +14,8 @@ from api.application.webhooks import (
     DeleteWebhookEndpointUseCase,
     DeleteWebhookEventRouteCommand,
     DeleteWebhookEventRouteUseCase,
+    ListRecentWebhookSamplesQuery,
+    ListRecentWebhookSamplesUseCase,
     ListWebhookEndpointsUseCase,
     RotateWebhookSecretCommand,
     RotateWebhookSecretUseCase,
@@ -29,6 +31,8 @@ from api.routers.webhooks.schemas import (
     WebhookEndpointListResponse,
     WebhookEndpointResponse,
     WebhookEventRouteResponse,
+    WebhookRecentSampleResponse,
+    WebhookRecentSamplesResponse,
     endpoint_to_response,
     route_to_response,
 )
@@ -274,3 +278,50 @@ async def delete_webhook_event_route(
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     return Response(status_code=204)
+
+
+@router.get(
+    "/webhook-endpoints/{endpoint_id}/recent-samples",
+    response_model=WebhookRecentSamplesResponse,
+)
+async def list_recent_webhook_samples(
+    request: Request,
+    endpoint_id: str,
+    operator: Annotated[
+        AuthenticatedOperator,
+        Depends(
+            RequireCapability(
+                PlatformCapability.OPS_OPERATOR,
+                resource_type="webhook_endpoint",
+                resource_id_param="endpoint_id",
+            )
+        ),
+    ],
+    limit: Annotated[int, Query(ge=1, le=5)] = 5,
+) -> WebhookRecentSamplesResponse:
+    runtime = get_api_runtime(request)
+    res = await ListRecentWebhookSamplesUseCase(
+        webhook_endpoint_repo=runtime.webhook_endpoint_repo,
+        raw_event_query=runtime.raw_event_query,
+        ops_store=runtime.platform_ops_store,
+    ).execute(
+        ListRecentWebhookSamplesQuery(endpoint_id=endpoint_id, limit=limit),
+        operator=operator,
+    )
+    if res.is_err:
+        raise_http_for_domain_error(res.unwrap_err())
+    return WebhookRecentSamplesResponse(
+        endpoint_id=endpoint_id,
+        items=[
+            WebhookRecentSampleResponse(
+                raw_event_id=s.raw_event_id,
+                trace_id=s.trace_id,
+                event_type=s.event_type,
+                match_status=s.match_status.value,
+                payload_bytes=s.payload_bytes,
+                received_at_utc=s.received_at_utc,
+                payload_preview=s.payload_preview,
+            )
+            for s in res.unwrap()
+        ],
+    )

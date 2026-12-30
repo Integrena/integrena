@@ -168,7 +168,7 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
     const connectionId = safeDecodePathParam(pathname.slice('/connections/'.length));
     if (!connectionId) return null;
     const tab = params.get('tab');
-    return tab === 'entities' || tab === 'webhooks'
+    return tab === 'entities' || tab === 'webhooks' || tab === 'topics' || tab === 'paths'
       ? { to: '/connections/$connectionId', connectionId, tab }
       : { to: '/connections/$connectionId', connectionId };
   }

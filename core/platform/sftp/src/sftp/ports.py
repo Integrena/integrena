@@ -1,4 +1,4 @@
-"""Pure hexagonal SFTP transfer port and receipt DTOs."""
+"""Pure hexagonal SFTP transfer ports and receipt DTOs."""
 
 from __future__ import annotations
 

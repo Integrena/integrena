@@ -15,8 +15,10 @@ from api.adapters import (
     CachingWebhookEndpointRepository,
     DatabaseProviderReplayLedgerAdapter,
     DeclarativePipelineCatalogAdapter,
+    KafkaConnectionTopicInspector,
     KafkaDataWebhookIngressAdapter,
     KafkaRawEventReplayDispatcher,
+    ObjectStoragePathInspector,
     RepositoryConnectionHealthAdapter,
     SqlAlchemyPlatformOpsStore,
     TemporalOpsAdapter,
@@ -205,6 +207,13 @@ def build_production_lifespan(
                     token_store=oauth2_token_store,
                     ssrf_policy=ssrf_policy,
                 )
+            topic_inspector = KafkaConnectionTopicInspector(
+                secret_provider=secret_provider,
+                oauth2_token_manager=oauth2_token_manager,
+                ssrf_policy=ssrf_policy,
+                mtls_dir=resolved.mtls_dir,
+            )
+            path_inspector = ObjectStoragePathInspector(object_storage=object_storage)
             workflow_index_repo = (
                 DatabaseProviderWorkflowIndexRepository(db_provider=db_provider)
                 if resolved.tenancy_mode is TenancyMode.DEDICATED
@@ -351,6 +360,8 @@ def build_production_lifespan(
                 policy_registry=policy_registry,
                 calendar_repo=calendar_repo,
                 discovery_connector=discovery_connector,
+                topic_inspector=topic_inspector,
+                path_inspector=path_inspector,
                 sync_orchestrator=temporal_ops,
                 ingress_dispatcher=temporal_ops,
                 data_webhook_ingress=data_webhook_ingress,

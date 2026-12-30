@@ -63,17 +63,21 @@ async def discover_connection_entities(
     ],
 ) -> DiscoverEntitiesResponse:
     runtime = get_api_runtime(request)
+    bundle = resolve_module_catalog(runtime)
     res = await DiscoverConnectionEntitiesUseCase(
         connection_repo=runtime.connection_repo,
         discovery_connector=runtime.discovery_connector,
+        discovery_catalog=bundle.discovery_catalog,
         secret_provider=runtime.secret_provider,
         oauth2_token_manager=runtime.oauth2_token_manager,
         mtls_configured=runtime.mtls_configured,
     ).execute(connection_id)
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
+    outcome = res.unwrap()
     return DiscoverEntitiesResponse(
         connection_id=connection_id,
+        discovery_source=outcome.discovery_source.value,
         items=[
             DiscoveredEntityResponse(
                 name=item.schema.name,
@@ -90,7 +94,7 @@ async def discover_connection_entities(
                 ],
                 already_selected=item.already_selected,
             )
-            for item in res.unwrap()
+            for item in outcome.items
         ],
     )
 

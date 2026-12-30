@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   WebhookDispatchMode,
   WebhookPayloadSemantic,
+  WebhookSampleMatchStatus,
   WebhookVerificationStrategy,
 } from '../../../domain';
 
@@ -56,4 +57,24 @@ export const WebhookEndpointWireSchema = z.object({
 
 export const WebhookEndpointListWireSchema = z.object({
   items: z.array(WebhookEndpointWireSchema),
+});
+
+const WebhookSampleMatchStatusSchema = z.enum([
+  WebhookSampleMatchStatus.MATCHED,
+  WebhookSampleMatchStatus.UNROUTED,
+]);
+
+export const WebhookRecentSampleWireSchema = z.object({
+  raw_event_id: z.string(),
+  trace_id: z.string().nullable(),
+  event_type: z.string(),
+  match_status: WebhookSampleMatchStatusSchema,
+  payload_bytes: z.number(),
+  received_at_utc: z.string(),
+  payload_preview: z.string(),
+});
+
+export const WebhookRecentSamplesWireSchema = z.object({
+  endpoint_id: z.string(),
+  items: z.array(WebhookRecentSampleWireSchema),
 });

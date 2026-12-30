@@ -8,10 +8,17 @@ from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 from typing import Protocol
 
+from connections.capabilities import (
+    DiscoverySource,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
+    ResourceInspectionKind,
+    WebhookSampleMatchStatus,
+    default_capabilities_for_protocol,
+)
 from connections.domain import (
     ConnectionAuthType,
     ConnectionProtocol,
-    PlatformConnectionCategory,
 )
 from seedwork import JsonDict
 
@@ -53,7 +60,7 @@ class DiscoveredEntitySchema:
 
 @dataclass(frozen=True)
 class ConnectorCatalogItemDto:
-    """Connector-owned declarative manifest for the Connections Hub and discovery fallback."""
+    """Connector-owned declarative manifest for the Connections Hub and discovery catalog."""
 
     vendor: str
     name: str
@@ -61,21 +68,27 @@ class ConnectorCatalogItemDto:
     protocol: ConnectionProtocol
     description: str
     default_auth_type: ConnectionAuthType
-    supports_discovery: bool = True
-    supports_webhooks: bool = True
+    capabilities: OnboardingCapabilityProfile = field(default_factory=OnboardingCapabilityProfile)
     sample_endpoint_url: str = ""
     vendor_aliases: tuple[str, ...] = ()
     fallback_entities: tuple[DiscoveredEntitySchema, ...] = ()
 
 
 class EntityDiscoveryCatalogPort(Protocol):
-    """Port supplying canonical entity normalization and connector-owned fallback schemas."""
+    """Port supplying canonical entity normalization, capabilities, and connector schemas."""
 
     def normalize_canonical_entity_type(self, raw_type: str) -> str | None: ...
 
     def fallback_entities_for_vendor(self, vendor: str) -> tuple[DiscoveredEntitySchema, ...]: ...
 
     def resolve_source_entity_mapping(self, vendor: str, source_entity_name: str) -> str | None: ...
+
+    def resolve_capabilities_for_vendor(
+        self,
+        vendor: str,
+        *,
+        protocol: ConnectionProtocol = ConnectionProtocol.REST,
+    ) -> OnboardingCapabilityProfile: ...
 
 
 class EmptyDiscoveryCatalog:
@@ -92,6 +105,15 @@ class EmptyDiscoveryCatalog:
     def resolve_source_entity_mapping(self, vendor: str, source_entity_name: str) -> str | None:
         _ = (vendor, source_entity_name)
         return None
+
+    def resolve_capabilities_for_vendor(
+        self,
+        vendor: str,
+        *,
+        protocol: ConnectionProtocol = ConnectionProtocol.REST,
+    ) -> OnboardingCapabilityProfile:
+        _ = vendor
+        return default_capabilities_for_protocol(protocol)
 
 
 def _normalize_canonical_types(canonical_entity_types: AbstractSet[str]) -> frozenset[str]:
@@ -234,6 +256,7 @@ class ManifestDiscoveryCatalog:
             allowed_canonical_types=self._canonical_entity_types,
         )
         fallbacks: dict[str, tuple[DiscoveredEntitySchema, ...]] = {}
+        capabilities_map: dict[str, OnboardingCapabilityProfile] = {}
         owners: dict[str, str] = {}
         expanded_mappings: dict[tuple[str, str], str] = dict(normalized_mappings)
         for connector in connectors:
@@ -252,11 +275,15 @@ class ManifestDiscoveryCatalog:
             )
             for key in keys:
                 fallbacks[key] = resolved_tuple
+                capabilities_map[key] = connector.capabilities
                 for map_e, map_c in connector_mappings.items():
                     expanded_mappings.setdefault((key, map_e), map_c)
 
         self._fallbacks_by_vendor: Mapping[str, tuple[DiscoveredEntitySchema, ...]] = (
             MappingProxyType(fallbacks)
+        )
+        self._capabilities_by_vendor: Mapping[str, OnboardingCapabilityProfile] = MappingProxyType(
+            capabilities_map
         )
         self._source_entity_mappings: Mapping[tuple[str, str], str] = MappingProxyType(
             expanded_mappings
@@ -274,67 +301,29 @@ class ManifestDiscoveryCatalog:
             (vendor.strip().lower(), source_entity_name.strip().lower())
         )
 
+    def resolve_capabilities_for_vendor(
+        self,
+        vendor: str,
+        *,
+        protocol: ConnectionProtocol = ConnectionProtocol.REST,
+    ) -> OnboardingCapabilityProfile:
+        resolved = self._capabilities_by_vendor.get(vendor.strip().lower())
+        if resolved is not None:
+            return resolved
+        return default_capabilities_for_protocol(protocol)
 
-PLATFORM_CONNECTOR_CATALOG: tuple[ConnectorCatalogItemDto, ...] = (
-    ConnectorCatalogItemDto(
-        vendor="generic_rest",
-        name="HTTP / REST API",
-        category=PlatformConnectionCategory.GENERIC,
-        protocol=ConnectionProtocol.REST,
-        description=(
-            "Connect any enterprise or partner system via REST API and live entity discovery."
-        ),
-        default_auth_type=ConnectionAuthType.API_KEY,
-        sample_endpoint_url="https://api.cell.internal",
-    ),
-    ConnectorCatalogItemDto(
-        vendor="kafka",
-        name="Apache Kafka / Redpanda",
-        category=PlatformConnectionCategory.MESSAGING,
-        protocol=ConnectionProtocol.KAFKA,
-        description=(
-            "Distributed event streaming broker for high-throughput telemetry and async command buses."
-        ),
-        default_auth_type=ConnectionAuthType.NONE,
-        supports_discovery=False,
-        supports_webhooks=False,
-        sample_endpoint_url="redpanda:9092",
-    ),
-    ConnectorCatalogItemDto(
-        vendor="sftp",
-        name="SFTP File Gateway",
-        category=PlatformConnectionCategory.GATEWAY,
-        protocol=ConnectionProtocol.SFTP,
-        description=(
-            "Secure SSH File Transfer Protocol gateway for scheduled batch file drops and extracts."
-        ),
-        default_auth_type=ConnectionAuthType.BASIC,
-        supports_discovery=False,
-        supports_webhooks=False,
-        sample_endpoint_url="sftp://files.cell.internal:22/drops",
-    ),
-    ConnectorCatalogItemDto(
-        vendor="webhook",
-        name="Webhook Gateway",
-        category=PlatformConnectionCategory.GATEWAY,
-        protocol=ConnectionProtocol.WEBHOOK,
-        description=(
-            "Passive inbound HTTP ingress gateway receiving multiplexed DATA sync pushes "
-            "and COMMAND workflow triggers."
-        ),
-        default_auth_type=ConnectionAuthType.HMAC,
-        supports_discovery=False,
-        supports_webhooks=True,
-        sample_endpoint_url="https://api.cell.internal/api/v1/ingress/partner",
-    ),
-)
 
 __all__ = [
-    "PLATFORM_CONNECTOR_CATALOG",
     "ConnectorCatalogItemDto",
     "DiscoveredEntityField",
     "DiscoveredEntitySchema",
+    "DiscoverySource",
+    "DiscoveryStrategy",
     "EmptyDiscoveryCatalog",
     "EntityDiscoveryCatalogPort",
     "ManifestDiscoveryCatalog",
+    "OnboardingCapabilityProfile",
+    "ResourceInspectionKind",
+    "WebhookSampleMatchStatus",
+    "default_capabilities_for_protocol",
 ]

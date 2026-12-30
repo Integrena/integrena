@@ -17,6 +17,7 @@ from storage.ports import (
     CompressionCodec,
     ObjectStoragePort,
     StorageLayer,
+    StoredObjectMeta,
     build_partitioned_key,
 )
 
@@ -284,4 +285,21 @@ class TenantScopedObjectStorage(ObjectStoragePort):
             return res
         expected_prefix = f"{_TENANTS_NAMESPACE}/{tenant_id}/"
         filtered = tuple(k for k in res.unwrap() if k.startswith(expected_prefix))
+        return Result.ok(filtered)
+
+    async def list_objects(
+        self, prefix: str, *, limit: int = 10_000
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]:
+        ctx_res = require_tenant_context()
+        if ctx_res.is_err:
+            return Result.fail(ctx_res.unwrap_err())
+        tenant_id = ctx_res.unwrap().tenant_id
+        scoped = self._scope_uri(prefix, allow_empty=True)
+        if scoped.is_err:
+            return Result.fail(scoped.unwrap_err())
+        res = await self._inner.list_objects(scoped.unwrap(), limit=limit)
+        if res.is_err:
+            return res
+        expected_prefix = f"{_TENANTS_NAMESPACE}/{tenant_id}/"
+        filtered = tuple(obj for obj in res.unwrap() if obj.path.startswith(expected_prefix))
         return Result.ok(filtered)

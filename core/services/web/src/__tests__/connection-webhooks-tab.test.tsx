@@ -2,8 +2,6 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  ConnectionProtocol,
-  getProtocolEndpointMeta,
   PlatformCapability,
   WebhookVerificationStrategy,
 } from '../domain';
@@ -90,12 +88,17 @@ describe('Connection Detail Webhooks Tab', () => {
     });
   });
 
-  it('exposes webhook capability only on HTTP/SOAP/WEBHOOK protocols', () => {
-    expect(getProtocolEndpointMeta(ConnectionProtocol.REST).supportsWebhooks).toBe(true);
-    expect(getProtocolEndpointMeta(ConnectionProtocol.SOAP).supportsWebhooks).toBe(true);
-    expect(getProtocolEndpointMeta(ConnectionProtocol.WEBHOOK).supportsWebhooks).toBe(true);
-    expect(getProtocolEndpointMeta(ConnectionProtocol.KAFKA).supportsWebhooks).toBe(false);
-    expect(getProtocolEndpointMeta(ConnectionProtocol.SFTP).supportsWebhooks).toBe(false);
+  it('parses topics and paths tab deep links safely', () => {
+    expect(parseCockpitDeepLink('/connections/conn_kafka?tab=topics')).toEqual({
+      to: '/connections/$connectionId',
+      connectionId: 'conn_kafka',
+      tab: 'topics',
+    });
+    expect(parseCockpitDeepLink('/connections/conn_sftp?tab=paths')).toEqual({
+      to: '/connections/$connectionId',
+      connectionId: 'conn_sftp',
+      tab: 'paths',
+    });
   });
 
   it('shows Active status badge to OPS_VIEWER without mutation controls', async () => {

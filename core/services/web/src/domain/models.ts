@@ -12,6 +12,8 @@ import type {
   ConnectionTestStatusValue,
   DeliveryStatusValue,
   DiagnosisSeverityValue,
+  DiscoverySourceValue,
+  DiscoveryStrategyValue,
   ExecutionEngineValue,
   ExtractionJobStatusValue,
   ExtractionSliceStatusValue,
@@ -22,6 +24,7 @@ import type {
   ReplayStageValue,
   ReplayStatusValue,
   ReplayTargetTypeValue,
+  ResourceInspectionKindValue,
   SyncFromWindowValue,
   SyncModeValue,
   SyncRunStatusValue,
@@ -29,6 +32,7 @@ import type {
   SyncTriggerTypeValue,
   WebhookDispatchModeValue,
   WebhookPayloadSemanticValue,
+  WebhookSampleMatchStatusValue,
   WebhookVerificationStrategyValue,
   WorkflowBulkViewKindValue,
   WorkflowExecutionStatusValue,
@@ -446,6 +450,15 @@ export interface OrphanQualityReport {
   readonly checks: readonly OrphanQualityCheck[];
 }
 
+export interface OnboardingCapabilityProfile {
+  readonly discoveryStrategy: DiscoveryStrategyValue;
+  readonly supportsEntityDiscovery: boolean;
+  readonly supportsWebhookIngress: boolean;
+  readonly supportsTopicInspection: boolean;
+  readonly supportsPathInspection: boolean;
+  readonly inspectionTabs: readonly ResourceInspectionKindValue[];
+}
+
 export interface ConnectorCatalogItem {
   readonly vendor: string;
   readonly name: string;
@@ -453,8 +466,7 @@ export interface ConnectorCatalogItem {
   readonly protocol: ConnectionProtocolValue;
   readonly description: string;
   readonly defaultAuthType: ConnectionAuthTypeValue;
-  readonly supportsDiscovery: boolean;
-  readonly supportsWebhooks: boolean;
+  readonly capabilities: OnboardingCapabilityProfile;
   readonly sampleEndpointUrl: string;
 }
 
@@ -531,6 +543,7 @@ export interface StopEntitySyncResult {
 
 export interface ConnectionDetail {
   readonly connection: ConnectionSpec;
+  readonly capabilities: OnboardingCapabilityProfile;
   readonly entities: readonly ConnectionEntityConfig[];
   readonly recentRuns: readonly SyncRun[];
   readonly health: ConnectionHealthItem | null;
@@ -556,6 +569,49 @@ export interface DiscoveredEntity {
   readonly description: string;
   readonly fields: readonly DiscoveredEntityField[];
   readonly alreadySelected: boolean;
+}
+
+export interface DiscoverEntitiesResult {
+  readonly discoverySource: DiscoverySourceValue;
+  readonly items: readonly DiscoveredEntity[];
+}
+
+export interface InspectedTopic {
+  readonly topic: string;
+  readonly partitionCount: number;
+}
+
+export interface InspectedMessageSample {
+  readonly topic: string;
+  readonly partition: number;
+  readonly offset: number;
+  readonly key: string | null;
+  readonly payloadPreview: string;
+  readonly timestampUtc: string | null;
+  readonly truncated: boolean;
+}
+
+export interface TopicInspectionResult {
+  readonly connectionId: string;
+  readonly topics: readonly InspectedTopic[];
+  readonly samples: readonly InspectedMessageSample[];
+}
+
+export interface InspectedPathEntry {
+  readonly path: string;
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly modifiedAtUtc: string | null;
+  readonly isDirectory: boolean;
+  readonly matchesGlob: boolean;
+}
+
+export interface PathInspectionResult {
+  readonly connectionId: string;
+  readonly directory: string;
+  readonly globPattern: string;
+  readonly matchedCount: number;
+  readonly entries: readonly InspectedPathEntry[];
 }
 
 export interface CreateConnectionCommand {
@@ -991,4 +1047,14 @@ export interface CreateWebhookEventRouteCommand {
   readonly correlationKeyPath?: string | null;
   readonly priority?: number;
   readonly isActive?: boolean;
+}
+
+export interface WebhookRecentSample {
+  readonly rawEventId: string;
+  readonly traceId: string | null;
+  readonly eventType: string;
+  readonly matchStatus: WebhookSampleMatchStatusValue;
+  readonly payloadBytes: number;
+  readonly receivedAtUtc: string;
+  readonly payloadPreview: string;
 }

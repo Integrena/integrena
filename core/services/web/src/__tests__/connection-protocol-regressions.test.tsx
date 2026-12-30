@@ -29,18 +29,18 @@ describe('Connection Protocol & Auth Regressions', () => {
     expect(authTypeRequiresSecretRef(ConnectionAuthType.MTLS)).toBe(false);
   });
 
-  it('exposes text endpoint inputs and disabled discovery for Kafka and SFTP protocols', () => {
+  it('exposes text endpoint inputs for Kafka and SFTP and url inputs for HTTP protocols', () => {
     expect(getProtocolEndpointMeta(ConnectionProtocol.KAFKA)).toEqual(
-      expect.objectContaining({ inputType: 'text', supportsDiscovery: false }),
+      expect.objectContaining({ inputType: 'text', label: 'Bootstrap Servers' }),
     );
     expect(getProtocolEndpointMeta(ConnectionProtocol.SFTP)).toEqual(
-      expect.objectContaining({ inputType: 'text', supportsDiscovery: false }),
+      expect.objectContaining({ inputType: 'text', label: 'SFTP Endpoint' }),
     );
     expect(getProtocolEndpointMeta(ConnectionProtocol.WEBHOOK)).toEqual(
-      expect.objectContaining({ inputType: 'url', supportsDiscovery: false }),
+      expect.objectContaining({ inputType: 'url', label: 'Ingress / Base URL' }),
     );
     expect(getProtocolEndpointMeta(ConnectionProtocol.REST)).toEqual(
-      expect.objectContaining({ inputType: 'url', supportsDiscovery: true }),
+      expect.objectContaining({ inputType: 'url', label: 'Endpoint URL' }),
     );
   });
 
@@ -130,10 +130,7 @@ describe('Connection Protocol & Auth Regressions', () => {
     expect(nameInput).toHaveValue('Unsaved Kafka Rename');
 
     expect(screen.queryByRole('tab', { name: /Webhooks/i })).not.toBeInTheDocument();
-    await user.click(screen.getByRole('tab', { name: /Entities/ }));
-    expect(screen.queryByRole('button', { name: 'Discover Entities' })).not.toBeInTheDocument();
-    expect(
-      screen.getByText('KAFKA connections do not use pull entity discovery'),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Entities/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Topics/i })).toBeInTheDocument();
   });
 });

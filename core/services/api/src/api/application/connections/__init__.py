@@ -12,6 +12,12 @@ from api.application.connections.create_connection import (
 )
 from api.application.connections.delete_connection import DeleteConnectionUseCase
 from api.application.connections.discover_entities import DiscoverConnectionEntitiesUseCase
+from api.application.connections.inspect_resources import (
+    InspectConnectionPathsCommand,
+    InspectConnectionPathsUseCase,
+    InspectConnectionTopicsCommand,
+    InspectConnectionTopicsUseCase,
+)
 from api.application.connections.list_connections import (
     GetConnectionDetailUseCase,
     ListConnectionsUseCase,
@@ -41,6 +47,7 @@ from api.application.connections.responses import (
     ConnectionDetailDto,
     ConnectionTestResultDto,
     DiscoveredEntitySelectionDto,
+    DiscoverEntitiesOutcomeDto,
     StopEntitySyncResultDto,
 )
 from api.application.connections.save_entities import (
@@ -72,10 +79,15 @@ __all__ = [
     "CreateConnectionUseCase",
     "DeleteConnectionUseCase",
     "DiscoverConnectionEntitiesUseCase",
+    "DiscoverEntitiesOutcomeDto",
     "DiscoveredEntitySelectionDto",
     "EntityInboundEventsPageDto",
     "EntityStopScope",
     "GetConnectionDetailUseCase",
+    "InspectConnectionPathsCommand",
+    "InspectConnectionPathsUseCase",
+    "InspectConnectionTopicsCommand",
+    "InspectConnectionTopicsUseCase",
     "ListConnectionRunsQuery",
     "ListConnectionRunsUseCase",
     "ListConnectionsUseCase",

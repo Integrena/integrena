@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from connections.domain import ConnectionAuthType, ConnectionProtocol
+from connections.domain import ConnectionAuthType, ConnectionProtocol, SyncMode
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
-from connectors.contracts import ConnectorManifest, DiscoveryStrategy
+from connectors.contracts import ConnectorManifest
 from seedwork import CallableRef
 
 _FALLBACK_ENTITIES: tuple[DiscoveredEntitySchema, ...] = (
@@ -45,11 +47,16 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="Interval extracts, on-demand reads, and remote device commands over REST/mTLS.",
         default_auth_type=ConnectionAuthType.MTLS,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.GENERIC_REST,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://landis-gyr.enterprise.internal/api",
         vendor_aliases=("hes",),
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=True,
     default_max_rps=30.0,
     client_factory_ref=CallableRef("connectors.apps.landis_gyr.client", "build_client"),

@@ -99,6 +99,8 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public updateConnection(cmd: UpdateConnectionCommand) { return this.connections.updateConnection(cmd); }
   public deleteConnection(id: string) { return this.connections.deleteConnection(id); }
   public testConnection(id: string) { return this.connections.testConnection(id); }
+  public inspectConnectionTopics(id: string, params?: { readonly peekTopic?: string | null; readonly peekLimit?: number }) { return this.connections.inspectConnectionTopics(id, params); }
+  public inspectConnectionPaths(id: string, params?: { readonly directory?: string; readonly globPattern?: string }) { return this.connections.inspectConnectionPaths(id, params); }
 
   public discoverConnectionEntities(id: string) { return this.entities.discoverConnectionEntities(id); }
   public saveConnectionEntities(id: string, entities: readonly SaveConnectionEntityInput[]) { return this.entities.saveConnectionEntities(id, entities); }
@@ -153,4 +155,5 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public deleteWebhookEndpoint(id: string) { return this.webhooks.deleteWebhookEndpoint(id); }
   public createWebhookEventRoute(id: string, cmd: CreateWebhookEventRouteCommand) { return this.webhooks.createWebhookEventRoute(id, cmd); }
   public deleteWebhookEventRoute(id: string, rId: string) { return this.webhooks.deleteWebhookEventRoute(id, rId); }
+  public listRecentWebhookSamples(id: string, limit?: number, s?: AbortSignal) { return this.webhooks.listRecentWebhookSamples(id, limit, s); }
 }

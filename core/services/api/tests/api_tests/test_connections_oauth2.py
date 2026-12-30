@@ -22,7 +22,9 @@ from connections import (
     ConnectionProtocol,
     ConnectionSpec,
     ConnectionTestStatus,
-    DiscoveredEntitySchema,
+    DiscoveredEntitiesResult,
+    DiscoverySource,
+    DiscoveryStrategy,
     EntityBatchPage,
 )
 from http_client import DistributedOAuth2TokenManager, HttpAuthExpiredError, OAuth2TokenRecord
@@ -105,6 +107,9 @@ async def test_update_connection_evicts_cached_oauth2_token_on_secret_change() -
 
 
 class _BaseDiscoveryStub:
+    def __init__(self, fail_with: DomainError | None = None) -> None:
+        self._fail_with = fail_with
+
     async def test_connection(
         self, endpoint_url: str, *, headers: Mapping[str, str] | None = None
     ) -> Result[str, DomainError]:
@@ -112,10 +117,19 @@ class _BaseDiscoveryStub:
         return Result.ok("ok")
 
     async def discover_entities(
-        self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-    ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-        _ = (endpoint_url, vendor, headers)
-        return Result.ok(())
+        self,
+        endpoint_url: str,
+        *,
+        vendor: str,
+        headers: Mapping[str, str] | None = None,
+        strategy: DiscoveryStrategy | None = None,
+    ) -> Result[DiscoveredEntitiesResult, DomainError]:
+        _ = (endpoint_url, vendor, headers, strategy)
+        if self._fail_with is not None:
+            return Result.fail(self._fail_with)
+        return Result.ok(
+            DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+        )
 
     async def fetch_entity_batch(
         self,
@@ -132,18 +146,13 @@ class _BaseDiscoveryStub:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_discover_entities_does_not_rotate_oauth2_token_on_http_403() -> None:
-    class _ForbiddenDiscovery(_BaseDiscoveryStub):
-        async def discover_entities(
-            self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.fail(
-                AuthorizationError(
-                    code="DISCOVERY_AUTH_FAILED",
-                    message="HTTP 403 Forbidden",
-                    remediation_hint="Grant read scope.",
-                )
-            )
+    forbidden_discovery = _BaseDiscoveryStub(
+        AuthorizationError(
+            code="DISCOVERY_AUTH_FAILED",
+            message="HTTP 403 Forbidden",
+            remediation_hint="Grant read scope.",
+        )
+    )
 
     repo = InMemoryConnectionRepo()
     spec = ConnectionSpec.create(
@@ -183,7 +192,7 @@ async def test_discover_entities_does_not_rotate_oauth2_token_on_http_403() -> N
         )
         res = await DiscoverConnectionEntitiesUseCase(
             connection_repo=repo,
-            discovery_connector=_ForbiddenDiscovery(),
+            discovery_connector=forbidden_discovery,
             secret_provider=secrets,
             oauth2_token_manager=oauth2_mgr,
         ).execute(spec.id)
@@ -265,19 +274,14 @@ async def test_test_connection_replays_once_after_oauth2_401_rotation() -> None:
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_discover_connection_isolates_upstream_401_as_upstream_failure() -> None:
-    class _Upstream401Discovery(_BaseDiscoveryStub):
-        async def discover_entities(
-            self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.fail(
-                HttpAuthExpiredError(
-                    code="HTTP_401",
-                    message="Remote ERP rejected API key.",
-                    remediation_hint="Rotate ERP credential.",
-                    status_code=401,
-                )
-            )
+    upstream_401 = _BaseDiscoveryStub(
+        HttpAuthExpiredError(
+            code="HTTP_401",
+            message="Remote ERP rejected API key.",
+            remediation_hint="Rotate ERP credential.",
+            status_code=401,
+        )
+    )
 
     repo = InMemoryConnectionRepo()
     spec = ConnectionSpec.create(
@@ -294,7 +298,7 @@ async def test_discover_connection_isolates_upstream_401_as_upstream_failure() -
     await repo.save_connection(spec)
     res = await DiscoverConnectionEntitiesUseCase(
         connection_repo=repo,
-        discovery_connector=_Upstream401Discovery(),
+        discovery_connector=upstream_401,
         secret_provider=FakeSecretProvider({"sap_api_key": "expired-key"}),
     ).execute(spec.id)
     assert res.is_err
@@ -306,17 +310,12 @@ async def test_discover_connection_isolates_upstream_401_as_upstream_failure() -
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_discover_connection_preserves_internal_error_without_downgrading() -> None:
-    class _InternalFailureDiscovery(_BaseDiscoveryStub):
-        async def discover_entities(
-            self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.fail(
-                InternalError(
-                    code="TOKEN_CIPHER_MISCONFIGURED",
-                    message="Internal KDF invariant failure",
-                )
-            )
+    internal_err = _BaseDiscoveryStub(
+        InternalError(
+            code="TOKEN_CIPHER_MISCONFIGURED",
+            message="Internal KDF invariant failure",
+        )
+    )
 
     repo = InMemoryConnectionRepo()
     spec = ConnectionSpec.create(
@@ -333,7 +332,7 @@ async def test_discover_connection_preserves_internal_error_without_downgrading(
     await repo.save_connection(spec)
     res = await DiscoverConnectionEntitiesUseCase(
         connection_repo=repo,
-        discovery_connector=_InternalFailureDiscovery(),
+        discovery_connector=internal_err,
         secret_provider=FakeSecretProvider({"sap_api_key": "valid-key"}),
     ).execute(spec.id)
     assert res.is_err

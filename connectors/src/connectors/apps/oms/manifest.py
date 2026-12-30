@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
-from connections.domain import ConnectionAuthType, ConnectionProtocol
+from connections.domain import ConnectionAuthType, ConnectionProtocol, SyncMode
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
-from connectors.contracts import ConnectorManifest, DiscoveryStrategy
+from connectors.contracts import ConnectorManifest
 from seedwork import CallableRef
 
 _FALLBACK_ENTITIES: tuple[DiscoveredEntitySchema, ...] = (
@@ -45,11 +47,16 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="Low-latency incident/outage alert ingestion and restoration dispatch.",
         default_auth_type=ConnectionAuthType.API_KEY,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.CURATED_CATALOG,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.WEBHOOK,),
+        ),
         sample_endpoint_url="https://oms.enterprise.internal/api",
-        vendor_aliases=("oms",),
+        vendor_aliases=("oms", "oms_core"),
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=True,
     default_max_rps=100.0,
     client_factory_ref=CallableRef("connectors.apps.oms.client", "build_client"),

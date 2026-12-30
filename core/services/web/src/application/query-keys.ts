@@ -202,4 +202,6 @@ export const opsQueryKeys = {
       'list',
       boundConnectionId ?? 'all',
     ] as const,
+  webhookRecentSamples: (orgUnitId: string, subject: string, endpointId: string, limit = 5) =>
+    ['integrena-ops', orgUnitId, subject, 'webhook-endpoints', 'samples', endpointId, limit] as const,
 };

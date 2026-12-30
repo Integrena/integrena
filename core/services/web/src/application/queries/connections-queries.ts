@@ -7,6 +7,7 @@ import {
   type DataEntityRecordsPage,
   type EntityInboundEventsPage,
   type SyncRun,
+  type WebhookRecentSample,
 } from '../../domain';
 import type {
   ListConnectionEntityRecordsParams,
@@ -147,5 +148,21 @@ export function useConnectionEntityRecordDetail(
     queryFn: (repo, signal) =>
       repo.getConnectionEntityRecordDetail(cleanConn, cleanEnt, cleanRec, signal),
     staleMs: 10_000,
+  });
+}
+
+export function useRecentWebhookSamples(
+  endpointId: string,
+  options?: { readonly limit?: number; readonly enabled?: boolean },
+): PlatformResultQueryView<readonly WebhookRecentSample[]> {
+  const cleanId = endpointId.trim();
+  const limit = options?.limit ?? 5;
+  const enabled = options?.enabled ?? false;
+  return useScopedResultQuery({
+    enabled: enabled && cleanId.length > 0,
+    queryKey: (orgUnitId, subject) =>
+      opsQueryKeys.webhookRecentSamples(orgUnitId, subject, cleanId, limit),
+    queryFn: (repo, signal) => repo.listRecentWebhookSamples(cleanId, limit, signal),
+    staleMs: 0,
   });
 }
