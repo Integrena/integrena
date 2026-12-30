@@ -6,7 +6,7 @@ from collections.abc import AsyncIterator
 from datetime import datetime
 
 from seedwork import DomainError, NotFoundError, Result
-from storage import CompressionCodec, StorageLayer
+from storage import CompressionCodec, StorageLayer, StoredObjectMeta
 
 
 class FakeObjectStorage:
@@ -79,6 +79,17 @@ class FakeObjectStorage:
         self, prefix: str, *, limit: int = 10_000
     ) -> Result[tuple[str, ...], DomainError]:
         return Result.ok(tuple(k for k in self.blobs if k.startswith(prefix))[:limit])
+
+    async def list_objects(
+        self, prefix: str, *, limit: int = 10_000
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]:
+        return Result.ok(
+            tuple(
+                StoredObjectMeta(path=k, size_bytes=len(v))
+                for k, v in sorted(self.blobs.items())
+                if k.startswith(prefix)
+            )[:limit]
+        )
 
     def build_partitioned_key(
         self,

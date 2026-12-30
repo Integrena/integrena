@@ -1,10 +1,11 @@
 import { Button, DataTable } from '@integrena/ui';
-import { Compass, Database } from 'lucide-react';
+import { BookOpen, Compass, Database } from 'lucide-react';
 import React, { useCallback, useMemo, useState } from 'react';
 import {
   type ConnectionEntityConfig,
   type ConnectionSpec,
-  getProtocolEndpointMeta,
+  DiscoveryStrategy,
+  type OnboardingCapabilityProfile,
   type SyncRun,
 } from '../../../domain';
 import { ApiProblemBanner, type CockpitNavigateFn } from '../../shared';
@@ -26,6 +27,7 @@ import { useConnectionEntityActions } from './use-connection-entity-actions';
 
 export interface ConnectionEntitiesTabProps {
   readonly conn: ConnectionSpec;
+  readonly capabilities: OnboardingCapabilityProfile;
   readonly entities: readonly ConnectionEntityConfig[];
   readonly recentRuns: readonly SyncRun[];
   readonly isFetching: boolean;
@@ -37,6 +39,7 @@ export interface ConnectionEntitiesTabProps {
 
 export function ConnectionEntitiesTab({
   conn,
+  capabilities,
   entities,
   recentRuns,
   isFetching,
@@ -53,7 +56,8 @@ export function ConnectionEntitiesTab({
   const [resetTarget, setResetTarget] = useState<ConnectionEntityConfig | null>(null);
   const [removeTarget, setRemoveTarget] = useState<ConnectionEntityConfig | null>(null);
 
-  const supportsDiscovery = getProtocolEndpointMeta(conn.protocol).supportsDiscovery;
+  const supportsEntityDiscovery = capabilities.supportsEntityDiscovery;
+  const isCuratedCatalog = capabilities.discoveryStrategy === DiscoveryStrategy.CURATED_CATALOG;
   const latestRunByEntityId = useMemo(() => buildLatestRunMap(recentRuns), [recentRuns]);
   const summary = useMemo(
     () => computeEntitySummary(entities, latestRunByEntityId),
@@ -148,7 +152,7 @@ export function ConnectionEntitiesTab({
         isFetching={isFetching}
         isSyncingSelected={actions.isSyncingSelected}
         canOperate={canOperate}
-        supportsDiscovery={supportsDiscovery}
+        capabilities={capabilities}
         onSearchChange={setEntitySearch}
         onRefresh={onRefresh}
         onOpenDiscover={() => setDiscoverOpen(true)}
@@ -168,15 +172,19 @@ export function ConnectionEntitiesTab({
           emptyTitle={
             entities.length > 0
               ? 'No matching entities'
-              : supportsDiscovery
+              : supportsEntityDiscovery
                 ? 'No entities subscribed yet'
-                : `${conn.protocol} connections do not use pull entity discovery`
+                : `${conn.protocol} connections use native stream or drop-zone inspection`
           }
           emptyAction={
-            entities.length === 0 && canOperate && supportsDiscovery ? (
+            entities.length === 0 && canOperate && supportsEntityDiscovery ? (
               <Button type="button" size="sm" onClick={() => setDiscoverOpen(true)} className="gap-1.5">
-                <Compass aria-hidden="true" className="h-3.5 w-3.5" />
-                <span>Discover Entities</span>
+                {isCuratedCatalog ? (
+                  <BookOpen aria-hidden="true" className="h-3.5 w-3.5" />
+                ) : (
+                  <Compass aria-hidden="true" className="h-3.5 w-3.5" />
+                )}
+                <span>{isCuratedCatalog ? 'Browse Catalog Entities' : 'Discover Entities'}</span>
               </Button>
             ) : undefined
           }

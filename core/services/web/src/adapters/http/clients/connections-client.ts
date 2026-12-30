@@ -7,6 +7,8 @@ import type {
   ConnectionTestResult,
   ConnectorCatalogItem,
   CreateConnectionCommand,
+  PathInspectionResult,
+  TopicInspectionResult,
   UpdateConnectionCommand,
 } from '../../../domain';
 import { parseAndMapResult } from '../parse-wire';
@@ -16,11 +18,14 @@ import {
   ConnectionSpecWireSchema,
   ConnectionTestWireSchema,
   ConnectorCatalogWireSchema,
+  InspectPathsWireSchema,
+  InspectTopicsWireSchema,
 } from '../schemas';
 import {
   mapConnectionEntity,
   mapConnectionHealth,
   mapConnectionSpec,
+  mapOnboardingCapabilities,
   mapSyncRun,
 } from './connections-mappers';
 import { mapVoidResult } from './mappers';
@@ -49,8 +54,7 @@ export class ConnectionsHttpClient {
           protocol: item.protocol,
           description: item.description,
           defaultAuthType: item.default_auth_type,
-          supportsDiscovery: item.supports_discovery,
-          supportsWebhooks: item.supports_webhooks,
+          capabilities: mapOnboardingCapabilities(item.capabilities),
           sampleEndpointUrl: item.sample_endpoint_url,
         })),
       'GET /api/v1/connections/catalog',
@@ -92,6 +96,7 @@ export class ConnectionsHttpClient {
       ConnectionDetailWireSchema,
       (w) => ({
         connection: mapConnectionSpec(w.connection),
+        capabilities: mapOnboardingCapabilities(w.capabilities),
         entities: w.entities.map((e) => mapConnectionEntity(e)),
         recentRuns: w.recent_runs.map((r) => mapSyncRun(r)),
         health: w.health ? mapConnectionHealth(w.health) : null,
@@ -174,6 +179,74 @@ export class ConnectionsHttpClient {
         testedAtUtc: w.tested_at_utc,
       }),
       'POST /api/v1/connections/{connection_id}/test',
+      this.logger,
+    );
+  }
+
+  public async inspectConnectionTopics(
+    connectionId: string,
+    params?: { readonly peekTopic?: string | null; readonly peekLimit?: number },
+  ): Promise<Result<TopicInspectionResult, ApiProblem>> {
+    const raw = await this.http.post<unknown>(
+      `/api/v1/connections/${encodeURIComponent(connectionId)}/inspect/topics`,
+      {
+        peek_topic: params?.peekTopic ?? null,
+        peek_limit: params?.peekLimit ?? 0,
+      },
+    );
+    return parseAndMapResult(
+      raw,
+      InspectTopicsWireSchema,
+      (w) => ({
+        connectionId: w.connection_id,
+        topics: w.topics.map((t) => ({
+          topic: t.topic,
+          partitionCount: t.partition_count,
+        })),
+        samples: w.samples.map((s) => ({
+          topic: s.topic,
+          partition: s.partition,
+          offset: s.offset,
+          key: s.key,
+          payloadPreview: s.payload_preview,
+          timestampUtc: s.timestamp_utc,
+          truncated: s.truncated,
+        })),
+      }),
+      'POST /api/v1/connections/{connection_id}/inspect/topics',
+      this.logger,
+    );
+  }
+
+  public async inspectConnectionPaths(
+    connectionId: string,
+    params?: { readonly directory?: string; readonly globPattern?: string },
+  ): Promise<Result<PathInspectionResult, ApiProblem>> {
+    const raw = await this.http.post<unknown>(
+      `/api/v1/connections/${encodeURIComponent(connectionId)}/inspect/paths`,
+      {
+        directory: params?.directory ?? '',
+        glob_pattern: params?.globPattern ?? '*',
+      },
+    );
+    return parseAndMapResult(
+      raw,
+      InspectPathsWireSchema,
+      (w) => ({
+        connectionId: w.connection_id,
+        directory: w.directory,
+        globPattern: w.glob_pattern,
+        matchedCount: w.matched_count,
+        entries: w.entries.map((entry) => ({
+          path: entry.path,
+          name: entry.name,
+          sizeBytes: entry.size_bytes,
+          modifiedAtUtc: entry.modified_at_utc,
+          isDirectory: entry.is_directory,
+          matchesGlob: entry.matches_glob,
+        })),
+      }),
+      'POST /api/v1/connections/{connection_id}/inspect/paths',
       this.logger,
     );
   }

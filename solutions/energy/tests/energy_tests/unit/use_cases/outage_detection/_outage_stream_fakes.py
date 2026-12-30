@@ -9,7 +9,13 @@ from audit import RawEventAudit
 from energy.domain.models import UtilityTopic
 from pubsub import ReceivedMessage
 from seedwork import DomainError, Result, TransientError
-from storage import CompressionCodec, ObjectNotFoundError, StorageLayer, build_partitioned_key
+from storage import (
+    CompressionCodec,
+    ObjectNotFoundError,
+    StorageLayer,
+    StoredObjectMeta,
+    build_partitioned_key,
+)
 from strace import TraceEvent, TraceLineageItemDTO, TraceRecordLink, TraceStatus
 
 
@@ -250,6 +256,17 @@ class InMemoryBronzeStorage:
         self, prefix: str, *, limit: int = 10_000
     ) -> Result[tuple[str, ...], DomainError]:
         return Result.ok(tuple(k for k in sorted(self.objects) if k.startswith(prefix))[:limit])
+
+    async def list_objects(
+        self, prefix: str, *, limit: int = 10_000
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]:
+        return Result.ok(
+            tuple(
+                StoredObjectMeta(path=k, size_bytes=len(self.objects[k]))
+                for k in sorted(self.objects)
+                if k.startswith(prefix)
+            )[:limit]
+        )
 
     def build_partitioned_key(
         self,

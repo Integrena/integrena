@@ -3,7 +3,13 @@
 from pubsub.adapters.kafka import (
     KafkaBatchConsumer,
     KafkaBrokerPlugin,
+    KafkaBrokerTopicInspector,
+    KafkaInspectedMessageSample,
+    KafkaInspectedTopic,
     KafkaMessagePublisher,
+    KafkaTopicInspectionOutcome,
+    is_internal_broker_topic,
+    sanitize_message_preview,
 )
 from pubsub.adapters.memory import (
     InMemoryBatchConsumer,
@@ -19,5 +25,11 @@ __all__ = [
     "InMemoryMessagePublisher",
     "KafkaBatchConsumer",
     "KafkaBrokerPlugin",
+    "KafkaBrokerTopicInspector",
+    "KafkaInspectedMessageSample",
+    "KafkaInspectedTopic",
     "KafkaMessagePublisher",
+    "KafkaTopicInspectionOutcome",
+    "is_internal_broker_topic",
+    "sanitize_message_preview",
 ]

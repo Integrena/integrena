@@ -33,6 +33,7 @@ from api.routers.connections.schemas import (
     CreateConnectionRequest,
     SyncRunsListResponse,
     UpdateConnectionRequest,
+    capabilities_to_response,
     entity_to_response,
     health_to_response,
     run_to_response,
@@ -80,8 +81,7 @@ async def list_connector_catalog(
                 protocol=item.protocol.value,
                 description=item.description,
                 default_auth_type=item.default_auth_type.value,
-                supports_discovery=item.supports_discovery,
-                supports_webhooks=item.supports_webhooks,
+                capabilities=capabilities_to_response(item.capabilities),
                 sample_endpoint_url=item.sample_endpoint_url,
             )
             for item in items
@@ -173,16 +173,19 @@ async def get_connection_detail(
     ],
 ) -> ConnectionDetailResponse:
     runtime = get_api_runtime(request)
+    bundle = resolve_module_catalog(runtime)
     res = await GetConnectionDetailUseCase(
         connection_repo=runtime.connection_repo,
         sync_run_repo=runtime.sync_run_repo,
         connection_health=runtime.connection_health,
+        discovery_catalog=bundle.discovery_catalog,
     ).execute(connection_id)
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     dto = res.unwrap()
     return ConnectionDetailResponse(
         connection=spec_to_response(dto.connection),
+        capabilities=capabilities_to_response(dto.capabilities),
         entities=[entity_to_response(e) for e in dto.entities],
         recent_runs=[run_to_response(r) for r in dto.recent_runs],
         health=health_to_response(dto.health) if dto.health is not None else None,

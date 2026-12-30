@@ -13,6 +13,7 @@ from connections import (
     ConnectionProtocol,
     ConnectionSpec,
     ConnectionStatus,
+    OnboardingCapabilityProfile,
     SyncFromWindow,
     SyncMode,
     SyncRun,
@@ -40,6 +41,15 @@ class ConnectionsHealthResponse(BaseModel):
     items: list[ConnectionHealthItemResponse]
 
 
+class OnboardingCapabilityProfileResponse(BaseModel):
+    discovery_strategy: str
+    supports_entity_discovery: bool
+    supports_webhook_ingress: bool
+    supports_topic_inspection: bool
+    supports_path_inspection: bool
+    inspection_tabs: list[str]
+
+
 class ConnectorCatalogItemResponse(BaseModel):
     vendor: str
     name: str
@@ -47,8 +57,7 @@ class ConnectorCatalogItemResponse(BaseModel):
     protocol: str
     description: str
     default_auth_type: str
-    supports_discovery: bool
-    supports_webhooks: bool
+    capabilities: OnboardingCapabilityProfileResponse
     sample_endpoint_url: str
 
 
@@ -127,6 +136,7 @@ class SyncRunResponse(BaseModel):
 
 class ConnectionDetailResponse(BaseModel):
     connection: ConnectionSpecResponse
+    capabilities: OnboardingCapabilityProfileResponse
     entities: list[ConnectionEntityResponse]
     recent_runs: list[SyncRunResponse]
     health: ConnectionHealthItemResponse | None = None
@@ -179,6 +189,7 @@ class DiscoveredEntityResponse(BaseModel):
 
 class DiscoverEntitiesResponse(BaseModel):
     connection_id: str
+    discovery_source: str
     items: list[DiscoveredEntityResponse]
 
 
@@ -222,6 +233,20 @@ class ResetCheckpointRequest(BaseModel):
 
 class SyncRunsListResponse(BaseModel):
     items: list[SyncRunResponse]
+
+
+def capabilities_to_response(
+    profile: OnboardingCapabilityProfile,
+) -> OnboardingCapabilityProfileResponse:
+    """Map OnboardingCapabilityProfile domain VO to its HTTP wire response model."""
+    return OnboardingCapabilityProfileResponse(
+        discovery_strategy=profile.discovery_strategy.value,
+        supports_entity_discovery=profile.supports_entity_discovery,
+        supports_webhook_ingress=profile.supports_webhook_ingress,
+        supports_topic_inspection=profile.supports_topic_inspection,
+        supports_path_inspection=profile.supports_path_inspection,
+        inspection_tabs=[tab.value for tab in profile.inspection_tabs],
+    )
 
 
 def health_to_response(c: ConnectionHealthDto) -> ConnectionHealthItemResponse:

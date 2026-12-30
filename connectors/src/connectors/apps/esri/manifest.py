@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from connections.domain import ConnectionAuthType, ConnectionProtocol
+from connections.domain import ConnectionAuthType, ConnectionProtocol, SyncMode
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
 from connectors.contracts import (
     ConnectorManifest,
     DeclarativeHttpSpec,
-    DiscoveryStrategy,
     HttpActionSpec,
     PaginationConfig,
     PaginationType,
@@ -52,11 +53,16 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="Geospatial network connectivity, asset topology, and location directory.",
         default_auth_type=ConnectionAuthType.OAUTH2_CC,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.GENERIC_REST,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=False,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://esri-gis.enterprise.internal/api",
         vendor_aliases=("esri", "gis"),
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=False,
     default_max_rps=20.0,
     declarative_http=DeclarativeHttpSpec(

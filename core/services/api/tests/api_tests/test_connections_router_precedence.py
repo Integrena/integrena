@@ -71,6 +71,18 @@ _EXPECTED_CONNECTIONS_ROUTES: frozenset[tuple[str, str, tuple[str, ...], str]] =
             "discover_connection_entities_api_v1_connections__connection_id__discover_post",
         ),
         (
+            "POST",
+            "/api/v1/connections/{connection_id}/inspect/topics",
+            ("connections",),
+            "inspect_connection_topics_api_v1_connections__connection_id__inspect_topics_post",
+        ),
+        (
+            "POST",
+            "/api/v1/connections/{connection_id}/inspect/paths",
+            ("connections",),
+            "inspect_connection_paths_api_v1_connections__connection_id__inspect_paths_post",
+        ),
+        (
             "PUT",
             "/api/v1/connections/{connection_id}/entities",
             ("connections",),

@@ -7,8 +7,12 @@ from connections.domain import (
     ConnectionProtocol,
     PlatformConnectionCategory,
 )
-from connections.manifests import ConnectorCatalogItemDto
-from connectors.contracts import ConnectorKind, ConnectorManifest, DiscoveryStrategy
+from connections.manifests import (
+    ConnectorCatalogItemDto,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
+)
+from connectors.contracts import ConnectorKind, ConnectorManifest
 from seedwork import CallableRef
 
 MANIFEST = ConnectorManifest(
@@ -22,11 +26,14 @@ MANIFEST = ConnectorManifest(
             "Distributed event streaming broker for high-throughput telemetry and async command buses."
         ),
         default_auth_type=ConnectionAuthType.NONE,
-        supports_discovery=False,
-        supports_webhooks=False,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.NONE,
+            supports_topic_inspection=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(),
+        ),
         sample_endpoint_url="redpanda:9092",
     ),
-    discovery_strategy=DiscoveryStrategy.NONE,
     supports_egress_queue=True,
     client_factory_ref=CallableRef("connectors.protocols.kafka.client", "build_client"),
 )

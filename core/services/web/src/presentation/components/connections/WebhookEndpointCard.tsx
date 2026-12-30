@@ -19,6 +19,7 @@ import {
   WebhookVerificationStrategy,
 } from '../../../domain';
 import { getCategoryBadgeClass } from '../../shared';
+import { WebhookRecentSamplesPanel } from './WebhookRecentSamplesPanel';
 
 function resolveWebhookModeBadge(routes: readonly WebhookEventRoute[]): {
   readonly label: string;
@@ -164,6 +165,12 @@ export function WebhookEndpointCard({
           ariaLabel={`Event routes for ${ep.name}`}
           emptyIcon={<Webhook aria-hidden="true" className="h-6 w-6" />}
           emptyTitle="No event routes configured"
+        />
+
+        <WebhookRecentSamplesPanel
+          endpointId={ep.id}
+          endpointName={ep.name}
+          canOperate={canOperate}
         />
       </div>
     </FormSection>

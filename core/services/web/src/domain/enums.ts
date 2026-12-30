@@ -169,6 +169,8 @@ export const OperatorAuditAction = {
   WEBHOOK_ENDPOINT_UPDATE: 'WEBHOOK_ENDPOINT_UPDATE',
   WEBHOOK_ENDPOINT_DELETE: 'WEBHOOK_ENDPOINT_DELETE',
   WEBHOOK_SECRET_ROTATE: 'WEBHOOK_SECRET_ROTATE',
+  WEBHOOK_SAMPLE_INSPECTED: 'WEBHOOK_SAMPLE_INSPECTED',
+  TOPIC_SAMPLE_INSPECTED: 'TOPIC_SAMPLE_INSPECTED',
   WEBHOOK_ROUTE_CREATE: 'WEBHOOK_ROUTE_CREATE',
   WEBHOOK_ROUTE_DELETE: 'WEBHOOK_ROUTE_DELETE',
 } as const;
@@ -248,12 +250,47 @@ export function authTypeRequiresSecretRef(authType: ConnectionAuthTypeValue): bo
   return AUTH_TYPES_REQUIRING_SECRET_REF.has(authType);
 }
 
+export const DiscoveryStrategy = {
+  GENERIC_REST: 'generic_rest',
+  ODATA: 'odata',
+  SOAP: 'soap',
+  OPENAPI: 'openapi',
+  CURATED_CATALOG: 'curated_catalog',
+  NONE: 'none',
+} as const;
+
+export type DiscoveryStrategyValue =
+  (typeof DiscoveryStrategy)[keyof typeof DiscoveryStrategy];
+
+export const DiscoverySource = {
+  LIVE_METADATA: 'LIVE_METADATA',
+  CURATED_CATALOG: 'CURATED_CATALOG',
+} as const;
+
+export type DiscoverySourceValue = (typeof DiscoverySource)[keyof typeof DiscoverySource];
+
+export const ResourceInspectionKind = {
+  ENTITIES: 'ENTITIES',
+  WEBHOOKS: 'WEBHOOKS',
+  TOPICS: 'TOPICS',
+  PATHS: 'PATHS',
+} as const;
+
+export type ResourceInspectionKindValue =
+  (typeof ResourceInspectionKind)[keyof typeof ResourceInspectionKind];
+
+export const WebhookSampleMatchStatus = {
+  MATCHED: 'MATCHED',
+  UNROUTED: 'UNROUTED',
+} as const;
+
+export type WebhookSampleMatchStatusValue =
+  (typeof WebhookSampleMatchStatus)[keyof typeof WebhookSampleMatchStatus];
+
 export interface ProtocolEndpointMeta {
   readonly inputType: 'text' | 'url';
   readonly label: string;
   readonly placeholder: string;
-  readonly supportsDiscovery: boolean;
-  readonly supportsWebhooks: boolean;
 }
 
 const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolEndpointMeta>> = {
@@ -261,36 +298,26 @@ const PROTOCOL_ENDPOINT_META: Readonly<Record<ConnectionProtocolValue, ProtocolE
     inputType: 'url',
     label: 'Endpoint URL',
     placeholder: 'https://api.example.internal/v1',
-    supportsDiscovery: true,
-    supportsWebhooks: true,
   },
   [ConnectionProtocol.SOAP]: {
     inputType: 'url',
     label: 'SOAP Endpoint URL',
     placeholder: 'https://soap.example.internal/service',
-    supportsDiscovery: true,
-    supportsWebhooks: true,
   },
   [ConnectionProtocol.KAFKA]: {
     inputType: 'text',
     label: 'Bootstrap Servers',
     placeholder: 'redpanda:9092,redpanda-2:9092',
-    supportsDiscovery: false,
-    supportsWebhooks: false,
   },
   [ConnectionProtocol.SFTP]: {
     inputType: 'text',
     label: 'SFTP Endpoint',
     placeholder: 'sftp://files.example.internal:22/drops',
-    supportsDiscovery: false,
-    supportsWebhooks: false,
   },
   [ConnectionProtocol.WEBHOOK]: {
     inputType: 'url',
     label: 'Ingress / Base URL',
     placeholder: 'https://api.example.internal/api/v1/ingress/source',
-    supportsDiscovery: false,
-    supportsWebhooks: true,
   },
 };
 

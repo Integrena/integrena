@@ -3,7 +3,7 @@ import {
   useDiscoverConnectionEntities,
   useSaveConnectionEntities,
 } from '../../../application';
-import type { DiscoveredEntity } from '../../../domain';
+import type { DiscoveredEntity, DiscoverySourceValue } from '../../../domain';
 import { buildDiscoveredEntitySaveInputs } from './entity-sync-helpers';
 
 export function useDiscoverEntities(
@@ -18,6 +18,7 @@ export function useDiscoverEntities(
 
   const [discoverSearch, setDiscoverSearch] = useState('');
   const [discoveredItems, setDiscoveredItems] = useState<readonly DiscoveredEntity[]>([]);
+  const [discoverySource, setDiscoverySource] = useState<DiscoverySourceValue | null>(null);
   const [selectedNames, setSelectedNames] = useState<ReadonlySet<string>>(new Set());
 
   const requestIdRef = useRef(0);
@@ -27,6 +28,7 @@ export function useDiscoverEntities(
   useEffect(() => {
     requestIdRef.current += 1;
     setDiscoveredItems([]);
+    setDiscoverySource(null);
     setSelectedNames(new Set());
     setDiscoverSearch('');
     resetDiscover();
@@ -41,10 +43,11 @@ export function useDiscoverEntities(
     const res = await mutateDiscoverAsync(connectionId);
     if (requestId !== requestIdRef.current || !isOpenRef.current) return;
     if (res.ok) {
-      setDiscoveredItems(res.value);
+      setDiscoverySource(res.value.discoverySource);
+      setDiscoveredItems(res.value.items);
       setSelectedNames(
         new Set(
-          res.value
+          res.value.items
             .filter((item) => !item.alreadySelected && item.canonicalEntityType !== null)
             .map((item) => item.name),
         ),
@@ -129,6 +132,7 @@ export function useDiscoverEntities(
     discoverSearch,
     setDiscoverSearch,
     discoveredItems,
+    discoverySource,
     filteredDiscovered,
     availableDiscovered,
     selectableVisible,

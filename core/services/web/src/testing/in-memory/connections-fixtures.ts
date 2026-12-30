@@ -2,11 +2,15 @@ import {
   ConnectionAuthType,
   type ConnectionEntityConfig,
   ConnectionProtocol,
+  type ConnectionProtocolValue,
   type ConnectionSpec,
   ConnectionStatus,
   ConnectionTestStatus,
   type ConnectorCatalogItem,
+  DiscoveryStrategy,
+  type OnboardingCapabilityProfile,
   PlatformConnectionCategory,
+  ResourceInspectionKind,
   SyncFromWindow,
   SyncMode,
   type SyncRun,
@@ -14,6 +18,56 @@ import {
   SyncStrategy,
   SyncTriggerType,
 } from '../../domain';
+
+export function resolveSeedCapabilities(
+  vendor: string,
+  protocol: ConnectionProtocolValue,
+): OnboardingCapabilityProfile {
+  const norm = vendor.trim().toLowerCase();
+  const catalogMatch = SEED_CONNECTOR_CATALOG.find((item) => item.vendor === norm);
+  if (catalogMatch) return catalogMatch.capabilities;
+  if (protocol === ConnectionProtocol.KAFKA) {
+    return {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: false,
+      supportsTopicInspection: true,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.TOPICS],
+    };
+  }
+  if (protocol === ConnectionProtocol.SFTP) {
+    return {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: false,
+      supportsTopicInspection: false,
+      supportsPathInspection: true,
+      inspectionTabs: [ResourceInspectionKind.PATHS],
+    };
+  }
+  if (protocol === ConnectionProtocol.WEBHOOK) {
+    return {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: true,
+      supportsTopicInspection: false,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.WEBHOOKS],
+    };
+  }
+  return {
+    discoveryStrategy:
+      protocol === ConnectionProtocol.SOAP
+        ? DiscoveryStrategy.SOAP
+        : DiscoveryStrategy.GENERIC_REST,
+    supportsEntityDiscovery: true,
+    supportsWebhookIngress: true,
+    supportsTopicInspection: false,
+    supportsPathInspection: false,
+    inspectionTabs: [ResourceInspectionKind.ENTITIES, ResourceInspectionKind.WEBHOOKS],
+  };
+}
 
 export function createSeedConnections(): ConnectionSpec[] {
   return [
@@ -133,8 +187,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.REST,
     description: 'Smart-meter interval extracts and on-demand reads.',
     defaultAuthType: ConnectionAuthType.MTLS,
-    supportsDiscovery: true,
-    supportsWebhooks: true,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.GENERIC_REST,
+      supportsEntityDiscovery: true,
+      supportsWebhookIngress: true,
+      supportsTopicInspection: false,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.ENTITIES, ResourceInspectionKind.WEBHOOKS],
+    },
     sampleEndpointUrl: 'http://localhost:9100/hes/landis-gyr',
   },
   {
@@ -144,8 +204,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.REST,
     description: 'Authoritative Meter Assets, Service Orders, and Work Orders.',
     defaultAuthType: ConnectionAuthType.OAUTH2_CC,
-    supportsDiscovery: true,
-    supportsWebhooks: true,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.ODATA,
+      supportsEntityDiscovery: true,
+      supportsWebhookIngress: true,
+      supportsTopicInspection: false,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.ENTITIES, ResourceInspectionKind.WEBHOOKS],
+    },
     sampleEndpointUrl: 'http://localhost:9100/cis/sap-isu',
   },
   {
@@ -155,8 +221,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.REST,
     description: 'Normalized Silver reading delivery and master meter directory.',
     defaultAuthType: ConnectionAuthType.OAUTH2_CC,
-    supportsDiscovery: true,
-    supportsWebhooks: true,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.CURATED_CATALOG,
+      supportsEntityDiscovery: true,
+      supportsWebhookIngress: true,
+      supportsTopicInspection: false,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.ENTITIES, ResourceInspectionKind.WEBHOOKS],
+    },
     sampleEndpointUrl: 'http://localhost:9100/mdm/oracle',
   },
   {
@@ -166,8 +238,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.KAFKA,
     description: 'Event streaming bus for HES telemetry, outage events, and MDM command topics.',
     defaultAuthType: ConnectionAuthType.SASL_SSL,
-    supportsDiscovery: false,
-    supportsWebhooks: false,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: false,
+      supportsTopicInspection: true,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.TOPICS],
+    },
     sampleEndpointUrl: 'redpanda:9092',
   },
   {
@@ -177,8 +255,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.SFTP,
     description: 'Batch CSV/XML file exchange for legacy CIS, billing, and meter drops.',
     defaultAuthType: ConnectionAuthType.BASIC,
-    supportsDiscovery: false,
-    supportsWebhooks: false,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: false,
+      supportsTopicInspection: false,
+      supportsPathInspection: true,
+      inspectionTabs: [ResourceInspectionKind.PATHS],
+    },
     sampleEndpointUrl: 'sftp://files.utility.internal:22/drops',
   },
   {
@@ -188,8 +272,14 @@ export const SEED_CONNECTOR_CATALOG: readonly ConnectorCatalogItem[] = [
     protocol: ConnectionProtocol.WEBHOOK,
     description: 'HMAC/mTLS-authenticated push gateway for real-time data sync and commands.',
     defaultAuthType: ConnectionAuthType.HMAC,
-    supportsDiscovery: false,
-    supportsWebhooks: true,
+    capabilities: {
+      discoveryStrategy: DiscoveryStrategy.NONE,
+      supportsEntityDiscovery: false,
+      supportsWebhookIngress: true,
+      supportsTopicInspection: false,
+      supportsPathInspection: false,
+      inspectionTabs: [ResourceInspectionKind.WEBHOOKS],
+    },
     sampleEndpointUrl: 'https://api.utility.internal/api/v1/ingress/custom',
   },
 ];

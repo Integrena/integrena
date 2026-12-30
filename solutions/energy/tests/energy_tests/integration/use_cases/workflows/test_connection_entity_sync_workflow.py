@@ -20,7 +20,9 @@ from connections import (
     ConnectionEntityConfig,
     ConnectionProtocol,
     ConnectionSpec,
-    DiscoveredEntitySchema,
+    DiscoveredEntitiesResult,
+    DiscoverySource,
+    DiscoveryStrategy,
     EntityBatchPage,
     SyncMode,
     SyncRun,
@@ -255,11 +257,18 @@ class _StubDiscoveryConnector:
         return Result.ok("HTTP 200 OK")
 
     async def discover_entities(
-        self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-    ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-        _ = (endpoint_url, vendor)
+        self,
+        endpoint_url: str,
+        *,
+        vendor: str,
+        headers: Mapping[str, str] | None = None,
+        strategy: DiscoveryStrategy | None = None,
+    ) -> Result[DiscoveredEntitiesResult, DomainError]:
+        _ = (endpoint_url, vendor, strategy)
         self.last_headers = headers
-        return Result.ok(())
+        return Result.ok(
+            DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+        )
 
     async def fetch_entity_batch(
         self,
@@ -488,10 +497,17 @@ class _FailingDiscoveryConnector:
         )
 
     async def discover_entities(
-        self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-    ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-        _ = (endpoint_url, vendor, headers)
-        return Result.ok(())
+        self,
+        endpoint_url: str,
+        *,
+        vendor: str,
+        headers: Mapping[str, str] | None = None,
+        strategy: DiscoveryStrategy | None = None,
+    ) -> Result[DiscoveredEntitiesResult, DomainError]:
+        _ = (endpoint_url, vendor, headers, strategy)
+        return Result.ok(
+            DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+        )
 
     async def fetch_entity_batch(
         self,
@@ -1141,9 +1157,12 @@ async def test_connection_entity_sync_propagates_429_retry_after_to_temporal() -
             *,
             vendor: str,
             headers: Mapping[str, str] | None = None,
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.ok(())
+            strategy: DiscoveryStrategy | None = None,
+        ) -> Result[DiscoveredEntitiesResult, DomainError]:
+            _ = (endpoint_url, vendor, headers, strategy)
+            return Result.ok(
+                DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+            )
 
         async def fetch_entity_batch(
             self,
@@ -1262,9 +1281,12 @@ async def test_connection_entity_sync_replays_once_after_oauth2_401_rotation() -
             *,
             vendor: str,
             headers: Mapping[str, str] | None = None,
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.ok(())
+            strategy: DiscoveryStrategy | None = None,
+        ) -> Result[DiscoveredEntitiesResult, DomainError]:
+            _ = (endpoint_url, vendor, headers, strategy)
+            return Result.ok(
+                DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+            )
 
         async def fetch_entity_batch(
             self,
@@ -1516,10 +1538,17 @@ async def test_connection_entity_sync_claim_check_spill_for_cim_entities() -> No
             return Result.ok("ok")
 
         async def discover_entities(
-            self, endpoint_url: str, *, vendor: str, headers: Mapping[str, str] | None = None
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
-            return Result.ok(())
+            self,
+            endpoint_url: str,
+            *,
+            vendor: str,
+            headers: Mapping[str, str] | None = None,
+            strategy: DiscoveryStrategy | None = None,
+        ) -> Result[DiscoveredEntitiesResult, DomainError]:
+            _ = (endpoint_url, vendor, headers, strategy)
+            return Result.ok(
+                DiscoveredEntitiesResult(source=DiscoverySource.LIVE_METADATA, entities=())
+            )
 
         async def fetch_entity_batch(
             self,

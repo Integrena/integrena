@@ -2,14 +2,29 @@ import type {
   ConnectionEntityConfig,
   ConnectionHealthItem,
   ConnectionSpec,
+  OnboardingCapabilityProfile,
   SyncRun,
 } from '../../../domain';
 import type {
   ConnectionEntityWireSchema,
   ConnectionHealthItemWireSchema,
   ConnectionSpecWireSchema,
+  OnboardingCapabilityProfileWireSchema,
   SyncRunWireSchema,
 } from '../schemas';
+
+export function mapOnboardingCapabilities(
+  w: ReturnType<typeof OnboardingCapabilityProfileWireSchema.parse>,
+): OnboardingCapabilityProfile {
+  return {
+    discoveryStrategy: w.discovery_strategy,
+    supportsEntityDiscovery: w.supports_entity_discovery,
+    supportsWebhookIngress: w.supports_webhook_ingress,
+    supportsTopicInspection: w.supports_topic_inspection,
+    supportsPathInspection: w.supports_path_inspection,
+    inspectionTabs: w.inspection_tabs,
+  };
+}
 
 export function mapConnectionSpec(
   w: ReturnType<typeof ConnectionSpecWireSchema.parse>,

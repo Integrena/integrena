@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
 from urllib.parse import unquote, urlparse
@@ -29,6 +29,7 @@ from storage.ports import (
     CompressionCodec,
     ObjectNotFoundError,
     StorageLayer,
+    StoredObjectMeta,
     build_partitioned_key,
 )
 
@@ -598,6 +599,18 @@ class ObstoreObjectStorage:
         limit: int = 10_000,
     ) -> Result[tuple[str, ...], DomainError]:
         """List up to ``limit`` object keys under ``prefix`` (sorted within the returned page)."""
+        objs_res = await self.list_objects(prefix, limit=limit)
+        if objs_res.is_err:
+            return Result.fail(objs_res.unwrap_err())
+        return Result.ok(tuple(obj.path for obj in objs_res.unwrap()))
+
+    async def list_objects(
+        self,
+        prefix: str,
+        *,
+        limit: int = 10_000,
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]:
+        """List up to ``limit`` objects with size and last-modified timestamps under ``prefix``."""
         if limit <= 0:
             return Result.ok(())
         key_res = self._extract_prefix_key(prefix)
@@ -605,13 +618,25 @@ class ObstoreObjectStorage:
             return Result.fail(key_res.unwrap_err())
         clean_prefix = key_res.unwrap()
         try:
-            found: list[str] = []
+            found: list[StoredObjectMeta] = []
             async for batch in obstore.list(self._store, prefix=clean_prefix or None):
                 for meta in batch:
-                    found.append(str(meta["path"]))
+                    raw_modified = meta.get("last_modified")
+                    modified_utc = (
+                        raw_modified.astimezone(UTC)
+                        if isinstance(raw_modified, datetime) and raw_modified.tzinfo is not None
+                        else None
+                    )
+                    found.append(
+                        StoredObjectMeta(
+                            path=str(meta["path"]),
+                            size_bytes=max(0, int(meta["size"])),
+                            last_modified_utc=modified_utc,
+                        )
+                    )
                     if len(found) >= limit:
-                        return Result.ok(tuple(sorted(found)))
-            return Result.ok(tuple(sorted(found)))
+                        return Result.ok(tuple(sorted(found, key=lambda o: o.path)))
+            return Result.ok(tuple(sorted(found, key=lambda o: o.path)))
         except (obstore_exc.BaseError, OSError) as exc:
             return Result.fail(
                 self._map_storage_error(

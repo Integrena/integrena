@@ -5,8 +5,19 @@ import React from 'react';
 import {
   type ConnectionCategoryValue,
   type ConnectorCatalogItem,
+  DiscoveryStrategy,
+  type OnboardingCapabilityProfile,
 } from '../../../domain';
 import { ApiProblemBanner, type CockpitNavigateFn, ConnectorIcon, getCategoryBadgeClass } from '../../shared';
+
+function resolvePrimaryCapabilityLabel(caps: OnboardingCapabilityProfile): string {
+  if (caps.discoveryStrategy === DiscoveryStrategy.CURATED_CATALOG) return 'Connector Catalog';
+  if (caps.supportsEntityDiscovery) return 'Live Discovery';
+  if (caps.supportsTopicInspection) return 'Broker Topics';
+  if (caps.supportsPathInspection) return 'File Drops';
+  if (caps.supportsWebhookIngress) return 'Push Webhooks';
+  return 'Managed';
+}
 
 export interface CatalogConnectionsPanelProps {
   readonly catalogItems: readonly ConnectorCatalogItem[];
@@ -173,10 +184,15 @@ export function CatalogConnectionsPanel({
                   ) : null}
                 </div>
 
-                <div className="mt-5 flex items-center justify-between">
-                  <span className="font-mono text-[0.6875rem] uppercase tracking-wide text-muted-foreground">
-                    {item.defaultAuthType}
-                  </span>
+                <div className="mt-5 flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="font-mono text-[0.6875rem] uppercase tracking-wide text-muted-foreground">
+                      {item.defaultAuthType}
+                    </span>
+                    <span className="rounded border border-border bg-muted/40 px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+                      {resolvePrimaryCapabilityLabel(item.capabilities)}
+                    </span>
+                  </div>
                   {canOperate ? (
                     <span
                       aria-hidden="true"

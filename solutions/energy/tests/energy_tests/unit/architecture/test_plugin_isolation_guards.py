@@ -278,7 +278,7 @@ def test_platform_only_boot_loads_zero_energy_modules() -> None:
 
 
 @pytest.mark.unit
-def test_energy_enabled_boot_exposes_97_openapi_operations() -> None:
+def test_energy_enabled_boot_exposes_100_openapi_operations() -> None:
     app = create_app(
         settings=RuntimeSettings.from_env(
             {"INTEGRENA_ENV": "local", "INTEGRENA_ENABLED_MODULES": "energy"}
@@ -294,7 +294,7 @@ def test_energy_enabled_boot_exposes_97_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 97
+    assert len(op_signatures) == 100
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
         (
             "get",

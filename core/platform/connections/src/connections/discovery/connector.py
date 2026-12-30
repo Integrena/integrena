@@ -8,15 +8,14 @@ from urllib.parse import quote
 
 import structlog
 
+from connections.capabilities import DiscoveryStrategy
 from connections.discovery.parsing import (
     normalize_base_endpoint_url,
-    parse_discovered_entities,
-    sanitize_fallback_schemas,
     validate_entity_segment,
 )
-from connections.discovery.ports import EntityBatchPage
+from connections.discovery.ports import DiscoveredEntitiesResult, EntityBatchPage
+from connections.discovery.strategies import EntityMetadataStrategyRegistry
 from connections.manifests import (
-    DiscoveredEntitySchema,
     EmptyDiscoveryCatalog,
     EntityDiscoveryCatalogPort,
 )
@@ -39,11 +38,13 @@ class GenericRestDiscoveryConnector:
         http_client: HttpClientPort,
         *,
         catalog: EntityDiscoveryCatalogPort | None = None,
+        strategy_registry: EntityMetadataStrategyRegistry | None = None,
     ) -> None:
         self._http = http_client
         self._catalog: EntityDiscoveryCatalogPort = (
             catalog if catalog is not None else EmptyDiscoveryCatalog()
         )
+        self._strategies = strategy_registry or EntityMetadataStrategyRegistry()
 
     async def test_connection(
         self,
@@ -94,55 +95,21 @@ class GenericRestDiscoveryConnector:
         *,
         vendor: str,
         headers: Mapping[str, str] | None = None,
-    ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-        base_res = normalize_base_endpoint_url(endpoint_url)
-        if base_res.is_err:
-            return Result.fail(base_res.unwrap_err())
-        base = base_res.unwrap()
-        discovery_url = f"{base}/discovery/entities"
-        safe_discovery_url = sanitize_url_for_logging(discovery_url)
-        res = await self._http.request("GET", discovery_url, headers=headers)
-        if res.is_err:
-            return Result.fail(res.unwrap_err())
-        snap = res.unwrap()
-        if 200 <= snap.status_code < 300:
-            try:
-                decoded = json.loads(snap.text)
-            except ValueError:
-                decoded = None
-            parsed = parse_discovered_entities(decoded, vendor=vendor, catalog=self._catalog)
-            if parsed is not None:
-                return Result.ok(parsed)
-            return Result.fail(
-                InvalidResponsePayloadError(
-                    code="DISCOVERY_INVALID_PAYLOAD",
-                    message=(
-                        f"Discovery endpoint '{safe_discovery_url}' returned an invalid "
-                        "entities payload."
-                    ),
-                    remediation_hint="Return a JSON object containing an 'entities' list.",
-                    target_url=safe_discovery_url,
-                )
-            )
-        if snap.status_code in (404, 405, 501):
-            logger.info(
-                "entity_discovery_using_vendor_catalog_fallback",
-                vendor=vendor,
-                discovery_url=safe_discovery_url,
-                status_code=snap.status_code,
-            )
-            return Result.ok(
-                sanitize_fallback_schemas(self._catalog.fallback_entities_for_vendor(vendor))
-            )
-        http_err = build_http_domain_error(
-            snap.status_code,
-            operation="Entity discovery",
-            target_url=safe_discovery_url,
-            headers=snap.headers,
+        strategy: DiscoveryStrategy | None = None,
+    ) -> Result[DiscoveredEntitiesResult, DomainError]:
+        effective_strategy = (
+            strategy
+            if strategy is not None
+            else self._catalog.resolve_capabilities_for_vendor(vendor).discovery_strategy
         )
-        if http_err is None:
-            return Result.ok(())
-        return Result.fail(http_err)
+        handler = self._strategies.resolve(effective_strategy)
+        return await handler.discover(
+            endpoint_url=endpoint_url,
+            vendor=vendor,
+            headers=headers,
+            http_client=self._http,
+            catalog=self._catalog,
+        )
 
     async def fetch_entity_batch(
         self,

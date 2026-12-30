@@ -894,8 +894,16 @@ depends_on = [
 ]
 
 [[modules]]
-path = "connections.manifests"
+path = "connections.capabilities"
 depends_on = ["seedwork", "connections.domain"]
+
+[[modules]]
+path = "connections.manifests"
+depends_on = ["seedwork", "connections.domain", "connections.capabilities"]
+
+[[modules]]
+path = "connections.platform_catalog"
+depends_on = ["connections.domain", "connections.capabilities", "connections.manifests"]
 
 [[modules]]
 path = "connections.discovery"
@@ -903,6 +911,8 @@ depends_on = [
     "seedwork",
     "security",
     "http_client",
+    "connections.domain",
+    "connections.capabilities",
     "connections.manifests",
 ]
 
@@ -934,8 +944,10 @@ depends_on = ["seedwork"]
 path = "connections"
 depends_on = [
     "connections.domain",
+    "connections.capabilities",
     "connections.ingestors",
     "connections.manifests",
+    "connections.platform_catalog",
     "connections.ports",
     "connections.resolver",
     "connections.auth",

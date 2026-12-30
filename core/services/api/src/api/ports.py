@@ -15,7 +15,9 @@ from calendars import CalendarRepositoryPort
 from connections import (
     ConnectionRepositoryPort,
     EntityDiscoveryPort,
+    PathInspectionPort,
     SyncRunRepositoryPort,
+    TopicInspectionPort,
 )
 from http_api import (
     ApiHostServices,
@@ -216,6 +218,8 @@ class ApiRuntime(ApiHostServices):
     policy_registry: PolicyTypeRegistry | None = None
     calendar_repo: CalendarRepositoryPort | None = None
     discovery_connector: EntityDiscoveryPort | None = None
+    topic_inspector: TopicInspectionPort | None = None
+    path_inspector: PathInspectionPort | None = None
     sync_orchestrator: ConnectionSyncOrchestratorPort | None = None
     ingress_dispatcher: IngressTemporalDispatcherPort | None = None
     data_webhook_ingress: DataWebhookIngressPort | None = None

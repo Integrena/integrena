@@ -7,6 +7,10 @@ from api.adapters.cert_health import (
     inspect_pem_cert_bytes,
     inspect_pem_cert_file,
 )
+from api.adapters.connection_inspectors import (
+    KafkaConnectionTopicInspector,
+    ObjectStoragePathInspector,
+)
 from api.adapters.data_webhook_ingress import KafkaDataWebhookIngressAdapter
 from api.adapters.metadata_cache import (
     CachingConnectionRepository,
@@ -25,8 +29,10 @@ __all__ = [
     "CertInspectionResult",
     "DatabaseProviderReplayLedgerAdapter",
     "DeclarativePipelineCatalogAdapter",
+    "KafkaConnectionTopicInspector",
     "KafkaDataWebhookIngressAdapter",
     "KafkaRawEventReplayDispatcher",
+    "ObjectStoragePathInspector",
     "RepositoryConnectionHealthAdapter",
     "SqlAlchemyPlatformOpsStore",
     "TemporalOpsAdapter",

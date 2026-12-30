@@ -65,6 +65,21 @@ class WebhookEndpointListResponse(BaseModel):
     items: list[WebhookEndpointResponse]
 
 
+class WebhookRecentSampleResponse(BaseModel):
+    raw_event_id: str
+    trace_id: str | None = None
+    event_type: str
+    match_status: str
+    payload_bytes: int
+    received_at_utc: datetime
+    payload_preview: str
+
+
+class WebhookRecentSamplesResponse(BaseModel):
+    endpoint_id: str
+    items: list[WebhookRecentSampleResponse] = Field(default_factory=list)
+
+
 class CreateWebhookEndpointRequest(BaseModel):
     endpoint_slug: str = Field(..., min_length=2, max_length=63)
     name: str = Field(..., min_length=1, max_length=128)

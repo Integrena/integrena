@@ -20,6 +20,7 @@ from storage.ports import (
     ObjectNotFoundError,
     ObjectStoragePort,
     StorageLayer,
+    StoredObjectMeta,
     build_partitioned_key,
 )
 
@@ -37,6 +38,7 @@ __all__ = [
     "ObjectNotFoundError",
     "ObjectStoragePort",
     "StorageLayer",
+    "StoredObjectMeta",
     "archive_bronze_payload",
     "build_partitioned_key",
 ]

@@ -167,3 +167,59 @@ export function useDiscoverConnectionEntities() {
     },
   });
 }
+
+export function useInspectConnectionTopics() {
+  const repo = useOpsRepository();
+  const logger = useOpsLogger();
+
+  return useMutation({
+    mutationFn: ({
+      connectionId,
+      peekTopic,
+      peekLimit = 0,
+    }: {
+      readonly connectionId: string;
+      readonly peekTopic?: string | null;
+      readonly peekLimit?: number;
+    }) => repo.inspectConnectionTopics(connectionId, { peekTopic, peekLimit }),
+    onSuccess: (result, variables) => {
+      recordPlatformMutationOutcome(logger, 'connection.inspect_topics', result, {
+        connection_id: variables.connectionId,
+      });
+    },
+    onError: (error, variables) => {
+      logger.error('connection.inspect_topics.unexpected_error', {
+        connection_id: variables.connectionId,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+}
+
+export function useInspectConnectionPaths() {
+  const repo = useOpsRepository();
+  const logger = useOpsLogger();
+
+  return useMutation({
+    mutationFn: ({
+      connectionId,
+      directory = '',
+      globPattern = '*',
+    }: {
+      readonly connectionId: string;
+      readonly directory?: string;
+      readonly globPattern?: string;
+    }) => repo.inspectConnectionPaths(connectionId, { directory, globPattern }),
+    onSuccess: (result, variables) => {
+      recordPlatformMutationOutcome(logger, 'connection.inspect_paths', result, {
+        connection_id: variables.connectionId,
+      });
+    },
+    onError: (error, variables) => {
+      logger.error('connection.inspect_paths.unexpected_error', {
+        connection_id: variables.connectionId,
+        detail: error instanceof Error ? error.message : String(error),
+      });
+    },
+  });
+}

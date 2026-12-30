@@ -6,16 +6,18 @@ from connections.domain import (
     ConnectionAuthType,
     ConnectionProtocol,
     PlatformConnectionCategory,
+    SyncMode,
 )
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
 from connectors.contracts import (
     ConnectorManifest,
     DeclarativeHttpSpec,
-    DiscoveryStrategy,
     HttpActionSpec,
     PaginationConfig,
     PaginationType,
@@ -87,10 +89,15 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="Customer accounts, premises, service points, and billing service order sync.",
         default_auth_type=ConnectionAuthType.OAUTH2_CC,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.GENERIC_REST,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://oracle-ccb.enterprise.internal/api",
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=True,
     default_max_rps=25.0,
     declarative_http=DeclarativeHttpSpec(

@@ -7,7 +7,7 @@ import contextlib
 import io
 import os
 from collections.abc import AsyncIterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
@@ -20,6 +20,7 @@ from storage.ports import (
     CompressionCodec,
     ObjectNotFoundError,
     StorageLayer,
+    StoredObjectMeta,
     build_partitioned_key,
 )
 
@@ -384,6 +385,17 @@ class FileSystemObjectStorage:
         *,
         limit: int = 10_000,
     ) -> Result[tuple[str, ...], DomainError]:
+        objs_res = await self.list_objects(prefix, limit=limit)
+        if objs_res.is_err:
+            return Result.fail(objs_res.unwrap_err())
+        return Result.ok(tuple(obj.path for obj in objs_res.unwrap()))
+
+    async def list_objects(
+        self,
+        prefix: str,
+        *,
+        limit: int = 10_000,
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]:
         if limit <= 0:
             return Result.ok(())
         path_res = self._resolve_prefix_path(prefix)
@@ -391,8 +403,8 @@ class FileSystemObjectStorage:
             return Result.fail(path_res.unwrap_err())
         search_root = path_res.unwrap()
         try:
-            keys = await asyncio.to_thread(self._list_keys_sync, search_root, limit)
-            return Result.ok(keys)
+            objects = await asyncio.to_thread(self._list_objects_sync, search_root, limit)
+            return Result.ok(objects)
         except OSError as exc:
             safe_error = scrub_string_value(str(exc))
             safe_prefix = scrub_string_value(prefix)
@@ -405,13 +417,20 @@ class FileSystemObjectStorage:
                 )
             )
 
-    def _list_keys_sync(self, search_root: Path, limit: int) -> tuple[str, ...]:
+    def _list_objects_sync(self, search_root: Path, limit: int) -> tuple[StoredObjectMeta, ...]:
         if not search_root.exists():
             return ()
-        keys: list[str] = []
+        objects: list[StoredObjectMeta] = []
         if search_root.is_file() and not search_root.is_symlink():
-            keys.append(search_root.relative_to(self._base_directory).as_posix())
-            return tuple(keys)
+            stat = search_root.stat()
+            objects.append(
+                StoredObjectMeta(
+                    path=search_root.relative_to(self._base_directory).as_posix(),
+                    size_bytes=stat.st_size,
+                    last_modified_utc=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
+                )
+            )
+            return tuple(objects)
         for root_str, dirnames, filenames in os.walk(search_root, followlinks=False):
             dirnames.sort()
             filenames.sort()
@@ -425,10 +444,17 @@ class FileSystemObjectStorage:
                 resolved = item.resolve()
                 if not resolved.is_relative_to(self._base_directory):
                     continue
-                keys.append(resolved.relative_to(self._base_directory).as_posix())
-                if len(keys) >= limit:
-                    return tuple(keys)
-        return tuple(keys)
+                stat = resolved.stat()
+                objects.append(
+                    StoredObjectMeta(
+                        path=resolved.relative_to(self._base_directory).as_posix(),
+                        size_bytes=stat.st_size,
+                        last_modified_utc=datetime.fromtimestamp(stat.st_mtime, tz=UTC),
+                    )
+                )
+                if len(objects) >= limit:
+                    return tuple(objects)
+        return tuple(objects)
 
     @staticmethod
     def _read_range_sync(target: Path, offset: int, length: int) -> bytes:

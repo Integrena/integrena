@@ -201,6 +201,15 @@ def build_partitioned_key(
     return Result.ok(f"{layer.value}/{stream_res.unwrap()}/{date_str}/{batch_res.unwrap()}.{ext}")
 
 
+@dataclass(frozen=True, slots=True)
+class StoredObjectMeta:
+    """Immutable metadata for a single stored object returned by ObjectStoragePort.list_objects."""
+
+    path: str
+    size_bytes: int
+    last_modified_utc: datetime | None = None
+
+
 class ObjectStoragePort(Protocol):
     """Async-first cloud-agnostic object store port returning Result[T, DomainError]."""
 
@@ -236,6 +245,10 @@ class ObjectStoragePort(Protocol):
     async def iter_keys(
         self, prefix: str, *, limit: int = 10_000
     ) -> Result[tuple[str, ...], DomainError]: ...
+
+    async def list_objects(
+        self, prefix: str, *, limit: int = 10_000
+    ) -> Result[tuple[StoredObjectMeta, ...], DomainError]: ...
 
     def build_partitioned_key(
         self,

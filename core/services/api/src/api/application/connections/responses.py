@@ -11,6 +11,8 @@ from connections import (
     ConnectionSpec,
     ConnectionTestStatus,
     DiscoveredEntitySchema,
+    DiscoverySource,
+    OnboardingCapabilityProfile,
     SyncRun,
 )
 
@@ -32,6 +34,7 @@ class ConnectionDetailDto:
     """Complete detail payload for the Connection Detail workspace."""
 
     connection: ConnectionSpec
+    capabilities: OnboardingCapabilityProfile
     entities: tuple[ConnectionEntityConfig, ...]
     recent_runs: tuple[SyncRun, ...]
     health: ConnectionHealthDto | None = None
@@ -53,6 +56,14 @@ class DiscoveredEntitySelectionDto:
 
     schema: DiscoveredEntitySchema
     already_selected: bool
+
+
+@dataclass(frozen=True)
+class DiscoverEntitiesOutcomeDto:
+    """Result of entity discovery carrying provenance source and already-selected flags."""
+
+    discovery_source: DiscoverySource
+    items: tuple[DiscoveredEntitySelectionDto, ...]
 
 
 @dataclass(frozen=True)

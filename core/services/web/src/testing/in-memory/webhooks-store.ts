@@ -8,6 +8,8 @@ import {
   type WebhookEndpoint,
   type WebhookEventRoute,
   WebhookPayloadSemantic,
+  type WebhookRecentSample,
+  WebhookSampleMatchStatus,
   WebhookVerificationStrategy,
 } from '../../domain';
 import type { InMemoryRepoContext } from './context';
@@ -207,5 +209,38 @@ export class InMemoryWebhooksStore {
         : ep,
     );
     return ok(undefined);
+  }
+
+  public async listRecentWebhookSamples(
+    endpointId: string,
+    limit = 5,
+  ): Promise<Result<readonly WebhookRecentSample[], ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<readonly WebhookRecentSample[]>();
+    if (forced) return forced;
+    const ep = this.webhookEndpointsData.find((item) => item.id === endpointId);
+    if (!ep) {
+      return err({ status: 404, code: 'NOT_FOUND', message: 'Webhook endpoint not found.' });
+    }
+    const samples: WebhookRecentSample[] = [
+      {
+        rawEventId: `ig_raw_${ep.endpointSlug}_1`,
+        traceId: `ig_trc_${ep.endpointSlug}_1`,
+        eventType: ep.eventRoutes[0]?.eventPattern ?? 'webhook.event',
+        matchStatus: WebhookSampleMatchStatus.MATCHED,
+        payloadBytes: 128,
+        receivedAtUtc: '2026-12-29T12:00:00Z',
+        payloadPreview: '{"event":"mdm.remote_disconnect.requested","batch_id":"BATCH-01"}',
+      },
+      {
+        rawEventId: `ig_raw_${ep.endpointSlug}_2`,
+        traceId: `ig_trc_${ep.endpointSlug}_2`,
+        eventType: 'unmapped.test.event',
+        matchStatus: WebhookSampleMatchStatus.UNROUTED,
+        payloadBytes: 64,
+        receivedAtUtc: '2026-12-29T11:55:00Z',
+        payloadPreview: '{"event":"unmapped.test.event","ok":true}',
+      },
+    ];
+    return ok(samples.slice(0, limit));
   }
 }

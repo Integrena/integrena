@@ -129,8 +129,8 @@ async def test_energy_wired_discovery_connector_parses_live_rest_response() -> N
     connector = GenericRestDiscoveryConnector(client, catalog=_energy_catalog())
     res = await connector.discover_entities("http://localhost:9100/enterprise", vendor="sap_isu")
     assert res.is_ok
-    assert len(res.unwrap()) == 1
-    assert res.unwrap()[0].canonical_entity_type == EnergyEntity.METER_ASSET.value
+    assert len(res.unwrap().entities) == 1
+    assert res.unwrap().entities[0].canonical_entity_type == EnergyEntity.METER_ASSET.value
 
 
 @pytest.mark.unit
@@ -139,7 +139,7 @@ async def test_energy_wired_discovery_connector_falls_back_on_404() -> None:
     connector = GenericRestDiscoveryConnector(client, catalog=_energy_catalog())
     res = await connector.discover_entities("https://sap.utility.local/soap", vendor="sap_isu")
     assert res.is_ok
-    names = [item.name for item in res.unwrap()]
+    names = [item.name for item in res.unwrap().entities]
     assert "Device" in names
     assert "ServiceOrder" in names
     assert "WorkOrder" in names

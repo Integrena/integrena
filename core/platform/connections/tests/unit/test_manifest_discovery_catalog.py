@@ -216,7 +216,7 @@ async def test_generic_rest_discovery_applies_source_entity_mapping_overlay_to_l
     connector = GenericRestDiscoveryConnector(client, catalog=catalog)
     res = await connector.discover_entities("https://erp.example.com/api", vendor="acme")
     assert res.is_ok
-    discovered = {entity.name: entity.canonical_entity_type for entity in res.unwrap()}
+    discovered = {entity.name: entity.canonical_entity_type for entity in res.unwrap().entities}
     assert discovered == {"BusinessPartner": "CUSTOMER", "UnmappedTable": None}
 
 
@@ -234,7 +234,7 @@ async def test_generic_rest_discovery_applies_overlay_when_canonical_types_empty
     connector = GenericRestDiscoveryConnector(client, catalog=catalog)
     res = await connector.discover_entities("https://erp.example.com/api", vendor="acme_erp")
     assert res.is_ok
-    assert res.unwrap()[0].canonical_entity_type == "CUSTOMER"
+    assert res.unwrap().entities[0].canonical_entity_type == "CUSTOMER"
 
 
 @pytest.mark.unit

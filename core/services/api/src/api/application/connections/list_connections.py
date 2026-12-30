@@ -15,7 +15,9 @@ from connections import (
     ConnectionEntityConfig,
     ConnectionRepositoryPort,
     ConnectorCatalogItemDto,
+    EntityDiscoveryCatalogPort,
     SyncRunRepositoryPort,
+    default_capabilities_for_protocol,
 )
 from seedwork import DomainError, NotFoundError, Result
 
@@ -80,7 +82,7 @@ class ListConnectionsUseCase:
 
 
 class GetConnectionDetailUseCase:
-    """Fetch a single connection with its configured entities, recent sync runs, and live health."""
+    """Fetch a single connection with resolved capabilities, entities, recent runs, and health."""
 
     def __init__(
         self,
@@ -88,10 +90,12 @@ class GetConnectionDetailUseCase:
         connection_repo: ConnectionRepositoryPort | None,
         sync_run_repo: SyncRunRepositoryPort | None,
         connection_health: ConnectionHealthPort | None = None,
+        discovery_catalog: EntityDiscoveryCatalogPort | None = None,
     ) -> None:
         self._repo = connection_repo
         self._runs = sync_run_repo
         self._health = connection_health
+        self._catalog = discovery_catalog
 
     async def execute(self, connection_id: str) -> Result[ConnectionDetailDto, DomainError]:
         if self._repo is None:
@@ -105,6 +109,11 @@ class GetConnectionDetailUseCase:
                     remediation_hint="Verify the connection ID and try again.",
                 )
             )
+        capabilities = (
+            self._catalog.resolve_capabilities_for_vendor(conn.vendor, protocol=conn.protocol)
+            if self._catalog is not None
+            else default_capabilities_for_protocol(conn.protocol)
+        )
         entities = tuple(await self._repo.list_entities(conn.id))
         runs = (
             tuple(await self._runs.list_runs_by_connection(conn.id, limit=25, offset=0))
@@ -117,6 +126,7 @@ class GetConnectionDetailUseCase:
         return Result.ok(
             ConnectionDetailDto(
                 connection=conn,
+                capabilities=capabilities,
                 entities=entities,
                 recent_runs=runs,
                 health=match_health(conn, health_items),

@@ -19,7 +19,7 @@ import type {
   DataEntityRecordDetail,
   DataEntityRecordsPage,
   DeliveryReplayResult,
-  DiscoveredEntity,
+  DiscoverEntitiesResult,
   EntityInboundEventsPage,
   ExtractionJob,
   ExtractionJobDetail,
@@ -36,6 +36,7 @@ import type {
   NotificationSeverityValue,
   OpsPage,
   OrphanQualityReport,
+  PathInspectionResult,
   PipelineSummary,
   PolicyRecord,
   PolicyTypeDescriptor,
@@ -54,10 +55,12 @@ import type {
   StopEntitySyncResult,
   SyncRun,
   SyncStrategyValue,
+  TopicInspectionResult,
   UpdateConnectionCommand,
   UpdatePolicyCommand,
   UpdateWebhookEndpointCommand,
   UpsertNotificationRouteCommand,
+  WebhookRecentSample,
   OperationalCalendarEvent,
   WebhookEndpoint,
   WebhookEventRoute,
@@ -215,9 +218,17 @@ export interface OpsCockpitRepositoryPort {
   ): Promise<Result<ConnectionSpec, ApiProblem>>;
   deleteConnection(connectionId: string): Promise<Result<void, ApiProblem>>;
   testConnection(connectionId: string): Promise<Result<ConnectionTestResult, ApiProblem>>;
+  inspectConnectionTopics(
+    connectionId: string,
+    params?: { readonly peekTopic?: string | null; readonly peekLimit?: number },
+  ): Promise<Result<TopicInspectionResult, ApiProblem>>;
+  inspectConnectionPaths(
+    connectionId: string,
+    params?: { readonly directory?: string; readonly globPattern?: string },
+  ): Promise<Result<PathInspectionResult, ApiProblem>>;
   discoverConnectionEntities(
     connectionId: string,
-  ): Promise<Result<readonly DiscoveredEntity[], ApiProblem>>;
+  ): Promise<Result<DiscoverEntitiesResult, ApiProblem>>;
   saveConnectionEntities(
     connectionId: string,
     entities: readonly SaveConnectionEntityInput[],
@@ -383,6 +394,11 @@ export interface OpsCockpitRepositoryPort {
     command: CreateWebhookEventRouteCommand,
   ): Promise<Result<WebhookEventRoute, ApiProblem>>;
   deleteWebhookEventRoute(endpointId: string, routeId: string): Promise<Result<void, ApiProblem>>;
+  listRecentWebhookSamples(
+    endpointId: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<Result<readonly WebhookRecentSample[], ApiProblem>>;
 }
 
 export interface ListPoliciesParams {

@@ -4,7 +4,7 @@ import type {
   ConnectionEntityConfig,
   DataEntityRecordDetail,
   DataEntityRecordsPage,
-  DiscoveredEntity,
+  DiscoverEntitiesResult,
   EntityInboundEventsPage,
   SaveConnectionEntityInput,
   StopEntitySyncResult,
@@ -44,7 +44,7 @@ export class ConnectionEntitiesHttpClient {
 
   public async discoverConnectionEntities(
     connectionId: string,
-  ): Promise<Result<readonly DiscoveredEntity[], ApiProblem>> {
+  ): Promise<Result<DiscoverEntitiesResult, ApiProblem>> {
     const raw = await this.http.post<unknown>(
       `/api/v1/connections/${encodeURIComponent(connectionId)}/discover`,
       {},
@@ -52,8 +52,9 @@ export class ConnectionEntitiesHttpClient {
     return parseAndMapResult(
       raw,
       DiscoverEntitiesWireSchema,
-      (w) =>
-        w.items.map((item) => ({
+      (w) => ({
+        discoverySource: w.discovery_source,
+        items: w.items.map((item) => ({
           name: item.name,
           canonicalEntityType: item.canonical_entity_type,
           primaryKey: item.primary_key,
@@ -65,6 +66,7 @@ export class ConnectionEntitiesHttpClient {
           })),
           alreadySelected: item.already_selected,
         })),
+      }),
       'POST /api/v1/connections/{connection_id}/discover',
       this.logger,
     );

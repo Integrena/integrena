@@ -9,12 +9,16 @@ import pytest
 
 from connections import (
     ConnectionEntityConfig,
+    ConnectionProtocol,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoverySource,
     EmptyDiscoveryCatalog,
     GenericRestDiscoveryConnector,
+    OnboardingCapabilityProfile,
     ResolvedConnectionAuth,
     SyncMode,
+    default_capabilities_for_protocol,
 )
 from http_client import HttpResponseSnapshot
 from seedwork import DomainError, JsonDict, Result, ValidationError
@@ -74,13 +78,15 @@ class _CustomCatalog:
             )
         return ()
 
-    def resolve_source_entity_mapping(
-        self,
-        vendor: str,
-        source_entity_name: str,
-    ) -> str | None:
+    def resolve_source_entity_mapping(self, vendor: str, source_entity_name: str) -> str | None:
         _ = (vendor, source_entity_name)
         return None
+
+    def resolve_capabilities_for_vendor(
+        self, vendor: str, *, protocol: ConnectionProtocol = ConnectionProtocol.REST
+    ) -> OnboardingCapabilityProfile:
+        _ = vendor
+        return default_capabilities_for_protocol(protocol)
 
 
 def _json_snap(url: str, payload: object, status_code: int = 200) -> HttpResponseSnapshot:
@@ -117,7 +123,9 @@ async def test_discover_entities_fails_closed_with_empty_default_catalog() -> No
     connector = GenericRestDiscoveryConnector(client)
     res = await connector.discover_entities("http://localhost:9100/api", vendor="acme_erp")
     assert res.is_ok
-    items = res.unwrap()
+    result = res.unwrap()
+    assert result.source is DiscoverySource.LIVE_METADATA
+    items = result.entities
     assert len(items) == 1
     assert items[0].canonical_entity_type is None
     assert items[0].to_schema_json()["primary_key"] == "widget_id"
@@ -154,7 +162,7 @@ async def test_discover_entities_uses_injected_catalog_normalization() -> None:
     connector = GenericRestDiscoveryConnector(client, catalog=_CustomCatalog())
     res = await connector.discover_entities("http://localhost:9100/api", vendor="acme_erp")
     assert res.is_ok
-    assert res.unwrap()[0].canonical_entity_type == "WIDGET_ASSET"
+    assert res.unwrap().entities[0].canonical_entity_type == "WIDGET_ASSET"
 
 
 @pytest.mark.unit
@@ -181,7 +189,7 @@ async def test_discover_entities_drops_malformed_catalog_canonical_token() -> No
     connector = GenericRestDiscoveryConnector(client, catalog=_CustomCatalog(return_malformed=True))
     res = await connector.discover_entities("http://localhost:9100/api", vendor="acme_erp")
     assert res.is_ok
-    assert res.unwrap()[0].canonical_entity_type is None
+    assert res.unwrap().entities[0].canonical_entity_type is None
 
 
 @pytest.mark.unit
@@ -190,7 +198,8 @@ async def test_discover_entities_uses_catalog_vendor_fallback_on_404() -> None:
     connector = GenericRestDiscoveryConnector(client, catalog=_CustomCatalog())
     res = await connector.discover_entities("https://acme.example.com/soap", vendor="acme_erp")
     assert res.is_ok
-    assert [item.name for item in res.unwrap()] == ["Widgets"]
+    assert res.unwrap().source is DiscoverySource.CURATED_CATALOG
+    assert [item.name for item in res.unwrap().entities] == ["Widgets"]
 
 
 @pytest.mark.unit
@@ -242,7 +251,7 @@ async def test_discover_entities_strips_query_fragment_from_endpoint_url() -> No
 
 @pytest.mark.unit
 async def test_discover_entities_sanitizes_malformed_fallback_schema_token() -> None:
-    class _BadFallbackCatalog:
+    class _BadFallbackCatalog(_CustomCatalog):
         def normalize_canonical_entity_type(self, raw_type: str) -> str | None:
             _ = raw_type
             return None
@@ -257,18 +266,10 @@ async def test_discover_entities_sanitizes_malformed_fallback_schema_token() -> 
                 ),
             )
 
-        def resolve_source_entity_mapping(
-            self,
-            vendor: str,
-            source_entity_name: str,
-        ) -> str | None:
-            _ = (vendor, source_entity_name)
-            return None
-
     connector = GenericRestDiscoveryConnector(_StubHttpClient({}), catalog=_BadFallbackCatalog())
     res = await connector.discover_entities("https://acme.example.com/api", vendor="acme")
     assert res.is_ok
-    assert res.unwrap()[0].canonical_entity_type is None
+    assert res.unwrap().entities[0].canonical_entity_type is None
 
 
 @pytest.mark.unit
@@ -342,4 +343,4 @@ async def test_discover_entities_drops_traversal_entity_names() -> None:
         vendor="acme",
     )
     assert res.is_ok
-    assert [e.name for e in res.unwrap()] == ["Widgets"]
+    assert [e.name for e in res.unwrap().entities] == ["Widgets"]

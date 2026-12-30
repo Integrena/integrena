@@ -2,16 +2,17 @@
 
 from __future__ import annotations
 
-from connections.domain import ConnectionAuthType, ConnectionProtocol
+from connections.domain import ConnectionAuthType, ConnectionProtocol, SyncMode
 from connections.manifests import (
     ConnectorCatalogItemDto,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoveryStrategy,
+    OnboardingCapabilityProfile,
 )
 from connectors.contracts import (
     ConnectorManifest,
     DeclarativeHttpSpec,
-    DiscoveryStrategy,
     HttpActionSpec,
     PaginationConfig,
     PaginationType,
@@ -53,11 +54,16 @@ MANIFEST = ConnectorManifest(
         protocol=ConnectionProtocol.REST,
         description="Field crew inspection, repair, and asset work order orchestration.",
         default_auth_type=ConnectionAuthType.API_KEY,
+        capabilities=OnboardingCapabilityProfile(
+            discovery_strategy=DiscoveryStrategy.GENERIC_REST,
+            supports_webhook_ingress=True,
+            supports_outbound_delivery=True,
+            supported_sync_modes=(SyncMode.SCHEDULED, SyncMode.WEBHOOK, SyncMode.MANUAL),
+        ),
         sample_endpoint_url="https://maximo.enterprise.internal/api",
-        vendor_aliases=("eam",),
+        vendor_aliases=("eam", "maximo"),
         fallback_entities=_FALLBACK_ENTITIES,
     ),
-    discovery_strategy=DiscoveryStrategy.GENERIC_REST,
     supports_egress_queue=True,
     default_max_rps=20.0,
     declarative_http=DeclarativeHttpSpec(

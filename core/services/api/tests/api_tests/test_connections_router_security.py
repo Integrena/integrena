@@ -17,8 +17,11 @@ from connections import (
     ConnectionProtocol,
     ConnectionSpec,
     ConnectionTestStatus,
+    DiscoveredEntitiesResult,
     DiscoveredEntityField,
     DiscoveredEntitySchema,
+    DiscoverySource,
+    DiscoveryStrategy,
     EntityBatchPage,
 )
 from security import SsrfPolicy
@@ -204,15 +207,19 @@ def test_connections_router_discover_unmapped_entity_rejected_on_save() -> None:
             *,
             vendor: str,
             headers: Mapping[str, str] | None = None,
-        ) -> Result[tuple[DiscoveredEntitySchema, ...], DomainError]:
-            _ = (endpoint_url, vendor, headers)
+            strategy: DiscoveryStrategy | None = None,
+        ) -> Result[DiscoveredEntitiesResult, DomainError]:
+            _ = (endpoint_url, vendor, headers, strategy)
             return Result.ok(
-                (
-                    DiscoveredEntitySchema(
-                        name="CustomWidgets",
-                        canonical_entity_type=None,
-                        primary_key="widget_id",
-                        fields=(DiscoveredEntityField("widget_id", "string", False),),
+                DiscoveredEntitiesResult(
+                    source=DiscoverySource.LIVE_METADATA,
+                    entities=(
+                        DiscoveredEntitySchema(
+                            name="CustomWidgets",
+                            canonical_entity_type=None,
+                            primary_key="widget_id",
+                            fields=(DiscoveredEntityField("widget_id", "string", False),),
+                        ),
                     ),
                 )
             )

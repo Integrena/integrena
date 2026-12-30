@@ -1,7 +1,7 @@
 export { parseCockpitDeepLink } from './navigation-deeplink';
 
 export type ConnectionsHubTab = 'catalog' | 'active';
-export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks';
+export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks' | 'topics' | 'paths';
 export type EntityDetailTab = 'data' | 'runs' | 'events' | 'quarantine' | 'schema' | 'settings';
 export type WorkflowDefinitionTab = 'data' | 'runs';
 
@@ -141,7 +141,10 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
         ? `/connections/new?vendor=${encodeURIComponent(target.vendor)}`
         : '/connections/new';
     case '/connections/$connectionId':
-      return target.tab === 'entities' || target.tab === 'webhooks'
+      return target.tab === 'entities' ||
+        target.tab === 'webhooks' ||
+        target.tab === 'topics' ||
+        target.tab === 'paths'
         ? `/connections/${encodeURIComponent(target.connectionId)}?tab=${target.tab}`
         : `/connections/${encodeURIComponent(target.connectionId)}`;
     case '/connections/$connectionId/entities/$entityId': {

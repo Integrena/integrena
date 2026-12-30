@@ -8,10 +8,14 @@ import {
   TabsList,
   TabsTrigger,
 } from '@integrena/ui';
-import { CheckCircle2, Loader2, Webhook } from 'lucide-react';
+import { CheckCircle2, FolderSearch, Loader2, Radio, Webhook } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useConnectionDetail, useOperatorSession, useTestConnection } from '../../application';
-import { canExecuteReplay, canOperateCockpit, getProtocolEndpointMeta } from '../../domain';
+import {
+  canExecuteReplay,
+  canOperateCockpit,
+  ResourceInspectionKind,
+} from '../../domain';
 import { ConnectionWebhooksTab } from '../components/connections/ConnectionWebhooksTab';
 import {
   ApiProblemBanner,
@@ -21,12 +25,21 @@ import {
   resolveConnectionStatusBadge,
 } from '../shared';
 import { ConnectionEntitiesTab } from './connections/ConnectionEntitiesTab';
+import { ConnectionPathsTab } from './connections/ConnectionPathsTab';
 import { ConnectionSettingsTab } from './connections/ConnectionSettingsTab';
+import { ConnectionTopicsTab } from './connections/ConnectionTopicsTab';
 
 export interface ConnectionDetailPageProps {
   readonly connectionId: string;
   readonly initialTab?: ConnectionDetailTab;
   readonly onNavigate: CockpitNavigateFn;
+}
+
+function parseTabValue(raw: string): ConnectionDetailTab {
+  if (raw === 'entities' || raw === 'webhooks' || raw === 'topics' || raw === 'paths') {
+    return raw;
+  }
+  return 'connection';
 }
 
 export function ConnectionDetailPage({
@@ -62,16 +75,29 @@ export function ConnectionDetailPage({
 
   const detail = detailQuery.data;
   const conn = detail?.connection;
+  const capabilities = detail?.capabilities;
   const entities = detail?.entities ?? [];
   const recentRuns = detail?.recentRuns ?? [];
   const health = detail?.health ?? null;
   const connBadge = conn
     ? resolveConnectionStatusBadge(conn.status, conn.lastTestStatus)
     : null;
-  const protocolMeta = conn ? getProtocolEndpointMeta(conn.protocol) : null;
-  const showWebhooksTab = Boolean(protocolMeta?.supportsWebhooks);
-  const effectiveTab: ConnectionDetailTab =
-    activeTab === 'webhooks' && !showWebhooksTab ? 'connection' : activeTab;
+
+  const inspectionTabs = new Set(capabilities?.inspectionTabs ?? []);
+  const showEntitiesTab = inspectionTabs.has(ResourceInspectionKind.ENTITIES);
+  const showWebhooksTab = inspectionTabs.has(ResourceInspectionKind.WEBHOOKS);
+  const showTopicsTab = inspectionTabs.has(ResourceInspectionKind.TOPICS);
+  const showPathsTab = inspectionTabs.has(ResourceInspectionKind.PATHS);
+
+  const isTabAvailable = (tab: ConnectionDetailTab): boolean => {
+    if (tab === 'connection') return true;
+    if (tab === 'entities') return showEntitiesTab;
+    if (tab === 'webhooks') return showWebhooksTab;
+    if (tab === 'topics') return showTopicsTab;
+    if (tab === 'paths') return showPathsTab;
+    return false;
+  };
+  const effectiveTab: ConnectionDetailTab = isTabAvailable(activeTab) ? activeTab : 'connection';
   const testProblem = testMutation.data && !testMutation.data.ok ? testMutation.data.error : null;
 
   return (
@@ -122,26 +148,32 @@ export function ConnectionDetailPage({
         }}
       />
 
-      {detail && conn ? (
+      {detail && conn && capabilities ? (
         <Tabs
           value={effectiveTab}
-          onValueChange={(value) =>
-            handleTabChange(
-              value === 'entities'
-                ? 'entities'
-                : value === 'webhooks'
-                  ? 'webhooks'
-                  : 'connection',
-            )
-          }
+          onValueChange={(value) => handleTabChange(parseTabValue(value))}
         >
           <TabsList variant="underline">
             <TabsTrigger value="connection" variant="underline">
               Connection
             </TabsTrigger>
-            <TabsTrigger value="entities" variant="underline">
-              Entities ({entities.length})
-            </TabsTrigger>
+            {showEntitiesTab ? (
+              <TabsTrigger value="entities" variant="underline">
+                Entities ({entities.length})
+              </TabsTrigger>
+            ) : null}
+            {showTopicsTab ? (
+              <TabsTrigger value="topics" variant="underline" className="gap-1.5">
+                <Radio aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Topics</span>
+              </TabsTrigger>
+            ) : null}
+            {showPathsTab ? (
+              <TabsTrigger value="paths" variant="underline" className="gap-1.5">
+                <FolderSearch aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>Paths</span>
+              </TabsTrigger>
+            ) : null}
             {showWebhooksTab ? (
               <TabsTrigger value="webhooks" variant="underline" className="gap-1.5">
                 <Webhook aria-hidden="true" className="h-3.5 w-3.5" />
@@ -165,18 +197,33 @@ export function ConnectionDetailPage({
             />
           </TabsContent>
 
-          <TabsContent value="entities" className="mt-5">
-            <ConnectionEntitiesTab
-              conn={conn}
-              entities={entities}
-              recentRuns={recentRuns}
-              isFetching={detailQuery.isFetching}
-              canOperate={canOperate}
-              canAdmin={canAdmin}
-              onRefresh={() => void detailQuery.refetch()}
-              onNavigate={onNavigate}
-            />
-          </TabsContent>
+          {showEntitiesTab ? (
+            <TabsContent value="entities" className="mt-5">
+              <ConnectionEntitiesTab
+                conn={conn}
+                capabilities={capabilities}
+                entities={entities}
+                recentRuns={recentRuns}
+                isFetching={detailQuery.isFetching}
+                canOperate={canOperate}
+                canAdmin={canAdmin}
+                onRefresh={() => void detailQuery.refetch()}
+                onNavigate={onNavigate}
+              />
+            </TabsContent>
+          ) : null}
+
+          {showTopicsTab ? (
+            <TabsContent value="topics" className="mt-5">
+              <ConnectionTopicsTab conn={conn} canOperate={canOperate} />
+            </TabsContent>
+          ) : null}
+
+          {showPathsTab ? (
+            <TabsContent value="paths" className="mt-5">
+              <ConnectionPathsTab conn={conn} canOperate={canOperate} />
+            </TabsContent>
+          ) : null}
 
           {showWebhooksTab ? (
             <TabsContent value="webhooks" className="mt-5 space-y-6">

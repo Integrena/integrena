@@ -3,7 +3,8 @@ import {
   type ConnectionEntityConfig,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
-  type DiscoveredEntity,
+  type DiscoverEntitiesResult,
+  DiscoverySource,
   type EntityInboundEventsPage,
   type SaveConnectionEntityInput,
   type StopEntitySyncResult,
@@ -41,48 +42,56 @@ export class InMemoryConnectionEntitiesStore {
 
   public async discoverConnectionEntities(
     connectionId: string,
-  ): Promise<Result<readonly DiscoveredEntity[], ApiProblem>> {
-    const forced = this.ctx.consumeForcedError<readonly DiscoveredEntity[]>();
+  ): Promise<Result<DiscoverEntitiesResult, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<DiscoverEntitiesResult>();
     if (forced) return forced;
+    const conn = this.state.managedConnections.find((c) => c.id === connectionId);
+    const discoverySource =
+      conn?.vendor === 'oracle_mdm'
+        ? DiscoverySource.CURATED_CATALOG
+        : DiscoverySource.LIVE_METADATA;
     const existing = new Set(
       this.state.managedEntities
         .filter((e) => e.connectionId === connectionId)
         .map((e) => e.sourceEntityName.toLowerCase()),
     );
-    return ok([
-      {
-        name: 'MeterAssets',
-        canonicalEntityType: 'METER_ASSET',
-        primaryKey: 'meter_serial',
-        description: 'Smart meter fleet registry.',
-        fields: [{ name: 'meter_serial', fieldType: 'string', nullable: false }],
-        alreadySelected: existing.has('meterassets'),
-      },
-      {
-        name: 'ServiceOrders',
-        canonicalEntityType: 'SERVICE_ORDER',
-        primaryKey: 'external_order_id',
-        description: 'CIS connect/disconnect service orders.',
-        fields: [{ name: 'external_order_id', fieldType: 'string', nullable: false }],
-        alreadySelected: existing.has('serviceorders'),
-      },
-      {
-        name: 'WorkOrders',
-        canonicalEntityType: 'WORK_ORDER',
-        primaryKey: 'external_work_order_id',
-        description: 'Field crew work orders.',
-        fields: [{ name: 'external_work_order_id', fieldType: 'string', nullable: false }],
-        alreadySelected: existing.has('workorders'),
-      },
-      {
-        name: 'LegacyCustomRates',
-        canonicalEntityType: null,
-        primaryKey: 'rate_code',
-        description: 'Unmapped vendor rate schedule table.',
-        fields: [{ name: 'rate_code', fieldType: 'string', nullable: false }],
-        alreadySelected: false,
-      },
-    ]);
+    return ok({
+      discoverySource,
+      items: [
+        {
+          name: 'MeterAssets',
+          canonicalEntityType: 'METER_ASSET',
+          primaryKey: 'meter_serial',
+          description: 'Smart meter fleet registry.',
+          fields: [{ name: 'meter_serial', fieldType: 'string', nullable: false }],
+          alreadySelected: existing.has('meterassets'),
+        },
+        {
+          name: 'ServiceOrders',
+          canonicalEntityType: 'SERVICE_ORDER',
+          primaryKey: 'external_order_id',
+          description: 'CIS connect/disconnect service orders.',
+          fields: [{ name: 'external_order_id', fieldType: 'string', nullable: false }],
+          alreadySelected: existing.has('serviceorders'),
+        },
+        {
+          name: 'WorkOrders',
+          canonicalEntityType: 'WORK_ORDER',
+          primaryKey: 'external_work_order_id',
+          description: 'Field crew work orders.',
+          fields: [{ name: 'external_work_order_id', fieldType: 'string', nullable: false }],
+          alreadySelected: existing.has('workorders'),
+        },
+        {
+          name: 'LegacyCustomRates',
+          canonicalEntityType: null,
+          primaryKey: 'rate_code',
+          description: 'Unmapped vendor rate schedule table.',
+          fields: [{ name: 'rate_code', fieldType: 'string', nullable: false }],
+          alreadySelected: false,
+        },
+      ],
+    });
   }
 
   public async saveConnectionEntities(
