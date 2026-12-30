@@ -10,7 +10,13 @@ from fastapi.testclient import TestClient
 
 from api.main import create_app
 from api.ports import ApiRuntime
-from audit import PlatformAuditAction, RawEventAudit, RawEventSourceScope, RawEventStatus
+from audit import (
+    OperatorAuditEntry,
+    PlatformAuditAction,
+    RawEventAudit,
+    RawEventSourceScope,
+    RawEventStatus,
+)
 from seedwork import DomainError, Result, TransientError
 from webhooks import VerificationStrategy, WebhookEndpoint
 
@@ -65,7 +71,9 @@ class _FakeRawEventQuery:
 
 
 class _FailingAuditOpsStore(InMemoryPlatformOpsStore):
-    async def append_audit_log(self, entry: object) -> Result[object, DomainError]:
+    async def append_audit_log(
+        self, entry: OperatorAuditEntry
+    ) -> Result[OperatorAuditEntry, DomainError]:
         _ = entry
         return Result.fail(
             TransientError(

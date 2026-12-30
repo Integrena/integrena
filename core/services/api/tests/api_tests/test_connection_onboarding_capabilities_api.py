@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from api.adapters import ObjectStoragePathInspector
 from api.main import create_app
 from api.ports import ApiRuntime
-from audit import PlatformAuditAction
+from audit import OperatorAuditEntry, PlatformAuditAction
 from connections import (
     ConnectionAuthType,
     ConnectionProtocol,
@@ -120,7 +120,9 @@ class _FakeTopicInspector:
 
 
 class _FailingAuditOpsStore(InMemoryPlatformOpsStore):
-    async def append_audit_log(self, entry: object) -> Result[object, DomainError]:
+    async def append_audit_log(
+        self, entry: OperatorAuditEntry
+    ) -> Result[OperatorAuditEntry, DomainError]:
         _ = entry
         return Result.fail(
             TransientError(

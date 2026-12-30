@@ -42,6 +42,9 @@ async def test_tenant_scoped_object_storage_enforces_prefix_isolation() -> None:
     unbound_res = await scoped.put_bytes("events/test.json", b"{}")
     assert unbound_res.is_err
     assert unbound_res.unwrap_err().code == "MISSING_TENANT_CONTEXT"
+    unbound_list_res = await scoped.list_objects("bronze/")
+    assert unbound_list_res.is_err
+    assert unbound_list_res.unwrap_err().code == "MISSING_TENANT_CONTEXT"
 
     ts = datetime(2026, 6, 15, 12, 0, tzinfo=UTC)
     with bound_tenant_context(TenantContext(tenant_id="acme", app_slug="platform")):
@@ -83,6 +86,17 @@ async def test_tenant_scoped_object_storage_enforces_prefix_isolation() -> None:
         assert list_res.is_ok
         assert any(stored_uri.endswith(key) for key in list_res.unwrap())
 
+        objs_res = await scoped.list_objects("bronze/")
+        assert objs_res.is_ok
+        objs = objs_res.unwrap()
+        assert any(
+            stored_uri.endswith(o.path) and o.size_bytes > 0 and o.last_modified_utc is not None
+            for o in objs
+        )
+        bad_objs_res = await scoped.list_objects("tenants/acme/../other/")
+        assert bad_objs_res.is_err
+        assert bad_objs_res.unwrap_err().code == "PATH_TRAVERSAL_BLOCKED"
+
         traversal_res = await scoped.get_bytes("tenants/acme/../other/secret.json")
         assert traversal_res.is_err
         assert traversal_res.unwrap_err().code == "PATH_TRAVERSAL_BLOCKED"
@@ -95,6 +109,40 @@ async def test_tenant_scoped_object_storage_enforces_prefix_isolation() -> None:
         cross_res = await scoped.get_bytes(stored_uri)
         assert cross_res.is_err
         assert cross_res.unwrap_err().code == "CROSS_TENANT_STORAGE_ACCESS_DENIED"
+        rival_objs = await scoped.list_objects("bronze/")
+        assert rival_objs.is_ok
+        assert rival_objs.unwrap() == ()
+
+
+@pytest.mark.unit
+async def test_tenant_scoped_object_storage_fails_closed_on_unbound_context() -> None:
+    inner = ObstoreObjectStorage.from_cell_config(
+        scheme="memory",
+        endpoint="memory://sharding-storage-err",
+        bucket="",
+        allow_http=True,
+    )
+    scoped = TenantScopedObjectStorage(inner=inner, base_uri="memory://sharding-storage-err")
+
+    assert scoped.build_partitioned_key(
+        layer=StorageLayer.BRONZE, stream_name="s", batch_id="b"
+    ).is_err
+    assert (await scoped.get_byte_range("a.txt", offset=0, length=1)).is_err
+    assert (await scoped.open_read_stream("a.txt")).is_err
+    assert (
+        await scoped.put_partitioned(
+            layer=StorageLayer.BRONZE, stream_name="s", batch_id="b", data=b"x"
+        )
+    ).is_err
+    assert (await scoped.delete("a.txt")).is_err
+    assert (await scoped.exists("a.txt")).is_err
+    assert (await scoped.iter_keys("bronze/")).is_err
+
+    with bound_tenant_context(TenantContext(tenant_id="acme", app_slug="platform")):
+        assert scoped.build_partitioned_key(
+            layer=StorageLayer.BRONZE, stream_name="../bad", batch_id="b"
+        ).is_err
+        assert (await scoped.iter_keys("tenants/acme/../other/")).is_err
 
 
 @pytest.mark.unit
