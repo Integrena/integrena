@@ -51,34 +51,27 @@ def test_default_cell_workflow_catalog_discovers_all_28_tiered_workflows() -> No
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
     }
-    assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == {
-        "energy.BillingHesdbProfileReadWorkflow",
-        "energy.BillingHesdbProfileResponseWorkflow",
-        "energy.BillingMeterProfileReadWorkflow",
-        "energy.BillingMeterProfileResponseWorkflow",
-        "energy.ConnectionEntitySyncWorkflow",
-        "energy.DailyLoadHesdbProfileReadWorkflow",
-        "energy.DailyLoadHesdbProfileResponseWorkflow",
-        "energy.DailyLoadMeterProfileReadWorkflow",
-        "energy.DailyLoadMeterProfileResponseWorkflow",
-        "energy.DeltaLoadHesdbProfileReadWorkflow",
-        "energy.DeltaLoadHesdbProfileResponseWorkflow",
-        "energy.DeltaLoadMeterProfileReadWorkflow",
-        "energy.DeltaLoadMeterProfileResponseWorkflow",
-        "energy.HesVendorExtractChildWorkflow",
-        "energy.InstantaneousHesdbProfileReadWorkflow",
-        "energy.InstantaneousHesdbProfileResponseWorkflow",
-        "energy.InstantaneousMeterProfileReadWorkflow",
-        "energy.InstantaneousMeterProfileResponseWorkflow",
-        "energy.MdmHesExtractWorkflow",
-        "energy.MeterAssetSyncWorkflow",
-        "energy.ProfileReadExpirySweepWorkflow",
-        "energy.RemoteDisconnectBatchWorkflow",
-        "energy.ReplayWorkflow",
-        "energy.ServiceOrderSyncWorkflow",
-        "energy.WorkOrderSyncWorkflow",
-        "platform.NotificationDispatchWorkflow",
+    profile_workflows = {
+        f"energy.{prof}{dest}Profile{kind}Workflow"
+        for prof in ("Billing", "DailyLoad", "DeltaLoad", "Instantaneous")
+        for dest in ("Hesdb", "Meter")
+        for kind in ("Read", "Response")
     }
+    assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == (
+        profile_workflows
+        | {
+            "energy.ConnectionEntitySyncWorkflow",
+            "energy.HesVendorExtractChildWorkflow",
+            "energy.MdmHesExtractWorkflow",
+            "energy.MeterAssetSyncWorkflow",
+            "energy.ProfileReadExpirySweepWorkflow",
+            "energy.RemoteDisconnectBatchWorkflow",
+            "energy.ReplayWorkflow",
+            "energy.ServiceOrderSyncWorkflow",
+            "energy.WorkOrderSyncWorkflow",
+            "platform.NotificationDispatchWorkflow",
+        }
+    )
     assert catalog.workflows_for_tier(WorkflowTaskQueue.BATCH) == ()
 
 
