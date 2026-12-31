@@ -17,9 +17,11 @@ import type {
   UpdatePolicyCommand,
   UpdateWebhookEndpointCommand,
   UpsertNotificationRouteCommand,
+  WorkflowLinkNode,
 } from '../domain';
 import type {
   GetRawSnippetParams,
+  GetWorkflowLinksParams,
   ListAuditLogParams,
   ListBatchesParams,
   ListCalendarEventsParams,
@@ -125,6 +127,8 @@ export class InMemoryOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public listWorkflowCatalog() { return this.workflows.listWorkflowCatalog(); }
   public listWorkflows(p?: ListWorkflowsParams) { return this.workflows.listWorkflows(p); }
   public getWorkflowDetail(id: string) { return this.workflows.getWorkflowDetail(id); }
+  public getWorkflowLinks(p: GetWorkflowLinksParams) { return this.workflows.getWorkflowLinks(p); }
+  public setWorkflowLinks(links: readonly WorkflowLinkNode[]) { this.workflows.setWorkflowLinks(links); }
   public cancelWorkflow(id: string) { return this.workflows.cancelWorkflow(id); }
   public terminateWorkflow(id: string) { return this.workflows.terminateWorkflow(id); }
   public listWorkflowSchedules() { return this.workflows.listWorkflowSchedules(); }

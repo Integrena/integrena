@@ -43,33 +43,35 @@ from ._worker_test_fakes import (
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_19_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_28_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 19
+    assert len(catalog.all_workflows()) == 28
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
     }
-    assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == {
-        "energy.BillingHesdbProfileReadWorkflow",
-        "energy.BillingMeterProfileReadWorkflow",
-        "energy.ConnectionEntitySyncWorkflow",
-        "energy.DailyLoadHesdbProfileReadWorkflow",
-        "energy.DailyLoadMeterProfileReadWorkflow",
-        "energy.DeltaLoadHesdbProfileReadWorkflow",
-        "energy.DeltaLoadMeterProfileReadWorkflow",
-        "energy.HesVendorExtractChildWorkflow",
-        "energy.InstantaneousHesdbProfileReadWorkflow",
-        "energy.InstantaneousMeterProfileReadWorkflow",
-        "energy.MdmHesExtractWorkflow",
-        "energy.MeterAssetSyncWorkflow",
-        "energy.RemoteDisconnectBatchWorkflow",
-        "energy.ReplayWorkflow",
-        "energy.ServiceOrderSyncWorkflow",
-        "energy.WorkOrderSyncWorkflow",
-        "platform.NotificationDispatchWorkflow",
+    profile_workflows = {
+        f"energy.{prof}{dest}Profile{kind}Workflow"
+        for prof in ("Billing", "DailyLoad", "DeltaLoad", "Instantaneous")
+        for dest in ("Hesdb", "Meter")
+        for kind in ("Read", "Response")
     }
+    assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == (
+        profile_workflows
+        | {
+            "energy.ConnectionEntitySyncWorkflow",
+            "energy.HesVendorExtractChildWorkflow",
+            "energy.MdmHesExtractWorkflow",
+            "energy.MeterAssetSyncWorkflow",
+            "energy.ProfileReadExpirySweepWorkflow",
+            "energy.RemoteDisconnectBatchWorkflow",
+            "energy.ReplayWorkflow",
+            "energy.ServiceOrderSyncWorkflow",
+            "energy.WorkOrderSyncWorkflow",
+            "platform.NotificationDispatchWorkflow",
+        }
+    )
     assert catalog.workflows_for_tier(WorkflowTaskQueue.BATCH) == ()
 
 
@@ -241,7 +243,9 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             "energy.profile_read.execute_profile_chunk",
             "energy.profile_read.finalize_batch",
             "energy.profile_read.load_due_chunk",
+            "energy.profile_read.process_async_callback",
             "energy.profile_read.publish_expired_outcomes",
+            "energy.profile_read.sweep_expired_links",
             "energy.resolve_and_plan_hes_slices",
             "energy.sync_meter_asset",
             "energy.sync_service_order",

@@ -1,5 +1,6 @@
 import type {
   GetRawSnippetParams,
+  GetWorkflowLinksParams,
   ListAuditLogParams,
   ListBatchesParams,
   ListCalendarEventsParams,
@@ -161,6 +162,18 @@ export const opsQueryKeys = {
     ['integrena-ops', orgUnitId, subject, 'workflows', 'list', params ?? {}] as const,
   workflowDetail: (orgUnitId: string, subject: string, workflowId: string, runId?: string) =>
     ['integrena-ops', orgUnitId, subject, 'workflows', 'detail', workflowId, runId ?? ''] as const,
+  workflowLinks: (orgUnitId: string, subject: string, params: GetWorkflowLinksParams) =>
+    [
+      'integrena-ops',
+      orgUnitId,
+      subject,
+      'workflows',
+      'links',
+      params.workflowId,
+      params.status ?? '',
+      params.limit ?? 20,
+      params.cursor ?? '',
+    ] as const,
   workflowSchedules: (orgUnitId: string, subject: string, params?: ListSchedulesParams) =>
     ['integrena-ops', orgUnitId, subject, 'workflows', 'schedules', params ?? {}] as const,
   notificationsPrefix: (orgUnitId: string, subject: string) =>

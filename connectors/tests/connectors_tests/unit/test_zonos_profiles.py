@@ -11,6 +11,7 @@ from connectors.apps.zonos.entities.profiles import (
     ZONOS_HESDB_PROFILE_READ_PATH,
     ZONOS_METER_PROFILE_READ_PATH,
     ZonosProfileReadRequest,
+    ZonosProfileReadResponseKind,
     fetch_hesdb_profile,
     fetch_meter_profile,
 )
@@ -112,3 +113,44 @@ async def test_fetch_hesdb_profile_rejects_non_array_json_envelope() -> None:
     )
     assert res.is_err
     assert res.unwrap_err().code == "ZONOS_PROFILE_READ_INVALID_ENVELOPE"
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_fetch_meter_profile_parses_202_async_ack_with_hes_job_id() -> None:
+    client = _RecordingHttpClient(
+        status_code=202,
+        body_bytes=b'{"status": "ACCEPTED", "hesJobId": "zonos-job-42"}',
+    )
+    req = ZonosProfileReadRequest(
+        hes_device_id="ZONOS-MTR-01",
+        profile_obis_canonical="1-0:98.1.0*255",
+    )
+    res = await fetch_meter_profile(
+        base_url="https://zonos.utility.local",
+        http_client=client,
+        request=req,
+    )
+    assert res.is_ok
+    out = res.unwrap()
+    assert out.status_code == 202
+    assert out.response_kind is ZonosProfileReadResponseKind.ASYNC_ACCEPTED
+    assert out.hes_job_id == "zonos-job-42"
+    assert out.envelopes == ()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_fetch_meter_profile_rejects_202_ack_missing_job_id() -> None:
+    client = _RecordingHttpClient(status_code=202, body_bytes=b'{"status": "ACCEPTED"}')
+    req = ZonosProfileReadRequest(
+        hes_device_id="ZONOS-MTR-01",
+        profile_obis_canonical="1-0:98.1.0*255",
+    )
+    res = await fetch_meter_profile(
+        base_url="https://zonos.utility.local",
+        http_client=client,
+        request=req,
+    )
+    assert res.is_err
+    assert res.unwrap_err().code == "ZONOS_PROFILE_READ_INVALID_ACK"

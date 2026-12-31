@@ -87,7 +87,10 @@ async def enrich_profile_read_workflow(
     succeeded_total = int(batch.succeeded_count) + int(batch.partial_count)
     delivered_count = sum(1 for d in deliveries if d.status is DeliveryStatus.DELIVERED)
 
-    if batch.status in (
+    if batch.status == ProfileReadBatchStatus.AWAITING_HES_DATA.value:
+        proc_outcome = PipelineStageOutcomeKind.RUNNING
+        proc_headline = f"Awaiting async HES callbacks ({batch.total_devices:,} device(s))"
+    elif batch.status in (
         ProfileReadBatchStatus.RECEIVED.value,
         ProfileReadBatchStatus.PROCESSING.value,
     ):

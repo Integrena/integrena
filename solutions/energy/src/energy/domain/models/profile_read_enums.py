@@ -75,6 +75,7 @@ class ProfileReadBatchStatus(StrEnum):
 
     RECEIVED = "RECEIVED"
     PROCESSING = "PROCESSING"
+    AWAITING_HES_DATA = "AWAITING_HES_DATA"
     COMPLETED = "COMPLETED"
     PARTIAL = "PARTIAL"
     FAILED = "FAILED"
@@ -92,11 +93,12 @@ TERMINAL_PROFILE_READ_BATCH_STATUSES: frozenset[ProfileReadBatchStatus] = frozen
 
 
 class ProfileReadCommandStatus(StrEnum):
-    """Per-device execution state machine with crash-recovery DISPATCHING lease."""
+    """Per-device execution state machine with crash-recovery DISPATCHING lease and async ACK."""
 
     PENDING = "PENDING"
     DISPATCHING = "DISPATCHING"
     RETRY_SCHEDULED = "RETRY_SCHEDULED"
+    AWAITING_HES_DATA = "AWAITING_HES_DATA"
     SUCCESS = "SUCCESS"
     PARTIAL_SUCCESS = "PARTIAL_SUCCESS"
     NO_DATA = "NO_DATA"

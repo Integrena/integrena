@@ -17,17 +17,17 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /1\. Inbound/i })).toBeInTheDocument();
+      expect(screen.getByRole('tab', { name: /Inbound.*step 1/i })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('tab', { name: /1\. Inbound/i }));
+    await user.click(screen.getByRole('tab', { name: /Inbound.*step 1/i }));
     expect(await screen.findByText('Inbound Event Overview')).toBeInTheDocument();
     expect(screen.getByText('Inbound Payloads (What We Received & Response)')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /2\. Process/i }));
+    await user.click(screen.getByRole('tab', { name: /Process.*step 2/i }));
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /3\. Outbound/i }));
+    await user.click(screen.getByRole('tab', { name: /Outbound.*step 3/i }));
     expect(await screen.findByText('Outbound Delivery Overview')).toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: /Data \(1\)/i }));
@@ -268,8 +268,8 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
         'No new data fetched — source returned 0 changes since the previous sync.',
       ),
     ).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /1\. Inbound \(completed\)/i })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /2\. Process \(completed\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Inbound.*step 1, completed/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Process.*step 2, completed/i })).toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Outbound/i })).not.toBeInTheDocument();
 
     const techToggle = screen.getByRole('button', { name: /Technical Details/i });
@@ -280,7 +280,7 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     expect(techToggle).toHaveAttribute('aria-expanded', 'true');
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /1\. Inbound/i }));
+    await user.click(screen.getByRole('tab', { name: /Inbound.*step 1/i }));
     expect(
       await screen.findByText(
         'Polled source successfully — 0 new or updated records since the last sync.',

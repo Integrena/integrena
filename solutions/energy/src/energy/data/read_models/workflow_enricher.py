@@ -17,6 +17,10 @@ from energy.data.read_models._enricher_commands_outages import (
 )
 from energy.data.read_models._enricher_erp_sync import enrich_outbound_entity_sync_workflow
 from energy.data.read_models._enricher_profile_read import enrich_profile_read_workflow
+from energy.data.read_models._enricher_profile_read_async import (
+    enrich_profile_read_expiry_sweep_workflow,
+    enrich_profile_read_response_workflow,
+)
 from energy.domain.catalog import EnergyWorkflowType
 from energy.domain.models import EnergyEntity, MeterEventStatus
 from runtime.read_model_contracts import (
@@ -40,6 +44,22 @@ async def _handle_profile_read(
     session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
 ) -> WorkflowPipelineContext | None:
     return await enrich_profile_read_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_profile_read_response(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_profile_read_response_workflow(
+        session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
+    )
+
+
+async def _handle_profile_read_expiry_sweep(
+    session: AsyncSession, workflow_id: str, _wf_type: str, fallback_corr: str
+) -> WorkflowPipelineContext | None:
+    return await enrich_profile_read_expiry_sweep_workflow(
         session=session, workflow_id=workflow_id, fallback_corr_id=fallback_corr
     )
 
@@ -82,13 +102,22 @@ async def _handle_erp_sync(
 ENERGY_WORKFLOW_ENRICHER_REGISTRY: Mapping[str, _TypedWorkflowEnricherFn] = MappingProxyType(
     {
         EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.INSTANTANEOUS_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.INSTANTANEOUS_METER_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.DAILY_LOAD_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DAILY_LOAD_HESDB_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.DAILY_LOAD_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DAILY_LOAD_METER_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.DELTA_LOAD_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DELTA_LOAD_HESDB_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.DELTA_LOAD_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.DELTA_LOAD_METER_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.BILLING_HESDB_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.BILLING_HESDB_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.BILLING_METER_PROFILE_READ.value: _handle_profile_read,
+        EnergyWorkflowType.BILLING_METER_PROFILE_RESPONSE.value: _handle_profile_read_response,
+        EnergyWorkflowType.PROFILE_READ_EXPIRY_SWEEP.value: _handle_profile_read_expiry_sweep,
         EnergyWorkflowType.MDM_HES_EXTRACT.value: _handle_bulk_extract,
         EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value: _handle_bulk_extract,
         EnergyWorkflowType.REMOTE_DISCONNECT_BATCH.value: _handle_remote_disconnect,

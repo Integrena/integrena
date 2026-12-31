@@ -2,22 +2,32 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 from typing import Protocol
 
 from energy.domain.models import CanonicalProfileCapture, ProfileCommandDestination
-from seedwork import DomainError, Result
+from seedwork import DomainError, JsonDict, Result
+
+
+class HesProfileReadOutcomeKind(StrEnum):
+    """Discriminates synchronous data return (200) vs async dispatch acceptance (202)."""
+
+    SYNC_DATA = "SYNC_DATA"
+    ASYNC_ACCEPTED = "ASYNC_ACCEPTED"
 
 
 @dataclass(frozen=True)
 class HesProfileReadResult:
-    """Raw bytes (for Bronze WORM) + normalized canonical captures returned by one vendor adapter."""
+    """Raw bytes (for Bronze WORM) + either sync canonical captures or async HES job ID."""
 
     raw_bytes: bytes
     captures: tuple[CanonicalProfileCapture, ...]
     is_partial: bool = False
+    outcome_kind: HesProfileReadOutcomeKind = HesProfileReadOutcomeKind.SYNC_DATA
+    hes_job_id: str | None = None
 
 
 class HesProfileReaderPort(Protocol):
@@ -42,7 +52,26 @@ class HesProfileReaderPort(Protocol):
     ) -> Result[HesProfileReadResult, DomainError]: ...
 
 
+class HesProfileCallbackMapperPort(Protocol):
+    """OCP Strategy Port mapping raw async HES webhook envelopes to canonical captures."""
+
+    @property
+    def vendor_key(self) -> str: ...
+
+    def map_callback_envelopes(
+        self,
+        envelopes: Sequence[JsonDict],
+        *,
+        start_utc: datetime | None,
+        end_utc: datetime | None,
+        sentinel_canonical_codes: frozenset[str],
+        include_vendor_diagnostic_registers: bool,
+    ) -> Result[tuple[CanonicalProfileCapture, ...], DomainError]: ...
+
+
 __all__ = [
+    "HesProfileCallbackMapperPort",
+    "HesProfileReadOutcomeKind",
     "HesProfileReadResult",
     "HesProfileReaderPort",
 ]

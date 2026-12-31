@@ -1,0 +1,244 @@
+"""Typed in-memory async link, raw event, and object storage fakes for Profile Read tests."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
+from datetime import datetime
+
+from correlation import (
+    WorkflowLink,
+    WorkflowLinkBindOutcome,
+    WorkflowLinkBindStatus,
+    WorkflowLinkKind,
+    WorkflowLinkStatus,
+    WorkflowLinkStatusCounts,
+    WorkflowRunLinkTree,
+)
+from seedwork import DomainError, JsonDict, NotFoundError, Result
+
+from ._fakes import T0_UTC
+
+
+class InMemoryWorkflowLinkRepo:
+    """Typed in-memory fake implementing ``WorkflowLinkRepositoryPort``."""
+
+    def __init__(self) -> None:
+        self.links: list[WorkflowLink] = []
+
+    async def register_links(self, links: Sequence[WorkflowLink]) -> Result[int, DomainError]:
+        existing_keys = {
+            (lnk.module_name, lnk.correlation_key)
+            for lnk in self.links
+            if lnk.link_kind is not WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED
+        }
+        inserted = 0
+        for lnk in links:
+            key = (lnk.module_name, lnk.correlation_key)
+            if key in existing_keys:
+                continue
+            self.links.append(lnk)
+            existing_keys.add(key)
+            inserted += 1
+        return Result.ok(inserted)
+
+    async def bind_child_by_correlation_key(
+        self,
+        *,
+        module_name: str,
+        correlation_key: str,
+        child_workflow_id: str,
+        child_workflow_type: str | None = None,
+        child_trace_id: str | None = None,
+        connection_id: str | None = None,
+        vendor: str | None = None,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLinkBindOutcome, DomainError]:
+        now = now_utc or T0_UTC
+        for idx, lnk in enumerate(self.links):
+            if (
+                lnk.module_name == module_name
+                and lnk.correlation_key == correlation_key
+                and lnk.link_kind is not WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED
+            ):
+                if not lnk.matches_scope(connection_id=connection_id, vendor=vendor):
+                    return Result.ok(
+                        WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND)
+                    )
+                if lnk.status is WorkflowLinkStatus.WAITING:
+                    if lnk.expires_at_utc is not None and lnk.expires_at_utc <= now:
+                        return Result.ok(
+                            WorkflowLinkBindOutcome(
+                                status=WorkflowLinkBindStatus.ALREADY_EXPIRED, link=lnk
+                            )
+                        )
+                    bound = replace(
+                        lnk,
+                        status=WorkflowLinkStatus.RUNNING,
+                        child_workflow_id=child_workflow_id,
+                        child_workflow_type=child_workflow_type or lnk.child_workflow_type,
+                        child_trace_id=child_trace_id,
+                        linked_at_utc=now,
+                        updated_at_utc=now,
+                    )
+                    self.links[idx] = bound
+                    return Result.ok(
+                        WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.BOUND, link=bound)
+                    )
+                if (
+                    lnk.status is WorkflowLinkStatus.RUNNING
+                    and lnk.child_workflow_id == child_workflow_id
+                ):
+                    return Result.ok(
+                        WorkflowLinkBindOutcome(
+                            status=WorkflowLinkBindStatus.RESUMED_SELF, link=lnk
+                        )
+                    )
+                if lnk.status is WorkflowLinkStatus.EXPIRED:
+                    return Result.ok(
+                        WorkflowLinkBindOutcome(
+                            status=WorkflowLinkBindStatus.ALREADY_EXPIRED, link=lnk
+                        )
+                    )
+                return Result.ok(
+                    WorkflowLinkBindOutcome(
+                        status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK, link=lnk
+                    )
+                )
+        return Result.ok(WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND))
+
+    async def record_late_callback_link(
+        self,
+        *,
+        parent_link: WorkflowLink,
+        child_workflow_id: str,
+        child_workflow_type: str,
+        child_trace_id: str | None = None,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLink, DomainError]:
+        now = now_utc or T0_UTC
+        late = WorkflowLink.create(
+            module_name=parent_link.module_name,
+            root_workflow_id=parent_link.root_workflow_id,
+            parent_workflow_id=parent_link.parent_workflow_id,
+            parent_workflow_type=parent_link.parent_workflow_type,
+            child_workflow_id=child_workflow_id,
+            child_workflow_type=child_workflow_type,
+            link_kind=WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+            status=WorkflowLinkStatus.LATE_SUPPRESSED,
+            correlation_key=parent_link.correlation_key,
+            connection_id=parent_link.connection_id,
+            vendor=parent_link.vendor,
+            child_trace_id=child_trace_id,
+            clock=lambda: now,
+        )
+        self.links.append(late)
+        return Result.ok(late)
+
+    async def mark_link_terminal(
+        self,
+        *,
+        child_workflow_id: str,
+        status: WorkflowLinkStatus,
+        completed_at_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        now = completed_at_utc or T0_UTC
+        updated = 0
+        for idx, lnk in enumerate(self.links):
+            if lnk.child_workflow_id == child_workflow_id and not lnk.is_terminal:
+                self.links[idx] = replace(
+                    lnk, status=status, completed_at_utc=now, updated_at_utc=now
+                )
+                updated += 1
+        return Result.ok(updated)
+
+    async def claim_expired_waiting_links(
+        self,
+        *,
+        module_name: str,
+        now_utc: datetime | None = None,
+        limit: int = 250,
+    ) -> Result[tuple[WorkflowLink, ...], DomainError]:
+        now = now_utc or T0_UTC
+        claimed: list[WorkflowLink] = []
+        for idx, lnk in enumerate(self.links):
+            if (
+                len(claimed) < limit
+                and lnk.module_name == module_name
+                and lnk.status is WorkflowLinkStatus.WAITING
+                and lnk.expires_at_utc is not None
+                and lnk.expires_at_utc <= now
+            ):
+                exp = replace(
+                    lnk,
+                    status=WorkflowLinkStatus.EXPIRED,
+                    completed_at_utc=now,
+                    updated_at_utc=now,
+                )
+                self.links[idx] = exp
+                claimed.append(exp)
+        return Result.ok(tuple(claimed))
+
+    async def reconcile_terminal_children(
+        self,
+        *,
+        child_statuses: Mapping[str, tuple[WorkflowLinkStatus, datetime | None]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        _ = (child_statuses, now_utc)
+        return Result.ok(0)
+
+    async def get_run_tree(
+        self,
+        *,
+        workflow_id: str,
+        status_filter: WorkflowLinkStatus | None = None,
+        limit: int = 20,
+        cursor: str | None = None,
+    ) -> Result[WorkflowRunLinkTree, DomainError]:
+        _ = (status_filter, limit, cursor)
+        return Result.ok(WorkflowRunLinkTree(workflow_id, None, WorkflowLinkStatusCounts(), ()))
+
+    async def count_waiting_by_parent_workflow_type(self) -> Result[Mapping[str, int], DomainError]:
+        return Result.ok({})
+
+    async def search_by_correlation(
+        self, *, query: str, limit: int = 25
+    ) -> Result[tuple[WorkflowLink, ...], DomainError]:
+        _ = (query, limit)
+        return Result.ok(())
+
+
+@dataclass(frozen=True)
+class FakeRawEvent:
+    id: str
+    source_system: str
+    bronze_uri: str | None
+    request_payload_json: JsonDict | None
+
+
+class FakeRawEventRepo:
+    def __init__(self, events: Mapping[str, FakeRawEvent]) -> None:
+        self._events = dict(events)
+
+    async def get_by_id(self, event_id: str) -> FakeRawEvent | None:
+        return self._events.get(event_id)
+
+
+class FakeObjectStorage:
+    def __init__(self, blobs: Mapping[str, bytes]) -> None:
+        self._blobs = dict(blobs)
+
+    async def get_bytes(self, uri: str) -> Result[bytes, DomainError]:
+        blob = self._blobs.get(uri)
+        if blob is None:
+            return Result.fail(NotFoundError(code="BLOB_MISSING", message="missing"))
+        return Result.ok(blob)
+
+
+__all__ = [
+    "FakeObjectStorage",
+    "FakeRawEvent",
+    "FakeRawEventRepo",
+    "InMemoryWorkflowLinkRepo",
+]

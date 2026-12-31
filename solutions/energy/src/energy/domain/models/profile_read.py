@@ -93,6 +93,7 @@ class ProfileReadCommand:
     execution_started_at_utc: datetime | None
     completed_at_utc: datetime | None
     updated_at_utc: datetime
+    hes_job_id: str | None = None
 
     @property
     def is_terminal(self) -> bool:

@@ -1,4 +1,4 @@
-"""Self-contained UseCaseSlice declaration for all 8 HES On-Demand Profile Read workflows."""
+"""Self-contained UseCaseSlice declaration for all 8 async Profile Read connected pairs."""
 
 from __future__ import annotations
 
@@ -15,14 +15,24 @@ from energy.domain.models import (
 )
 from energy.domain.policies.profile_read import build_profile_read_policy_descriptor
 from energy.use_cases.profile_read.contracts import (
+    PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS,
     WORKFLOW_BILLING_HESDB,
+    WORKFLOW_BILLING_HESDB_RESPONSE,
     WORKFLOW_BILLING_METER,
+    WORKFLOW_BILLING_METER_RESPONSE,
     WORKFLOW_DAILY_LOAD_HESDB,
+    WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
     WORKFLOW_DAILY_LOAD_METER,
+    WORKFLOW_DAILY_LOAD_METER_RESPONSE,
     WORKFLOW_DELTA_LOAD_HESDB,
+    WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
     WORKFLOW_DELTA_LOAD_METER,
+    WORKFLOW_DELTA_LOAD_METER_RESPONSE,
     WORKFLOW_INSTANTANEOUS_HESDB,
+    WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
     WORKFLOW_INSTANTANEOUS_METER,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
 )
 from runtime import ActivityRegistrationSpec, CallableRef, UseCaseSlice
 from runtime.entity_specs import DeliveryWorkflowIdRule, WorkflowPrefixPresentationRule
@@ -39,15 +49,10 @@ _PROFILE_ENTITY_KEYS = (
 )
 
 
-def _build_profile_workflow_entry(
-    *,
-    workflow_type: str,
-    display_name: str,
-    profile_name: ProfileReadName,
-    destination: ProfileCommandDestination,
-    description: str,
-) -> WorkflowCatalogEntryDto:
-    filters = tuple(
+def _profile_filters(
+    profile_name: ProfileReadName, destination: ProfileCommandDestination
+) -> tuple[WorkflowEntityFilterDto, ...]:
+    return tuple(
         WorkflowEntityFilterDto(entity_key=entity_key, param=param, value=value)
         for entity_key in _PROFILE_ENTITY_KEYS
         for param, value in (
@@ -55,99 +60,135 @@ def _build_profile_workflow_entry(
             (ProfileReadBatchFilterParam.COMMAND_TO.value, destination.value),
         )
     )
-    return WorkflowCatalogEntryDto(
-        workflow_type=workflow_type,
-        display_name=display_name,
-        tags=("ami",),
-        entity_keys=_PROFILE_ENTITY_KEYS,
-        entity_filters=filters,
-        trigger_kind=WorkflowTriggerKind.WEBHOOK,
-        task_queue=WorkflowTaskQueue.DEFAULT.value,
-        description=description,
-        contains_pii=False,
+
+
+def _profile_connected_pair(
+    *,
+    group_key: str,
+    group_label: str,
+    profile_name: ProfileReadName,
+    destination: ProfileCommandDestination,
+    dispatch_type: str,
+    response_type: str,
+) -> tuple[WorkflowCatalogEntryDto, WorkflowCatalogEntryDto]:
+    filters = _profile_filters(profile_name, destination)
+    return (
+        WorkflowCatalogEntryDto(
+            workflow_type=dispatch_type,
+            display_name=f"{group_label} · Send Command to HES",
+            tags=("ami",),
+            entity_keys=_PROFILE_ENTITY_KEYS,
+            entity_filters=filters,
+            trigger_kind=WorkflowTriggerKind.WEBHOOK,
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            description=(
+                f"Dispatches {group_label} commands to HES, archives Sync ACK to Bronze, "
+                "and registers durable async callback links."
+            ),
+            contains_pii=False,
+            flow_group_key=group_key,
+            flow_group_label=group_label,
+            step_order=1,
+        ),
+        WorkflowCatalogEntryDto(
+            workflow_type=response_type,
+            display_name=f"{group_label} · Receive Data from HES",
+            tags=("ami",),
+            entity_keys=_PROFILE_ENTITY_KEYS,
+            entity_filters=filters,
+            trigger_kind=WorkflowTriggerKind.WEBHOOK,
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            description=(
+                f"Receives async HES callback payloads for {group_label}, binds to parent run, "
+                "normalizes OBIS registers, and publishes to MDM Kafka."
+            ),
+            contains_pii=False,
+            flow_group_key=group_key,
+            flow_group_label=group_label,
+            parent_workflow_type=dispatch_type,
+            step_order=2,
+        ),
     )
 
 
 _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_INSTANTANEOUS_HESDB,
-        display_name="Instantaneous Profile Read (HESDB)",
+    *_profile_connected_pair(
+        group_key="profile-read-instantaneous-hesdb",
+        group_label="Instantaneous Profile Read (HESDB)",
         profile_name=ProfileReadName.INSTANTANEOUS_PROFILE,
         destination=ProfileCommandDestination.HESDB,
-        description=(
-            "Reads on-demand Instantaneous Profile snapshots from HESDB with Bronze archiving, "
-            "OBIS normalization, and Kafka status publishing."
-        ),
+        dispatch_type=WORKFLOW_INSTANTANEOUS_HESDB,
+        response_type=WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_INSTANTANEOUS_METER,
-        display_name="Instantaneous Profile Read (Meter)",
+    *_profile_connected_pair(
+        group_key="profile-read-instantaneous-meter",
+        group_label="Instantaneous Profile Read (Meter)",
         profile_name=ProfileReadName.INSTANTANEOUS_PROFILE,
         destination=ProfileCommandDestination.METER,
-        description=(
-            "Dispatches live on-demand Instantaneous Profile reads to smart meters with bounded "
-            "retry loops, Bronze archiving, OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_INSTANTANEOUS_METER,
+        response_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_DAILY_LOAD_HESDB,
-        display_name="Daily Load Profile Read (HESDB)",
+    *_profile_connected_pair(
+        group_key="profile-read-daily-load-hesdb",
+        group_label="Daily Load Profile Read (HESDB)",
         profile_name=ProfileReadName.DAILY_LOAD_PROFILE,
         destination=ProfileCommandDestination.HESDB,
-        description=(
-            "Reads windowed Daily Load Profile history from HESDB with Bronze archiving, "
-            "OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_DAILY_LOAD_HESDB,
+        response_type=WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_DAILY_LOAD_METER,
-        display_name="Daily Load Profile Read (Meter)",
+    *_profile_connected_pair(
+        group_key="profile-read-daily-load-meter",
+        group_label="Daily Load Profile Read (Meter)",
         profile_name=ProfileReadName.DAILY_LOAD_PROFILE,
         destination=ProfileCommandDestination.METER,
-        description=(
-            "Dispatches live windowed Daily Load Profile reads to smart meters with bounded "
-            "retry loops, Bronze archiving, OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_DAILY_LOAD_METER,
+        response_type=WORKFLOW_DAILY_LOAD_METER_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_DELTA_LOAD_HESDB,
-        display_name="Delta Load Profile Read (HESDB)",
+    *_profile_connected_pair(
+        group_key="profile-read-delta-load-hesdb",
+        group_label="Delta Load Profile Read (HESDB)",
         profile_name=ProfileReadName.DELTA_LOAD_PROFILE,
         destination=ProfileCommandDestination.HESDB,
-        description=(
-            "Reads windowed Delta Load Profile intervals from HESDB with Bronze archiving, "
-            "OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_DELTA_LOAD_HESDB,
+        response_type=WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_DELTA_LOAD_METER,
-        display_name="Delta Load Profile Read (Meter)",
+    *_profile_connected_pair(
+        group_key="profile-read-delta-load-meter",
+        group_label="Delta Load Profile Read (Meter)",
         profile_name=ProfileReadName.DELTA_LOAD_PROFILE,
         destination=ProfileCommandDestination.METER,
-        description=(
-            "Dispatches live windowed Delta Load Profile reads to smart meters with bounded "
-            "retry loops, Bronze archiving, OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_DELTA_LOAD_METER,
+        response_type=WORKFLOW_DELTA_LOAD_METER_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_BILLING_HESDB,
-        display_name="Billing Profile Read (HESDB)",
+    *_profile_connected_pair(
+        group_key="profile-read-billing-hesdb",
+        group_label="Billing Profile Read (HESDB)",
         profile_name=ProfileReadName.BILLING_PROFILE,
         destination=ProfileCommandDestination.HESDB,
-        description=(
-            "Reads windowed Billing Profile registers from HESDB with Bronze archiving, "
-            "OBIS normalization, and Kafka delivery."
-        ),
+        dispatch_type=WORKFLOW_BILLING_HESDB,
+        response_type=WORKFLOW_BILLING_HESDB_RESPONSE,
     ),
-    _build_profile_workflow_entry(
-        workflow_type=WORKFLOW_BILLING_METER,
-        display_name="Billing Profile Read (Meter)",
+    *_profile_connected_pair(
+        group_key="profile-read-billing-meter",
+        group_label="Billing Profile Read (Meter)",
         profile_name=ProfileReadName.BILLING_PROFILE,
         destination=ProfileCommandDestination.METER,
+        dispatch_type=WORKFLOW_BILLING_METER,
+        response_type=WORKFLOW_BILLING_METER_RESPONSE,
+    ),
+    WorkflowCatalogEntryDto(
+        workflow_type=WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
+        display_name="Profile Read Async Expiry Sweep",
+        tags=("ami",),
+        entity_keys=_PROFILE_ENTITY_KEYS,
+        trigger_kind=WorkflowTriggerKind.SCHEDULED,
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
-            "Dispatches live windowed Billing Profile reads to smart meters with bounded "
-            "retry loops, Bronze archiving, OBIS normalization, and Kafka delivery."
+            "Periodically claims overdue WAITING async profile links and publishes EXPIRED "
+            "outcomes to MDM Kafka."
         ),
+        is_system=True,
+        contains_pii=False,
     ),
 )
 
@@ -159,15 +200,52 @@ PROFILE_READ_SLICE = UseCaseSlice(
             "energy.use_cases.profile_read.workflow", "InstantaneousHesdbProfileReadWorkflow"
         ),
         CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "InstantaneousHesdbProfileResponseWorkflow",
+        ),
+        CallableRef(
             "energy.use_cases.profile_read.workflow", "InstantaneousMeterProfileReadWorkflow"
         ),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "InstantaneousMeterProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "DailyLoadHesdbProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "DailyLoadHesdbProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "DailyLoadMeterProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "DailyLoadMeterProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "DeltaLoadHesdbProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "DeltaLoadHesdbProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "DeltaLoadMeterProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "DeltaLoadMeterProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "BillingHesdbProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "BillingHesdbProfileResponseWorkflow",
+        ),
         CallableRef("energy.use_cases.profile_read.workflow", "BillingMeterProfileReadWorkflow"),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "BillingMeterProfileResponseWorkflow",
+        ),
+        CallableRef(
+            "energy.use_cases.profile_read.response_workflow",
+            "ProfileReadExpirySweepWorkflow",
+        ),
     ),
+    webhook_command_workflows=PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS,
     activity_registrations=(
         ActivityRegistrationSpec(
             CallableRef("energy.use_cases.profile_read.wiring", "build_activities"),
@@ -184,7 +262,7 @@ PROFILE_READ_SLICE = UseCaseSlice(
     delivery_workflow_id_rules=(
         DeliveryWorkflowIdRule(
             entity_types=frozenset({EnergyEntity.PROFILE_READ_COMMAND.value}),
-            direct_correlation_prefixes=(PROFILE_READ_WORKFLOW_ID_PREFIX,),
+            direct_correlation_prefixes=(PROFILE_READ_WORKFLOW_ID_PREFIX, "cmd:"),
         ),
     ),
     workflow_presentation_rules=(

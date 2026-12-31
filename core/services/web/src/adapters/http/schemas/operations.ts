@@ -11,6 +11,7 @@ import {
   ReplayStatusSchema,
   ReplayTargetTypeSchema,
 } from './common';
+import { WorkflowLinkNodeWireSchema } from './workflows';
 
 export const HealthOverviewWireSchema = z.object({
   utility_id: z.string(),
@@ -212,6 +213,7 @@ export const LineageSearchWireSchema = z.object({
   service_order_id: z.string().nullable(),
   work_order_id: z.string().nullable(),
   traces: z.array(LineageTraceItemWireSchema),
+  workflow_links: z.array(WorkflowLinkNodeWireSchema).default([]),
 });
 
 export const AuditLogItemWireSchema = z.object({

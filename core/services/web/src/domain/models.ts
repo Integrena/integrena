@@ -36,6 +36,8 @@ import type {
   WebhookVerificationStrategyValue,
   WorkflowBulkViewKindValue,
   WorkflowExecutionStatusValue,
+  WorkflowLinkKindValue,
+  WorkflowLinkStatusValue,
   WorkflowTriggerKindValue,
 } from './enums';
 
@@ -273,6 +275,7 @@ export interface LineageSearchResult {
   readonly serviceOrderId: string | null;
   readonly workOrderId: string | null;
   readonly traces: readonly LineageTraceItem[];
+  readonly workflowLinks?: readonly WorkflowLinkNode[];
 }
 
 export interface ConnectionHealthItem {
@@ -687,6 +690,54 @@ export interface WorkflowCatalogItem {
   readonly latestRunId: string | null;
   readonly latestRunStatus: WorkflowExecutionStatusValue | null;
   readonly latestRunStartedAtUtc: string | null;
+  readonly flowGroupKey?: string | null;
+  readonly flowGroupLabel?: string | null;
+  readonly parentWorkflowType?: string | null;
+  readonly stepOrder?: number;
+  readonly waitingLinksCount?: number;
+}
+
+export interface WorkflowLinkNode {
+  readonly id: string;
+  readonly moduleName: string;
+  readonly rootWorkflowId: string;
+  readonly parentWorkflowId: string;
+  readonly parentWorkflowType: string;
+  readonly childWorkflowId: string | null;
+  readonly childWorkflowType: string | null;
+  readonly linkKind: WorkflowLinkKindValue;
+  readonly status: WorkflowLinkStatusValue;
+  readonly correlationKey: string;
+  readonly secondaryKey: string | null;
+  readonly itemLabel: string | null;
+  readonly waitingOnLabel: string | null;
+  readonly rootTraceId: string | null;
+  readonly childTraceId: string | null;
+  readonly connectionId: string | null;
+  readonly vendor: string | null;
+  readonly expiresAtUtc: string | null;
+  readonly linkedAtUtc: string | null;
+  readonly completedAtUtc: string | null;
+  readonly createdAtUtc: string;
+  readonly updatedAtUtc: string;
+}
+
+export interface WorkflowLinkStatusCounts {
+  readonly waiting: number;
+  readonly running: number;
+  readonly completed: number;
+  readonly failed: number;
+  readonly expired: number;
+  readonly lateSuppressed: number;
+  readonly total: number;
+}
+
+export interface WorkflowRunLinkTree {
+  readonly workflowId: string;
+  readonly parentLink: WorkflowLinkNode | null;
+  readonly counts: WorkflowLinkStatusCounts;
+  readonly items: readonly WorkflowLinkNode[];
+  readonly nextCursor: string | null;
 }
 
 export interface WorkflowExecutionPage {

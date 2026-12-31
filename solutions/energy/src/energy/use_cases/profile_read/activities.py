@@ -45,6 +45,7 @@ from energy.use_cases.profile_read.contracts import (
 from energy.use_cases.profile_read.ports import HesProfileReaderPort
 from runtime.worker import RuntimeContext
 from seedwork import DomainError, Result, run_bounded_async
+from temporal.errors import raise_temporal_for_domain_error
 from temporal.registry import ActivityQueueTarget, activity_tier
 
 _DEFAULT_DISPATCH_LEASE_SECONDS = 300
@@ -177,16 +178,13 @@ class ProfileReadActivities:
         )
         failures = [res.unwrap_err() for res in results if res.is_err]
         if failures:
-            first = failures[0]
-            raise RuntimeError(
-                f"{len(failures)} profile read command(s) failed terminal delivery/persistence "
-                f"(first={first.code}: {first.message})"
-            )
+            raise_temporal_for_domain_error(failures[0])
         outcomes = [res.unwrap() for res in results]
         return ExecuteProfileChunkResult(
             processed_count=len(outcomes),
             terminal_count=sum(1 for o in outcomes if o.is_terminal),
             retry_scheduled_count=sum(1 for o in outcomes if o.is_retry_scheduled),
+            awaiting_callback_count=sum(1 for o in outcomes if o.is_awaiting_callback),
         )
 
     @activity_tier(ActivityQueueTarget.DEFAULT)
@@ -236,11 +234,7 @@ class ProfileReadActivities:
         )
         failures = [res.unwrap_err() for res in results if res.is_err]
         if failures:
-            first = failures[0]
-            raise RuntimeError(
-                f"{len(failures)} expired profile outcome(s) failed Kafka delivery/persistence "
-                f"(first={first.code}: {first.message})"
-            )
+            raise_temporal_for_domain_error(failures[0])
         return len(results)
 
     @activity_tier(ActivityQueueTarget.DEFAULT)
@@ -254,7 +248,7 @@ class ProfileReadActivities:
             now_utc=self._ctx.clock(),
         )
         if res.is_err:
-            raise RuntimeError(res.unwrap_err().message)
+            raise_temporal_for_domain_error(res.unwrap_err())
         batch = res.unwrap()
         return ProfileReadBatchOutcomeDto(
             batch_id=batch.id,

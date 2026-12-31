@@ -38,6 +38,9 @@ from sharding.migrations.tenant_overlay_specs import (
     PLATFORM_0007_TENANT_TABLES,
     PLATFORM_0008_OVERLAY_SPECS,
     PLATFORM_0008_TENANT_TABLES,
+    PLATFORM_0010_OVERLAY_SPECS,
+    PLATFORM_0010_SCOPED_PARTIAL_INDEXES,
+    PLATFORM_0010_TENANT_TABLES,
     PLATFORM_COMPOSITE_FK_PARENTS,
     PLATFORM_COMPOSITE_FOREIGN_KEYS,
     PLATFORM_SCOPED_PARTIAL_INDEXES,
@@ -129,6 +132,22 @@ def revert_platform_workflow_index_overlay() -> None:
         disable_tenant_rls_on_table(table_name, connection=conn)
 
 
+def apply_platform_workflow_links_overlay() -> None:
+    """Apply fail-closed PG RLS and scoped partial unique index to platform_workflow_links."""
+    apply_module_tenant_overlays(op.get_bind(), PLATFORM_0010_OVERLAY_SPECS)
+
+
+def revert_platform_workflow_links_overlay() -> None:
+    """Revert Multi-Tenant RLS overlay on platform_workflow_links back to dedicated schema."""
+    conn = op.get_bind()
+    for pidx in reversed(PLATFORM_0010_SCOPED_PARTIAL_INDEXES):
+        unscope_partial_index(
+            pidx.table, pidx.index_name, pidx.columns, pidx.where_sql, connection=conn
+        )
+    for table_name in reversed(PLATFORM_0010_TENANT_TABLES):
+        disable_tenant_rls_on_table(table_name, connection=conn)
+
+
 def revert_platform_multi_tenant_overlay() -> None:
     """Revert Multi-Tenant RLS overlay back to Dedicated single-tenant platform schema."""
     conn = op.get_bind()
@@ -169,6 +188,7 @@ __all__ = [
     "apply_platform_trace_record_links_overlay",
     "apply_platform_workflow_correlations_overlay",
     "apply_platform_workflow_index_overlay",
+    "apply_platform_workflow_links_overlay",
     "disable_tenant_rls_on_table",
     "enable_tenant_rls_on_table",
     "revert_platform_multi_tenant_overlay",
@@ -176,4 +196,5 @@ __all__ = [
     "revert_platform_trace_record_links_overlay",
     "revert_platform_workflow_correlations_overlay",
     "revert_platform_workflow_index_overlay",
+    "revert_platform_workflow_links_overlay",
 ]

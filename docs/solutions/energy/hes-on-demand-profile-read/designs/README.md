@@ -2,6 +2,14 @@
 
 Each file below is a self-contained technical design and execution flow document for **one** profile and **one** command destination (`Meter` or `HESDB`), matching the eight functional specifications in [../use-cases/](../use-cases/billing-profile-hesdb.md).
 
+## Connected Async Execution Model (All 8 Use Cases)
+
+All 8 profile-read use cases operate as **2-step Connected Async Workflows** backed by Root-1 `platform_workflow_links` (`16` operational workflows grouped into `8` collapsible catalog folders + `1` system `ProfileReadExpirySweepWorkflow` = `17` workflows total):
+
+1. **Step 1 — Send Command to HES (`*ProfileReadWorkflow`):** Accepts the durable MDMS batch, dispatches the profile read to the vendor HES, archives raw bytes to Bronze WORM, and on HTTP `202` Sync ACK registers a `WAITING` link in `platform_workflow_links` keyed by `{vendor}:{hes_job_id}`.
+2. **Step 2 — Receive Data from HES (`*ProfileResponseWorkflow`):** Triggered via HMAC-verified webhook ingress when the HES pushes async profile data back; atomically binds to its Step-1 parent run, normalizes OBIS registers, publishes the UTF-8 JSON array to MDM Kafka via the Two-Phase Delivery Ledger, and closes the parent/child link as `COMPLETED`.
+3. **Expiry Sweep (`ProfileReadExpirySweepWorkflow`):** Periodically claims overdue `WAITING` links and reconciles overdue `AWAITING_HES_DATA` commands, publishing terminal `EXPIRED` outcomes to MDM Kafka.
+
 ## Eight Design & Flow Documents
 
 | Profile | Source | Profile OBIS | Kafka Topic | Date Window | Design & Flow Document |

@@ -103,6 +103,7 @@ class RemoteDisconnectBatchInput:
     endpoint_slug: str = ""
     event_name: str = "meter.remote_disconnect"
     bronze_uri: str | None = None
+    connection_id: str | None = None
     source_transport: str = "WEBHOOK"
     policy_key: str = DEFAULT_DISCONNECT_POLICY_KEY
     batch_id: str | None = None

@@ -75,6 +75,33 @@ class InMemoryProfileReadRepo:
     ) -> tuple[ProfileReadCommand, ...]:
         return tuple(self.commands[cid] for cid in command_ids if cid in self.commands)
 
+    async def get_command_by_hes_job_id(
+        self, *, hes_vendor: str, hes_job_id: str
+    ) -> ProfileReadCommand | None:
+        clean_vendor = hes_vendor.strip().lower()
+        clean_job = hes_job_id.strip()
+        for cmd in self.commands.values():
+            if cmd.hes_vendor == clean_vendor and cmd.hes_job_id == clean_job:
+                return cmd
+        return None
+
+    async def list_overdue_awaiting_commands(
+        self, *, now_utc: datetime, limit: int = 250
+    ) -> tuple[ProfileReadCommand, ...]:
+        overdue: list[ProfileReadCommand] = []
+        for cmd in self.commands.values():
+            if cmd.status is not ProfileReadCommandStatus.AWAITING_HES_DATA:
+                continue
+            batch = self.batches.get(cmd.batch_id)
+            if (
+                batch is not None
+                and batch.expiry_at_utc is not None
+                and batch.expiry_at_utc <= now_utc
+            ):
+                overdue.append(cmd)
+        overdue.sort(key=lambda c: c.id)
+        return tuple(overdue[:limit])
+
     async def claim_due_chunk(
         self,
         *,
@@ -149,8 +176,15 @@ class InMemoryProfileReadRepo:
             if claimed and batch.status is ProfileReadBatchStatus.RECEIVED:
                 self.batches[batch_id] = replace(batch, status=ProfileReadBatchStatus.PROCESSING)
 
+        active_statuses = {
+            ProfileReadCommandStatus.PENDING,
+            ProfileReadCommandStatus.DISPATCHING,
+            ProfileReadCommandStatus.RETRY_SCHEDULED,
+        }
         non_terminal = [
-            x for x in self.commands.values() if x.batch_id == batch_id and not x.is_terminal
+            x
+            for x in self.commands.values()
+            if x.batch_id == batch_id and x.status in active_statuses
         ]
         wake_candidates = [
             ts
@@ -194,6 +228,34 @@ class InMemoryProfileReadRepo:
             error_message=error_message,
             hes_vendor=hes_vendor,
             hes_connection_id=hes_connection_id,
+            bronze_uri=bronze_uri,
+            updated_at_utc=now_utc,
+        )
+        return Result.ok(None)
+
+    async def mark_command_awaiting_hes_data(
+        self,
+        *,
+        command_id: str,
+        attempts_used: int,
+        hes_vendor: str,
+        hes_connection_id: str | None,
+        hes_job_id: str,
+        bronze_uri: str | None = None,
+        now_utc: datetime,
+    ) -> Result[None, DomainError]:
+        cmd = self.commands.get(command_id)
+        if cmd is None:
+            return Result.fail(NotFoundError(code="NOT_FOUND", message="missing"))
+        self.commands[command_id] = replace(
+            cmd,
+            status=ProfileReadCommandStatus.AWAITING_HES_DATA,
+            attempts_used=attempts_used,
+            next_attempt_at_utc=None,
+            dispatch_lease_expires_at_utc=None,
+            hes_vendor=hes_vendor.strip().lower(),
+            hes_connection_id=hes_connection_id,
+            hes_job_id=hes_job_id.strip(),
             bronze_uri=bronze_uri,
             updated_at_utc=now_utc,
         )
@@ -245,23 +307,38 @@ class InMemoryProfileReadRepo:
             return Result.fail(NotFoundError(code="NOT_FOUND", message="missing"))
         cmds = [c for c in self.commands.values() if c.batch_id == batch_id]
         counts = {s: sum(1 for c in cmds if c.status is s) for s in ProfileReadCommandStatus}
-        terminal = compute_batch_terminal_status(
-            total_devices=batch.total_devices,
-            succeeded_count=counts[ProfileReadCommandStatus.SUCCESS],
-            partial_count=counts[ProfileReadCommandStatus.PARTIAL_SUCCESS],
-            no_data_count=counts[ProfileReadCommandStatus.NO_DATA],
-            failed_count=counts[ProfileReadCommandStatus.FAILED],
-            expired_count=counts[ProfileReadCommandStatus.EXPIRED],
+        awaiting = counts[ProfileReadCommandStatus.AWAITING_HES_DATA]
+        in_flight = (
+            counts[ProfileReadCommandStatus.PENDING]
+            + counts[ProfileReadCommandStatus.DISPATCHING]
+            + counts[ProfileReadCommandStatus.RETRY_SCHEDULED]
         )
+        if awaiting > 0 or in_flight > 0:
+            next_status = (
+                ProfileReadBatchStatus.AWAITING_HES_DATA
+                if awaiting > 0
+                else ProfileReadBatchStatus.PROCESSING
+            )
+            completed_at: datetime | None = None
+        else:
+            next_status = compute_batch_terminal_status(
+                total_devices=batch.total_devices,
+                succeeded_count=counts[ProfileReadCommandStatus.SUCCESS],
+                partial_count=counts[ProfileReadCommandStatus.PARTIAL_SUCCESS],
+                no_data_count=counts[ProfileReadCommandStatus.NO_DATA],
+                failed_count=counts[ProfileReadCommandStatus.FAILED],
+                expired_count=counts[ProfileReadCommandStatus.EXPIRED],
+            )
+            completed_at = now_utc
         updated = replace(
             batch,
-            status=terminal,
+            status=next_status,
             succeeded_count=counts[ProfileReadCommandStatus.SUCCESS],
             partial_count=counts[ProfileReadCommandStatus.PARTIAL_SUCCESS],
             no_data_count=counts[ProfileReadCommandStatus.NO_DATA],
             failed_count=counts[ProfileReadCommandStatus.FAILED],
             expired_count=counts[ProfileReadCommandStatus.EXPIRED],
-            completed_at_utc=now_utc,
+            completed_at_utc=completed_at,
         )
         self.batches[batch_id] = updated
         return Result.ok(updated)

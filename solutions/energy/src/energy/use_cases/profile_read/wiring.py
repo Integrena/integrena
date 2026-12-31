@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 from types import MappingProxyType
 
 from connectors.apps.zonos.entities.profiles import (
     ZonosProfileReadRequest,
+    ZonosProfileReadResponseKind,
     fetch_hesdb_profile,
     fetch_meter_profile,
 )
@@ -17,13 +18,19 @@ from energy.data.repositories import (
     DatabaseProviderObisCatalogRepository,
     DatabaseProviderProfileReadRepository,
 )
-from energy.domain.models import ProfileCommandDestination
+from energy.domain.models import CanonicalProfileCapture, ProfileCommandDestination
 from energy.mappers.zonos.profile_mapper import map_zonos_profile_envelopes
 from energy.use_cases.profile_read.activities import ProfileReadActivities
-from energy.use_cases.profile_read.ports import HesProfileReaderPort, HesProfileReadResult
+from energy.use_cases.profile_read.ports import (
+    HesProfileCallbackMapperPort,
+    HesProfileReaderPort,
+    HesProfileReadOutcomeKind,
+    HesProfileReadResult,
+)
+from energy.use_cases.profile_read.response_activities import ProfileReadCallbackActivities
 from http_client import HttpClientPort
 from runtime.worker import RuntimeContext
-from seedwork import DomainError, Result
+from seedwork import DomainError, JsonDict, Result
 
 ZONOS_VENDOR_KEY = "zonos"
 
@@ -73,6 +80,15 @@ class ZonosProfileReaderAdapter(HesProfileReaderPort):
         if wire_res.is_err:
             return Result.fail(wire_res.unwrap_err())
         response = wire_res.unwrap()
+        if response.response_kind is ZonosProfileReadResponseKind.ASYNC_ACCEPTED:
+            return Result.ok(
+                HesProfileReadResult(
+                    raw_bytes=response.raw_bytes,
+                    captures=(),
+                    outcome_kind=HesProfileReadOutcomeKind.ASYNC_ACCEPTED,
+                    hes_job_id=response.hes_job_id,
+                )
+            )
         mapped_res = map_zonos_profile_envelopes(
             response.envelopes,
             start_utc=start_utc,
@@ -86,31 +102,73 @@ class ZonosProfileReaderAdapter(HesProfileReaderPort):
             HesProfileReadResult(
                 raw_bytes=response.raw_bytes,
                 captures=mapped_res.unwrap(),
+                outcome_kind=HesProfileReadOutcomeKind.SYNC_DATA,
             )
         )
 
 
+class ZonosProfileCallbackMapper(HesProfileCallbackMapperPort):
+    """OCP async callback mapper translating ZONOS webhook envelopes to canonical captures."""
+
+    @property
+    def vendor_key(self) -> str:
+        return ZONOS_VENDOR_KEY
+
+    def map_callback_envelopes(
+        self,
+        envelopes: Sequence[JsonDict],
+        *,
+        start_utc: datetime | None,
+        end_utc: datetime | None,
+        sentinel_canonical_codes: frozenset[str],
+        include_vendor_diagnostic_registers: bool,
+    ) -> Result[tuple[CanonicalProfileCapture, ...], DomainError]:
+        return map_zonos_profile_envelopes(
+            envelopes,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            sentinel_canonical_codes=sentinel_canonical_codes,
+            include_vendor_diagnostic_registers=include_vendor_diagnostic_registers,
+        )
+
+
 def build_activities(context: RuntimeContext) -> tuple[object, ...]:
-    """Assemble ProfileReadActivities with OCP vendor HesProfileReaderPort registry."""
+    """Assemble ProfileReadActivities + ProfileReadCallbackActivities with OCP registries."""
     db = context.db_provider
+    profile_repo = DatabaseProviderProfileReadRepository(db)
+    asset_repo = DatabaseProviderMeterAssetRepository(db)
+    obis_repo = DatabaseProviderObisCatalogRepository(db)
     readers: Mapping[str, HesProfileReaderPort] = MappingProxyType(
         {
             ZONOS_VENDOR_KEY: ZonosProfileReaderAdapter(http_client=context.http_client),
         }
     )
+    callback_mappers: Mapping[str, HesProfileCallbackMapperPort] = MappingProxyType(
+        {
+            ZONOS_VENDOR_KEY: ZonosProfileCallbackMapper(),
+        }
+    )
     return (
         ProfileReadActivities(
             ctx=context,
-            profile_repo=DatabaseProviderProfileReadRepository(db),
-            meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
+            profile_repo=profile_repo,
+            meter_asset_repo=asset_repo,
             meter_hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
-            obis_catalog_repo=DatabaseProviderObisCatalogRepository(db),
+            obis_catalog_repo=obis_repo,
             readers=readers,
+        ),
+        ProfileReadCallbackActivities(
+            ctx=context,
+            profile_repo=profile_repo,
+            meter_asset_repo=asset_repo,
+            obis_catalog_repo=obis_repo,
+            callback_mappers=callback_mappers,
         ),
     )
 
 
 __all__ = [
+    "ZonosProfileCallbackMapper",
     "ZonosProfileReaderAdapter",
     "build_activities",
 ]

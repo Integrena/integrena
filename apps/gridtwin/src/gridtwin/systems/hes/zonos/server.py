@@ -27,6 +27,10 @@ from gridtwin.systems.common.http_parsing import (
     validate_bronze_prefix,
     validate_safe_key_segment,
 )
+from gridtwin.systems.hes.zonos._async_callback import (
+    ZonosAsyncCallbackScheduler,
+    ZonosAsyncProfileConfig,
+)
 from gridtwin.systems.hes.zonos.generator import (
     ZonosBillingProfileSpec,
     generate_zonos_profile_bytes,
@@ -79,6 +83,10 @@ class ZonosSimulatorState:
     )
     profile_read_requests: BoundedRingBuffer[ZonosProfileReadRecord] = field(
         default_factory=BoundedRingBuffer
+    )
+    async_profile_config: ZonosAsyncProfileConfig = field(default_factory=ZonosAsyncProfileConfig)
+    async_scheduler: ZonosAsyncCallbackScheduler = field(
+        default_factory=ZonosAsyncCallbackScheduler
     )
 
     @property

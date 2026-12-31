@@ -82,6 +82,8 @@ async def dispatch_command_route(
             "event_name": event_name or route.event_pattern,
             "bronze_uri": saved_raw.bronze_uri,
         }
+        if endpoint.bound_connection_id is not None:
+            claim_check_payload["connection_id"] = endpoint.bound_connection_id
         extracted_policy_key = extract_dotted_value(parsed_dict, "policy_key")
         if extracted_policy_key:
             claim_check_payload["policy_key"] = extracted_policy_key

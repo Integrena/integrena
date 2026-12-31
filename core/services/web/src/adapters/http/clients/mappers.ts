@@ -8,6 +8,7 @@ import type {
   LineageBatchSummary,
   LineageDeliverySummary,
   LineageTraceItem,
+  WorkflowLinkNode,
 } from '../../../domain';
 import { parseAndMapResult } from '../parse-wire';
 import {
@@ -15,6 +16,7 @@ import {
   DataEntityRecordsWireSchema,
   type LineageBatchSummaryWireSchema,
   type LineageTraceItemWireSchema,
+  type WorkflowLinkNodeWireSchema,
 } from '../schemas';
 
 export function mapVoidResult(raw: Result<unknown, ApiProblem>): Result<void, ApiProblem> {
@@ -171,6 +173,35 @@ export function mapLineageTrace(
     primaryLayer: t.primary_layer,
     replayCount: t.replay_count,
     createdAt: t.created_at,
+  };
+}
+
+export function mapWorkflowLinkNode(
+  item: ReturnType<typeof WorkflowLinkNodeWireSchema.parse>,
+): WorkflowLinkNode {
+  return {
+    id: item.id,
+    moduleName: item.module_name,
+    rootWorkflowId: item.root_workflow_id,
+    parentWorkflowId: item.parent_workflow_id,
+    parentWorkflowType: item.parent_workflow_type,
+    childWorkflowId: item.child_workflow_id ?? null,
+    childWorkflowType: item.child_workflow_type ?? null,
+    linkKind: item.link_kind,
+    status: item.status,
+    correlationKey: item.correlation_key,
+    secondaryKey: item.secondary_key ?? null,
+    itemLabel: item.item_label ?? null,
+    waitingOnLabel: item.waiting_on_label ?? null,
+    rootTraceId: item.root_trace_id ?? null,
+    childTraceId: item.child_trace_id ?? null,
+    connectionId: item.connection_id ?? null,
+    vendor: item.vendor ?? null,
+    expiresAtUtc: item.expires_at_utc ?? null,
+    linkedAtUtc: item.linked_at_utc ?? null,
+    completedAtUtc: item.completed_at_utc ?? null,
+    createdAtUtc: item.created_at_utc,
+    updatedAtUtc: item.updated_at_utc,
   };
 }
 

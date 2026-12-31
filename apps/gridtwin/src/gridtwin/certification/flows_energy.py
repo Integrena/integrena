@@ -179,7 +179,7 @@ async def check_flow5_bulk_ami_and_storm_bulkhead(cell: LiveCellClient) -> SlaCh
     return SlaCheckResult(
         check_id="FLOW-05",
         name="Flow #5 Bulk AMI Pipeline & Storm Bulkhead (<2 GB RSS)",
-        category=FlowCategory.BULK_AMI,
+        category=FlowCategory.BULK,
         passed=passed,
         actual_ms=elapsed_ms,
         sla_ms=30_000.0,

@@ -65,6 +65,7 @@ from energy.data.tables import (
     WorkOrderRecord,
 )
 from energy.domain.models import (
+    ENERGY_MODULE_NAME,
     BatchStatus,
     CommodityType,
     ConsumerLifecycleStatus,
@@ -96,6 +97,10 @@ from energy.domain.vee.schemas.arrow_schemas import (
     QUARANTINE_READINGS_SCHEMA,
     SILVER_READINGS_SCHEMA,
 )
+from energy.use_cases.profile_read.contracts import (
+    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
+    ProfileReadExpirySweepInput,
+)
 from gridtwin.world import (
     DEFAULT_LOCAL_SIMULATOR_SCALE,
     DEFAULT_LOCAL_SIMULATOR_SEED,
@@ -109,10 +114,17 @@ from notification.models import (
     NotificationRouteRecord,
 )
 from policies import PolicyRecord
+from security import scrub_string_value
 from storage import CompressionCodec
 from storage.adapters import ObstoreObjectStorage
 from storage.codecs import StorageCodec
 from strace.models import TraceEventRecord
+from temporal import (
+    TemporalConnectionConfig,
+    TemporalScheduleManager,
+    WorkflowTaskQueue,
+    connect_temporal_client,
+)
 from webhooks import (
     PayloadSemantic,
     VerificationStrategy,
@@ -1999,6 +2011,52 @@ async def _seed_default_platform_config(session: AsyncSession) -> None:
     )
 
 
+_PROFILE_EXPIRY_SWEEP_SCHEDULE_ID = "sys:energy:profile-read-expiry-sweep"
+_PROFILE_EXPIRY_SWEEP_WORKFLOW_PREFIX = "sys-profile-expiry-sweep"
+_PROFILE_EXPIRY_SWEEP_INTERVAL = "1m"
+
+
+async def _ensure_system_temporal_schedules(settings: RuntimeSettings) -> None:
+    """Idempotently register required system Temporal schedules (best-effort if offline)."""
+    if ENERGY_MODULE_NAME not in settings.enabled_modules:
+        return
+    try:
+        client = await asyncio.wait_for(
+            connect_temporal_client(
+                TemporalConnectionConfig(
+                    target_host=settings.temporal_address,
+                    namespace=settings.temporal_namespace,
+                )
+            ),
+            timeout=5.0,
+        )
+    except (OSError, TimeoutError, RuntimeError) as exc:
+        logger.error(
+            "local_cell_system_schedule_temporal_unreachable",
+            target_host=settings.temporal_address,
+            error=scrub_string_value(str(exc)),
+        )
+        return
+    manager = TemporalScheduleManager()
+    res = await manager.upsert_schedule(
+        client,
+        schedule_id=_PROFILE_EXPIRY_SWEEP_SCHEDULE_ID,
+        workflow_name=WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
+        workflow_id_prefix=_PROFILE_EXPIRY_SWEEP_WORKFLOW_PREFIX,
+        workflow_arg=ProfileReadExpirySweepInput(),
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
+        schedule_interval=_PROFILE_EXPIRY_SWEEP_INTERVAL,
+    )
+    if res.is_err:
+        err = res.unwrap_err()
+        logger.error(
+            "local_cell_system_schedule_upsert_failed",
+            schedule_id=_PROFILE_EXPIRY_SWEEP_SCHEDULE_ID,
+            error_code=err.code,
+            message=scrub_string_value(err.message),
+        )
+
+
 async def bootstrap_local_cell_config(settings: RuntimeSettings) -> Path:
     """Initialize Day-0 local cell config: mTLS certs, webhook secrets, empty S3 bucket & default alert rules."""
     mtls_dir = settings.mtls_dir or (settings.secrets_dir / "mtls")
@@ -2020,6 +2078,8 @@ async def bootstrap_local_cell_config(settings: RuntimeSettings) -> Path:
             await session.commit()
     finally:
         await db_provider.close()
+
+    await _ensure_system_temporal_schedules(settings)
 
     logger.info(
         "local_cell_config_bootstrapped",

@@ -14,6 +14,7 @@ import {
 import { LineageMeterAndOrdersSection } from './lineage/LineageMeterAndOrdersSection';
 import { LineageDiagnosisBanner, LineageSearchControls } from './lineage/LineageSearchHeader';
 import { LineageTraceSections } from './lineage/LineageTraceSections';
+import { LineageWorkflowLinksSection } from './lineage/LineageWorkflowLinksSection';
 import { buildLineageBatchColumns, buildLineageDeliveryColumns } from './lineage/lineage-columns';
 import { buildReplayTreeNodes, buildTraceTimelineItems } from './lineage/lineage-view-helpers';
 
@@ -157,6 +158,11 @@ export function LineageSearchPage({
             primaryTraceId={primaryTraceId}
             onOpenJob={onOpenJob}
             onReplaySeed={setReplaySeed}
+            onNavigate={onNavigate}
+          />
+
+          <LineageWorkflowLinksSection
+            links={result.workflowLinks ?? []}
             onNavigate={onNavigate}
           />
 

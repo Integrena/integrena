@@ -15,6 +15,7 @@ import {
   ReplayStage,
   type ReplayStageValue,
   ReplayStatus,
+  WorkflowLinkStatus,
 } from '../../domain';
 
 const STATUS_TONE_MAP: Readonly<Record<string, StatusToneValue>> = {
@@ -92,6 +93,8 @@ const STATUS_TONE_MAP: Readonly<Record<string, StatusToneValue>> = {
   CANCELED: StatusTone.WARNING,
   CANCELLED: StatusTone.WARNING,
   WAITING_WINDOW: StatusTone.WARNING,
+  [WorkflowLinkStatus.WAITING]: StatusTone.WARNING,
+  [WorkflowLinkStatus.LATE_SUPPRESSED]: StatusTone.NEUTRAL,
   DISPATCHED_ASYNC: StatusTone.REPLAY,
   BLOCKED: StatusTone.WARNING,
   SKIPPED: StatusTone.NEUTRAL,

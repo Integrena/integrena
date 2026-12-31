@@ -51,7 +51,7 @@ describe('Pipeline Stage & Formatting Regressions', () => {
       />,
     );
 
-    const inboundTab = screen.getByRole('tab', { name: /Inbound \(failed\)/i });
+    const inboundTab = screen.getByRole('tab', { name: /Inbound.*step 1, failed/i });
     expect(inboundTab).toBeInTheDocument();
   });
 
@@ -111,7 +111,7 @@ describe('Pipeline Stage & Formatting Regressions', () => {
     );
 
     const user = userEvent.setup();
-    const inboundTab = screen.getByRole('tab', { name: /1\. Inbound/i });
+    const inboundTab = screen.getByRole('tab', { name: /Inbound.*step 1/i });
     inboundTab.focus();
     await user.keyboard('{ArrowRight}');
     expect(onSelectStep).toHaveBeenCalledWith('workflow');

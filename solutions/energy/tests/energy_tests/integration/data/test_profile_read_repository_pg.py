@@ -226,3 +226,66 @@ async def test_profile_read_commands_explorer_lists_rows_pg(db_session: AsyncSes
     )
     assert page.total_count == 1
     assert page.items[0]["tracking_id"] == "TRK-REQ-PG-EXP-UI-0"
+
+
+@pytest.mark.asyncio
+async def test_profile_read_repo_holds_awaiting_hes_data_until_callback_finalizes_pg(
+    db_session: AsyncSession,
+) -> None:
+    repo = SqlAlchemyProfileReadRepository(db_session)
+    batch, cmds = _build_batch(
+        request_id="REQ-PG-ASYNC",
+        expiry_at_utc=_T0 + timedelta(seconds=5),
+        device_count=1,
+    )
+    _ = (await repo.create_batch_idempotent(batch=batch, commands=cmds)).unwrap()
+
+    _ = (
+        await repo.mark_command_awaiting_hes_data(
+            command_id=cmds[0].id,
+            attempts_used=1,
+            hes_vendor="zonos",
+            hes_connection_id=None,
+            hes_job_id="hes-job-pg-42",
+            bronze_uri="s3://bronze/ack.json",
+            now_utc=_T0 + timedelta(seconds=2),
+        )
+    ).unwrap()
+
+    found = await repo.get_command_by_hes_job_id(hes_vendor="zonos", hes_job_id="hes-job-pg-42")
+    assert found is not None
+    assert found.id == cmds[0].id
+    assert found.status is ProfileReadCommandStatus.AWAITING_HES_DATA
+
+    assert not await repo.list_overdue_awaiting_commands(now_utc=_T0 + timedelta(seconds=3))
+    overdue = await repo.list_overdue_awaiting_commands(now_utc=_T0 + timedelta(seconds=6))
+    assert [c.id for c in overdue] == [cmds[0].id]
+
+    held = (
+        await repo.finalize_batch(batch_id=batch.id, now_utc=_T0 + timedelta(seconds=3))
+    ).unwrap()
+    assert held.status is ProfileReadBatchStatus.AWAITING_HES_DATA
+    assert held.completed_at_utc is None
+
+    _ = (
+        await repo.mark_command_terminal(
+            command_id=cmds[0].id,
+            status=ProfileReadCommandStatus.SUCCESS,
+            attempts_used=1,
+            records_published=3,
+            delivery_ledger_id=None,
+            status_delivery_ledger_id=None,
+            bronze_uri="s3://bronze/callback.json",
+            hes_vendor="zonos",
+            hes_connection_id=None,
+            error_code=None,
+            error_message=None,
+            now_utc=_T0 + timedelta(seconds=10),
+        )
+    ).unwrap()
+    completed = (
+        await repo.finalize_batch(batch_id=batch.id, now_utc=_T0 + timedelta(seconds=11))
+    ).unwrap()
+    assert completed.status is ProfileReadBatchStatus.COMPLETED
+    assert completed.succeeded_count == 1
+    assert completed.completed_at_utc is not None

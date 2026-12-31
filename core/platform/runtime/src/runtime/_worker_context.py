@@ -22,7 +22,7 @@ from connections import (
     resolve_connection_auth,
 )
 from connectors.contracts import ConnectorClientRegistryPort
-from correlation import CorrelationRepositoryPort
+from correlation import CorrelationRepositoryPort, WorkflowLinkRepositoryPort
 from database import SessionProviderPort
 from delivery_ledger import (
     DeliveryExecutorPort,
@@ -61,6 +61,7 @@ class RuntimeContext:
     connectors: ConnectorClientRegistryPort | None = None
     connector_manifest_path: Path | None = None
     correlation_repo: CorrelationRepositoryPort | None = None
+    workflow_link_repo: WorkflowLinkRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
     trace_repo: TraceRepositoryPort | None = None
     trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None

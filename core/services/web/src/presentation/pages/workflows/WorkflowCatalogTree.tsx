@@ -1,0 +1,190 @@
+import {
+  DATA_TABLE_GRID_CLASS,
+  DATA_TABLE_GRID_WRAPPER_CLASS,
+  StatusBadge,
+} from '@integrena/ui';
+import { ChevronDown, ChevronRight, Clock, Folder, FolderOpen } from 'lucide-react';
+import React, { Fragment, useState } from 'react';
+import type { WorkflowCatalogItem } from '../../../domain';
+import { getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
+import {
+  type WorkflowCatalogDirectoryNode,
+  type WorkflowCatalogTreeNode,
+  workflowCatalogItemKey,
+} from './workflow-catalog-tree';
+import { WorkflowCatalogFileRow } from './WorkflowCatalogTreeRow';
+
+export interface WorkflowCatalogTreeProps {
+  readonly nodes: readonly WorkflowCatalogTreeNode[];
+  readonly forceExpandAll: boolean;
+  readonly onSelectWorkflow: (item: WorkflowCatalogItem) => void;
+}
+
+function WorkflowDirectoryRows({
+  node,
+  expanded,
+  onToggle,
+  onSelectWorkflow,
+}: {
+  readonly node: WorkflowCatalogDirectoryNode;
+  readonly expanded: boolean;
+  readonly onToggle: () => void;
+  readonly onSelectWorkflow: (item: WorkflowCatalogItem) => void;
+}): React.JSX.Element {
+  return (
+    <Fragment>
+      <tr
+        onClick={onToggle}
+        className="group cursor-pointer bg-muted/20 transition-colors hover:bg-muted/40"
+      >
+        <td className="px-4 py-3 align-middle">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggle();
+            }}
+            aria-expanded={expanded}
+            className="flex w-full min-w-0 cursor-pointer items-center gap-2 text-left focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {expanded ? (
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+            ) : (
+              <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 text-muted-foreground" />
+            )}
+            {expanded ? (
+              <FolderOpen aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-ink" />
+            ) : (
+              <Folder aria-hidden="true" className="h-4 w-4 shrink-0 text-brand-ink" />
+            )}
+            <span className="truncate text-sm font-semibold text-foreground">{node.label}</span>
+            <span className="inline-flex shrink-0 items-center rounded border border-border bg-background px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+              {`${node.children.length} connected`}
+            </span>
+            {node.totalWaitingCount > 0 ? (
+              <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-bg px-2 py-0.5 text-[0.6875rem] font-medium text-status-warning-fg">
+                <Clock aria-hidden="true" className="h-3 w-3" />
+                <span>{`${node.totalWaitingCount} waiting`}</span>
+              </span>
+            ) : null}
+          </button>
+        </td>
+
+        <td className="px-4 py-3 align-middle">
+          <div className="flex flex-wrap items-center gap-1">
+            {node.tags.map((tag) => (
+              <span
+                key={tag}
+                className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        </td>
+
+        <td className="px-4 py-3 align-middle">
+          {node.latestRunStatus ? (
+            <StatusBadge
+              label={node.latestRunStatus}
+              tone={mapOpsStatusTone(node.latestRunStatus)}
+            />
+          ) : (
+            <span className="text-xs text-muted-foreground">No runs yet</span>
+          )}
+        </td>
+
+        <td className="py-3 pl-4 pr-3 text-right align-middle whitespace-nowrap">
+          <span className="inline-flex h-8 items-center justify-end gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
+            {expanded ? 'Collapse' : 'Expand'}
+          </span>
+        </td>
+      </tr>
+
+      {expanded
+        ? node.children.map((child) => (
+            <WorkflowCatalogFileRow
+              key={workflowCatalogItemKey(child)}
+              item={child}
+              indented
+              onSelectWorkflow={onSelectWorkflow}
+            />
+          ))
+        : null}
+    </Fragment>
+  );
+}
+
+export function WorkflowCatalogTree({
+  nodes,
+  forceExpandAll,
+  onSelectWorkflow,
+}: WorkflowCatalogTreeProps): React.JSX.Element {
+  const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+
+  const toggleGroup = (groupKey: string): void => {
+    setExpandedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(groupKey)) {
+        next.delete(groupKey);
+      } else {
+        next.add(groupKey);
+      }
+      return next;
+    });
+  };
+
+  return (
+    <div className={DATA_TABLE_GRID_WRAPPER_CLASS}>
+      <div className="scrollbar-thin max-w-full overflow-x-auto">
+        <table
+          aria-label="Deployed workflows"
+          className={`w-full min-w-[780px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
+        >
+          <colgroup>
+            <col />
+            <col className="w-[26%]" />
+            <col className="w-[210px]" />
+            <col className="w-[108px]" />
+          </colgroup>
+          <thead>
+            <tr className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85">
+              <th scope="col" className="px-4 py-2.5 text-left align-middle">
+                Workflow
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-left align-middle">
+                Tags &amp; Trigger
+              </th>
+              <th scope="col" className="px-4 py-2.5 text-left align-middle">
+                Latest Run
+              </th>
+              <th scope="col" className="py-2.5 pl-4 pr-5 text-right align-middle">
+                <span className="sr-only">Action</span>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {nodes.map((node) =>
+              node.kind === 'directory' ? (
+                <WorkflowDirectoryRows
+                  key={node.id}
+                  node={node}
+                  expanded={forceExpandAll || expandedGroups.has(node.groupKey)}
+                  onToggle={() => toggleGroup(node.groupKey)}
+                  onSelectWorkflow={onSelectWorkflow}
+                />
+              ) : (
+                <WorkflowCatalogFileRow
+                  key={node.id}
+                  item={node.item}
+                  indented={false}
+                  onSelectWorkflow={onSelectWorkflow}
+                />
+              ),
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

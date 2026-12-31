@@ -69,6 +69,8 @@ import type {
   WorkflowExecutionDetail,
   WorkflowExecutionPage,
   WorkflowExecutionStatusValue,
+  WorkflowLinkStatusValue,
+  WorkflowRunLinkTree,
   WorkflowSchedulePage,
 } from '../domain';
 
@@ -288,6 +290,10 @@ export interface OpsCockpitRepositoryPort {
     runId?: string,
     signal?: AbortSignal,
   ): Promise<Result<WorkflowExecutionDetail, ApiProblem>>;
+  getWorkflowLinks(
+    params: GetWorkflowLinksParams,
+    signal?: AbortSignal,
+  ): Promise<Result<WorkflowRunLinkTree, ApiProblem>>;
   cancelWorkflow(
     workflowId: string,
     reason: string,
@@ -420,6 +426,13 @@ export interface ListWorkflowsParams {
   readonly workflowIdPrefix?: string;
   readonly pageSize?: number;
   readonly nextPageToken?: string;
+}
+
+export interface GetWorkflowLinksParams {
+  readonly workflowId: string;
+  readonly status?: WorkflowLinkStatusValue;
+  readonly limit?: number;
+  readonly cursor?: string | null;
 }
 
 export interface ListSchedulesParams {

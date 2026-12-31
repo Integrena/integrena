@@ -23,8 +23,10 @@ from energy.domain.models import (
 from energy.use_cases.profile_read.activities import ProfileReadActivities
 from energy.use_cases.profile_read.contracts import (
     ACTIVITY_EXECUTE_PROFILE_CHUNK,
+    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE,
     PROFILE_READ_WORKFLOW_BY_USE_CASE,
     UNBOUND_VENDOR_BUCKET,
+    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
     ExecuteProfileChunkInput,
     FinalizeProfileBatchInput,
     LoadDueProfileChunkInput,
@@ -127,14 +129,20 @@ def _seed_batch(repo: InMemoryProfileReadRepo) -> tuple[ProfileReadBatch, tuple[
 @pytest.mark.unit
 def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
     assert PROFILE_READ_SLICE.name == "profile_read"
-    assert len(PROFILE_READ_SLICE.workflows) == 8
-    assert len(PROFILE_READ_SLICE.workflow_classes) == 8
-    assert {w.workflow_type for w in PROFILE_READ_SLICE.workflows} == set(
-        PROFILE_READ_WORKFLOW_BY_USE_CASE.values()
+    assert len(PROFILE_READ_SLICE.workflows) == 17
+    assert len(PROFILE_READ_SLICE.workflow_classes) == 17
+    expected_types = (
+        set(PROFILE_READ_WORKFLOW_BY_USE_CASE.values())
+        | set(PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values())
+        | {WORKFLOW_PROFILE_READ_EXPIRY_SWEEP}
     )
-    for wf in PROFILE_READ_SLICE.workflows:
+    assert {w.workflow_type for w in PROFILE_READ_SLICE.workflows} == expected_types
+    operational = [w for w in PROFILE_READ_SLICE.workflows if not w.is_system]
+    system = [w for w in PROFILE_READ_SLICE.workflows if w.is_system]
+    assert len(operational) == 16
+    assert [w.workflow_type for w in system] == [WORKFLOW_PROFILE_READ_EXPIRY_SWEEP]
+    for wf in operational:
         assert wf.contains_pii is False
-        assert wf.is_system is False
         assert wf.entity_keys == ("profile_read_batches", "profile_read_commands")
         filter_pairs = {(f.entity_key, f.param) for f in wf.entity_filters}
         assert filter_pairs == {
@@ -143,6 +151,8 @@ def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
             ("profile_read_commands", "profile_name"),
             ("profile_read_commands", "command_to"),
         }
+    grouped = [w for w in operational if w.flow_group_key is not None]
+    assert len(grouped) == 16
     assert tuple(spec.canonical_entity_type for spec in PROFILE_READ_SLICE.entity_table_specs) == (
         EnergyEntity.PROFILE_READ_BATCH.value,
         EnergyEntity.PROFILE_READ_COMMAND.value,

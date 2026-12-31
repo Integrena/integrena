@@ -16,7 +16,10 @@ from connections import (
 )
 from connectors import build_builtin_manifest_registry
 from connectors.runtime import ConnectorClientRegistry
-from correlation import DatabaseProviderCorrelationRepository
+from correlation import (
+    DatabaseProviderCorrelationRepository,
+    DatabaseProviderWorkflowLinkRepository,
+)
 from database import DatabaseProvider, SessionProviderPort
 from delivery_ledger import (
     DatabaseProviderDeliveryLedgerRepository,
@@ -62,8 +65,8 @@ from worker.config_validation import (
 )
 from worker.container import (
     WorkerDependencies,
-    _close_resources_safely,
     assemble_module_bundles,
+    close_partial_startup_resources,
     merge_notification_link_templates,
 )
 from worker.declarative_wiring import (
@@ -181,6 +184,7 @@ async def build_worker_dependencies(
         delivery_ledger_repo = DatabaseProviderDeliveryLedgerRepository(db_provider)
         connection_repo = DatabaseProviderConnectionRepository(db_provider)
         correlation_repo = DatabaseProviderCorrelationRepository(db_provider)
+        workflow_link_repo = DatabaseProviderWorkflowLinkRepository(db_provider)
         policy_repo = DatabaseProviderPolicyRepository(db_provider)
         sync_run_repo = DatabaseProviderSyncRunRepository(db_provider)
         raw_event_repo = DatabaseProviderRawEventRepository(db_provider)
@@ -254,6 +258,7 @@ async def build_worker_dependencies(
             connectors=connector_registry,
             connector_manifest_path=manifest_path,
             correlation_repo=correlation_repo,
+            workflow_link_repo=workflow_link_repo,
             policy_repo=policy_repo,
             trace_repo=trace_repo,
             trace_record_link_repo=trace_record_link_repo,
@@ -279,19 +284,14 @@ async def build_worker_dependencies(
             db_provider=db_provider, secret_provider=secret_provider, ssrf_policy=ssrf_policy
         )
     except BaseException:
-        teardown: list[tuple[str, Callable[[], Awaitable[None]]]] = []
-        if notification_http_client is not None:
-            teardown.append(("notification_http_client", notification_http_client.aclose))
-        for built_bundle in reversed(module_bundles):
-            teardown.append((f"module:{built_bundle.module_name}", built_bundle.aclose))
-        if command_message_publisher is not None:
-            teardown.append(("command_message_publisher", command_message_publisher.aclose))
-        if oauth2_token_manager is not None:
-            teardown.append(("oauth2_token_manager", oauth2_token_manager.aclose))
-        if http_client is not None:
-            teardown.append(("http_client", http_client.aclose))
-        teardown.extend(db_closers)
-        await _close_resources_safely(teardown)
+        await close_partial_startup_resources(
+            notification_http_client=notification_http_client,
+            module_bundles=module_bundles,
+            command_message_publisher=command_message_publisher,
+            oauth2_token_manager=oauth2_token_manager,
+            http_client=http_client,
+            db_closers=db_closers,
+        )
         raise
 
     return WorkerDependencies(

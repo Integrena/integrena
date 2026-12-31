@@ -30,6 +30,7 @@ import {
   ReplaySheet,
 } from '../shared';
 import { WorkflowDetailHeaderActions } from './workflows/WorkflowDetailHeaderActions';
+import { WorkflowLinksTreePanel } from './workflows/WorkflowLinksTreePanel';
 import { WorkflowQuarantineTab } from './workflows/WorkflowQuarantineTab';
 import { WorkflowRecordsTab } from './workflows/WorkflowRecordsTab';
 import { WorkflowRunControlDialog } from './workflows/WorkflowRunControlDialog';
@@ -61,16 +62,11 @@ export function WorkflowDetailPage({
     readonly workflowId: string;
     readonly tab: 'pipeline' | 'records' | 'quarantine';
   }>({ workflowId: trimmedWorkflowId, tab: 'pipeline' });
-  const activeTab =
-    tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
-  const setActiveTab = (tab: 'pipeline' | 'records' | 'quarantine'): void => {
-    setTabSelection({ workflowId: trimmedWorkflowId, tab });
-  };
+  const activeTab = tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
   const [actionMode, setActionMode] = useState<'cancel' | 'terminate' | null>(null);
   const [replaySeed, setReplaySeed] = useState<ReplaySeed | null>(null);
 
   const detailQuery = useWorkflowDetail(trimmedWorkflowId);
-
   const detail = detailQuery.data;
   const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
   const linkedBatches = lineageQuery.data?.batches ?? [];
@@ -134,26 +130,28 @@ export function WorkflowDetailPage({
         }
       />
 
-      <ApiProblemBanner
-        problem={detailQuery.problem}
-        onRetry={() => void detailQuery.refetch()}
-      />
-
+      <ApiProblemBanner problem={detailQuery.problem} onRetry={() => void detailQuery.refetch()} />
       {!detailQuery.problem && lineageQuery.problem ? (
-        <ApiProblemBanner
-          problem={lineageQuery.problem}
-          onRetry={() => void lineageQuery.refetch()}
-        />
+        <ApiProblemBanner problem={lineageQuery.problem} onRetry={() => void lineageQuery.refetch()} />
       ) : null}
 
       {detail ? (
-        <WorkflowRunTraceBar
-          workflowType={detail.summary.workflowType}
-          workflowId={detail.summary.workflowId}
-          traceId={detail.traceId}
-          correlationId={detail.correlationId}
-          onNavigate={onNavigate}
-        />
+        <div className="space-y-4">
+          <WorkflowRunTraceBar
+            workflowType={detail.summary.workflowType}
+            workflowId={detail.summary.workflowId}
+            traceId={detail.traceId}
+            correlationId={detail.correlationId}
+            onNavigate={onNavigate}
+          />
+          <WorkflowLinksTreePanel
+            key={detail.summary.workflowId}
+            workflowId={detail.summary.workflowId}
+            currentDisplayName={detail.summary.displayName ?? detail.summary.workflowType}
+            currentStatus={detail.summary.status}
+            onNavigate={onNavigate}
+          />
+        </div>
       ) : null}
 
       {!trimmedWorkflowId ? (
@@ -172,9 +170,10 @@ export function WorkflowDetailPage({
           key={trimmedWorkflowId}
           value={activeTab}
           onValueChange={(val) =>
-            setActiveTab(
-              val === 'records' ? 'records' : val === 'quarantine' ? 'quarantine' : 'pipeline',
-            )
+            setTabSelection({
+              workflowId: trimmedWorkflowId,
+              tab: val === 'records' ? 'records' : val === 'quarantine' ? 'quarantine' : 'pipeline',
+            })
           }
           className="space-y-6"
         >
