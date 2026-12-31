@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from types import MappingProxyType
 
+from audit import DatabaseProviderRawEventRepository
 from energy.data.lakehouse import (
     IntervalReadingEntityReader,
     ParquetQuarantineQueryAdapter,
@@ -60,6 +61,11 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         if ctx.db_provider is not None
         else None
     )
+    raw_event_repo = (
+        DatabaseProviderRawEventRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
     quarantine_query = (
         ParquetQuarantineQueryAdapter(object_storage=ctx.object_storage)
         if ctx.object_storage is not None
@@ -106,6 +112,7 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         obis_catalog_repo=obis_catalog_repo,
         obis_catalog_provider=obis_catalog_provider,
         profile_read_repo=profile_read_repo,
+        raw_event_repo=raw_event_repo,
         policy_repo=ctx.policy_repo,
     )
     return ModuleReadModelProviders(

@@ -7,6 +7,7 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import datetime
 
 from connections.domain import ConnectionEntityConfig, ConnectionSpec
+from connections.ports import JsonBatchMessage
 from delivery_ledger.domain import (
     DeliveryExecutionRequest,
     DeliveryReceipt,
@@ -257,6 +258,19 @@ class RecordingMessagePublisher:
         _ = (correlation_id, event_type, connection)
         self.published.append((topic, key, payload_bytes, headers))
         return Result.ok(f"msg-{len(self.published)}")
+
+    async def publish_json_batch(
+        self,
+        *,
+        messages: Sequence[JsonBatchMessage],
+        connection: ConnectionSpec | None = None,
+    ) -> Result[tuple[str, ...], DomainError]:
+        _ = connection
+        ids: list[str] = []
+        for msg in messages:
+            self.published.append((msg.topic, msg.key, msg.payload_bytes, msg.headers))
+            ids.append(f"msg-{len(self.published)}")
+        return Result.ok(tuple(ids))
 
 
 class InMemorySftpTransfer:

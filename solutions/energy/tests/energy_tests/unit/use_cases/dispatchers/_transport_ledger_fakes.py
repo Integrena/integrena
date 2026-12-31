@@ -121,6 +121,22 @@ class InMemoryDeliveryLedgerRepo:
         self.by_id[entry.id] = entry
         return Result.ok(entry)
 
+    async def record_delivered_batch(
+        self, entries: Sequence[DeliveryLedgerEntry]
+    ) -> Result[Mapping[str, str], DomainError]:
+        ids: dict[str, str] = {}
+        for entry in entries:
+            self.by_key[entry.idempotency_key] = entry
+            self.by_id[entry.id] = entry
+            ids[entry.idempotency_key] = entry.id
+        return Result.ok(ids)
+
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class InMemoryGemRepo:
     def __init__(self, *, fail_upsert: bool = False) -> None:

@@ -68,6 +68,10 @@ export function mapRawEventLineage(r: {
   readonly payload_sha256: string;
   readonly payload_bytes: number;
   readonly bronze_uri: string | null;
+  readonly payload_hot_ref?: string | null;
+  readonly source_stream_ref?: string | null;
+  readonly remediation_hint?: string | null;
+  readonly payload_read_source?: string | null;
   readonly trace_id?: string | null;
   readonly correlation_id?: string | null;
   readonly http_status_code?: number | null;
@@ -85,6 +89,10 @@ export function mapRawEventLineage(r: {
     payloadSha256: r.payload_sha256,
     payloadBytes: r.payload_bytes,
     bronzeUri: r.bronze_uri,
+    payloadHotRef: r.payload_hot_ref ?? null,
+    sourceStreamRef: r.source_stream_ref ?? null,
+    remediationHint: r.remediation_hint ?? null,
+    payloadReadSource: r.payload_read_source ?? null,
     traceId: r.trace_id ?? null,
     correlationId: r.correlation_id ?? null,
     httpStatusCode: r.http_status_code ?? null,
@@ -114,6 +122,8 @@ export function mapLineageDelivery(d: {
   readonly payload_sha256?: string | null;
   readonly error_detail?: string | null;
   readonly outbound_payload_uri?: string | null;
+  readonly payload_hot_ref?: string | null;
+  readonly payload_read_source?: string | null;
   readonly request_payload_json?: Readonly<Record<string, unknown>> | null;
   readonly response_payload_json?: Readonly<Record<string, unknown>> | null;
   readonly created_at_utc?: string | null;
@@ -138,6 +148,8 @@ export function mapLineageDelivery(d: {
     payloadSha256: d.payload_sha256 ?? null,
     errorDetail: d.error_detail ?? null,
     outboundPayloadUri: d.outbound_payload_uri ?? null,
+    payloadHotRef: d.payload_hot_ref ?? null,
+    payloadReadSource: d.payload_read_source ?? null,
     requestPayloadJson: d.request_payload_json ?? null,
     responsePayloadJson: d.response_payload_json ?? null,
     createdAtUtc: d.created_at_utc ?? null,
@@ -185,8 +197,12 @@ export function mapWorkflowLinkNode(
     rootWorkflowId: item.root_workflow_id,
     parentWorkflowId: item.parent_workflow_id,
     parentWorkflowType: item.parent_workflow_type,
+    parentDisplayName: item.parent_display_name ?? null,
+    parentTriggerLabel: item.parent_trigger_label ?? null,
     childWorkflowId: item.child_workflow_id ?? null,
     childWorkflowType: item.child_workflow_type ?? null,
+    childDisplayName: item.child_display_name ?? null,
+    childTriggerLabel: item.child_trigger_label ?? null,
     linkKind: item.link_kind,
     status: item.status,
     correlationKey: item.correlation_key,

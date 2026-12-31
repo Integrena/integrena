@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from correlation.links_adapters import SqlAlchemyWorkflowLinkRepository
 from correlation.links_domain import (
     WorkflowLink,
+    WorkflowLinkBatchBindRequest,
     WorkflowLinkBindOutcome,
     WorkflowLinkStatus,
     WorkflowRunLinkTree,
@@ -104,6 +105,22 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
             ),
         )
 
+    async def bind_children_by_correlation_keys(
+        self,
+        *,
+        module_name: str,
+        requests: Sequence[WorkflowLinkBatchBindRequest],
+        now_utc: datetime | None = None,
+    ) -> Result[tuple[WorkflowLinkBindOutcome, ...], DomainError]:
+        return await self._run_tx(
+            WorkflowLinkErrorCode.BIND_FAILED,
+            lambda r: r.bind_children_by_correlation_keys(
+                module_name=module_name,
+                requests=requests,
+                now_utc=now_utc,
+            ),
+        )
+
     async def record_late_callback_link(
         self,
         *,
@@ -122,6 +139,50 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
                 child_trace_id=child_trace_id,
                 now_utc=now_utc,
             ),
+        )
+
+    async def record_late_callback_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        return await self._run_tx(
+            WorkflowLinkErrorCode.LATE_RECORD_FAILED,
+            lambda r: r.record_late_callback_links_batch(entries=entries, now_utc=now_utc),
+        )
+
+    async def record_replay_link(
+        self,
+        *,
+        parent_link: WorkflowLink,
+        child_workflow_id: str,
+        child_workflow_type: str,
+        child_trace_id: str | None = None,
+        status: WorkflowLinkStatus = WorkflowLinkStatus.COMPLETED,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLink, DomainError]:
+        return await self._run_tx(
+            WorkflowLinkErrorCode.WRITE_FAILED,
+            lambda r: r.record_replay_link(
+                parent_link=parent_link,
+                child_workflow_id=child_workflow_id,
+                child_workflow_type=child_workflow_type,
+                child_trace_id=child_trace_id,
+                status=status,
+                now_utc=now_utc,
+            ),
+        )
+
+    async def record_replay_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None, WorkflowLinkStatus]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        return await self._run_tx(
+            WorkflowLinkErrorCode.WRITE_FAILED,
+            lambda r: r.record_replay_links_batch(entries=entries, now_utc=now_utc),
         )
 
     async def mark_link_terminal(
@@ -144,12 +205,14 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
         self,
         *,
         child_statuses: Mapping[str, tuple[WorkflowLinkStatus, datetime | None]],
+        child_workflow_types: Mapping[str, str] | None = None,
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
         return await self._run_tx(
             WorkflowLinkErrorCode.RECONCILE_FAILED,
             lambda r: r.reconcile_terminal_children(
                 child_statuses=child_statuses,
+                child_workflow_types=child_workflow_types,
                 now_utc=now_utc,
             ),
         )

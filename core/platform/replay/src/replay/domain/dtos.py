@@ -37,6 +37,12 @@ class RawEventReplayRequest:
     correlation_id: str | None = None
     request_payload_json: JsonDict | None = None
     bronze_uri: str | None = None
+    bronze_byte_offset: int | None = None
+    bronze_byte_length: int | None = None
+    bronze_codec: str | None = None
+    bronze_frame_sha256: str | None = None
+    payload_hot_ref: str | None = None
+    source_stream_ref: str | None = None
     payload_override: JsonDict | None = None
     replay_id: str | None = None
     tenant_id: str | None = None

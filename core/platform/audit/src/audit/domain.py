@@ -178,7 +178,14 @@ class RawEventAudit:
     request_payload_json: JsonDict | None = None
     response_payload_json: JsonDict | None = None
     bronze_uri: str | None = None
+    bronze_byte_offset: int | None = None
+    bronze_byte_length: int | None = None
+    bronze_codec: str | None = None
+    bronze_frame_sha256: str | None = None
+    payload_hot_ref: str | None = None
+    source_stream_ref: str | None = None
     quarantine_reason_code: str | None = None
+    remediation_hint: str | None = None
     processed_at_utc: datetime | None = None
 
     @classmethod
@@ -197,6 +204,16 @@ class RawEventAudit:
         request_payload_json: JsonDict | None = None,
         response_payload_json: JsonDict | None = None,
         bronze_uri: str | None = None,
+        bronze_byte_offset: int | None = None,
+        bronze_byte_length: int | None = None,
+        bronze_codec: str | None = None,
+        bronze_frame_sha256: str | None = None,
+        payload_hot_ref: str | None = None,
+        source_stream_ref: str | None = None,
+        remediation_hint: str | None = None,
+        status: RawEventStatus = RawEventStatus.RECEIVED,
+        quarantine_reason_code: str | None = None,
+        processed_at_utc: datetime | None = None,
         event_id: str | None = None,
     ) -> Result[RawEventAudit, DomainError]:
         src = source_system.strip()
@@ -235,6 +252,51 @@ class RawEventAudit:
         cleaned_uri = bronze_uri.strip() if bronze_uri is not None else None
         if cleaned_uri == "":
             cleaned_uri = None
+        cleaned_hot_ref = payload_hot_ref.strip() if payload_hot_ref is not None else None
+        if cleaned_hot_ref == "":
+            cleaned_hot_ref = None
+        cleaned_stream_ref = source_stream_ref.strip() if source_stream_ref is not None else None
+        if cleaned_stream_ref == "":
+            cleaned_stream_ref = None
+        cleaned_codec = (
+            bronze_codec.strip().upper() if bronze_codec and bronze_codec.strip() else None
+        )
+        cleaned_frame_sha = (
+            bronze_frame_sha256.strip().lower()
+            if bronze_frame_sha256 and bronze_frame_sha256.strip()
+            else None
+        )
+        if cleaned_frame_sha is not None and not is_valid_sha256(cleaned_frame_sha):
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_BRONZE_FRAME_SHA256",
+                    message="bronze_frame_sha256 must be a valid 64-char hex SHA-256.",
+                )
+            )
+        if (bronze_byte_offset is None) != (bronze_byte_length is None):
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_BRONZE_BYTE_RANGE",
+                    message="bronze_byte_offset and bronze_byte_length must both be set or both omitted.",
+                )
+            )
+        if (
+            bronze_byte_offset is not None
+            and bronze_byte_length is not None
+            and (
+                cleaned_uri is None
+                or isinstance(bronze_byte_offset, bool)
+                or bronze_byte_offset < 0
+                or isinstance(bronze_byte_length, bool)
+                or bronze_byte_length <= 0
+            )
+        ):
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_BRONZE_BYTE_RANGE",
+                    message="Valid bronze_uri, offset >= 0, and length > 0 are required for byte-range refs.",
+                )
+            )
         if (
             payload_bytes > INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES
             and request_payload_json is not None
@@ -249,12 +311,12 @@ class RawEventAudit:
                     remediation_hint="Spill payloads >100 KiB to Object Storage and pass bronze_uri instead of request_payload_json.",
                 )
             )
-        if request_payload_json is None and cleaned_uri is None:
+        if request_payload_json is None and cleaned_uri is None and cleaned_hot_ref is None:
             return Result.fail(
                 ValidationError(
                     code="MISSING_RAW_PAYLOAD_REFERENCE",
-                    message="RawEventAudit requires either request_payload_json or bronze_uri.",
-                    remediation_hint="Store <=100 KiB payloads inline in JSONB or spill larger payloads to bronze_uri.",
+                    message="RawEventAudit requires request_payload_json, bronze_uri, or payload_hot_ref.",
+                    remediation_hint="Store <=100 KiB inline, pass bronze_uri, or set payload_hot_ref.",
                 )
             )
         cleaned_dedup = (
@@ -273,8 +335,16 @@ class RawEventAudit:
                 event_type=evt,
                 payload_sha256=digest,
                 payload_bytes=payload_bytes,
-                status=RawEventStatus.RECEIVED,
+                status=status,
                 received_at_utc=received_at_utc.astimezone(UTC),
+                quarantine_reason_code=(
+                    quarantine_reason_code.strip()
+                    if quarantine_reason_code and quarantine_reason_code.strip()
+                    else None
+                ),
+                processed_at_utc=(
+                    processed_at_utc.astimezone(UTC) if processed_at_utc is not None else None
+                ),
                 external_dedup_key=cleaned_dedup,
                 trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
@@ -288,6 +358,17 @@ class RawEventAudit:
                     dict(response_payload_json) if response_payload_json is not None else None
                 ),
                 bronze_uri=cleaned_uri,
+                bronze_byte_offset=bronze_byte_offset,
+                bronze_byte_length=bronze_byte_length,
+                bronze_codec=cleaned_codec,
+                bronze_frame_sha256=cleaned_frame_sha,
+                payload_hot_ref=cleaned_hot_ref,
+                source_stream_ref=cleaned_stream_ref,
+                remediation_hint=(
+                    remediation_hint.strip()
+                    if remediation_hint and remediation_hint.strip()
+                    else None
+                ),
             )
         )
 
@@ -362,6 +443,7 @@ class RawEventAudit:
         processed_at_utc: datetime,
         http_status_code: int | None = None,
         response_payload_json: JsonDict | None = None,
+        remediation_hint: str | None = None,
     ) -> Result[RawEventAudit, DomainError]:
         cleaned_reason = reason_code.strip()
         if not cleaned_reason:
@@ -384,6 +466,11 @@ class RawEventAudit:
                 self,
                 status=RawEventStatus.QUARANTINED,
                 quarantine_reason_code=cleaned_reason,
+                remediation_hint=(
+                    remediation_hint.strip()
+                    if remediation_hint and remediation_hint.strip()
+                    else self.remediation_hint
+                ),
                 processed_at_utc=processed_at_utc.astimezone(UTC),
                 http_status_code=(
                     http_status_code if http_status_code is not None else self.http_status_code

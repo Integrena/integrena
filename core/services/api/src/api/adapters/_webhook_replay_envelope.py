@@ -6,6 +6,7 @@ import hashlib
 import json
 from datetime import datetime
 
+from audit.stream_archive.ports import TieredPayloadReaderPort
 from connections import ConnectionRepositoryPort, SyncMode
 from pubsub import (
     KAFKA_PARENT_TRACE_ID_HEADER,
@@ -56,36 +57,62 @@ async def load_raw_event_payload(
     request: RawEventReplayRequest,
     *,
     object_storage: ObjectStoragePort | None,
+    tiered_payload_reader: TieredPayloadReaderPort | None = None,
 ) -> Result[tuple[bytes, JsonDict | None], DomainError]:
-    """Load inline JSON or S3 Bronze bytes and apply any operator payload_override."""
+    """Load inline JSON, tiered hot Kafka / cold .igb bytes, or S3 Bronze bytes + override."""
     if request.request_payload_json is not None:
         merged = merge_json_override(request.request_payload_json, request.payload_override)
         raw = json.dumps(merged, sort_keys=True, separators=(",", ":")).encode("utf-8")
         return Result.ok((raw, merged))
-    if not request.bronze_uri or not request.bronze_uri.strip():
+    has_cold = bool(request.bronze_uri and request.bronze_uri.strip())
+    has_hot = bool(request.payload_hot_ref and request.payload_hot_ref.strip())
+    if not has_cold and not has_hot:
         return Result.fail(
             NotFoundError(
                 code="RAW_EVENT_ARTIFACT_MISSING",
                 message=(
-                    f"RawEventAudit '{request.raw_event_id}' has neither inline JSON "
-                    "nor a bronze_uri artifact."
+                    f"RawEventAudit '{request.raw_event_id}' has neither inline JSON, "
+                    "payload_hot_ref, nor a bronze_uri artifact."
                 ),
-                remediation_hint="Verify object storage Bronze retention before replaying.",
+                remediation_hint="Verify Kafka audit buffer or Bronze retention before replaying.",
             )
         )
-    if object_storage is None:
-        return Result.fail(
-            TransientError(
-                code="OBJECT_STORAGE_UNAVAILABLE",
-                message="ObjectStoragePort is required to load bronze_uri for raw replay.",
-                remediation_hint="Configure ObjectStoragePort on ApiRuntime.",
-            )
+    if tiered_payload_reader is not None:
+        tiered_res = await tiered_payload_reader.read_inbound_payload(
+            inline_json=None,
+            bronze_uri=request.bronze_uri.strip() if request.bronze_uri else None,
+            bronze_byte_offset=request.bronze_byte_offset,
+            bronze_byte_length=request.bronze_byte_length,
+            bronze_codec=request.bronze_codec,
+            bronze_frame_sha256=request.bronze_frame_sha256,
+            payload_hot_ref=request.payload_hot_ref.strip() if request.payload_hot_ref else None,
         )
-    blob_res = await object_storage.get_bytes(request.bronze_uri.strip())
-    if blob_res.is_err:
-        return Result.fail(blob_res.unwrap_err())
-    raw_bytes = blob_res.unwrap()
-    decoded_res = decode_json_object(raw_bytes, source_label=request.bronze_uri)
+        if tiered_res.is_err:
+            return Result.fail(tiered_res.unwrap_err())
+        raw_bytes = tiered_res.unwrap().payload_bytes
+    else:
+        if not has_cold or request.bronze_uri is None:
+            return Result.fail(
+                TransientError(
+                    code="TIERED_READER_UNAVAILABLE",
+                    message="TieredPayloadReaderPort is required to replay hot Kafka audit refs.",
+                    remediation_hint="Configure TieredPayloadReaderPort on ApiRuntime.",
+                )
+            )
+        if object_storage is None:
+            return Result.fail(
+                TransientError(
+                    code="OBJECT_STORAGE_UNAVAILABLE",
+                    message="ObjectStoragePort is required to load bronze_uri for raw replay.",
+                    remediation_hint="Configure ObjectStoragePort on ApiRuntime.",
+                )
+            )
+        blob_res = await object_storage.get_bytes(request.bronze_uri.strip())
+        if blob_res.is_err:
+            return Result.fail(blob_res.unwrap_err())
+        raw_bytes = blob_res.unwrap()
+    source_label = request.bronze_uri or request.payload_hot_ref or request.raw_event_id
+    decoded_res = decode_json_object(raw_bytes, source_label=source_label)
     if decoded_res.is_err:
         return (
             Result.fail(decoded_res.unwrap_err())

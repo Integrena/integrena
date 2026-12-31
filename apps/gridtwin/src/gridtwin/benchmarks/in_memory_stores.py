@@ -870,6 +870,22 @@ class InMemoryDeliveryLedgerStore:
         self._by_key[entry.idempotency_key] = stored
         return Result.ok(stored)
 
+    async def record_delivered_batch(
+        self, entries: Sequence[DeliveryLedgerEntry]
+    ) -> Result[Mapping[str, str], DomainError]:
+        ids: dict[str, str] = {}
+        for entry in entries:
+            stored = self._strip_if_compact(entry)
+            self._by_key[entry.idempotency_key] = stored
+            ids[entry.idempotency_key] = stored.id
+        return Result.ok(ids)
+
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class InMemoryGlobalEntityMapStore:
     """PostgreSQL-parity ``GlobalEntityMapRepositoryPort`` enforcing external_id immutability."""

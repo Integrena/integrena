@@ -60,11 +60,29 @@ class WorkflowBulkViewKind(StrEnum):
 class WorkflowTriggerKind(StrEnum):
     """Primary trigger mechanism for a workflow definition or execution."""
 
+    API = "API"
+    WEBHOOK = "WEBHOOK"
     STREAM = "STREAM"
     SCHEDULED = "SCHEDULED"
     MANUAL = "MANUAL"
-    WEBHOOK = "WEBHOOK"
+    REPLAY = "REPLAY"
     EVENT = "EVENT"
+
+    @property
+    def label(self) -> str:
+        """Human-readable display label for this trigger kind."""
+        return _TRIGGER_KIND_LABELS[self]
+
+
+_TRIGGER_KIND_LABELS: dict[WorkflowTriggerKind, str] = {
+    WorkflowTriggerKind.API: "API",
+    WorkflowTriggerKind.WEBHOOK: "Webhook",
+    WorkflowTriggerKind.STREAM: "Stream",
+    WorkflowTriggerKind.SCHEDULED: "Scheduled",
+    WorkflowTriggerKind.MANUAL: "Manual",
+    WorkflowTriggerKind.REPLAY: "Replay",
+    WorkflowTriggerKind.EVENT: "Event",
+}
 
 
 class WorkflowPipelineStages(StrEnum):

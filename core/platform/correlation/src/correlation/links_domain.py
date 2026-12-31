@@ -49,6 +49,7 @@ class WorkflowLinkKind(StrEnum):
     CONTINUATION = "CONTINUATION"
     EXPIRY_SWEEP = "EXPIRY_SWEEP"
     LATE_CALLBACK_SUPPRESSED = "LATE_CALLBACK_SUPPRESSED"
+    REPLAY = "REPLAY"
 
 
 class WorkflowLinkStatus(StrEnum):
@@ -80,6 +81,18 @@ class WorkflowLinkBindStatus(StrEnum):
     DUPLICATE_CALLBACK = "DUPLICATE_CALLBACK"
     ALREADY_EXPIRED = "ALREADY_EXPIRED"
     NOT_FOUND = "NOT_FOUND"
+
+
+@dataclass(frozen=True, slots=True)
+class WorkflowLinkBatchBindRequest:
+    """Single item in a zero-N+1 bulk async callback correlation bind request."""
+
+    correlation_key: str
+    child_workflow_id: str
+    child_workflow_type: str | None = None
+    child_trace_id: str | None = None
+    connection_id: str | None = None
+    vendor: str | None = None
 
 
 @dataclass(frozen=True, slots=True)

@@ -96,6 +96,7 @@ from connections.models import (
 from connections.platform_catalog import PLATFORM_CONNECTOR_CATALOG
 from connections.ports import (
     ConnectionRepositoryPort,
+    JsonBatchMessage,
     JsonMessagePublisherPort,
     SyncRunQueryPort,
     SyncRunRepositoryPort,
@@ -156,6 +157,7 @@ __all__ = [
     "InspectedMessageSampleDto",
     "InspectedPathEntryDto",
     "InspectedTopicDto",
+    "JsonBatchMessage",
     "JsonMessagePublisherPort",
     "LiveHttpMetadataStrategy",
     "ManifestDiscoveryCatalog",

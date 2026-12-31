@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel
 
 from api.application.workflows import GetWorkflowLinksQuery, GetWorkflowLinksUseCase
-from api.ports import AuthenticatedOperator
+from api.ports import AuthenticatedOperator, resolve_module_catalog
 from api.runtime import get_api_runtime
 from authz import PlatformCapability
 from correlation import WorkflowLinkErrorCode, WorkflowLinkStatus
@@ -80,10 +80,19 @@ async def get_workflow_links(
     if res.is_err:
         raise_http_for_domain_error(res.unwrap_err())
     tree = res.unwrap()
+    catalog = resolve_module_catalog(runtime)
+    display_names = {entry.workflow_type: entry.display_name for entry in catalog.workflow_catalog}
+    trigger_labels = {
+        entry.workflow_type: entry.trigger_kind.label for entry in catalog.workflow_catalog
+    }
     return WorkflowRunLinksResponse(
         workflow_id=tree.workflow_id,
         parent_link=(
-            serialize_workflow_link(tree.parent_link) if tree.parent_link is not None else None
+            serialize_workflow_link(
+                tree.parent_link, display_names=display_names, trigger_labels=trigger_labels
+            )
+            if tree.parent_link is not None
+            else None
         ),
         counts=WorkflowLinkStatusCountsResponse(
             waiting=tree.counts.waiting,
@@ -94,7 +103,12 @@ async def get_workflow_links(
             late_suppressed=tree.counts.late_suppressed,
             total=tree.counts.total,
         ),
-        items=[serialize_workflow_link(item) for item in tree.items],
+        items=[
+            serialize_workflow_link(
+                item, display_names=display_names, trigger_labels=trigger_labels
+            )
+            for item in tree.items
+        ],
         next_cursor=tree.next_cursor,
     )
 

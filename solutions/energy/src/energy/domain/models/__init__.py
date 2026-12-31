@@ -134,6 +134,7 @@ from energy.domain.models.profile_read_enums import (
     PROFILE_COMMAND_STATUS_TOPIC,
     PROFILE_READ_CATALOG,
     PROFILE_READ_EXPECTED_TYPE,
+    PROFILE_READ_KAFKA_WORKFLOW_SUFFIX,
     PROFILE_READ_WORKFLOW_ID_PREFIX,
     TERMINAL_PROFILE_READ_BATCH_STATUSES,
     TERMINAL_PROFILE_READ_COMMAND_STATUSES,
@@ -149,6 +150,7 @@ from energy.domain.models.profile_read_enums import (
     RetryIntervalUnit,
 )
 from energy.domain.models.profile_read_ports import (
+    ProfileReadCommandTerminalUpdate,
     ProfileReadCreateReceipt,
     ProfileReadDueChunk,
     ProfileReadRepositoryPort,
@@ -198,6 +200,7 @@ __all__ = [
     "PROFILE_COMMAND_STATUS_TOPIC",
     "PROFILE_READ_CATALOG",
     "PROFILE_READ_EXPECTED_TYPE",
+    "PROFILE_READ_KAFKA_WORKFLOW_SUFFIX",
     "PROFILE_READ_WORKFLOW_ID_PREFIX",
     "STANDARD_VENDOR_SCOPE_LABEL",
     "SYNCABLE_ENERGY_ENTITIES",
@@ -283,6 +286,7 @@ __all__ = [
     "ProfileReadBatchStatus",
     "ProfileReadCommand",
     "ProfileReadCommandStatus",
+    "ProfileReadCommandTerminalUpdate",
     "ProfileReadCreateReceipt",
     "ProfileReadDeviceTarget",
     "ProfileReadDueChunk",

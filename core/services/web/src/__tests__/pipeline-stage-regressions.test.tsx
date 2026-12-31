@@ -53,6 +53,8 @@ describe('Pipeline Stage & Formatting Regressions', () => {
 
     const inboundTab = screen.getByRole('tab', { name: /Inbound.*step 1, failed/i });
     expect(inboundTab).toBeInTheDocument();
+    expect(inboundTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('heading', { name: 'Request Received' })).toBeInTheDocument();
   });
 
   it('shows ops:replay_admin in OutboundStageView replay tooltip when replay is disabled', () => {

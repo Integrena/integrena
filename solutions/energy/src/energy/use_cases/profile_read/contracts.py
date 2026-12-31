@@ -2,15 +2,51 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from types import MappingProxyType
 
-from energy.domain.models.profile_read_enums import (
-    DEFAULT_PROFILE_READ_POLICY_KEY,
-    ProfileCommandDestination,
-    ProfileReadName,
+from energy.domain.models.profile_read_enums import DEFAULT_PROFILE_READ_POLICY_KEY
+from energy.use_cases.profile_read._workflow_names import (
+    PROFILE_READ_CALLBACK_CONSUMER_GROUP,
+    PROFILE_READ_CALLBACK_DEFAULT_TOPIC,
+    PROFILE_READ_CALLBACK_MAX_BATCH_BYTES,
+    PROFILE_READ_CALLBACK_MAX_BATCH_SIZE,
+    PROFILE_READ_CALLBACK_MAX_BATCH_WAIT_MS,
+    PROFILE_READ_CALLBACK_TRIGGER_NAME,
+    PROFILE_READ_KAFKA_RESPONSE_WORKFLOWS,
+    PROFILE_READ_KAFKA_WORKFLOW_BY_USE_CASE,
+    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE,
+    PROFILE_READ_STREAM_DIRECT_TASK_QUEUE,
+    PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS,
+    PROFILE_READ_WORKFLOW_BY_USE_CASE,
+    WORKFLOW_BILLING_HESDB,
+    WORKFLOW_BILLING_HESDB_KAFKA,
+    WORKFLOW_BILLING_HESDB_RESPONSE,
+    WORKFLOW_BILLING_METER,
+    WORKFLOW_BILLING_METER_KAFKA,
+    WORKFLOW_BILLING_METER_RESPONSE,
+    WORKFLOW_DAILY_LOAD_HESDB,
+    WORKFLOW_DAILY_LOAD_HESDB_KAFKA,
+    WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
+    WORKFLOW_DAILY_LOAD_METER,
+    WORKFLOW_DAILY_LOAD_METER_KAFKA,
+    WORKFLOW_DAILY_LOAD_METER_RESPONSE,
+    WORKFLOW_DELTA_LOAD_HESDB,
+    WORKFLOW_DELTA_LOAD_HESDB_KAFKA,
+    WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
+    WORKFLOW_DELTA_LOAD_METER,
+    WORKFLOW_DELTA_LOAD_METER_KAFKA,
+    WORKFLOW_DELTA_LOAD_METER_RESPONSE,
+    WORKFLOW_INSTANTANEOUS_HESDB,
+    WORKFLOW_INSTANTANEOUS_HESDB_KAFKA,
+    WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
+    WORKFLOW_INSTANTANEOUS_METER,
+    WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
+    resolve_profile_read_kafka_workflow_name,
+    resolve_profile_read_response_workflow_name,
+    resolve_profile_read_workflow_name,
 )
 
 
@@ -29,123 +65,6 @@ class ProfileReadCallbackOutcome(StrEnum):
     LATE_SUPPRESSED = "LATE_SUPPRESSED"
     COMMAND_NOT_FOUND = "COMMAND_NOT_FOUND"
     BATCH_NOT_FOUND = "BATCH_NOT_FOUND"
-
-
-WORKFLOW_INSTANTANEOUS_HESDB = "energy.InstantaneousHesdbProfileReadWorkflow"
-WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE = "energy.InstantaneousHesdbProfileResponseWorkflow"
-WORKFLOW_INSTANTANEOUS_METER = "energy.InstantaneousMeterProfileReadWorkflow"
-WORKFLOW_INSTANTANEOUS_METER_RESPONSE = "energy.InstantaneousMeterProfileResponseWorkflow"
-WORKFLOW_DAILY_LOAD_HESDB = "energy.DailyLoadHesdbProfileReadWorkflow"
-WORKFLOW_DAILY_LOAD_HESDB_RESPONSE = "energy.DailyLoadHesdbProfileResponseWorkflow"
-WORKFLOW_DAILY_LOAD_METER = "energy.DailyLoadMeterProfileReadWorkflow"
-WORKFLOW_DAILY_LOAD_METER_RESPONSE = "energy.DailyLoadMeterProfileResponseWorkflow"
-WORKFLOW_DELTA_LOAD_HESDB = "energy.DeltaLoadHesdbProfileReadWorkflow"
-WORKFLOW_DELTA_LOAD_HESDB_RESPONSE = "energy.DeltaLoadHesdbProfileResponseWorkflow"
-WORKFLOW_DELTA_LOAD_METER = "energy.DeltaLoadMeterProfileReadWorkflow"
-WORKFLOW_DELTA_LOAD_METER_RESPONSE = "energy.DeltaLoadMeterProfileResponseWorkflow"
-WORKFLOW_BILLING_HESDB = "energy.BillingHesdbProfileReadWorkflow"
-WORKFLOW_BILLING_HESDB_RESPONSE = "energy.BillingHesdbProfileResponseWorkflow"
-WORKFLOW_BILLING_METER = "energy.BillingMeterProfileReadWorkflow"
-WORKFLOW_BILLING_METER_RESPONSE = "energy.BillingMeterProfileResponseWorkflow"
-WORKFLOW_PROFILE_READ_EXPIRY_SWEEP = "energy.ProfileReadExpirySweepWorkflow"
-
-PROFILE_READ_WORKFLOW_BY_USE_CASE: Mapping[
-    tuple[ProfileReadName, ProfileCommandDestination], str
-] = MappingProxyType(
-    {
-        (
-            ProfileReadName.INSTANTANEOUS_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_INSTANTANEOUS_HESDB,
-        (
-            ProfileReadName.INSTANTANEOUS_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_INSTANTANEOUS_METER,
-        (
-            ProfileReadName.DAILY_LOAD_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_DAILY_LOAD_HESDB,
-        (
-            ProfileReadName.DAILY_LOAD_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_DAILY_LOAD_METER,
-        (
-            ProfileReadName.DELTA_LOAD_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_DELTA_LOAD_HESDB,
-        (
-            ProfileReadName.DELTA_LOAD_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_DELTA_LOAD_METER,
-        (
-            ProfileReadName.BILLING_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_BILLING_HESDB,
-        (
-            ProfileReadName.BILLING_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_BILLING_METER,
-    }
-)
-
-PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE: Mapping[
-    tuple[ProfileReadName, ProfileCommandDestination], str
-] = MappingProxyType(
-    {
-        (
-            ProfileReadName.INSTANTANEOUS_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
-        (
-            ProfileReadName.INSTANTANEOUS_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-        (
-            ProfileReadName.DAILY_LOAD_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
-        (
-            ProfileReadName.DAILY_LOAD_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_DAILY_LOAD_METER_RESPONSE,
-        (
-            ProfileReadName.DELTA_LOAD_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
-        (
-            ProfileReadName.DELTA_LOAD_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_DELTA_LOAD_METER_RESPONSE,
-        (
-            ProfileReadName.BILLING_PROFILE,
-            ProfileCommandDestination.HESDB,
-        ): WORKFLOW_BILLING_HESDB_RESPONSE,
-        (
-            ProfileReadName.BILLING_PROFILE,
-            ProfileCommandDestination.METER,
-        ): WORKFLOW_BILLING_METER_RESPONSE,
-    }
-)
-
-PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS: frozenset[str] = frozenset(
-    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values()
-)
-
-
-def resolve_profile_read_workflow_name(
-    profile_name: ProfileReadName,
-    destination: ProfileCommandDestination,
-) -> str:
-    """Resolve the exact Step-1 Dispatch Temporal workflow type for a (profile, destination)."""
-    return PROFILE_READ_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
-
-
-def resolve_profile_read_response_workflow_name(
-    profile_name: ProfileReadName,
-    destination: ProfileCommandDestination,
-) -> str:
-    """Resolve the exact Step-2 Response Temporal workflow type for a (profile, destination)."""
-    return PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
 
 
 ACTIVITY_LOAD_DUE_PROFILE_CHUNK = "energy.profile_read.load_due_chunk"
@@ -288,25 +207,42 @@ __all__ = [
     "ACTIVITY_SWEEP_EXPIRED_PROFILE_LINKS",
     "CONTINUE_AS_NEW_ROUND_THRESHOLD",
     "DEFAULT_CHUNK_SIZE",
+    "PROFILE_READ_CALLBACK_CONSUMER_GROUP",
+    "PROFILE_READ_CALLBACK_DEFAULT_TOPIC",
+    "PROFILE_READ_CALLBACK_MAX_BATCH_BYTES",
+    "PROFILE_READ_CALLBACK_MAX_BATCH_SIZE",
+    "PROFILE_READ_CALLBACK_MAX_BATCH_WAIT_MS",
+    "PROFILE_READ_CALLBACK_TRIGGER_NAME",
+    "PROFILE_READ_KAFKA_RESPONSE_WORKFLOWS",
+    "PROFILE_READ_KAFKA_WORKFLOW_BY_USE_CASE",
     "PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE",
+    "PROFILE_READ_STREAM_DIRECT_TASK_QUEUE",
     "PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS",
     "PROFILE_READ_WORKFLOW_BY_USE_CASE",
     "UNBOUND_VENDOR_BUCKET",
     "WORKFLOW_BILLING_HESDB",
+    "WORKFLOW_BILLING_HESDB_KAFKA",
     "WORKFLOW_BILLING_HESDB_RESPONSE",
     "WORKFLOW_BILLING_METER",
+    "WORKFLOW_BILLING_METER_KAFKA",
     "WORKFLOW_BILLING_METER_RESPONSE",
     "WORKFLOW_DAILY_LOAD_HESDB",
+    "WORKFLOW_DAILY_LOAD_HESDB_KAFKA",
     "WORKFLOW_DAILY_LOAD_HESDB_RESPONSE",
     "WORKFLOW_DAILY_LOAD_METER",
+    "WORKFLOW_DAILY_LOAD_METER_KAFKA",
     "WORKFLOW_DAILY_LOAD_METER_RESPONSE",
     "WORKFLOW_DELTA_LOAD_HESDB",
+    "WORKFLOW_DELTA_LOAD_HESDB_KAFKA",
     "WORKFLOW_DELTA_LOAD_HESDB_RESPONSE",
     "WORKFLOW_DELTA_LOAD_METER",
+    "WORKFLOW_DELTA_LOAD_METER_KAFKA",
     "WORKFLOW_DELTA_LOAD_METER_RESPONSE",
     "WORKFLOW_INSTANTANEOUS_HESDB",
+    "WORKFLOW_INSTANTANEOUS_HESDB_KAFKA",
     "WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE",
     "WORKFLOW_INSTANTANEOUS_METER",
+    "WORKFLOW_INSTANTANEOUS_METER_KAFKA",
     "WORKFLOW_INSTANTANEOUS_METER_RESPONSE",
     "WORKFLOW_PROFILE_READ_EXPIRY_SWEEP",
     "ExecuteProfileChunkInput",
@@ -324,6 +260,7 @@ __all__ = [
     "ProfileReadExpirySweepOutcomeDto",
     "PublishExpiredOutcomesInput",
     "VendorCommandGroupDto",
+    "resolve_profile_read_kafka_workflow_name",
     "resolve_profile_read_response_workflow_name",
     "resolve_profile_read_workflow_name",
 ]

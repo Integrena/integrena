@@ -163,6 +163,7 @@ async def build_external_stream_consumer(
     dlq_destination_uri: str | None,
     max_batch_size: int,
     max_batch_wait_ms: int,
+    max_batch_bytes: int | None = None,
 ) -> Result[tuple[BatchConsumerPort, str], DomainError]:
     """Resolve an external broker connection by slug and build an SSRF-validated inbound consumer."""
     clean_slug = connection_slug.strip().lower()
@@ -195,6 +196,7 @@ async def build_external_stream_consumer(
         dlq_destination_uri=dlq_destination_uri,
         max_batch_size=max_batch_size,
         max_batch_wait_ms=max_batch_wait_ms,
+        max_batch_bytes=max_batch_bytes,
         oauth_token_provider=oauth_provider,
     )
     if consumer_res.is_err:
@@ -214,6 +216,7 @@ def build_default_kafka_stream_consumer(
     dlq_destination_uri: str,
     max_batch_size: int,
     max_batch_wait_ms: int,
+    max_batch_bytes: int | None = None,
 ) -> Result[tuple[BatchConsumerPort, str], DomainError]:
     """Build a cell-default Kafka inbound stream consumer via BrokerTransportRegistry."""
     source_uri = f"kafka://{topic}"
@@ -238,6 +241,7 @@ def build_default_kafka_stream_consumer(
         dlq_destination_uri=dlq_destination_uri,
         max_batch_size=max_batch_size,
         max_batch_wait_ms=max_batch_wait_ms,
+        max_batch_bytes=max_batch_bytes,
     )
     return Result.ok((consumer, source_uri))
 
@@ -261,6 +265,7 @@ async def build_stream_consumer_for_trigger(
     oauth2_token_manager: OAuth2TokenManagerPort | None,
     mtls_dir: Path | None,
     allow_plaintext_brokers: bool,
+    max_batch_bytes: int | None = None,
 ) -> Result[tuple[BatchConsumerPort, str], DomainError]:
     """Select either an external ConnectionBrokerPool consumer or the default cell Kafka consumer."""
     if connection_slug is not None:
@@ -287,6 +292,7 @@ async def build_stream_consumer_for_trigger(
             dlq_destination_uri=dlq_destination_uri,
             max_batch_size=max_batch_size,
             max_batch_wait_ms=max_batch_wait_ms,
+            max_batch_bytes=max_batch_bytes,
         )
     return build_default_kafka_stream_consumer(
         bootstrap_servers=bootstrap_servers,
@@ -299,4 +305,5 @@ async def build_stream_consumer_for_trigger(
         dlq_destination_uri=dlq_destination_uri,
         max_batch_size=max_batch_size,
         max_batch_wait_ms=max_batch_wait_ms,
+        max_batch_bytes=max_batch_bytes,
     )

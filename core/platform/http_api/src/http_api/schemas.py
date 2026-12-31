@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import datetime
 
 from pydantic import BaseModel
 
 from audit import RawEventAudit
-from correlation import WorkflowLink
+from correlation import WorkflowLink, WorkflowLinkKind
 from delivery_ledger import DeliveryLedgerEntry
 from http_api.ports import PiiVisibilityMode
 from runtime.read_model_contracts import (
@@ -15,6 +16,7 @@ from runtime.read_model_contracts import (
     serialize_raw_event_lineage_dict,
 )
 from seedwork import JsonDict
+from temporal import WorkflowTriggerKind
 
 
 class EntityColumnSchemaResponse(BaseModel):
@@ -58,6 +60,8 @@ class RecordLineageDeliveryResponse(BaseModel):
     error_code: str | None = None
     error_detail: str | None = None
     outbound_payload_uri: str | None = None
+    payload_hot_ref: str | None = None
+    payload_read_source: str | None = None
     request_payload_json: JsonDict | None = None
     response_payload_json: JsonDict | None = None
     created_at_utc: str | None = None
@@ -87,12 +91,16 @@ class RecordRawEventLineageResponse(BaseModel):
     event_type: str
     status: str
     quarantine_reason_code: str | None = None
+    remediation_hint: str | None = None
     trace_id: str | None = None
     correlation_id: str | None = None
     http_status_code: int | None = None
     payload_sha256: str
     payload_bytes: int
     bronze_uri: str | None = None
+    payload_hot_ref: str | None = None
+    source_stream_ref: str | None = None
+    payload_read_source: str | None = None
     request_payload_json: JsonDict | None = None
     response_payload_json: JsonDict | None = None
     received_at_utc: str
@@ -129,8 +137,12 @@ class WorkflowLinkNodeResponse(BaseModel):
     root_workflow_id: str
     parent_workflow_id: str
     parent_workflow_type: str
+    parent_display_name: str | None = None
+    parent_trigger_label: str | None = None
     child_workflow_id: str | None = None
     child_workflow_type: str | None = None
+    child_display_name: str | None = None
+    child_trigger_label: str | None = None
     link_kind: str
     status: str
     correlation_key: str
@@ -148,16 +160,36 @@ class WorkflowLinkNodeResponse(BaseModel):
     updated_at_utc: datetime
 
 
-def serialize_workflow_link(link: WorkflowLink) -> WorkflowLinkNodeResponse:
+def serialize_workflow_link(
+    link: WorkflowLink,
+    *,
+    display_names: Mapping[str, str] | None = None,
+    trigger_labels: Mapping[str, str] | None = None,
+) -> WorkflowLinkNodeResponse:
     """Single-source serializer for ``WorkflowLink`` across workflow trees and global search."""
+    names = display_names or {}
+    triggers = trigger_labels or {}
+    child_trigger = (
+        WorkflowTriggerKind.REPLAY.label
+        if link.link_kind is WorkflowLinkKind.REPLAY
+        else (
+            triggers.get(link.child_workflow_type) if link.child_workflow_type is not None else None
+        )
+    )
     return WorkflowLinkNodeResponse(
         id=link.id,
         module_name=link.module_name,
         root_workflow_id=link.root_workflow_id,
         parent_workflow_id=link.parent_workflow_id,
         parent_workflow_type=link.parent_workflow_type,
+        parent_display_name=names.get(link.parent_workflow_type),
+        parent_trigger_label=triggers.get(link.parent_workflow_type),
         child_workflow_id=link.child_workflow_id,
         child_workflow_type=link.child_workflow_type,
+        child_display_name=(
+            names.get(link.child_workflow_type) if link.child_workflow_type is not None else None
+        ),
+        child_trigger_label=child_trigger,
         link_kind=link.link_kind.value,
         status=link.status.value,
         correlation_key=link.correlation_key,

@@ -9,6 +9,7 @@ from typing import Protocol, runtime_checkable
 
 from correlation.links_domain import (
     WorkflowLink,
+    WorkflowLinkBatchBindRequest,
     WorkflowLinkBindOutcome,
     WorkflowLinkStatus,
     WorkflowRunLinkTree,
@@ -56,6 +57,14 @@ class WorkflowLinkRepositoryPort(Protocol):
         now_utc: datetime | None = None,
     ) -> Result[WorkflowLinkBindOutcome, DomainError]: ...
 
+    async def bind_children_by_correlation_keys(
+        self,
+        *,
+        module_name: str,
+        requests: Sequence[WorkflowLinkBatchBindRequest],
+        now_utc: datetime | None = None,
+    ) -> Result[tuple[WorkflowLinkBindOutcome, ...], DomainError]: ...
+
     async def record_late_callback_link(
         self,
         *,
@@ -65,6 +74,31 @@ class WorkflowLinkRepositoryPort(Protocol):
         child_trace_id: str | None = None,
         now_utc: datetime | None = None,
     ) -> Result[WorkflowLink, DomainError]: ...
+
+    async def record_late_callback_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]: ...
+
+    async def record_replay_link(
+        self,
+        *,
+        parent_link: WorkflowLink,
+        child_workflow_id: str,
+        child_workflow_type: str,
+        child_trace_id: str | None = None,
+        status: WorkflowLinkStatus = WorkflowLinkStatus.COMPLETED,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLink, DomainError]: ...
+
+    async def record_replay_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None, WorkflowLinkStatus]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]: ...
 
     async def mark_link_terminal(
         self,
@@ -78,6 +112,7 @@ class WorkflowLinkRepositoryPort(Protocol):
         self,
         *,
         child_statuses: Mapping[str, tuple[WorkflowLinkStatus, datetime | None]],
+        child_workflow_types: Mapping[str, str] | None = None,
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]: ...
 

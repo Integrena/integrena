@@ -11,17 +11,15 @@ from correlation import WorkflowLinkBindStatus, WorkflowLinkErrorCode, WorkflowL
 from energy.domain.models import (
     DEFAULT_DIAGNOSTIC_SENTINEL_OBIS_CANONICAL,
     ENERGY_MODULE_NAME,
-    CanonicalProfileCapture,
     EnergyConnectionCategory,
     MeterAssetRepositoryPort,
     ObisCatalogRepositoryPort,
-    ProfileReadCommandStatus,
-    ProfileReadErrorCode,
     ProfileReadPolicyConfig,
     ProfileReadRepositoryPort,
 )
 from energy.domain.policies.profile_read import resolve_profile_read_policy
 from energy.use_cases.profile_read._callback_loader import load_and_parse_callback
+from energy.use_cases.profile_read._callback_transform import transform_profile_callback_to_mdms
 from energy.use_cases.profile_read._expiry_sweep import execute_profile_expiry_sweep
 from energy.use_cases.profile_read._publisher import publish_terminal_profile_outcome
 from energy.use_cases.profile_read.contracts import (
@@ -200,42 +198,22 @@ class ProfileReadCallbackActivities:
         )
         sentinels = await self._load_sentinel_canonicals()
 
-        captures: tuple[CanonicalProfileCapture, ...] = ()
-        err_code: str | None = None
-        err_msg: str | None = None
-        if parsed.error_message is not None:
-            cmd_status = ProfileReadCommandStatus.FAILED
-            err_code = ProfileReadErrorCode.COMMUNICATION_FAILURE.value
-            err_msg = parsed.error_message
-            link_status = WorkflowLinkStatus.FAILED
-        else:
-            mapper = self._callback_mappers.get(vendor)
-            if mapper is None:
-                cmd_status = ProfileReadCommandStatus.FAILED
-                err_code = ProfileReadErrorCode.PROFILE_NOT_SUPPORTED.value
-                err_msg = f"No async callback mapper registered for HES vendor '{vendor}'."
-                link_status = WorkflowLinkStatus.FAILED
-            else:
-                mapped_res = mapper.map_callback_envelopes(
-                    parsed.envelopes,
-                    start_utc=batch.start_date_utc,
-                    end_utc=batch.end_date_utc,
-                    sentinel_canonical_codes=sentinels,
-                    include_vendor_diagnostic_registers=policy.include_vendor_diagnostic_registers,
-                )
-                if mapped_res.is_err:
-                    cmd_status = ProfileReadCommandStatus.FAILED
-                    err_code = ProfileReadErrorCode.INTERNAL_ERROR.value
-                    err_msg = mapped_res.unwrap_err().message
-                    link_status = WorkflowLinkStatus.FAILED
-                else:
-                    captures = mapped_res.unwrap()
-                    cmd_status = (
-                        ProfileReadCommandStatus.SUCCESS
-                        if captures
-                        else ProfileReadCommandStatus.NO_DATA
-                    )
-                    link_status = WorkflowLinkStatus.COMPLETED
+        transformed = transform_profile_callback_to_mdms(
+            parsed=parsed,
+            vendor=vendor,
+            batch=batch,
+            command=command,
+            iana_timezone=tz,
+            policy=policy,
+            sentinel_canonical_codes=sentinels,
+            callback_mappers=self._callback_mappers,
+            now_utc=self._ctx.clock(),
+        )
+        captures = transformed.captures
+        cmd_status = transformed.command_status
+        link_status = transformed.link_status
+        err_code = transformed.error_code
+        err_msg = transformed.error_message
 
         pub_res = await publish_terminal_profile_outcome(
             ctx=self._ctx,

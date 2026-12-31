@@ -246,6 +246,8 @@ export interface LineageDeliverySummary {
   readonly payloadSha256?: string | null;
   readonly errorDetail?: string | null;
   readonly outboundPayloadUri?: string | null;
+  readonly payloadHotRef?: string | null;
+  readonly payloadReadSource?: string | null;
   readonly requestPayloadJson?: Readonly<Record<string, unknown>> | null;
   readonly responsePayloadJson?: Readonly<Record<string, unknown>> | null;
   readonly createdAtUtc?: string | null;
@@ -389,6 +391,10 @@ export interface DataRecordRawEventLineage {
   readonly payloadSha256: string;
   readonly payloadBytes: number;
   readonly bronzeUri: string | null;
+  readonly payloadHotRef?: string | null;
+  readonly sourceStreamRef?: string | null;
+  readonly remediationHint?: string | null;
+  readonly payloadReadSource?: string | null;
   readonly traceId?: string | null;
   readonly correlationId?: string | null;
   readonly httpStatusCode?: number | null;
@@ -703,8 +709,12 @@ export interface WorkflowLinkNode {
   readonly rootWorkflowId: string;
   readonly parentWorkflowId: string;
   readonly parentWorkflowType: string;
+  readonly parentDisplayName?: string | null;
+  readonly parentTriggerLabel?: string | null;
   readonly childWorkflowId: string | null;
   readonly childWorkflowType: string | null;
+  readonly childDisplayName?: string | null;
+  readonly childTriggerLabel?: string | null;
   readonly linkKind: WorkflowLinkKindValue;
   readonly status: WorkflowLinkStatusValue;
   readonly correlationKey: string;

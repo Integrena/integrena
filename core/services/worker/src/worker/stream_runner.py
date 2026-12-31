@@ -224,6 +224,7 @@ async def run_stream_worker(
                 dlq_destination_uri=f"kafka://{dlq_topic_for(topic)}",
                 max_batch_size=spec.max_batch_size,
                 max_batch_wait_ms=spec.max_batch_wait_ms,
+                max_batch_bytes=spec.max_batch_bytes,
                 connection_repo=deps.connection_repo if deps else None,
                 broker_pool=deps.broker_pool if deps else None,
                 secret_provider=deps.secret_provider if deps else None,

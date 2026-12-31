@@ -27,10 +27,12 @@ const WorkflowStatusSchema = z.enum([
 ]);
 
 const WorkflowTriggerKindSchema = z.enum([
+  WorkflowTriggerKind.API,
+  WorkflowTriggerKind.WEBHOOK,
   WorkflowTriggerKind.STREAM,
   WorkflowTriggerKind.SCHEDULED,
   WorkflowTriggerKind.MANUAL,
-  WorkflowTriggerKind.WEBHOOK,
+  WorkflowTriggerKind.REPLAY,
   WorkflowTriggerKind.EVENT,
 ]);
 
@@ -89,6 +91,7 @@ const WorkflowLinkKindSchema = z.enum([
   WorkflowLinkKind.CONTINUATION,
   WorkflowLinkKind.EXPIRY_SWEEP,
   WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+  WorkflowLinkKind.REPLAY,
 ]);
 
 const WorkflowLinkStatusSchema = z.enum([
@@ -106,8 +109,12 @@ export const WorkflowLinkNodeWireSchema = z.object({
   root_workflow_id: z.string(),
   parent_workflow_id: z.string(),
   parent_workflow_type: z.string(),
+  parent_display_name: z.string().nullable().optional(),
+  parent_trigger_label: z.string().nullable().optional(),
   child_workflow_id: z.string().nullable().optional(),
   child_workflow_type: z.string().nullable().optional(),
+  child_display_name: z.string().nullable().optional(),
+  child_trigger_label: z.string().nullable().optional(),
   link_kind: WorkflowLinkKindSchema,
   status: WorkflowLinkStatusSchema,
   correlation_key: z.string(),

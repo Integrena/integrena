@@ -49,8 +49,13 @@ class DeliveryLedgerRecord(Base):
             name="ck_delivery_ledger_http_status",
         ),
         CheckConstraint(
-            "request_payload_json IS NOT NULL OR outbound_payload_uri IS NOT NULL",
+            "request_payload_json IS NOT NULL OR outbound_payload_uri IS NOT NULL OR payload_hot_ref IS NOT NULL",
             name="ck_delivery_ledger_payload_ref",
+        ),
+        CheckConstraint(
+            "(outbound_byte_offset IS NULL AND outbound_byte_length IS NULL) "
+            "OR (outbound_payload_uri IS NOT NULL AND outbound_byte_offset >= 0 AND outbound_byte_length > 0)",
+            name="ck_delivery_ledger_outbound_range",
         ),
         CheckConstraint(
             f"request_payload_json IS NULL OR pg_column_size(request_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
@@ -94,6 +99,11 @@ class DeliveryLedgerRecord(Base):
             postgresql_ops={"request_payload_json": "jsonb_path_ops"},
             postgresql_where=text("request_payload_json IS NOT NULL"),
         ),
+        Index(
+            "ix_delivery_ledger_hot_pending",
+            "payload_hot_ref",
+            postgresql_where=text("payload_hot_ref IS NOT NULL AND outbound_payload_uri IS NULL"),
+        ),
         UniqueConstraint("idempotency_key", name="uq_delivery_ledger_idempotency_key"),
     )
 
@@ -119,6 +129,11 @@ class DeliveryLedgerRecord(Base):
     request_payload_json: Mapped[JsonDict | None] = mapped_column(JSONB)
     response_payload_json: Mapped[JsonDict | None] = mapped_column(JSONB)
     outbound_payload_uri: Mapped[str | None] = mapped_column(String(1024))
+    outbound_byte_offset: Mapped[int | None] = mapped_column(BigInteger)
+    outbound_byte_length: Mapped[int | None] = mapped_column(Integer)
+    outbound_codec: Mapped[str | None] = mapped_column(String(16))
+    outbound_frame_sha256: Mapped[str | None] = mapped_column(String(64))
+    payload_hot_ref: Mapped[str | None] = mapped_column(String(512))
     error_code: Mapped[str | None] = mapped_column(String(64))
     error_detail: Mapped[str | None] = mapped_column(Text)
     record_count: Mapped[int] = mapped_column(

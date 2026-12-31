@@ -21,6 +21,7 @@ from api.application.workflows import (
     resolve_workflow_pipeline_summary,
 )
 from api.ports import AuthenticatedOperator, resolve_module_catalog
+from api.routers.workflows._payload_hydration import hydrate_workflow_pipeline_payloads
 from api.routers.workflows._shared import (
     RESERVED_SCHEDULE_POST_SUFFIXES,
     RESERVED_WORKFLOW_POST_SUFFIXES,
@@ -52,8 +53,6 @@ from http_api import (
     RequireCapability,
     WorkflowPipelineContext,
     raise_http_for_domain_error,
-    serialize_delivery_lineage,
-    serialize_raw_event_lineage,
 )
 from seedwork import NotFoundError
 from temporal import WorkflowPipelineStages
@@ -200,7 +199,10 @@ async def get_workflow_detail(
             else None
         )
         direct_detail = await resolve_direct_run_detail(
-            workflow_id=stripped, sync_run_repo=runtime.sync_run_repo, pipeline_ctx=pipeline_ctx
+            workflow_id=stripped,
+            sync_run_repo=runtime.sync_run_repo,
+            pipeline_ctx=pipeline_ctx,
+            workflow_index=runtime.workflow_index,
         )
         if direct_detail is None:
             raise_http_for_domain_error(
@@ -265,6 +267,15 @@ async def get_workflow_detail(
         wf_status=summary.status,
         ctx=pipeline_ctx,
     )
+    (
+        hydrated_raw,
+        hydrated_quarantined,
+        hydrated_deliveries,
+    ) = await hydrate_workflow_pipeline_payloads(
+        pipeline_ctx,
+        visibility_mode=pipeline_visibility,
+        tiered_reader=runtime.tiered_payload_reader,
+    )
     return WorkflowDetailResponse(
         summary=WorkflowSummaryResponse(
             workflow_id=summary.workflow_id,
@@ -299,19 +310,9 @@ async def get_workflow_detail(
         total_history_length=detail.total_history_length,
         trace_id=pipeline_ctx.trace_id if pipeline_ctx is not None else None,
         correlation_id=pipeline_ctx.correlation_id if pipeline_ctx is not None else None,
-        raw_event=(
-            serialize_raw_event_lineage(pipeline_ctx.raw_event, visibility_mode=pipeline_visibility)
-            if pipeline_ctx is not None and pipeline_ctx.raw_event is not None
-            else None
-        ),
-        quarantined_events=[
-            serialize_raw_event_lineage(q, visibility_mode=pipeline_visibility)
-            for q in (pipeline_ctx.quarantined_events if pipeline_ctx is not None else ())
-        ],
-        deliveries=[
-            serialize_delivery_lineage(d, visibility_mode=pipeline_visibility)
-            for d in (pipeline_ctx.deliveries if pipeline_ctx is not None else ())
-        ],
+        raw_event=hydrated_raw,
+        quarantined_events=hydrated_quarantined,
+        deliveries=hydrated_deliveries,
         batch_records=(
             [
                 WorkflowBatchRecordResponse(

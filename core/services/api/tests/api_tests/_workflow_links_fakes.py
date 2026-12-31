@@ -9,6 +9,7 @@ from api.ports import AuthenticatedOperator
 from authz import PlatformCapability
 from correlation import (
     WorkflowLink,
+    WorkflowLinkBatchBindRequest,
     WorkflowLinkBindOutcome,
     WorkflowLinkBindStatus,
     WorkflowLinkRepositoryPort,
@@ -55,6 +56,20 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
         )
         return Result.ok(WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND))
 
+    async def bind_children_by_correlation_keys(
+        self,
+        *,
+        module_name: str,
+        requests: Sequence[WorkflowLinkBatchBindRequest],
+        now_utc: datetime | None = None,
+    ) -> Result[tuple[WorkflowLinkBindOutcome, ...], DomainError]:
+        _ = (module_name, now_utc)
+        return Result.ok(
+            tuple(
+                WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND) for _ in requests
+            )
+        )
+
     async def record_late_callback_link(
         self,
         *,
@@ -66,6 +81,37 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
     ) -> Result[WorkflowLink, DomainError]:
         _ = (child_workflow_id, child_workflow_type, child_trace_id, now_utc)
         return Result.ok(parent_link)
+
+    async def record_late_callback_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        _ = now_utc
+        return Result.ok(len(entries))
+
+    async def record_replay_link(
+        self,
+        *,
+        parent_link: WorkflowLink,
+        child_workflow_id: str,
+        child_workflow_type: str,
+        child_trace_id: str | None = None,
+        status: WorkflowLinkStatus = WorkflowLinkStatus.COMPLETED,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLink, DomainError]:
+        _ = (child_workflow_id, child_workflow_type, child_trace_id, status, now_utc)
+        return Result.ok(parent_link)
+
+    async def record_replay_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None, WorkflowLinkStatus]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        _ = now_utc
+        return Result.ok(len(entries))
 
     async def mark_link_terminal(
         self,
@@ -81,9 +127,10 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
         self,
         *,
         child_statuses: Mapping[str, tuple[WorkflowLinkStatus, datetime | None]],
+        child_workflow_types: Mapping[str, str] | None = None,
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
-        _ = (child_statuses, now_utc)
+        _ = (child_statuses, child_workflow_types, now_utc)
         return Result.ok(0)
 
     async def claim_expired_waiting_links(

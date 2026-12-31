@@ -66,9 +66,10 @@ class _StubAmqpBuilder(BrokerConnectionBuilderPort):
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
         max_batch_wait_ms: int = 200,
+        max_batch_bytes: int | None = None,
         oauth_token_provider: OAuthTokenProviderPort | None = None,
     ) -> Result[BatchConsumerPort, DomainError]:
-        _ = (profile, max_batch_wait_ms, oauth_token_provider)
+        _ = (profile, max_batch_wait_ms, max_batch_bytes, oauth_token_provider)
         self.built_consumer_uris.append(source_uri)
         return Result.ok(
             InMemoryBatchConsumer(

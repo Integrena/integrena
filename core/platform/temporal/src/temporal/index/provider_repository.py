@@ -62,6 +62,36 @@ class DatabaseProviderWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowInd
             ),
         )
 
+    async def get_execution_by_id(
+        self, workflow_id: str
+    ) -> Result[WorkflowExecutionSummary | None, DomainError]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyWorkflowIndexRepository(s).get_execution_by_id(workflow_id),
+        )
+
+    async def list_executions(
+        self,
+        *,
+        workflow_type: str | None = None,
+        status: WorkflowExecutionStatus | None = None,
+        task_queue: str | None = None,
+        workflow_id_prefix: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> Result[tuple[WorkflowExecutionSummary, ...], DomainError]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyWorkflowIndexRepository(s).list_executions(
+                workflow_type=workflow_type,
+                status=status,
+                task_queue=task_queue,
+                workflow_id_prefix=workflow_id_prefix,
+                limit=limit,
+                offset=offset,
+            ),
+        )
+
     async def upsert_executions(
         self,
         executions: Sequence[WorkflowExecutionSummary],

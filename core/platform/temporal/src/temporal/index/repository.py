@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from security import scrub_string_value
 from seedwork import DomainError, Result, TransientError
+from temporal.index._execution_reads import fetch_execution_by_id, fetch_executions_page
 from temporal.index._mappers import execution_record_to_summary, schedule_record_to_summary
 from temporal.index._queries import (
     insert_execution_if_absent_row,
@@ -77,6 +78,50 @@ class SqlAlchemyWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowIndexWrit
             return _db_fail(
                 WORKFLOW_INDEX_UNAVAILABLE_CODE,
                 f"Unable to read workflow execution index: {exc}",
+                "workflow_executions_index",
+            )
+
+    async def get_execution_by_id(
+        self, workflow_id: str
+    ) -> Result[WorkflowExecutionSummary | None, DomainError]:
+        clean = workflow_id.strip()
+        if not clean:
+            return Result.ok(None)
+        try:
+            return Result.ok(await fetch_execution_by_id(self._session, clean))
+        except SQLAlchemyError as exc:
+            return _db_fail(
+                WORKFLOW_INDEX_UNAVAILABLE_CODE,
+                f"Unable to read workflow execution '{clean}': {exc}",
+                "workflow_executions_index",
+            )
+
+    async def list_executions(
+        self,
+        *,
+        workflow_type: str | None = None,
+        status: WorkflowExecutionStatus | None = None,
+        task_queue: str | None = None,
+        workflow_id_prefix: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> Result[tuple[WorkflowExecutionSummary, ...], DomainError]:
+        try:
+            return Result.ok(
+                await fetch_executions_page(
+                    self._session,
+                    workflow_type=workflow_type,
+                    status=status,
+                    task_queue=task_queue,
+                    workflow_id_prefix=workflow_id_prefix,
+                    limit=limit,
+                    offset=offset,
+                )
+            )
+        except SQLAlchemyError as exc:
+            return _db_fail(
+                WORKFLOW_INDEX_UNAVAILABLE_CODE,
+                f"Unable to list workflow executions: {exc}",
                 "workflow_executions_index",
             )
 

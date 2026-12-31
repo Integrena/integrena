@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 from database import SessionProviderPort, run_db_read, run_db_write_result
@@ -12,6 +12,7 @@ from energy.domain.models import (
     ProfileReadBatchStatus,
     ProfileReadCommand,
     ProfileReadCommandStatus,
+    ProfileReadCommandTerminalUpdate,
     ProfileReadCreateReceipt,
     ProfileReadDueChunk,
     ProfileReadRepositoryPort,
@@ -73,6 +74,16 @@ class DatabaseProviderProfileReadRepository(ProfileReadRepositoryPort):
             self._db,
             lambda s: SqlAlchemyProfileReadRepository(s).get_command_by_hes_job_id(
                 hes_vendor=hes_vendor, hes_job_id=hes_job_id
+            ),
+        )
+
+    async def get_commands_and_batches_by_hes_job_ids(
+        self, keys: Sequence[tuple[str, str]]
+    ) -> tuple[Mapping[tuple[str, str], ProfileReadCommand], Mapping[str, ProfileReadBatch]]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).get_commands_and_batches_by_hes_job_ids(
+                keys
             ),
         )
 
@@ -190,6 +201,19 @@ class DatabaseProviderProfileReadRepository(ProfileReadRepositoryPort):
             ),
         )
 
+    async def mark_commands_terminal_batch(
+        self,
+        *,
+        updates: Sequence[ProfileReadCommandTerminalUpdate],
+        now_utc: datetime,
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).mark_commands_terminal_batch(
+                updates=updates, now_utc=now_utc
+            ),
+        )
+
     async def finalize_batch(
         self, *, batch_id: str, now_utc: datetime
     ) -> Result[ProfileReadBatch, DomainError]:
@@ -197,6 +221,16 @@ class DatabaseProviderProfileReadRepository(ProfileReadRepositoryPort):
             self._db,
             lambda s: SqlAlchemyProfileReadRepository(s).finalize_batch(
                 batch_id=batch_id, now_utc=now_utc
+            ),
+        )
+
+    async def finalize_batches_bulk(
+        self, *, batch_ids: Sequence[str], now_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyProfileReadRepository(s).finalize_batches_bulk(
+                batch_ids=batch_ids, now_utc=now_utc
             ),
         )
 

@@ -39,7 +39,7 @@ def _build_client(
             workflow_type="orders.DispatchWorkflow",
             display_name="Send Order to Partner",
             tags=("orders",),
-            trigger_kind=WorkflowTriggerKind.WEBHOOK,
+            trigger_kind=WorkflowTriggerKind.API,
             task_queue="default",
             description="Dispatches order request and waits for partner callback.",
             flow_group_key="orders-live-sync",
@@ -128,6 +128,10 @@ def test_get_workflow_links_returns_paginated_tree_status_filter() -> None:
         "total": 2,
     }
     assert len(body["items"]) == 1
+    assert body["items"][0]["parent_display_name"] == "Send Order to Partner"
+    assert body["items"][0]["parent_trigger_label"] == "API"
+    assert body["items"][0]["child_display_name"] == "Receive Order Callback"
+    assert body["items"][0]["child_trigger_label"] == "Webhook"
     assert body["next_cursor"] == "next-page-token"
 
     filtered = client.get(
@@ -143,6 +147,8 @@ def test_get_workflow_links_returns_paginated_tree_status_filter() -> None:
     )
     assert child_resp.status_code == 200
     assert child_resp.json()["parent_link"]["parent_workflow_id"] == "orders:batch-1"
+    assert child_resp.json()["parent_link"]["parent_display_name"] == "Send Order to Partner"
+    assert child_resp.json()["parent_link"]["parent_trigger_label"] == "API"
 
 
 @pytest.mark.unit

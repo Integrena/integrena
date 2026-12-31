@@ -22,6 +22,7 @@ import {
   visibleStepIdsForShape,
 } from './pipeline-step-resolver';
 import { PipelineProgressStepper } from './PipelineSharedBlocks';
+import { ProcessSummaryBanner } from './ProcessSummaryBanner';
 import { WorkflowStageView } from './WorkflowStageView';
 
 export type { PipelineStepId } from './pipeline-step-resolver';
@@ -64,6 +65,7 @@ export function RecordPipelinePanel({
   initialStep,
 }: RecordPipelinePanelProps): React.JSX.Element {
   const panelIdPrefix = useId();
+  const scopeKey = `${workflowId ?? ''}:${recordFocusId ?? ''}`;
   const pipelineSummary = workflowDetail?.pipelineSummary ?? null;
   const stageById = useMemo(() => {
     const map = new Map<string, WorkflowStageSummary>();
@@ -92,13 +94,24 @@ export function RecordPipelinePanel({
     ? mapOutcomeToStepState(outboundStageSummary.outcome)
     : resolveOutboundState(deliveries);
 
-  const [activeStep, setActiveStep] = useState<PipelineStepId>(() =>
-    pickInitialStep(rawEvent, workflowState, outboundState, deliveries, initialStep),
+  const defaultStep = pickInitialStep(
+    rawEvent,
+    inboundState,
+    workflowState,
+    outboundState,
+    deliveries,
+    initialStep,
   );
+  const [selected, setSelected] = useState<{
+    readonly scopeKey: string;
+    readonly step: PipelineStepId;
+  } | null>(null);
+  const activeStep = selected?.scopeKey === scopeKey ? selected.step : defaultStep;
+
   const effectiveActiveStep: PipelineStepId = visibleStepIds.includes(activeStep)
     ? activeStep
-    : visibleStepIds.includes(PipelineStageId.WORKFLOW)
-      ? PipelineStageId.WORKFLOW
+    : visibleStepIds.includes(PipelineStageId.INBOUND)
+      ? PipelineStageId.INBOUND
       : (visibleStepIds[0] ?? PipelineStageId.WORKFLOW);
 
   const steps = useMemo(
@@ -139,7 +152,7 @@ export function RecordPipelinePanel({
         idPrefix={panelIdPrefix}
         steps={steps}
         activeStepId={effectiveActiveStep}
-        onSelectStep={setActiveStep}
+        onSelectStep={(step) => setSelected({ scopeKey, step })}
       />
 
       <div
@@ -160,15 +173,23 @@ export function RecordPipelinePanel({
         ) : null}
 
         {effectiveActiveStep === PipelineStageId.WORKFLOW ? (
-          <WorkflowStageView
-            workflowId={workflowId}
-            workflowDetail={workflowDetail}
-            isLoadingWorkflow={isLoadingWorkflow}
-            batches={batches}
-            traces={traces}
-            showOpenBatchButton={showOpenBatchButton}
-            onNavigate={onNavigate}
-          />
+          <div className="space-y-4">
+            {pipelineSummary ? (
+              <ProcessSummaryBanner
+                summary={pipelineSummary}
+                executionDurationMs={workflowDetail?.summary.executionDurationMs}
+              />
+            ) : null}
+            <WorkflowStageView
+              workflowId={workflowId}
+              workflowDetail={workflowDetail}
+              isLoadingWorkflow={isLoadingWorkflow}
+              batches={batches}
+              traces={traces}
+              showOpenBatchButton={showOpenBatchButton}
+              onNavigate={onNavigate}
+            />
+          </div>
         ) : null}
 
         {effectiveActiveStep === PipelineStageId.OUTBOUND ? (

@@ -247,10 +247,37 @@ class KafkaBatchConsumer(BatchConsumerPort):
 
             ordered_batches: list[tuple[tuple[str, int], list[FetchedPartitionRecord]]] = []
             flat_messages: list[ReceivedMessage] = []
+            deferred_seeks: list[TopicPartition] = []
+            byte_cap = self._config.max_batch_bytes
+            acc_bytes = 0
+            cap_hit = False
             for tp_key in sorted(by_partition.keys()):
                 recs = sorted(by_partition[tp_key], key=lambda r: r.offset)
-                ordered_batches.append((tp_key, recs))
-                flat_messages.extend(rec.message for rec in recs)
+                if byte_cap is None:
+                    ordered_batches.append((tp_key, recs))
+                    flat_messages.extend(rec.message for rec in recs)
+                    continue
+                if cap_hit:
+                    deferred_seeks.append(TopicPartition(tp_key[0], tp_key[1], recs[0].offset))
+                    continue
+                kept: list[FetchedPartitionRecord] = []
+                for idx, rec in enumerate(recs):
+                    msg_len = len(rec.message.payload_bytes)
+                    if flat_messages and acc_bytes + msg_len > byte_cap:
+                        deferred_seeks.append(TopicPartition(tp_key[0], tp_key[1], rec.offset))
+                        cap_hit = True
+                        break
+                    kept.append(rec)
+                    flat_messages.append(rec.message)
+                    acc_bytes += msg_len
+                    if idx + 1 < len(recs) and acc_bytes >= byte_cap:
+                        deferred_seeks.append(
+                            TopicPartition(tp_key[0], tp_key[1], recs[idx + 1].offset)
+                        )
+                        cap_hit = True
+                        break
+                if kept:
+                    ordered_batches.append((tp_key, kept))
 
             try:
                 disposition = await self._handler(flat_messages)
@@ -318,6 +345,15 @@ class KafkaBatchConsumer(BatchConsumerPort):
                     if remaining_seeks:
                         await asyncio.to_thread(self._apply_seeks_safe, consumer, remaining_seeks)
                     return Result.fail(commit_err)
+
+            if deferred_seeks:
+                existing_seek_tps = {(tp.topic, tp.partition) for tp in seeks}
+                for tp in deferred_seeks:
+                    if (
+                        tp.topic,
+                        tp.partition,
+                    ) not in existing_seek_tps and self._is_partition_owned(tp.topic, tp.partition):
+                        seeks.append(tp)
 
             if seeks:
                 await asyncio.to_thread(self._apply_seeks_safe, consumer, seeks)

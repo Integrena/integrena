@@ -94,7 +94,7 @@ export function WorkflowCatalogFileRow({
             {item.description ? (
               <p
                 title={item.description}
-                className="max-w-[44ch] truncate text-xs leading-snug text-muted-foreground"
+                className="truncate text-xs leading-snug text-muted-foreground"
               >
                 {item.description}
               </p>

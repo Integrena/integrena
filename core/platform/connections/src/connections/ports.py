@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol, runtime_checkable
 
@@ -95,6 +96,18 @@ class SyncRunQueryPort(Protocol):
     async def get_run_by_correlation_id(self, correlation_id: str) -> SyncRun | None: ...
 
 
+@dataclass(frozen=True, slots=True)
+class JsonBatchMessage:
+    """Single item in a pipelined ``JsonMessagePublisherPort.publish_json_batch`` call."""
+
+    topic: str
+    key: str
+    payload_bytes: bytes
+    correlation_id: str | None = None
+    headers: Mapping[str, str] | None = None
+    event_type: str = "platform.command"
+
+
 class JsonMessagePublisherPort(Protocol):
     """Broker-agnostic JSON message publisher routed by optional ConnectionSpec.
 
@@ -113,3 +126,10 @@ class JsonMessagePublisherPort(Protocol):
         event_type: str = "platform.command",
         connection: ConnectionSpec | None = None,
     ) -> Result[str, DomainError]: ...
+
+    async def publish_json_batch(
+        self,
+        *,
+        messages: Sequence[JsonBatchMessage],
+        connection: ConnectionSpec | None = None,
+    ) -> Result[tuple[str, ...], DomainError]: ...

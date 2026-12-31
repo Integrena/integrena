@@ -45,8 +45,16 @@ async def search_lineage(
         links_res = await host.workflow_link_repo.search_by_correlation(query=q, limit=25)
         if links_res.is_err:
             raise_http_for_domain_error(links_res.unwrap_err())
+        catalog_entries = host.resolved_module_catalog().workflow_catalog
+        display_names = {entry.workflow_type: entry.display_name for entry in catalog_entries}
+        trigger_labels = {
+            entry.workflow_type: entry.trigger_kind.label for entry in catalog_entries
+        }
         payload["workflow_links"] = [
-            serialize_workflow_link(link).model_dump(mode="json") for link in links_res.unwrap()
+            serialize_workflow_link(
+                link, display_names=display_names, trigger_labels=trigger_labels
+            ).model_dump(mode="json")
+            for link in links_res.unwrap()
         ]
     return payload
 

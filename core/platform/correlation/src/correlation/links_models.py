@@ -11,7 +11,7 @@ from database.base import Base, utc_now
 
 _LINK_KINDS_SQL = (
     "link_kind IN ('ASYNC_CALLBACK', 'CHILD_WORKFLOW', 'CONTINUATION', "
-    "'EXPIRY_SWEEP', 'LATE_CALLBACK_SUPPRESSED')"
+    "'EXPIRY_SWEEP', 'LATE_CALLBACK_SUPPRESSED', 'REPLAY')"
 )
 _LINK_STATUSES_SQL = (
     "status IN ('WAITING', 'RUNNING', 'COMPLETED', 'FAILED', 'EXPIRED', 'LATE_SUPPRESSED')"
@@ -35,7 +35,7 @@ class WorkflowLinkRecord(Base):
             "module_name",
             "correlation_key",
             unique=True,
-            postgresql_where=text("link_kind <> 'LATE_CALLBACK_SUPPRESSED'"),
+            postgresql_where=text("link_kind NOT IN ('LATE_CALLBACK_SUPPRESSED', 'REPLAY')"),
         ),
         Index("ix_pwl_corr_key", "correlation_key"),
         Index(

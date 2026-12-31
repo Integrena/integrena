@@ -37,19 +37,26 @@ test.describe('Connected Workflows Directory Tree & Run-to-Run Navigation', () =
     if (await firstRunRow.isVisible({ timeout: 5_000 }).catch(() => false)) {
       await firstRunRow.click();
       await expect(page.getByRole('tab', { name: /^Pipeline$/i })).toBeVisible();
-      await expect(page.getByRole('tab', { name: /^Data/i })).toBeVisible();
-      await expect(page.getByRole('tab', { name: /^Quarantine/i })).toBeVisible();
+      await assertWcag21AA(page, '/workflows/$id (parent run default Pipeline tab)');
 
-      const connectedPanel = page.getByRole('region', { name: /Connected workflow runs/i });
-      if (await connectedPanel.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await assertWcag21AA(page, '/workflows/$id (parent run with connected tree)');
-        const openChildBtn = connectedPanel.getByRole('button', { name: /Open Run/i }).first();
-        if (await openChildBtn.isVisible().catch(() => false)) {
-          await openChildBtn.click();
+      const linkedRunsTab = page.getByRole('tab', { name: /^Linked Runs/i });
+      if (await linkedRunsTab.isVisible({ timeout: 5_000 }).catch(() => false)) {
+        await linkedRunsTab.click();
+        const linkedSection = page.getByRole('region', { name: /Linked workflow runs/i });
+        await expect(linkedSection).toBeVisible();
+        await assertWcag21AA(page, '/workflows/$id (parent run Linked Runs tab)');
+        const firstLinkedRow = linkedSection.locator('tbody tr').first();
+        if (await firstLinkedRow.isVisible().catch(() => false)) {
+          await firstLinkedRow.click();
+          await expect(page.getByRole('button', { name: /^Parent:/i })).toBeVisible({
+            timeout: 10_000,
+          });
+          await assertWcag21AA(page, '/workflows/$id (child callback run Pipeline tab)');
+          await page.getByRole('tab', { name: /^Linked Runs/i }).click();
           await expect(
-            page.getByRole('region', { name: /Connected workflow runs/i }).getByText('Parent'),
+            page.getByRole('region', { name: /Linked workflow runs/i }).getByText('Parent'),
           ).toBeVisible({ timeout: 10_000 });
-          await assertWcag21AA(page, '/workflows/$id (child callback run with parent link)');
+          await assertWcag21AA(page, '/workflows/$id (child callback run Linked Runs tab)');
         }
       }
     }

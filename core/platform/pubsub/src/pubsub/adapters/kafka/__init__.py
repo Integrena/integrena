@@ -7,6 +7,11 @@ from pubsub.adapters.kafka._auth import (
 from pubsub.adapters.kafka.consumer import KafkaBatchConsumer
 from pubsub.adapters.kafka.plugin import KafkaBrokerPlugin
 from pubsub.adapters.kafka.publisher import KafkaMessagePublisher
+from pubsub.adapters.kafka.seek_reader import (
+    DEFAULT_SEEK_TIMEOUT_SECONDS,
+    MAX_CONCURRENT_OFFSET_SEEKS,
+    KafkaOffsetSeekReader,
+)
 from pubsub.adapters.kafka.topic_inspector import (
     KafkaBrokerTopicInspector,
     KafkaInspectedMessageSample,
@@ -17,12 +22,15 @@ from pubsub.adapters.kafka.topic_inspector import (
 )
 
 __all__ = [
+    "DEFAULT_SEEK_TIMEOUT_SECONDS",
+    "MAX_CONCURRENT_OFFSET_SEEKS",
     "KafkaBatchConsumer",
     "KafkaBrokerPlugin",
     "KafkaBrokerTopicInspector",
     "KafkaInspectedMessageSample",
     "KafkaInspectedTopic",
     "KafkaMessagePublisher",
+    "KafkaOffsetSeekReader",
     "KafkaTopicInspectionOutcome",
     "build_librdkafka_security_config",
     "is_internal_broker_topic",

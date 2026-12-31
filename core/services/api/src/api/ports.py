@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Protocol
 
 from audit import RawEventAuditQueryPort, RawEventAuditRepositoryPort
+from audit.stream_archive.ports import TieredPayloadReaderPort
 from calendars import CalendarRepositoryPort
 from connections import (
     ConnectionRepositoryPort,
@@ -196,6 +197,7 @@ class ApiRuntime(ApiHostServices):
     """Explicit unified Layer-1 DI container attached solely at ``app.state.api_host``."""
 
     object_storage: ObjectStoragePort | None = None
+    tiered_payload_reader: TieredPayloadReaderPort | None = None
     replay_coordinator: ReplayCoordinatorPort | None = None
     replay_ledger_repo: ReplayLedgerRepositoryPort | None = None
     raw_event_replayer: RawEventReplayDispatcherPort | None = None

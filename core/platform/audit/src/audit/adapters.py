@@ -11,6 +11,7 @@ from sqlalchemy.exc import DataError, IntegrityError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit._raw_event_queries import (
+    attach_raw_event_cold_bundle_refs_batch,
     count_raw_events_by_source_scopes,
     list_raw_events_by_source_scopes,
     list_raw_events_for_replay_filter,
@@ -29,6 +30,7 @@ from audit.ports import (
     RawEventAuditRepositoryPort,
     RawEventSourceScope,
 )
+from audit.stream_archive.ports import ColdBundleAttachment
 from database import (
     SessionProviderPort,
     run_db_read,
@@ -160,7 +162,14 @@ def raw_event_audit_to_domain(record: RawEventAuditRecord) -> RawEventAudit:
             dict(record.response_payload_json) if record.response_payload_json is not None else None
         ),
         bronze_uri=record.bronze_uri,
+        bronze_byte_offset=record.bronze_byte_offset,
+        bronze_byte_length=record.bronze_byte_length,
+        bronze_codec=record.bronze_codec,
+        bronze_frame_sha256=record.bronze_frame_sha256,
+        payload_hot_ref=record.payload_hot_ref,
+        source_stream_ref=record.source_stream_ref,
         quarantine_reason_code=record.quarantine_reason_code,
+        remediation_hint=record.remediation_hint,
         processed_at_utc=record.processed_at_utc,
     )
 
@@ -183,8 +192,15 @@ def raw_event_audit_to_record(event: RawEventAudit) -> RawEventAuditRecord:
             dict(event.response_payload_json) if event.response_payload_json is not None else None
         ),
         bronze_uri=event.bronze_uri,
+        bronze_byte_offset=event.bronze_byte_offset,
+        bronze_byte_length=event.bronze_byte_length,
+        bronze_codec=event.bronze_codec,
+        bronze_frame_sha256=event.bronze_frame_sha256,
+        payload_hot_ref=event.payload_hot_ref,
+        source_stream_ref=event.source_stream_ref,
         status=event.status.value,
         quarantine_reason_code=event.quarantine_reason_code,
+        remediation_hint=event.remediation_hint,
         received_at_utc=event.received_at_utc,
         processed_at_utc=event.processed_at_utc,
     )
@@ -631,6 +647,11 @@ class SqlAlchemyRawEventAuditRepository(RawEventAuditRepositoryPort, RawEventAud
             duplicate_error=duplicate_raw_event_error,
         )
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[ColdBundleAttachment]
+    ) -> Result[int, DomainError]:
+        return await attach_raw_event_cold_bundle_refs_batch(self._session, attachments)
+
 
 class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAuditQueryPort):
     """Session-per-operation RawEventAuditRepositoryPort backed by SessionProviderPort."""
@@ -765,4 +786,14 @@ class DatabaseProviderRawEventRepository(RawEventAuditRepositoryPort, RawEventAu
     async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyRawEventAuditRepository(s).save_batch(events)
+        )
+
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[ColdBundleAttachment]
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyRawEventAuditRepository(s).attach_cold_bundle_refs_batch(
+                attachments
+            ),
         )

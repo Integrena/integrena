@@ -28,6 +28,9 @@ class HesProfileReadResult:
     is_partial: bool = False
     outcome_kind: HesProfileReadOutcomeKind = HesProfileReadOutcomeKind.SYNC_DATA
     hes_job_id: str | None = None
+    http_status_code: int = 200
+    request_payload_json: JsonDict | None = None
+    response_payload_json: JsonDict | None = None
 
 
 class HesProfileReaderPort(Protocol):

@@ -59,23 +59,29 @@ export function workflowHasTag(tags: readonly string[], tag: string): boolean {
 }
 
 export const TRIGGER_FACET_OPTIONS: readonly FacetedFilterOption[] = [
+  { value: WorkflowTriggerKind.API, label: 'API' },
+  { value: WorkflowTriggerKind.WEBHOOK, label: 'Webhook' },
   { value: WorkflowTriggerKind.STREAM, label: 'Stream' },
   { value: WorkflowTriggerKind.SCHEDULED, label: 'Scheduled' },
-  { value: WorkflowTriggerKind.WEBHOOK, label: 'Webhook' },
+  { value: WorkflowTriggerKind.MANUAL, label: 'Manual' },
+  { value: WorkflowTriggerKind.REPLAY, label: 'Replay' },
   { value: WorkflowTriggerKind.EVENT, label: 'Event' },
-  { value: WorkflowTriggerKind.MANUAL, label: 'On-Demand' },
 ];
 
 export function formatTriggerKindLabel(kind: WorkflowTriggerKindValue): string {
   switch (kind) {
+    case WorkflowTriggerKind.API:
+      return 'API';
+    case WorkflowTriggerKind.WEBHOOK:
+      return 'Webhook';
     case WorkflowTriggerKind.STREAM:
       return 'Stream';
     case WorkflowTriggerKind.SCHEDULED:
       return 'Scheduled';
     case WorkflowTriggerKind.MANUAL:
-      return 'On-Demand';
-    case WorkflowTriggerKind.WEBHOOK:
-      return 'Webhook';
+      return 'Manual';
+    case WorkflowTriggerKind.REPLAY:
+      return 'Replay';
     case WorkflowTriggerKind.EVENT:
       return 'Event';
   }

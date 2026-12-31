@@ -1,7 +1,6 @@
 """Platform Two-Phase Outbound Delivery Ledger capability."""
 
 from delivery_ledger.adapters import (
-    DatabaseProviderDeliveryLedgerRepository,
     SqlAlchemyDeliveryLedgerRepository,
     apply_delivery_final_update,
     apply_delivery_reclaim_update,
@@ -18,6 +17,7 @@ from delivery_ledger.adapters import (
     validate_delivery_final_input,
     validate_delivery_final_update,
 )
+from delivery_ledger.db_provider import DatabaseProviderDeliveryLedgerRepository
 from delivery_ledger.domain import (
     DEFAULT_DELIVERY_LEASE_SECONDS,
     INLINE_DELIVERY_PAYLOAD_MAX_BYTES,

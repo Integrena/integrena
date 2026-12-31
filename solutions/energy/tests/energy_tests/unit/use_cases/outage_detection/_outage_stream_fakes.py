@@ -92,6 +92,12 @@ class InMemoryRawEventAuditRepo:
                 return Result.fail(res.unwrap_err())
         return Result.ok(len(events))
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class InMemoryTraceRepo:
     """Protocol-compliant TraceRepositoryPort fake capturing emitted TraceEvents."""

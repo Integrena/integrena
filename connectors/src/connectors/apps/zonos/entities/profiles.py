@@ -46,6 +46,8 @@ class ZonosProfileReadResponse:
     envelopes: tuple[JsonDict, ...]
     response_kind: ZonosProfileReadResponseKind = ZonosProfileReadResponseKind.SYNC_DATA
     hes_job_id: str | None = None
+    endpoint_url: str | None = None
+    request_payload_json: JsonDict | None = None
 
 
 def _build_request_body(request: ZonosProfileReadRequest) -> JsonDict:
@@ -114,13 +116,15 @@ async def _fetch_zonos_profile(
     request: ZonosProfileReadRequest,
 ) -> Result[ZonosProfileReadResponse, DomainError]:
     clean_base = validate_endpoint_url_format(base_url, field_name="base_url")
+    endpoint_url = f"{clean_base}{path}"
+    req_body = _build_request_body(request)
     fetch_res = await execute_json_fetch(
         http_client=http_client,
         method="POST",
-        endpoint_url=f"{clean_base}{path}",
+        endpoint_url=endpoint_url,
         target_label=target_label,
         error_code_prefix=_ZONOS_ERROR_PREFIX,
-        json_body=_build_request_body(request),
+        json_body=req_body,
         auth_headers=request.auth_headers,
         timeout_seconds=request.timeout_seconds,
     )
@@ -138,6 +142,8 @@ async def _fetch_zonos_profile(
                 envelopes=(),
                 response_kind=ZonosProfileReadResponseKind.ASYNC_ACCEPTED,
                 hes_job_id=job_res.unwrap(),
+                endpoint_url=endpoint_url,
+                request_payload_json=req_body,
             )
         )
     env_res = _validate_zonos_envelopes(receipt.parsed_json)
@@ -150,6 +156,8 @@ async def _fetch_zonos_profile(
             envelopes=env_res.unwrap(),
             response_kind=ZonosProfileReadResponseKind.SYNC_DATA,
             hes_job_id=None,
+            endpoint_url=endpoint_url,
+            request_payload_json=req_body,
         )
     )
 

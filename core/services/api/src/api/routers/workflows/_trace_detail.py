@@ -15,6 +15,7 @@ from delivery_ledger import DeliveryStatus
 from http_api import WorkflowPipelineContext
 from seedwork import TRACE_ID_PREFIX
 from temporal import WorkflowExecutionDetail, WorkflowExecutionStatus, WorkflowExecutionSummary
+from temporal.index import WorkflowIndexReadPort
 
 TRACE_PRIMARY_WORKFLOW_TYPE: Final[str] = "WorkflowExecution"
 STREAM_DIRECT_WORKFLOW_TYPE: Final[str] = "StreamDirectWebhookSync"
@@ -136,6 +137,7 @@ async def resolve_direct_run_detail(
     workflow_id: str,
     sync_run_repo: SyncRunRepositoryPort | None,
     pipeline_ctx: WorkflowPipelineContext | None,
+    workflow_index: WorkflowIndexReadPort | None = None,
 ) -> WorkflowExecutionDetail | None:
     """Resolve a STREAM_DIRECT SyncRun or Trace-native run purely from PostgreSQL (zero Temporal)."""
     clean = workflow_id.strip()
@@ -143,6 +145,17 @@ async def resolve_direct_run_detail(
         run = await sync_run_repo.get_run_by_id(clean)
         if run is not None:
             return build_stream_direct_run_detail(run=run)
+    if workflow_index is not None:
+        idx_res = await workflow_index.get_execution_by_id(clean)
+        if idx_res.is_ok:
+            idx_summary = idx_res.unwrap()
+            if idx_summary is not None:
+                return WorkflowExecutionDetail(
+                    summary=idx_summary,
+                    steps=(),
+                    history_truncated=False,
+                    total_history_length=0,
+                )
     if pipeline_ctx is not None and has_durable_trace_context(pipeline_ctx):
         return build_trace_primary_detail(workflow_id=clean, ctx=pipeline_ctx)
     return None

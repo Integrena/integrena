@@ -94,7 +94,7 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         display_name="Remote Meter Disconnection (CIS → HES)",
         tags=("credit",),
         entity_keys=(EnergyEntity.DEVICE_COMMAND.explorer_key,),
-        trigger_kind=WorkflowTriggerKind.WEBHOOK,
+        trigger_kind=WorkflowTriggerKind.API,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
             "Evaluates regulatory windows, Happy Hours, holidays, moratoriums, life-support safety, "

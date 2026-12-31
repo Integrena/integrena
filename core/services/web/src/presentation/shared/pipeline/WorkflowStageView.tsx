@@ -1,7 +1,7 @@
 import { Button, CopyableIdPill, DataTable, FormSection, StatusBadge } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Activity, ArrowUpRight, ChevronDown, ChevronRight, Package } from 'lucide-react';
-import React, { useId, useMemo, useState } from 'react';
+import { Activity, ArrowUpRight, Package } from 'lucide-react';
+import React, { useMemo } from 'react';
 import { useDataEntities } from '../../../application';
 import type {
   LineageBatchSummary,
@@ -11,7 +11,8 @@ import type {
 import { findLakehouseEntityKey } from '../entity-catalog-lookup';
 import type { CockpitNavigateFn } from '../navigation';
 import { formatInteger, formatLayerLabel, mapOpsStatusTone } from '../status-mapping';
-import { ProcessSummaryBanner } from './ProcessSummaryBanner';
+import { formatDurationCompact } from './PipelineSharedBlocks';
+import { TechnicalDetailsDisclosure } from './TechnicalDetailsDisclosure';
 import { WorkflowExecutionTimelineSection } from './WorkflowExecutionTimelineSection';
 import { WorkflowStageOverviewCard } from './WorkflowStageOverviewCard';
 
@@ -36,8 +37,6 @@ export function WorkflowStageView({
 }: WorkflowStageViewProps): React.JSX.Element {
   const effectiveWorkflowId = workflowDetail?.summary.workflowId ?? workflowId ?? null;
   const pipelineSummary = workflowDetail?.pipelineSummary ?? null;
-  const techDetailsId = useId();
-  const [showTechnicalDetails, setShowTechnicalDetails] = useState<boolean>(false);
   const entitiesQuery = useDataEntities();
   const lakehouseEntityKey = findLakehouseEntityKey(entitiesQuery.data);
 
@@ -147,50 +146,15 @@ export function WorkflowStageView({
     [onNavigate],
   );
 
-  const technicalDetailsContent = (
-    <div className="space-y-6">
-      <WorkflowStageOverviewCard
-        effectiveWorkflowId={effectiveWorkflowId}
-        workflowDetail={workflowDetail}
-        isLoadingWorkflow={isLoadingWorkflow}
-        showOpenBatchButton={showOpenBatchButton}
-        onNavigate={onNavigate}
-      />
-
-      <WorkflowExecutionTimelineSection workflowDetail={workflowDetail} />
-
-      {traces.length > 0 ? (
-        <FormSection title={`Execution Traces (${traces.length})`}>
-          <DataTable
-            variant="grid"
-            maxHeight="none"
-            columns={traceColumns}
-            data={traces}
-            getRowId={(t) => t.traceId}
-            ariaLabel="Record execution traces"
-            emptyIcon={<Activity aria-hidden="true" className="h-5 w-5" />}
-            emptyTitle="No traces recorded"
-          />
-        </FormSection>
-      ) : null}
-    </div>
-  );
-
   const stepCount = workflowDetail?.steps.length ?? 0;
+  const durationMs = workflowDetail?.summary.executionDurationMs;
   const techMetaParts = [
     stepCount > 0 ? `${formatInteger(stepCount)} activity step${stepCount === 1 ? '' : 's'}` : null,
     traces.length > 0 ? `${formatInteger(traces.length)} trace${traces.length === 1 ? '' : 's'}` : null,
   ].filter(Boolean);
 
   return (
-    <div className="space-y-6">
-      {pipelineSummary ? (
-        <ProcessSummaryBanner
-          summary={pipelineSummary}
-          executionDurationMs={workflowDetail?.summary.executionDurationMs}
-        />
-      ) : null}
-
+    <div className="space-y-4">
       {batches.length > 0 ? (
         <FormSection title={`Linked AMI Batches (${batches.length})`}>
           <DataTable
@@ -206,39 +170,62 @@ export function WorkflowStageView({
         </FormSection>
       ) : null}
 
-      {pipelineSummary ? (
-        <div className="rounded-lg border border-border bg-card/50">
-          <button
-            type="button"
-            aria-expanded={showTechnicalDetails}
-            aria-controls={techDetailsId}
-            onClick={() => setShowTechnicalDetails((prev) => !prev)}
-            className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left text-xs font-medium text-foreground transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            <span className="flex items-center gap-2">
-              {showTechnicalDetails ? (
-                <ChevronDown aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-              ) : (
-                <ChevronRight aria-hidden="true" className="h-4 w-4 text-muted-foreground" />
-              )}
-              <span>Technical Details</span>
-              {techMetaParts.length > 0 ? (
-                <span className="font-normal text-muted-foreground">
-                  ({techMetaParts.join(' · ')})
-                </span>
-              ) : null}
-            </span>
-            <span className="text-muted-foreground">{showTechnicalDetails ? 'Hide' : 'Show'}</span>
-          </button>
-          {showTechnicalDetails ? (
-            <div id={techDetailsId} className="border-t border-border p-4">
-              {technicalDetailsContent}
-            </div>
+      <TechnicalDetailsDisclosure
+        label="Technical Details"
+        summary={techMetaParts.length > 0 ? techMetaParts.join(' · ') : undefined}
+      >
+        <div className="space-y-6">
+          {pipelineSummary ? (
+            <FormSection title="Execution Metrics">
+              <dl className="grid grid-cols-2 gap-4 sm:grid-cols-5">
+                {[
+                  { label: 'Fetched', value: formatInteger(pipelineSummary.recordsFetched) },
+                  { label: 'Processed', value: formatInteger(pipelineSummary.recordsProcessed) },
+                  { label: 'Quarantined', value: formatInteger(pipelineSummary.recordsQuarantined) },
+                  { label: 'Delivered', value: formatInteger(pipelineSummary.recordsDelivered) },
+                  ...(durationMs !== null && durationMs !== undefined
+                    ? [{ label: 'Duration', value: formatDurationCompact(durationMs) }]
+                    : []),
+                ].map((metric) => (
+                  <div key={metric.label}>
+                    <dt className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      {metric.label}
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold tabular-nums text-foreground">
+                      {metric.value}
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </FormSection>
+          ) : null}
+
+          <WorkflowStageOverviewCard
+            effectiveWorkflowId={effectiveWorkflowId}
+            workflowDetail={workflowDetail}
+            isLoadingWorkflow={isLoadingWorkflow}
+            showOpenBatchButton={showOpenBatchButton}
+            onNavigate={onNavigate}
+          />
+
+          <WorkflowExecutionTimelineSection workflowDetail={workflowDetail} />
+
+          {traces.length > 0 ? (
+            <FormSection title={`Execution Traces (${traces.length})`}>
+              <DataTable
+                variant="grid"
+                maxHeight="none"
+                columns={traceColumns}
+                data={traces}
+                getRowId={(t) => t.traceId}
+                ariaLabel="Record execution traces"
+                emptyIcon={<Activity aria-hidden="true" className="h-5 w-5" />}
+                emptyTitle="No traces recorded"
+              />
+            </FormSection>
           ) : null}
         </div>
-      ) : (
-        technicalDetailsContent
-      )}
+      </TechnicalDetailsDisclosure>
     </div>
   );
 }

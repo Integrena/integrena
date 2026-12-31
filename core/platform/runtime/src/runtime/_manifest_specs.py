@@ -37,6 +37,7 @@ class StreamTriggerSpec:
     direct_handler_factory: CallableRef | None = None
     max_batch_size: int = 1000
     max_batch_wait_ms: int = 200
+    max_batch_bytes: int | None = None
     signal_name: str | None = None
     correlation_key_path: str | None = None
     fallback_correlation_key_paths: tuple[str, ...] = ()
@@ -59,6 +60,10 @@ class StreamTriggerSpec:
             raise ValueError("max_batch_size must be an integer >= 1.")
         if isinstance(self.max_batch_wait_ms, bool) or self.max_batch_wait_ms < 1:
             raise ValueError("max_batch_wait_ms must be an integer >= 1.")
+        if self.max_batch_bytes is not None and (
+            isinstance(self.max_batch_bytes, bool) or self.max_batch_bytes < 1
+        ):
+            raise ValueError("max_batch_bytes must be an integer >= 1 when provided.")
 
         clean_wf: str | None = None
         if self.dispatch_mode is StreamDispatchMode.DIRECT_INGEST:

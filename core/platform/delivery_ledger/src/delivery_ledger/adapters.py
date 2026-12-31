@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 from sqlalchemy import ColumnElement, Select, desc, func, or_, select
@@ -12,14 +12,13 @@ from sqlalchemy.dialects.postgresql import Insert as PgInsert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import (
-    SessionProviderPort,
-    run_db_read,
-    run_db_write_result,
-    validate_inline_jsonb_payloads,
-)
+from database import validate_inline_jsonb_payloads
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import intercept_db_errors
+from delivery_ledger._batch_writes import (
+    attach_delivery_cold_bundle_refs_batch_in_session,
+    record_delivered_batch_in_session,
+)
 from delivery_ledger.domain import (
     DEFAULT_DELIVERY_LEASE_SECONDS,
     DeliveryClaimOutcome,
@@ -30,7 +29,11 @@ from delivery_ledger.domain import (
     IdempotencyPayloadMismatchError,
 )
 from delivery_ledger.models import DeliveryLedgerRecord
-from delivery_ledger.ports import DeliveryLedgerQueryPort, DeliveryLedgerRepositoryPort
+from delivery_ledger.ports import (
+    ColdBundleAttachmentLike,
+    DeliveryLedgerQueryPort,
+    DeliveryLedgerRepositoryPort,
+)
 from seedwork import (
     ConflictError,
     DomainError,
@@ -166,6 +169,11 @@ def delivery_ledger_to_domain(record: DeliveryLedgerRecord) -> DeliveryLedgerEnt
             dict(record.response_payload_json) if record.response_payload_json is not None else None
         ),
         outbound_payload_uri=record.outbound_payload_uri,
+        outbound_byte_offset=record.outbound_byte_offset,
+        outbound_byte_length=record.outbound_byte_length,
+        outbound_codec=record.outbound_codec,
+        outbound_frame_sha256=record.outbound_frame_sha256,
+        payload_hot_ref=record.payload_hot_ref,
         error_code=record.error_code,
         error_detail=record.error_detail,
         delivered_at_utc=record.delivered_at_utc,
@@ -196,6 +204,11 @@ def delivery_ledger_to_record(entry: DeliveryLedgerEntry) -> DeliveryLedgerRecor
             dict(entry.response_payload_json) if entry.response_payload_json is not None else None
         ),
         outbound_payload_uri=entry.outbound_payload_uri,
+        outbound_byte_offset=entry.outbound_byte_offset,
+        outbound_byte_length=entry.outbound_byte_length,
+        outbound_codec=entry.outbound_codec,
+        outbound_frame_sha256=entry.outbound_frame_sha256,
+        payload_hot_ref=entry.payload_hot_ref,
         error_code=entry.error_code,
         error_detail=entry.error_detail,
         record_count=entry.record_count,
@@ -729,139 +742,12 @@ class SqlAlchemyDeliveryLedgerRepository(DeliveryLedgerRepositoryPort, DeliveryL
             )
         return Result.ok(delivery_ledger_to_domain(existing))
 
+    async def record_delivered_batch(
+        self, entries: Sequence[DeliveryLedgerEntry]
+    ) -> Result[Mapping[str, str], DomainError]:
+        return await record_delivered_batch_in_session(self._session, entries)
 
-class DatabaseProviderDeliveryLedgerRepository(
-    DeliveryLedgerRepositoryPort, DeliveryLedgerQueryPort
-):
-    """Session-per-operation DeliveryLedgerRepositoryPort backed by SessionProviderPort."""
-
-    def __init__(self, db_provider: SessionProviderPort) -> None:
-        self._db = db_provider
-
-    async def get_by_id(self, delivery_id: str) -> DeliveryLedgerEntry | None:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).get_by_id(delivery_id),
-        )
-
-    async def get_by_ids(self, delivery_ids: Sequence[str]) -> tuple[DeliveryLedgerEntry, ...]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).get_by_ids(delivery_ids),
-        )
-
-    async def list_deliveries(
-        self,
-        *,
-        target_system: str | None = None,
-        status: DeliveryStatus | str | None = None,
-        correlation_id: str | None = None,
-        external_ack_id: str | None = None,
-        from_utc: datetime | None = None,
-        to_utc: datetime | None = None,
-        limit: int = 50,
-        offset: int = 0,
-    ) -> tuple[DeliveryLedgerEntry, ...]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).list_deliveries(
-                target_system=target_system,
-                status=status,
-                correlation_id=correlation_id,
-                external_ack_id=external_ack_id,
-                from_utc=from_utc,
-                to_utc=to_utc,
-                limit=limit,
-                offset=offset,
-            ),
-        )
-
-    async def count_deliveries(
-        self,
-        *,
-        target_system: str | None = None,
-        status: DeliveryStatus | str | None = None,
-        correlation_id: str | None = None,
-        external_ack_id: str | None = None,
-        from_utc: datetime | None = None,
-        to_utc: datetime | None = None,
-    ) -> int:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).count_deliveries(
-                target_system=target_system,
-                status=status,
-                correlation_id=correlation_id,
-                external_ack_id=external_ack_id,
-                from_utc=from_utc,
-                to_utc=to_utc,
-            ),
-        )
-
-    async def find_matching_queries(
-        self, queries: Sequence[str], *, limit: int = 100
-    ) -> tuple[DeliveryLedgerEntry, ...]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).find_matching_queries(
-                queries, limit=limit
-            ),
-        )
-
-    async def find_by_entity_type_and_payload_contains(
-        self,
-        *,
-        entity_type: str,
-        payload_patterns: Sequence[JsonDict],
-        limit: int = 25,
-    ) -> tuple[DeliveryLedgerEntry, ...]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(
-                s
-            ).find_by_entity_type_and_payload_contains(
-                entity_type=entity_type,
-                payload_patterns=payload_patterns,
-                limit=limit,
-            ),
-        )
-
-    async def get_by_idempotency_key(self, idempotency_key: str) -> DeliveryLedgerEntry | None:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).get_by_idempotency_key(idempotency_key),
-        )
-
-    async def list_by_entity(
-        self,
-        *,
-        entity_type: str,
-        entity_id: str,
-        limit: int = 500,
-    ) -> Sequence[DeliveryLedgerEntry]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).list_by_entity(
-                entity_type=entity_type,
-                entity_id=entity_id,
-                limit=limit,
-            ),
-        )
-
-    async def claim_in_flight(
-        self,
-        entry: DeliveryLedgerEntry,
-        *,
-        now_utc: datetime | None = None,
-    ) -> Result[DeliveryClaimResult, DomainError]:
-        return await run_db_write_result(
-            self._db,
-            lambda s: SqlAlchemyDeliveryLedgerRepository(s).claim_in_flight(entry, now_utc=now_utc),
-        )
-
-    async def update_final(
-        self, entry: DeliveryLedgerEntry
-    ) -> Result[DeliveryLedgerEntry, DomainError]:
-        return await run_db_write_result(
-            self._db, lambda s: SqlAlchemyDeliveryLedgerRepository(s).update_final(entry)
-        )
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[ColdBundleAttachmentLike]
+    ) -> Result[int, DomainError]:
+        return await attach_delivery_cold_bundle_refs_batch_in_session(self._session, attachments)

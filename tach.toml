@@ -496,6 +496,14 @@ depends_on = [
 ]
 
 [[modules]]
+path = "temporal.index._execution_reads"
+depends_on = [
+    "temporal.index._mappers",
+    "temporal.index.models",
+    "temporal.inspector",
+]
+
+[[modules]]
 path = "temporal.index._queries"
 depends_on = [
     "temporal.index._mappers",
@@ -509,6 +517,7 @@ path = "temporal.index.repository"
 depends_on = [
     "security",
     "seedwork",
+    "temporal.index._execution_reads",
     "temporal.index._mappers",
     "temporal.index._queries",
     "temporal.index.models",
@@ -748,8 +757,51 @@ path = "audit.domain"
 depends_on = ["seedwork"]
 
 [[modules]]
+path = "audit.stream_archive.ports"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "audit.stream_archive.bundle_codec"
+depends_on = ["seedwork", "audit.stream_archive.ports"]
+
+[[modules]]
+path = "audit.stream_archive.tap"
+depends_on = [
+    "seedwork",
+    "pubsub.domain",
+    "pubsub.ports",
+    "pubsub.topics",
+    "audit.stream_archive.ports",
+    "audit.stream_archive.bundle_codec",
+]
+
+[[modules]]
+path = "audit.stream_archive.reader"
+depends_on = [
+    "seedwork",
+    "storage.ports",
+    "pubsub.ports",
+    "audit.stream_archive.ports",
+    "audit.stream_archive.bundle_codec",
+]
+
+[[modules]]
+path = "audit.stream_archive.archiver"
+depends_on = [
+    "seedwork",
+    "storage.ports",
+    "pubsub.domain",
+    "audit.stream_archive.ports",
+    "audit.stream_archive.bundle_codec",
+]
+
+[[modules]]
+path = "audit.stream_archive"
+depends_on = ["audit.stream_archive.ports"]
+
+[[modules]]
 path = "audit.ports"
-depends_on = ["seedwork", "audit.domain"]
+depends_on = ["seedwork", "audit.domain", "audit.stream_archive.ports"]
 
 [[modules]]
 path = "audit.models"
@@ -757,11 +809,26 @@ depends_on = ["seedwork", "database"]
 
 [[modules]]
 path = "audit._raw_event_queries"
-depends_on = ["seedwork", "database", "audit.domain", "audit.models", "audit.ports"]
+depends_on = [
+    "seedwork",
+    "database",
+    "audit.domain",
+    "audit.models",
+    "audit.ports",
+    "audit.stream_archive.ports",
+]
 
 [[modules]]
 path = "audit.adapters"
-depends_on = ["seedwork", "database", "audit.domain", "audit.models", "audit.ports", "audit._raw_event_queries"]
+depends_on = [
+    "seedwork",
+    "database",
+    "audit.domain",
+    "audit.models",
+    "audit.ports",
+    "audit._raw_event_queries",
+    "audit.stream_archive.ports",
+]
 
 [[modules]]
 path = "audit"
@@ -1133,11 +1200,16 @@ path = "correlation._links_writes"
 depends_on = ["correlation._links_mapping", "correlation.links_domain", "correlation.links_models"]
 
 [[modules]]
+path = "correlation._links_batch"
+depends_on = ["correlation._links_mapping", "correlation.links_domain", "correlation.links_models"]
+
+[[modules]]
 path = "correlation.links_adapters"
 depends_on = [
     "seedwork",
     "security",
     "database",
+    "correlation._links_batch",
     "correlation._links_mapping",
     "correlation._links_queries",
     "correlation._links_writes",
@@ -1200,10 +1272,21 @@ path = "delivery_ledger.models"
 depends_on = ["seedwork", "database"]
 
 [[modules]]
+path = "delivery_ledger._batch_writes"
+depends_on = [
+    "seedwork",
+    "database",
+    "delivery_ledger.domain",
+    "delivery_ledger.models",
+    "delivery_ledger.ports",
+]
+
+[[modules]]
 path = "delivery_ledger.adapters"
 depends_on = [
     "seedwork",
     "database",
+    "delivery_ledger._batch_writes",
     "delivery_ledger.domain",
     "delivery_ledger.models",
     "delivery_ledger.ports",
@@ -1228,12 +1311,23 @@ depends_on = [
 ]
 
 [[modules]]
+path = "delivery_ledger.db_provider"
+depends_on = [
+    "database",
+    "seedwork",
+    "delivery_ledger.adapters",
+    "delivery_ledger.domain",
+    "delivery_ledger.ports",
+]
+
+[[modules]]
 path = "delivery_ledger"
 depends_on = [
     "delivery_ledger.domain",
     "delivery_ledger.ports",
     "delivery_ledger.models",
     "delivery_ledger.adapters",
+    "delivery_ledger.db_provider",
     "delivery_ledger.executor",
     "delivery_ledger.kafka_delivery",
 ]
@@ -1372,6 +1466,7 @@ depends_on = [
 path = "runtime._worker_context"
 depends_on = [
     "audit",
+    "audit.stream_archive.ports",
     "config",
     "connections",
     "connectors.contracts",
@@ -1387,6 +1482,7 @@ depends_on = [
     "storage.bronze",
     "storage.ports",
     "strace",
+    "temporal.index.ports",
 ]
 
 [[modules]]
@@ -2004,6 +2100,7 @@ depends_on = [
 [[modules]]
 path = "energy.data.read_models.providers"
 depends_on = [
+    "audit",
     "runtime.read_model_contracts",
     "energy.domain.models",
     "energy.data.lakehouse",
@@ -2559,8 +2656,15 @@ depends_on = []
 
 # Slice: profile_read
 [[modules]]
-path = "energy.use_cases.profile_read.contracts"
+path = "energy.use_cases.profile_read._workflow_names"
 depends_on = ["energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.profile_read.contracts"
+depends_on = [
+    "energy.domain.models",
+    "energy.use_cases.profile_read._workflow_names",
+]
 
 [[modules]]
 path = "energy.use_cases.profile_read.ports"
@@ -2578,7 +2682,9 @@ depends_on = [
 path = "energy.use_cases.profile_read.commands"
 depends_on = [
     "seedwork",
+    "audit",
     "http_api",
+    "storage.ports",
     "energy.domain.models",
     "energy.domain.rules",
     "energy.use_cases.profile_read.contracts",
@@ -2623,10 +2729,15 @@ path = "energy.use_cases.profile_read"
 depends_on = [
     "seedwork",
     "security",
+    "audit",
+    "audit.stream_archive.ports",
     "connections",
     "correlation",
+    "delivery_ledger",
     "http_client",
+    "pubsub.domain",
     "runtime.worker",
+    "temporal",
     "temporal.errors",
     "temporal.registry",
     "connectors.apps.zonos.entities.profiles",
@@ -2688,6 +2799,8 @@ depends_on = [
     "notification.facade",
     "notification.temporal.trigger",
     "audit",
+    "audit.stream_archive.ports",
+    "audit.stream_archive.reader",
     "connections",
     "connectors",
     "correlation",
@@ -2722,6 +2835,9 @@ depends_on = [
     "notification.temporal.trigger",
     "notification.temporal.workflows",
     "audit",
+    "audit.stream_archive.archiver",
+    "audit.stream_archive.ports",
+    "audit.stream_archive.tap",
     "connections",
     "connectors",
     "connectors.runtime",
@@ -2806,6 +2922,7 @@ path = "gridtwin.systems.hes"
 depends_on = [
     "seedwork",
     "security",
+    "pubsub",
     "storage",
     "storage.ports",
     "http_client",

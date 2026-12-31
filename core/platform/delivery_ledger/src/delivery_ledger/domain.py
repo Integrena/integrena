@@ -162,6 +162,11 @@ class DeliveryLedgerEntry:
     request_payload_json: JsonDict | None = None
     response_payload_json: JsonDict | None = None
     outbound_payload_uri: str | None = None
+    outbound_byte_offset: int | None = None
+    outbound_byte_length: int | None = None
+    outbound_codec: str | None = None
+    outbound_frame_sha256: str | None = None
+    payload_hot_ref: str | None = None
     error_code: str | None = None
     error_detail: str | None = None
     delivered_at_utc: datetime | None = None
@@ -185,6 +190,7 @@ class DeliveryLedgerEntry:
         correlation_id: str | None = None,
         request_payload_json: JsonDict | None = None,
         outbound_payload_uri: str | None = None,
+        payload_hot_ref: str | None = None,
         entry_id: str | None = None,
     ) -> Result[DeliveryLedgerEntry, DomainError]:
         idem = idempotency_key.strip()
@@ -267,12 +273,21 @@ class DeliveryLedgerEntry:
             if outbound_payload_uri and outbound_payload_uri.strip()
             else None
         )
-        if request_payload_json is None and cleaned_uri is None:
+        cleaned_hot = (
+            payload_hot_ref.strip() if payload_hot_ref and payload_hot_ref.strip() else None
+        )
+        if request_payload_json is None and cleaned_uri is None and cleaned_hot is None:
             return Result.fail(
                 ValidationError(
                     code="MISSING_DELIVERY_PAYLOAD_REFERENCE",
-                    message="DeliveryLedgerEntry requires request_payload_json or outbound_payload_uri.",
-                    remediation_hint="Store <=100 KiB scrubbed payload inline or pre-allocate an audit outbound_payload_uri.",
+                    message=(
+                        "DeliveryLedgerEntry requires request_payload_json, "
+                        "outbound_payload_uri, or payload_hot_ref."
+                    ),
+                    remediation_hint=(
+                        "Store <=100 KiB scrubbed payload inline, pass outbound_payload_uri, "
+                        "or set payload_hot_ref."
+                    ),
                 )
             )
         utc_created = created_at_utc.astimezone(UTC)
@@ -304,6 +319,84 @@ class DeliveryLedgerEntry:
                     dict(request_payload_json) if request_payload_json is not None else None
                 ),
                 outbound_payload_uri=cleaned_uri,
+                payload_hot_ref=cleaned_hot,
+            )
+        )
+
+    @classmethod
+    def delivered_direct(
+        cls,
+        *,
+        idempotency_key: str,
+        target_system: str,
+        transport: DeliveryTransport,
+        payload_sha256: str,
+        record_count: int,
+        delivered_at_utc: datetime,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        contains_pii: bool = False,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
+        http_status_code: int | None = None,
+        external_ack_id: str | None = None,
+        request_payload_json: JsonDict | None = None,
+        response_payload_json: JsonDict | None = None,
+        outbound_payload_uri: str | None = None,
+        payload_hot_ref: str | None = None,
+        entry_id: str | None = None,
+    ) -> Result[DeliveryLedgerEntry, DomainError]:
+        """Build a terminal DELIVERED receipt for high-throughput STREAM_DIRECT batch publishes."""
+        base_res = cls.in_flight(
+            idempotency_key=idempotency_key,
+            target_system=target_system,
+            transport=transport,
+            payload_sha256=payload_sha256,
+            record_count=record_count,
+            created_at_utc=delivered_at_utc,
+            entity_type=entity_type,
+            entity_id=entity_id,
+            contains_pii=contains_pii,
+            trace_id=trace_id,
+            correlation_id=correlation_id,
+            request_payload_json=request_payload_json,
+            outbound_payload_uri=outbound_payload_uri,
+            payload_hot_ref=payload_hot_ref,
+            entry_id=entry_id,
+        )
+        if base_res.is_err:
+            return base_res
+        base = base_res.unwrap()
+        utc_ts = delivered_at_utc.astimezone(UTC)
+        return Result.ok(
+            cls(
+                id=base.id,
+                idempotency_key=base.idempotency_key,
+                target_system=base.target_system,
+                transport=base.transport,
+                payload_sha256=base.payload_sha256,
+                record_count=base.record_count,
+                status=DeliveryStatus.DELIVERED,
+                attempt_count=base.attempt_count,
+                created_at_utc=base.created_at_utc,
+                updated_at_utc=utc_ts,
+                entity_type=base.entity_type,
+                entity_id=base.entity_id,
+                contains_pii=base.contains_pii,
+                trace_id=base.trace_id,
+                correlation_id=base.correlation_id,
+                lease_expires_at_utc=None,
+                http_status_code=http_status_code,
+                external_ack_id=(
+                    external_ack_id.strip() if external_ack_id and external_ack_id.strip() else None
+                ),
+                delivered_at_utc=utc_ts,
+                request_payload_json=base.request_payload_json,
+                response_payload_json=(
+                    dict(response_payload_json) if response_payload_json is not None else None
+                ),
+                outbound_payload_uri=base.outbound_payload_uri,
+                payload_hot_ref=base.payload_hot_ref,
             )
         )
 

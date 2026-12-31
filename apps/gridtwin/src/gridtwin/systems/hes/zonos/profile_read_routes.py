@@ -23,7 +23,10 @@ from gridtwin.systems.common.http_parsing import (
     parse_json_object,
     parse_optional_str,
 )
-from gridtwin.systems.hes.zonos._async_callback import ZonosAsyncCallbackMode
+from gridtwin.systems.hes.zonos._async_callback import (
+    ZonosAsyncCallbackMode,
+    ZonosCallbackTransport,
+)
 from gridtwin.systems.hes.zonos.profile_read_fixtures import build_zonos_profile_captures
 from gridtwin.world.world_runtime import WorldRuntime
 from seedwork import JsonDict, generate_id, utc_now
@@ -232,8 +235,11 @@ def attach_zonos_profile_read_routes(
             status_code=200,
             content={
                 "mode": cfg.mode.value,
+                "transport": cfg.transport.value,
                 "callback_url": cfg.callback_url,
                 "has_secret": bool(cfg.callback_secret),
+                "kafka_bootstrap_servers": cfg.kafka_bootstrap_servers,
+                "kafka_topic": cfg.kafka_topic,
                 "delay_seconds": cfg.delay_seconds,
                 "callbacks_sent": state.async_scheduler.deliveries.total_count,
             },
@@ -253,8 +259,22 @@ def attach_zonos_profile_read_routes(
                 status_code=400,
                 content={"error": "INVALID_MODE", "message": f"Unknown mode '{raw_mode}'."},
             )
+        raw_transport = (
+            str(body.get("transport", state.async_profile_config.transport.value)).strip().upper()
+        )
+        try:
+            transport = ZonosCallbackTransport(raw_transport)
+        except ValueError:
+            return JSONResponse(
+                status_code=400,
+                content={
+                    "error": "INVALID_TRANSPORT",
+                    "message": f"Unknown transport '{raw_transport}'.",
+                },
+            )
         cfg = state.async_profile_config
         cfg.mode = mode
+        cfg.transport = transport
         if "callback_url" in body:
             raw_url = body["callback_url"]
             cfg.callback_url = (
@@ -263,14 +283,27 @@ def attach_zonos_profile_read_routes(
         if "callback_secret" in body:
             raw_sec = body["callback_secret"]
             cfg.callback_secret = str(raw_sec) if isinstance(raw_sec, str) and raw_sec else None
+        if "kafka_bootstrap_servers" in body:
+            raw_bs = body["kafka_bootstrap_servers"]
+            cfg.kafka_bootstrap_servers = (
+                str(raw_bs).strip() if isinstance(raw_bs, str) and raw_bs.strip() else None
+            )
+        if "kafka_topic" in body:
+            raw_topic = body["kafka_topic"]
+            cfg.kafka_topic = (
+                str(raw_topic).strip() if isinstance(raw_topic, str) and raw_topic.strip() else None
+            )
         if "delay_seconds" in body and isinstance(body["delay_seconds"], (int, float)):
             cfg.delay_seconds = max(0.0, min(float(body["delay_seconds"]), 30.0))
         return JSONResponse(
             status_code=200,
             content={
                 "mode": cfg.mode.value,
+                "transport": cfg.transport.value,
                 "callback_url": cfg.callback_url,
                 "has_secret": bool(cfg.callback_secret),
+                "kafka_bootstrap_servers": cfg.kafka_bootstrap_servers,
+                "kafka_topic": cfg.kafka_topic,
                 "delay_seconds": cfg.delay_seconds,
             },
         )

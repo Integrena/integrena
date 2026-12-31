@@ -14,6 +14,10 @@ from runtime.worker import (
     validate_stream_triggers_against_catalog,
 )
 from temporal import WorkflowCatalog, discover_workflow_catalog
+from worker.audit_archiver import (
+    PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME,
+    build_platform_audit_archiver_trigger,
+)
 from worker.webhook_stream import (
     PLATFORM_WEBHOOK_DATA_TRIGGER_NAME,
     build_platform_webhook_data_trigger,
@@ -57,6 +61,10 @@ def build_cell_stream_triggers(
     has_entity_ingestors = any(m.entity_ingestors_factory is not None for m in manifests)
     if has_entity_ingestors and PLATFORM_WEBHOOK_DATA_TRIGGER_NAME not in validated:
         validated[PLATFORM_WEBHOOK_DATA_TRIGGER_NAME] = build_platform_webhook_data_trigger(
+            app_slug=app_slug
+        )
+    if validated and PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME not in validated:
+        validated[PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME] = build_platform_audit_archiver_trigger(
             app_slug=app_slug
         )
     return MappingProxyType({k: validated[k] for k in sorted(validated)})

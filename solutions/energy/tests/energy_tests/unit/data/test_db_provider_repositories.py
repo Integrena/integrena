@@ -18,11 +18,11 @@ from connections.adapters import (
 )
 from database import DatabaseProvider, run_db_read, run_db_write_result
 from delivery_ledger import (
+    DatabaseProviderDeliveryLedgerRepository,
     DeliveryClaimResult,
     DeliveryLedgerEntry,
 )
 from delivery_ledger import adapters as delivery_ledger_adapters
-from delivery_ledger.adapters import DatabaseProviderDeliveryLedgerRepository
 from energy.data.repositories import db_provider as dpr
 from energy.data.repositories.db_provider import (
     DatabaseProviderBatchManifestRepository,

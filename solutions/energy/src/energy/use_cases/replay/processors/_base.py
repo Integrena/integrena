@@ -162,12 +162,15 @@ class _BaseStageReplayProcessor(ABC):
                 )
             )
         artifact_uri: str | None = None
-        if raw_event.request_payload_json is None:
+        if raw_event.request_payload_json is None and raw_event.payload_hot_ref is None:
             uri_res = await self._require_storage_artifact(
                 raw_event.bronze_uri,
                 missing_code="RAW_EVENT_ARTIFACT_MISSING",
-                missing_message=f"RawEventAudit '{raw_event.id}' has no inline JSON or bronze_uri.",
-                hint="Verify S3 / RustFS Bronze WORM object availability.",
+                missing_message=(
+                    f"RawEventAudit '{raw_event.id}' has no inline JSON, "
+                    "payload_hot_ref, or bronze_uri."
+                ),
+                hint="Verify Kafka audit buffer or S3 / RustFS Bronze WORM object availability.",
             )
             if uri_res.is_err:
                 return Result.fail(uri_res.unwrap_err())
@@ -214,6 +217,12 @@ class _BaseStageReplayProcessor(ABC):
                     correlation_id=raw_event.correlation_id,
                     request_payload_json=raw_event.request_payload_json,
                     bronze_uri=resolved.artifact_uri,
+                    bronze_byte_offset=raw_event.bronze_byte_offset,
+                    bronze_byte_length=raw_event.bronze_byte_length,
+                    bronze_codec=raw_event.bronze_codec,
+                    bronze_frame_sha256=raw_event.bronze_frame_sha256,
+                    payload_hot_ref=raw_event.payload_hot_ref,
+                    source_stream_ref=raw_event.source_stream_ref,
                     payload_override=payload_override,
                     replay_id=replay_id,
                 )

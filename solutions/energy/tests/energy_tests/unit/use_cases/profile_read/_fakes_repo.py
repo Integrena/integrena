@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -11,6 +11,7 @@ from energy.domain.models import (
     ProfileReadBatchStatus,
     ProfileReadCommand,
     ProfileReadCommandStatus,
+    ProfileReadCommandTerminalUpdate,
     ProfileReadCreateReceipt,
     ProfileReadDueChunk,
     ProfileReadErrorCode,
@@ -342,3 +343,48 @@ class InMemoryProfileReadRepo:
         )
         self.batches[batch_id] = updated
         return Result.ok(updated)
+
+    async def get_commands_and_batches_by_hes_job_ids(
+        self, keys: Sequence[tuple[str, str]]
+    ) -> tuple[Mapping[tuple[str, str], ProfileReadCommand], Mapping[str, ProfileReadBatch]]:
+        cmds: dict[tuple[str, str], ProfileReadCommand] = {}
+        batches: dict[str, ProfileReadBatch] = {}
+        wanted = {(v.strip().lower(), j.strip()) for v, j in keys}
+        for cmd in self.commands.values():
+            if cmd.hes_vendor and cmd.hes_job_id:
+                pair = (cmd.hes_vendor.lower(), cmd.hes_job_id)
+                if pair in wanted:
+                    cmds[pair] = cmd
+                    if cmd.batch_id in self.batches:
+                        batches[cmd.batch_id] = self.batches[cmd.batch_id]
+        return (cmds, batches)
+
+    async def mark_commands_terminal_batch(
+        self,
+        *,
+        updates: Sequence[ProfileReadCommandTerminalUpdate],
+        now_utc: datetime,
+    ) -> Result[int, DomainError]:
+        for upd in updates:
+            await self.mark_command_terminal(
+                command_id=upd.command_id,
+                status=upd.status,
+                attempts_used=upd.attempts_used,
+                records_published=upd.records_published,
+                delivery_ledger_id=upd.delivery_ledger_id,
+                status_delivery_ledger_id=upd.status_delivery_ledger_id,
+                bronze_uri=upd.bronze_uri,
+                hes_vendor=upd.hes_vendor,
+                hes_connection_id=upd.hes_connection_id,
+                error_code=upd.error_code,
+                error_message=upd.error_message,
+                now_utc=now_utc,
+            )
+        return Result.ok(len(updates))
+
+    async def finalize_batches_bulk(
+        self, *, batch_ids: Sequence[str], now_utc: datetime
+    ) -> Result[int, DomainError]:
+        for bid in dict.fromkeys(batch_ids):
+            await self.finalize_batch(batch_id=bid, now_utc=now_utc)
+        return Result.ok(len(set(batch_ids)))

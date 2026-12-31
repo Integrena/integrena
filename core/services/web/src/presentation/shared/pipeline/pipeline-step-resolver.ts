@@ -110,6 +110,7 @@ export function resolveOutboundState(
 
 export function pickInitialStep(
   rawEvent: DataRecordRawEventLineage | null | undefined,
+  inboundState: PipelineStepState,
   workflowState: PipelineStepState,
   outboundState: PipelineStepState,
   deliveries: readonly LineageDeliverySummary[],
@@ -117,6 +118,7 @@ export function pickInitialStep(
 ): PipelineStepId {
   if (explicit) return explicit;
   if (outboundState === 'failed') return PipelineStageId.OUTBOUND;
+  if (inboundState === 'failed') return PipelineStageId.INBOUND;
   if (workflowState === 'failed') return PipelineStageId.WORKFLOW;
   if (rawEvent) return PipelineStageId.INBOUND;
   if (deliveries.length > 0) return PipelineStageId.OUTBOUND;
