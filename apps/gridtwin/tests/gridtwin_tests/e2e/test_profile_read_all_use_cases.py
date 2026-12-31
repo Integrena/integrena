@@ -110,6 +110,7 @@ class _InMemoryProfileRepo:
 class _E2EProfileRuntimeContext:
     def __init__(self, *, bronze_dir: Path) -> None:
         self._storage = FileSystemObjectStorage(bronze_dir)
+        self.delivery_ledger_repo = None
         self._hes_conn = ConnectionSpec(
             id="ig_con_zonos_sim",
             slug="zonos-sim",

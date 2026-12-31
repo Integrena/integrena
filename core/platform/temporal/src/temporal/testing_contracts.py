@@ -31,6 +31,9 @@ def _has_temporal_run_method(workflow_cls: type[object]) -> bool:
     return inspect.iscoroutinefunction(getattr(workflow_cls, "run", None))
 
 
+_STREAM_DIRECT_TASK_QUEUE = "stream-direct"
+
+
 def verify_workflow_catalog_contracts(
     *,
     catalog_entries: Sequence[WorkflowCatalogEntryDto],
@@ -40,6 +43,7 @@ def verify_workflow_catalog_contracts(
     """Validate declarative catalog metadata and 1:1 alignment with registered workflow classes."""
     violations: list[WorkflowContractViolation] = []
     seen_catalog_types: set[str] = set()
+    stream_direct_types: set[str] = set()
 
     for entry in catalog_entries:
         wf_type = entry.workflow_type.strip()
@@ -61,6 +65,11 @@ def verify_workflow_catalog_contracts(
                 )
             )
         seen_catalog_types.add(wf_type)
+        if (
+            entry.task_queue.strip() == _STREAM_DIRECT_TASK_QUEUE
+            and entry.trigger_kind is WorkflowTriggerKind.STREAM
+        ):
+            stream_direct_types.add(wf_type)
         if not entry.display_name.strip():
             violations.append(
                 WorkflowContractViolation(
@@ -131,7 +140,7 @@ def verify_workflow_catalog_contracts(
             )
 
     for catalog_type in sorted(seen_catalog_types):
-        if catalog_type not in registered_types:
+        if catalog_type not in registered_types and catalog_type not in stream_direct_types:
             violations.append(
                 WorkflowContractViolation(
                     workflow_type=catalog_type,
