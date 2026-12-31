@@ -66,10 +66,17 @@ def test_scenarios_profile_cli_argument_parses_cleanly() -> None:
 
 
 @pytest.mark.unit
-def test_scenario_check_specs_register_all_five_checks() -> None:
+def test_scenario_check_specs_register_all_six_checks() -> None:
     cell = LiveCellClient(CertificationConfig())
     specs = _build_scenario_check_specs(cell)
-    assert [spec[0] for spec in specs] == ["SCEN-01", "SCEN-02", "SCEN-03", "SCEN-04", "SCEN-05"]
+    assert [spec[0] for spec in specs] == [
+        "SCEN-01",
+        "SCEN-02",
+        "SCEN-03",
+        "SCEN-04",
+        "SCEN-05",
+        "SCEN-06",
+    ]
 
 
 @pytest.mark.unit
