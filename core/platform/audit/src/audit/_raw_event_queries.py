@@ -5,12 +5,27 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime
 
-from sqlalchemy import ColumnElement, and_, asc, desc, func, or_, select
+from sqlalchemy import (
+    BigInteger,
+    ColumnElement,
+    Integer,
+    Text,
+    and_,
+    asc,
+    bindparam,
+    desc,
+    func,
+    or_,
+    select,
+    text,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit.domain import RawEventAudit, RawEventStatus
 from audit.models import RawEventAuditRecord
 from audit.ports import RawEventSourceScope
+from audit.stream_archive.ports import ColdBundleAttachment
 from database import (
     validate_inline_jsonb_payloads,
 )
@@ -216,7 +231,63 @@ async def save_raw_events_batch(
     return Result.ok(len(events))
 
 
+async def attach_raw_event_cold_bundle_refs_batch(
+    session: AsyncSession,
+    attachments: Sequence[ColdBundleAttachment],
+) -> Result[int, DomainError]:
+    """Bulk-attach compacted RustFS ``.igb`` byte-range refs onto pending ``raw_event_audit`` rows."""
+    if not attachments:
+        return Result.ok(0)
+    stmt = text(
+        "UPDATE raw_event_audit AS r "
+        "SET bronze_uri = v.bundle_uri, "
+        "    bronze_byte_offset = v.byte_offset, "
+        "    bronze_byte_length = v.byte_length, "
+        "    bronze_codec = v.codec, "
+        "    bronze_frame_sha256 = v.frame_sha "
+        "FROM unnest(:hot_refs, :uris, :offsets, :lengths, :codecs, :shas) "
+        "  AS v(hot_ref, bundle_uri, byte_offset, byte_length, codec, frame_sha) "
+        "WHERE r.payload_hot_ref = v.hot_ref "
+        "  AND r.bronze_uri IS NULL "
+        "RETURNING r.id"
+    ).bindparams(
+        bindparam("hot_refs", type_=ARRAY(Text)),
+        bindparam("uris", type_=ARRAY(Text)),
+        bindparam("offsets", type_=ARRAY(BigInteger)),
+        bindparam("lengths", type_=ARRAY(Integer)),
+        bindparam("codecs", type_=ARRAY(Text)),
+        bindparam("shas", type_=ARRAY(Text)),
+    )
+    total = 0
+    chunk_size = 1000
+    try:
+        async with session.begin_nested(), intercept_db_errors():
+            for idx in range(0, len(attachments), chunk_size):
+                chunk = attachments[idx : idx + chunk_size]
+                res = await session.execute(
+                    stmt,
+                    {
+                        "hot_refs": [a.payload_hot_ref for a in chunk],
+                        "uris": [a.cold_ref.bundle_uri for a in chunk],
+                        "offsets": [a.cold_ref.byte_offset for a in chunk],
+                        "lengths": [a.cold_ref.byte_length for a in chunk],
+                        "codecs": [a.cold_ref.codec.value for a in chunk],
+                        "shas": [a.cold_ref.frame_sha256 for a in chunk],
+                    },
+                )
+                total += len(res.scalars().all())
+    except DatabaseError as exc:
+        return Result.fail(
+            ValidationError(
+                code="RAW_EVENT_COLD_REF_BACKFILL_FAILED",
+                message=f"Failed to attach cold bundle refs on raw_event_audit: {exc}",
+            )
+        )
+    return Result.ok(total)
+
+
 __all__ = [
+    "attach_raw_event_cold_bundle_refs_batch",
     "build_source_scope_predicate",
     "count_raw_events_by_source_scopes",
     "list_raw_events_by_source_scopes",

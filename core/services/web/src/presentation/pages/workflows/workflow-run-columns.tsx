@@ -6,50 +6,84 @@ import {
   StatusBadge,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarClock, ChevronRight, Play, Zap } from 'lucide-react';
-import { type WorkflowExecutionSummary, WorkflowExecutionStatus } from '../../../domain';
+import { CalendarClock, ChevronRight, Clock, Play, RotateCcw, Zap } from 'lucide-react';
+import { WorkflowExecutionStatus, WorkflowLinkStatus, WorkflowTriggerKind } from '../../../domain';
 import { formatDurationCompact, getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
+import { formatTriggerKindLabel } from './workflow-helpers';
+import type { WorkflowRunRow } from './workflow-run-row-mappers';
 
-export function getWorkflowRunRowClassName(run: WorkflowExecutionSummary): string | undefined {
+export {
+  mapExecutionSummaryToRunRow,
+  mapWorkflowLinkToRunRow,
+  type WorkflowRunRow,
+} from './workflow-run-row-mappers';
+
+export function getWorkflowRunRowClassName(row: WorkflowRunRow): string | undefined {
   if (
-    run.status === WorkflowExecutionStatus.FAILED ||
-    run.status === WorkflowExecutionStatus.TIMED_OUT ||
-    run.status === WorkflowExecutionStatus.TERMINATED
+    row.status === WorkflowExecutionStatus.FAILED ||
+    row.status === WorkflowExecutionStatus.TIMED_OUT ||
+    row.status === WorkflowExecutionStatus.TERMINATED ||
+    row.status === WorkflowLinkStatus.EXPIRED
   ) {
     return 'bg-status-critical-bg/55 hover:bg-status-critical-bg/85';
   }
-  if (run.status === WorkflowExecutionStatus.RUNNING) {
+  if (row.status === WorkflowExecutionStatus.RUNNING || row.status === WorkflowLinkStatus.WAITING) {
     return 'bg-status-replay-bg/35 hover:bg-status-replay-bg/60';
   }
   return undefined;
 }
 
-export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[] {
-  return [
+export interface BuildWorkflowRunColumnsOptions {
+  readonly showTagsAndQueue?: boolean;
+  readonly showRecords?: boolean;
+}
+
+export function buildWorkflowRunColumns(
+  options: BuildWorkflowRunColumnsOptions = {},
+): ColumnDef<WorkflowRunRow>[] {
+  const { showTagsAndQueue = true, showRecords = true } = options;
+
+  const columns: ColumnDef<WorkflowRunRow>[] = [
     {
-      accessorKey: 'workflowType',
+      accessorKey: 'displayName',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Workflow" />,
       cell: ({ row }) => {
-        const run = row.original;
-        const primaryName = run.displayName ?? run.workflowType;
+        const item = row.original;
         return (
           <div className="min-w-0 max-w-96 space-y-0.5">
-            <div
-              title={`${primaryName} (${run.workflowType})`}
-              className="truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline"
-            >
-              {primaryName}
+            <div className="flex min-w-0 items-center gap-2">
+              {item.relationBadge ? (
+                <span className="inline-flex shrink-0 items-center rounded bg-muted px-1.5 py-0.5 font-mono text-[0.625rem] font-semibold uppercase leading-none text-muted-foreground">
+                  {item.relationBadge}
+                </span>
+              ) : null}
+              <span
+                title={`${item.displayName} (${item.workflowType})`}
+                className={
+                  item.workflowId
+                    ? 'truncate text-sm font-semibold leading-snug text-brand-ink decoration-brand-ink/40 underline-offset-2 group-hover:underline'
+                    : 'truncate text-sm font-medium leading-snug text-foreground'
+                }
+              >
+                {item.displayName}
+              </span>
             </div>
-            {run.targetSummary ? (
-              <div title={run.workflowId} className="truncate text-xs text-muted-foreground">
-                {run.targetSummary}
+            {item.subtitle ? (
+              <div
+                title={item.workflowId ?? undefined}
+                className="truncate font-mono text-xs text-muted-foreground"
+              >
+                {item.subtitle}
               </div>
             ) : null}
           </div>
         );
       },
     },
-    {
+  ];
+
+  if (showTagsAndQueue) {
+    columns.push({
       accessorKey: 'tags',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Tags & Queue" />,
       cell: ({ row }) => (
@@ -68,18 +102,24 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
           ) : (
             <span className="text-xs text-muted-foreground">—</span>
           )}
-          <div className="font-mono text-xs text-muted-foreground">{row.original.taskQueue}</div>
+          {row.original.taskQueue ? (
+            <div className="font-mono text-xs text-muted-foreground">{row.original.taskQueue}</div>
+          ) : null}
         </div>
       ),
-    },
+    });
+  }
+
+  columns.push(
     {
       accessorKey: 'triggerLabel',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Trigger" />,
       cell: ({ row }) => {
-        const label = row.original.triggerLabel ?? 'Event';
+        const label = row.original.triggerLabel || formatTriggerKindLabel(WorkflowTriggerKind.EVENT);
         const lower = label.toLowerCase();
         const isScheduled = lower.includes('sched');
-        const isManual = lower.includes('man') || lower.includes('replay');
+        const isReplay = lower.includes('replay');
+        const isManual = lower.includes('man');
         return (
           <div className="flex items-center gap-2 whitespace-nowrap">
             <span
@@ -87,13 +127,15 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
               className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md ${
                 isScheduled
                   ? 'bg-accent text-brand-ink'
-                  : isManual
+                  : isReplay || isManual
                     ? 'bg-status-replay-bg text-status-replay-fg'
                     : 'bg-status-healthy-bg text-status-healthy-fg'
               }`}
             >
               {isScheduled ? (
                 <CalendarClock className="h-3.5 w-3.5" />
+              ) : isReplay ? (
+                <RotateCcw className="h-3.5 w-3.5" />
               ) : isManual ? (
                 <Play className="h-3.5 w-3.5" />
               ) : (
@@ -108,11 +150,17 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
     {
       accessorKey: 'status',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
-      cell: ({ row }) => (
-        <StatusBadge label={row.original.status} tone={mapOpsStatusTone(row.original.status)} />
-      ),
+      cell: ({ row }) =>
+        row.original.status ? (
+          <StatusBadge label={row.original.status} tone={mapOpsStatusTone(row.original.status)} />
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        ),
     },
-    {
+  );
+
+  if (showRecords) {
+    columns.push({
       accessorKey: 'recordsSummary',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Records" />,
       cell: ({ row }) => {
@@ -120,7 +168,8 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
         if (!text) {
           return <span className="text-xs text-muted-foreground">—</span>;
         }
-        const isNoOp = text.toLowerCase().includes('no new data') || text.toLowerCase().includes('up to date');
+        const isNoOp =
+          text.toLowerCase().includes('no new data') || text.toLowerCase().includes('up to date');
         return (
           <span
             className={
@@ -133,36 +182,58 @@ export function buildWorkflowRunColumns(): ColumnDef<WorkflowExecutionSummary>[]
           </span>
         );
       },
-    },
+    });
+  }
+
+  columns.push(
     {
       accessorKey: 'startTimeUtc',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Time" align="right" />,
       meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-      cell: ({ row }) => (
-        <div
-          title={`${formatLocalTimestamp(row.original.startTimeUtc)} (${formatUtcTimestamp(row.original.startTimeUtc)})`}
-          className="space-y-0.5 whitespace-nowrap"
-        >
-          <div className="text-sm font-medium tabular-nums text-foreground/85">
-            {formatRelativeTime(row.original.startTimeUtc)}
+      cell: ({ row }) => {
+        const item = row.original;
+        if (item.status === WorkflowLinkStatus.WAITING && item.expiresAtUtc) {
+          return (
+            <span
+              className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-xs font-medium text-status-warning-fg"
+              title={`${formatLocalTimestamp(item.expiresAtUtc)} (${formatUtcTimestamp(item.expiresAtUtc)})`}
+            >
+              <Clock aria-hidden="true" className="h-3 w-3" />
+              <span>{`Expires ${formatRelativeTime(item.expiresAtUtc)}`}</span>
+            </span>
+          );
+        }
+        return (
+          <div
+            title={`${formatLocalTimestamp(item.startTimeUtc)} (${formatUtcTimestamp(item.startTimeUtc)})`}
+            className="space-y-0.5 whitespace-nowrap"
+          >
+            <div className="text-sm font-medium tabular-nums text-foreground/85">
+              {formatRelativeTime(item.startTimeUtc)}
+            </div>
+            {item.executionDurationMs !== null && item.executionDurationMs !== undefined ? (
+              <div className="text-xs tabular-nums text-muted-foreground">
+                {formatDurationCompact(item.executionDurationMs)}
+              </div>
+            ) : null}
           </div>
-          <div className="text-xs tabular-nums text-muted-foreground">
-            {formatDurationCompact(row.original.executionDurationMs)}
-          </div>
-        </div>
-      ),
+        );
+      },
     },
     {
       id: '_open',
       size: 36,
       header: () => <span className="sr-only">Open</span>,
       meta: { headerClassName: 'w-9', cellClassName: 'w-9 text-right' },
-      cell: () => (
-        <ChevronRight
-          aria-hidden="true"
-          className="ml-auto h-4 w-4 text-muted-foreground/45 transition-colors group-hover:text-foreground"
-        />
-      ),
+      cell: ({ row }) =>
+        row.original.workflowId ? (
+          <ChevronRight
+            aria-hidden="true"
+            className="ml-auto h-4 w-4 text-muted-foreground/45 transition-colors group-hover:text-foreground"
+          />
+        ) : null,
     },
-  ];
+  );
+
+  return columns;
 }

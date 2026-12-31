@@ -8,6 +8,7 @@ from dataclasses import replace
 import httpx
 
 from audit import DatabaseProviderRawEventRepository
+from audit.stream_archive.tap import KafkaStreamAuditTap
 from config import RuntimeEnvironment, RuntimeSettings, TenancyMode
 from connections import (
     DatabaseProviderConnectionRepository,
@@ -51,6 +52,7 @@ from storage.adapters import ObstoreObjectStorage
 from storage.claim_check import ClaimCheckRouter
 from storage.ports import ObjectStoragePort
 from strace import DatabaseProviderTraceRecordLinkRepository, DatabaseProviderTraceRepository
+from temporal.index import DatabaseProviderWorkflowIndexRepository
 from worker._identity import unique_runtime_identity
 from worker.catalog import (
     build_cell_passthrough_modules,
@@ -124,30 +126,22 @@ async def build_worker_dependencies(
     )
 
     tenancy_bundle: WorkerTenancyBundle | None = None
-    db_provider: SessionProviderPort
-    object_storage: ObjectStoragePort
-    secret_provider: SecretProviderPort | None
-    db_closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...]
-
     if settings.tenancy_mode is TenancyMode.MULTI_TENANT:
-        tenancy_manifest = load_tenancy_manifest()
         tenancy_bundle = resolve_worker_tenancy_bundle(
-            tenancy_manifest,
+            load_tenancy_manifest(),
             WorkerTenancyContext(
                 settings=settings,
                 base_object_storage=base_object_storage,
                 base_secret_provider=base_secret_provider,
             ),
         )
-        db_provider = tenancy_bundle.db_provider
-        object_storage = tenancy_bundle.object_storage
-        secret_provider = tenancy_bundle.secret_provider
-        db_closers = tenancy_bundle.closers
-        merged_passthrough = list(passthrough_modules)
-        for mod_path in tenancy_bundle.passthrough_modules:
-            if mod_path not in merged_passthrough:
-                merged_passthrough.append(mod_path)
-        passthrough_modules = tuple(merged_passthrough)
+        db_provider: SessionProviderPort = tenancy_bundle.db_provider
+        object_storage: ObjectStoragePort = tenancy_bundle.object_storage
+        secret_provider: SecretProviderPort | None = tenancy_bundle.secret_provider
+        db_closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = tenancy_bundle.closers
+        passthrough_modules = tuple(
+            dict.fromkeys((*passthrough_modules, *tenancy_bundle.passthrough_modules))
+        )
     else:
         raw_db_provider = DatabaseProvider.from_url(
             settings.database_url,
@@ -158,9 +152,11 @@ async def build_worker_dependencies(
             statement_cache_size=settings.db_statement_cache_size,
             command_timeout_seconds=float(settings.db_command_timeout_seconds),
         )
-        db_provider = raw_db_provider
-        object_storage = base_object_storage
-        secret_provider = base_secret_provider
+        db_provider, object_storage, secret_provider = (
+            raw_db_provider,
+            base_object_storage,
+            base_secret_provider,
+        )
         db_closers = (("db_provider", raw_db_provider.close),)
 
     http_client: ResilientHttpClient | None = None
@@ -188,6 +184,7 @@ async def build_worker_dependencies(
         policy_repo = DatabaseProviderPolicyRepository(db_provider)
         sync_run_repo = DatabaseProviderSyncRunRepository(db_provider)
         raw_event_repo = DatabaseProviderRawEventRepository(db_provider)
+        workflow_index_repo = DatabaseProviderWorkflowIndexRepository(db_provider)
         trace_repo = DatabaseProviderTraceRepository(db_provider)
         trace_record_link_repo = DatabaseProviderTraceRecordLinkRepository(db_provider)
         token_cipher = resolve_token_cipher(secret_lookup=base_secret_provider, environ=environ)
@@ -201,11 +198,9 @@ async def build_worker_dependencies(
                 ssrf_policy=ssrf_policy,
             )
         delivery_executor = TwoPhaseDeliveryExecutor(
-            delivery_ledger_repo,
-            audit_storage=object_storage,
+            delivery_ledger_repo, audit_storage=object_storage
         )
-        default_publisher = None
-        default_publisher_factory = None
+        default_publisher, default_publisher_factory, stream_audit_tap = None, None, None
         if settings.kafka_bootstrap_servers.strip():
             kafka_plugin = KafkaBrokerPlugin(
                 bootstrap_servers=settings.kafka_bootstrap_servers,
@@ -214,6 +209,9 @@ async def build_worker_dependencies(
             )
             default_publisher = kafka_plugin.build_publisher()
             default_publisher_factory = kafka_plugin.build_publisher
+            stream_audit_tap = KafkaStreamAuditTap(
+                publisher=default_publisher, app_slug=settings.mt_app_slug
+            )
         broker_pool = ConnectionBrokerPool(ssrf_policy=ssrf_policy)
         command_message_publisher = ConnectionBackedCommandMessagePublisher(
             default_publisher=default_publisher,
@@ -266,6 +264,8 @@ async def build_worker_dependencies(
             oauth2_token_manager=oauth2_token_manager,
             environ=environ,
             mtls_configured=mtls_config is not None,
+            stream_audit_tap=stream_audit_tap,
+            workflow_index_repo=workflow_index_repo,
         )
         runtime_context = replace(
             runtime_context,

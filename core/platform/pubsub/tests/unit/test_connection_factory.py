@@ -161,6 +161,7 @@ class _FakeKafkaBuilder:
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
         max_batch_wait_ms: int = 200,
+        max_batch_bytes: int | None = None,
         oauth_token_provider: OAuthTokenProviderPort | None = None,
     ) -> Result[BatchConsumerPort, DomainError]:
         _ = (
@@ -170,6 +171,7 @@ class _FakeKafkaBuilder:
             dlq_destination_uri,
             max_batch_size,
             max_batch_wait_ms,
+            max_batch_bytes,
             oauth_token_provider,
         )
         cons = _FakeExternalConsumer(source_uri=source_uri, group_id=group_id)

@@ -99,8 +99,10 @@ function makeLink(index: number, overrides: Partial<WorkflowLinkNode> = {}): Wor
     rootWorkflowId: 'wf-parent-1',
     parentWorkflowId: 'wf-parent-1',
     parentWorkflowType: 'orders.DispatchWorkflow',
+    parentDisplayName: 'Live Partner Orders · Send Order to Partner',
     childWorkflowId: `wf-child-${index}`,
     childWorkflowType: 'orders.CallbackWorkflow',
+    childDisplayName: 'Live Partner Orders · Receive Partner Callback',
     linkKind: WorkflowLinkKind.ASYNC_CALLBACK,
     status: WorkflowLinkStatus.COMPLETED,
     correlationKey: `partner:job-${index}`,
@@ -162,19 +164,14 @@ describe('WorkflowLinksTreePanel', () => {
   it('hides completely for standalone runs without parent or child links', async () => {
     const repo = new InMemoryOpsCockpitRepository();
     renderWithCockpit(
-      <WorkflowLinksTreePanel
-        workflowId="standalone-wf-1"
-        currentDisplayName="Standalone Run"
-        currentStatus={WorkflowExecutionStatus.COMPLETED}
-        onNavigate={vi.fn()}
-      />,
+      <WorkflowLinksTreePanel workflowId="standalone-wf-1" onNavigate={vi.fn()} />,
       {
         repository: repo,
         session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
       },
     );
     await waitFor(() => {
-      expect(screen.queryByLabelText('Connected workflow runs')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Linked workflow runs')).not.toBeInTheDocument();
     });
   });
 
@@ -194,20 +191,14 @@ describe('WorkflowLinksTreePanel', () => {
     repo.setWorkflowLinks(links);
 
     renderWithCockpit(
-      <WorkflowLinksTreePanel
-        workflowId="wf-parent-1"
-        currentDisplayName="Send Order to Partner"
-        currentStatus={WorkflowExecutionStatus.COMPLETED}
-        onNavigate={onNavigate}
-      />,
+      <WorkflowLinksTreePanel workflowId="wf-parent-1" onNavigate={onNavigate} />,
       {
         repository: repo,
         session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
       },
     );
 
-    expect(await screen.findByText('Connected Workflows')).toBeInTheDocument();
-    expect(screen.getByText('Order #WAIT')).toBeInTheDocument();
+    expect(await screen.findByText('Order #WAIT')).toBeInTheDocument();
     expect(screen.getByText('Waiting on Partner Webhook')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Load 20 more' })).toBeInTheDocument();
 
@@ -215,17 +206,22 @@ describe('WorkflowLinksTreePanel', () => {
     await user.click(screen.getByRole('button', { name: 'Load 20 more' }));
     expect(await screen.findByText('Order #21')).toBeInTheDocument();
 
-    // Filter to Waiting status only.
-    await user.click(screen.getByRole('button', { name: 'Waiting (1)' }));
+    // Filter to Waiting status via the shared Status faceted filter dropdown.
+    const statusFilterBtn = screen
+      .getAllByRole('button', { name: /^Status/i })
+      .find((btn) => btn.getAttribute('aria-haspopup') === 'dialog');
+    expect(statusFilterBtn).toBeDefined();
+    await user.click(statusFilterBtn!);
+    await user.click(await screen.findByRole('option', { name: /Waiting/i }));
     await waitFor(() => {
       expect(screen.queryByText('Order #1')).not.toBeInTheDocument();
     });
     expect(screen.getByText('Order #WAIT')).toBeInTheDocument();
 
-    // Reset filter and open a completed child run.
-    await user.click(screen.getByRole('button', { name: 'Waiting (1)' }));
-    const openButtons = await screen.findAllByRole('button', { name: /Open Run/i });
-    await user.click(openButtons[0]!);
+    // Reset filter and click a completed child run row.
+    await user.click(screen.getByRole('button', { name: /Clear|Reset/i }));
+    const childCell = await screen.findByText('Order #1');
+    await user.click(childCell);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/$workflowId',
       workflowId: 'wf-child-1',
@@ -239,20 +235,16 @@ describe('WorkflowLinksTreePanel', () => {
     repo.setWorkflowLinks([makeLink(5)]);
 
     renderWithCockpit(
-      <WorkflowLinksTreePanel
-        workflowId="wf-child-5"
-        currentDisplayName="Receive Partner Callback"
-        currentStatus={WorkflowExecutionStatus.COMPLETED}
-        onNavigate={onNavigate}
-      />,
+      <WorkflowLinksTreePanel workflowId="wf-child-5" onNavigate={onNavigate} />,
       {
         repository: repo,
         session: { capabilities: new Set([PlatformCapability.OPS_VIEWER]) },
       },
     );
 
-    const parentBtn = await screen.findByRole('button', { name: /orders\.DispatchWorkflow/i });
-    await user.click(parentBtn);
+    const parentCell = await screen.findByText('Send Order to Partner');
+    expect(screen.queryByText('orders.DispatchWorkflow')).not.toBeInTheDocument();
+    await user.click(parentCell);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/$workflowId',
       workflowId: 'wf-parent-1',

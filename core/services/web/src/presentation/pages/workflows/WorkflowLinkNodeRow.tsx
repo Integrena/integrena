@@ -17,11 +17,33 @@ export interface WorkflowLinkNodeRowProps {
   readonly ariaLevel?: number;
 }
 
+export function formatWorkflowLinkDisplayName(
+  displayName: string | null | undefined,
+  rawType: string | null | undefined,
+): string {
+  const cleanDisplay = displayName?.trim();
+  if (cleanDisplay) {
+    const parts = cleanDisplay.split(' · ');
+    return parts.length > 1 ? parts[parts.length - 1]!.trim() : cleanDisplay;
+  }
+  const cleanRaw = rawType?.trim() ?? '';
+  if (!cleanRaw) return 'Linked workflow';
+  const stripped = cleanRaw.includes('.') ? cleanRaw.split('.').pop()! : cleanRaw;
+  return stripped
+    .replace(/(Workflow|Stream)$/, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/_/g, ' ')
+    .trim();
+}
+
 function formatLinkHeadline(link: WorkflowLinkNode): string {
   if (link.status === WorkflowLinkStatus.WAITING) {
     return link.waitingOnLabel ? `Waiting on ${link.waitingOnLabel}` : 'Waiting for async callback';
   }
-  return link.childWorkflowType ?? link.parentWorkflowType;
+  return formatWorkflowLinkDisplayName(
+    link.childDisplayName ?? link.parentDisplayName,
+    link.childWorkflowType ?? link.parentWorkflowType,
+  );
 }
 
 export function WorkflowLinkNodeRow({
@@ -43,6 +65,11 @@ export function WorkflowLinkNodeRow({
             <span className="font-mono font-semibold text-foreground">{link.itemLabel}</span>
           ) : null}
           <span className="truncate text-muted-foreground">{formatLinkHeadline(link)}</span>
+          {link.childTriggerLabel ? (
+            <span className="rounded bg-muted px-1.5 py-0.5 text-[0.6875rem] font-medium text-muted-foreground">
+              {link.childTriggerLabel}
+            </span>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[0.6875rem] text-muted-foreground">
           <span className="font-mono">{link.correlationKey}</span>

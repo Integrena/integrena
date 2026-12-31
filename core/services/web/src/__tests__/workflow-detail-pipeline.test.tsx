@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformCapability, WorkflowExecutionStatus } from '../domain';
@@ -6,7 +6,7 @@ import { WorkflowDetailPage } from '../presentation/pages';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
 describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
-  it('switches WorkflowDetailPage between 3-stage Pipeline stepper and clickable Records tab', async () => {
+  it('opens directly on Inbound payloads, switches cleanly across Process and Outbound on the stepper, and opens Data records', async () => {
     const user = userEvent.setup();
     const onNavigate = vi.fn();
     renderWithCockpit(
@@ -16,24 +16,35 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Inbound.*step 1/i })).toBeInTheDocument();
-    });
+    // Failed outbound runs land directly on Outbound; Inbound and Process remain cleanly separated on the stepper.
+    expect(await screen.findByRole('tab', { name: /Outbound.*step 3/i })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+    expect(screen.getByRole('heading', { name: 'Request Sent' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Destination Response' })).toBeInTheDocument();
 
+    // Inbound tab cleanly separates Request Received & Response Returned with collapsed Technical Details.
     await user.click(screen.getByRole('tab', { name: /Inbound.*step 1/i }));
-    expect(await screen.findByText('Inbound Event Overview')).toBeInTheDocument();
-    expect(screen.getByText('Inbound Payloads (What We Received & Response)')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Request Received' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Response Returned' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Technical Details/i })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
 
+    // Process tab keeps Technical Details collapsed until expanded.
     await user.click(screen.getByRole('tab', { name: /Process.*step 2/i }));
+    const techToggle = await screen.findByRole('button', { name: /Technical Details/i });
+    expect(techToggle).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByText(/Execution Timeline/i)).not.toBeInTheDocument();
+    await user.click(techToggle);
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /Outbound.*step 3/i }));
-    expect(await screen.findByText('Outbound Delivery Overview')).toBeInTheDocument();
-
-    await user.click(screen.getByRole('tab', { name: /Data \(1\)/i }));
+    await user.click(screen.getByRole('tab', { name: /Synced Records \(1\)/i }));
     expect(await screen.findByText('MTR-LG-100001')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /Inspect/i }));
+    await user.click(screen.getByRole('button', { name: /^Open$/i }));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/$workflowId/records/$entityKey/$recordId',
       workflowId: 'outage-esc:FDR-NORTH-12',
@@ -77,8 +88,8 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
       },
     );
 
-    await user.click(await screen.findByRole('tab', { name: /Data \(1\)/i }));
-    await user.click(await screen.findByRole('button', { name: /Inspect/i }));
+    await user.click(await screen.findByRole('tab', { name: /Synced Records \(1\)/i }));
+    await user.click(await screen.findByRole('button', { name: /^Open$/i }));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId',
       connectionId: 'ig_con_1',
@@ -185,6 +196,19 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
   it('renders 2-step INBOUND_PROCESS with plain-English no-new-data summary and collapsed technical details', async () => {
     const user = userEvent.setup();
     const repo = new InMemoryOpsCockpitRepository();
+    const baseLineage = await repo.searchLineage('corr-so-empty');
+    if (baseLineage.ok) {
+      vi.spyOn(repo, 'searchLineage').mockResolvedValue({
+        ok: true,
+        value: {
+          ...baseLineage.value,
+          batches: [],
+          deliveries: [],
+          traces: [],
+          workflowLinks: [],
+        },
+      });
+    }
     vi.spyOn(repo, 'getWorkflowDetail').mockResolvedValue({
       ok: true,
       value: {
@@ -287,11 +311,8 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
       ),
     ).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /Data \(0\)/i }));
-    expect(
-      await screen.findByText(
-        'No new data fetched — source returned 0 changes since the previous sync.',
-      ),
-    ).toBeInTheDocument();
+    // Empty Synced Records (0) and Quarantine (0) tabs are hidden so Support sees zero dead tabs.
+    expect(screen.queryByRole('tab', { name: /Synced Records/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /Quarantine/i })).not.toBeInTheDocument();
   });
 });

@@ -13,6 +13,7 @@ from api.adapters._webhook_replay_envelope import (
     build_replayed_data_webhook_envelope,
     load_raw_event_payload,
 )
+from audit.stream_archive.ports import TieredPayloadReaderPort, parse_hot_audit_ref
 from connections import ConnectionRepositoryPort
 from pubsub import (
     KAFKA_APP_SLUG_HEADER,
@@ -71,6 +72,7 @@ class KafkaRawEventReplayDispatcher(RawEventReplayDispatcherPort):
         publisher: MessagePublisherPort,
         *,
         object_storage: ObjectStoragePort | None = None,
+        tiered_payload_reader: TieredPayloadReaderPort | None = None,
         webhook_endpoint_repo: WebhookEndpointRepositoryPort | None = None,
         connection_repo: ConnectionRepositoryPort | None = None,
         default_app_slug: str | None = None,
@@ -82,6 +84,7 @@ class KafkaRawEventReplayDispatcher(RawEventReplayDispatcherPort):
     ) -> None:
         self._publisher = publisher
         self._storage = object_storage
+        self._tiered_reader = tiered_payload_reader
         self._webhooks = webhook_endpoint_repo
         self._connections = connection_repo
         self._default_app_slug = default_app_slug.strip() if default_app_slug else None
@@ -106,7 +109,9 @@ class KafkaRawEventReplayDispatcher(RawEventReplayDispatcherPort):
             await asyncio.wait_for(self._publisher.start(), timeout=self._publish_timeout_seconds)
             self._started = True
 
-    def _resolve_direct_stream_topic(self, event_type: str) -> Result[str | None, DomainError]:
+    def _resolve_direct_stream_topic(
+        self, event_type: str, source_stream_ref: str | None = None
+    ) -> Result[str | None, DomainError]:
         ev_key = event_type.strip().lower()
         if ev_key in self._topic_by_event_type:
             return Result.ok(self._topic_by_event_type[ev_key])
@@ -120,6 +125,21 @@ class KafkaRawEventReplayDispatcher(RawEventReplayDispatcherPort):
                         code="INVALID_REPLAY_STREAM_TOPIC",
                         message=str(exc),
                         remediation_hint="Verify the captured stream:<topic> event_type.",
+                    )
+                )
+        if source_stream_ref and source_stream_ref.strip():
+            parsed_res = parse_hot_audit_ref(source_stream_ref)
+            if parsed_res.is_err:
+                return Result.fail(parsed_res.unwrap_err())
+            parsed_topic = parsed_res.unwrap().topic
+            try:
+                return Result.ok(validate_topic_name(parsed_topic))
+            except ValueError as exc:
+                return Result.fail(
+                    ValidationError(
+                        code="INVALID_REPLAY_STREAM_TOPIC",
+                        message=str(exc),
+                        remediation_hint="Verify the captured source_stream_ref topic.",
                     )
                 )
         return Result.ok(None)
@@ -242,12 +262,16 @@ class KafkaRawEventReplayDispatcher(RawEventReplayDispatcherPort):
         )
         app_slug = raw_app.strip() if raw_app and raw_app.strip() else None
 
-        payload_res = await load_raw_event_payload(request, object_storage=self._storage)
+        payload_res = await load_raw_event_payload(
+            request,
+            object_storage=self._storage,
+            tiered_payload_reader=self._tiered_reader,
+        )
         if payload_res.is_err:
             return Result.fail(payload_res.unwrap_err())
         raw_bytes, decoded = payload_res.unwrap()
 
-        topic_res = self._resolve_direct_stream_topic(request.event_type)
+        topic_res = self._resolve_direct_stream_topic(request.event_type, request.source_stream_ref)
         if topic_res.is_err:
             return Result.fail(topic_res.unwrap_err())
         direct_topic = topic_res.unwrap()

@@ -215,6 +215,12 @@ class NullRawEventRepo(RawEventAuditRepositoryPort):
     async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]:
         return Result.ok(len(events))
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class NullConnectionRepo(ConnectionRepositoryPort):
     async def list_connections(self) -> tuple[ConnectionSpec, ...]:

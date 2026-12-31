@@ -1,9 +1,4 @@
-import {
-  DataTable,
-  DataTableFacetedFilter,
-  type FacetedFilterOption,
-} from '@integrena/ui';
-import { Workflow } from 'lucide-react';
+import { DataTableFacetedFilter, type FacetedFilterOption } from '@integrena/ui';
 import React, { useMemo, useState } from 'react';
 import { useDebouncedValue, useOperatorSession, useWorkflows } from '../../../application';
 import { type WorkflowCatalogItem, WorkflowExecutionStatus } from '../../../domain';
@@ -14,7 +9,8 @@ import {
   parseWorkflowStatusFilter,
   workflowHasTag,
 } from './workflow-helpers';
-import { buildWorkflowRunColumns, getWorkflowRunRowClassName } from './workflow-run-columns';
+import { mapExecutionSummaryToRunRow } from './workflow-run-columns';
+import { WorkflowRunsTable } from './WorkflowRunsTable';
 
 export interface WorkflowRunsTabProps {
   readonly catalogItems: readonly WorkflowCatalogItem[];
@@ -103,6 +99,7 @@ export function WorkflowRunsTab({
   );
 
   const runs = workflowsQuery.data?.items ?? [];
+  const rows = useMemo(() => runs.map(mapExecutionSummaryToRunRow), [runs]);
   const nextRunToken = workflowsQuery.data?.nextPageToken ?? null;
 
   const tagFacetOptions = useMemo<readonly FacetedFilterOption[]>(
@@ -128,8 +125,6 @@ export function WorkflowRunsTab({
     queueFilter !== ALL_WORKFLOW_FILTER ||
     (!fixedWorkflowType && workflowTypeFilter !== ALL_WORKFLOW_FILTER) ||
     searchPrefix.trim().length > 0;
-
-  const runColumns = useMemo(() => buildWorkflowRunColumns(), []);
 
   const handleTagChange = (next: Set<string>): void => {
     const nextTag = singleSelectFromSet(next, tagFilter);
@@ -157,35 +152,24 @@ export function WorkflowRunsTab({
         onRetry={() => void workflowsQuery.refetch()}
       />
 
-      <DataTable
-        variant="grid"
-        density="comfortable"
-        enableRowSelection
-        columns={runColumns}
-        data={runs}
-        getRowId={(r) => `${r.workflowId}-${r.runId}`}
-        getRowClassName={getWorkflowRunRowClassName}
+      <WorkflowRunsTable
+        rows={rows}
         isLoading={workflowsQuery.isLoading}
+        enableRowSelection
+        showTagsAndQueue
+        showRecords
         ariaLabel="Workflow execution runs"
         searchValue={searchPrefix}
         onSearchChange={setSearchPrefix}
         searchPlaceholder="Search workflow ID, target, run..."
-        searchAriaLabel="Search workflow runs"
+        statusOptions={STATUS_FACET_OPTIONS}
+        selectedStatus={statusFilter === ALL_WORKFLOW_FILTER ? null : statusFilter}
+        onStatusChange={(next) => setStatusFilter(singleSelectFromSet(next, statusFilter))}
         hasActiveFilters={hasRunFilters}
         onClearFilters={clearRunFilters}
-        onRowClick={(run) =>
-          onNavigate({ to: '/workflows/$workflowId', workflowId: run.workflowId })
-        }
-        filterSlot={
-          <div className="flex flex-wrap items-center gap-2">
-            <DataTableFacetedFilter
-              title="Status"
-              options={STATUS_FACET_OPTIONS}
-              selectedValues={
-                statusFilter === ALL_WORKFLOW_FILTER ? new Set() : new Set([statusFilter])
-              }
-              onChange={(next) => setStatusFilter(singleSelectFromSet(next, statusFilter))}
-            />
+        onNavigate={onNavigate}
+        extraFilters={
+          <>
             {!fixedWorkflowType ? (
               <DataTableFacetedFilter
                 title="Workflow"
@@ -218,12 +202,8 @@ export function WorkflowRunsTab({
               }
               onChange={(next) => setQueueFilter(singleSelectFromSet(next, queueFilter))}
             />
-          </div>
+          </>
         }
-        emptyIcon={<Workflow aria-hidden="true" className="h-6 w-6" />}
-        emptyTitle="No workflow runs"
-        emptyDescription="Execution runs will appear here as workflows trigger."
-        noMatchesTitle="No workflow runs matched."
       />
 
       {runTokenStack.length > 1 || Boolean(nextRunToken) ? (

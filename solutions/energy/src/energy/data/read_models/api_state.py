@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from audit import RawEventAuditRepositoryPort
 from connections import ConnectionRepositoryPort
 from energy.data.read_models.ports import EnergyOpsStorePort, QuarantineQueryPort
 from energy.data.read_models.temporal_ops import EnergyTemporalOpsPort
@@ -39,6 +40,7 @@ class EnergyApiState:
     obis_catalog_repo: ObisCatalogRepositoryPort | None = None
     obis_catalog_provider: ObisCatalogProviderPort | None = None
     profile_read_repo: ProfileReadRepositoryPort | None = None
+    raw_event_repo: RawEventAuditRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
 
 

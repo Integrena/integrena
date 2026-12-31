@@ -266,6 +266,12 @@ class InMemoryRawEventRepo:
             self.events[ev.id] = ev
         return Result.ok(len(events))
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class InMemoryHesBindingRepo:
     def __init__(self, bindings: Sequence[MeterHesBinding] = ()) -> None:

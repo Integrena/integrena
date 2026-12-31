@@ -4,10 +4,8 @@ import {
   AlertTitle,
   Badge,
   Button,
-  CopyableIdPill,
   formatLocalTimestamp,
   formatUtcTimestamp,
-  FormSection,
   StatusBadge,
 } from '@integrena/ui';
 import { AlertTriangle, CheckCircle2, RotateCcw, Send } from 'lucide-react';
@@ -20,8 +18,11 @@ import {
   type WorkflowStageSummary,
 } from '../../../domain';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
-import { formatInteger, mapOpsStatusTone } from '../status-mapping';
+import { mapOpsStatusTone } from '../status-mapping';
+import { scopeOutboundBatchRequest } from './pipeline-payload-scoping';
+import { buildOutboundTechnicalFields } from './pipeline-technical-fields';
 import { PayloadBodyBlock } from './PipelineSharedBlocks';
+import { TechnicalDetailsDisclosure } from './TechnicalDetailsDisclosure';
 
 export interface OutboundStageViewProps {
   readonly deliveries: readonly LineageDeliverySummary[];
@@ -32,10 +33,6 @@ export interface OutboundStageViewProps {
   readonly onReplayDelivery?: (delivery: LineageDeliverySummary) => void;
 }
 
-function isRecordObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 export function OutboundStageView({
   deliveries,
   stageSummary,
@@ -44,66 +41,22 @@ export function OutboundStageView({
   canReplay = false,
   onReplayDelivery,
 }: OutboundStageViewProps): React.JSX.Element {
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const defaultIndex = useMemo(() => {
+    const failedIdx = deliveries.findIndex((d) => d.status === DeliveryStatus.FAILED);
+    return failedIdx >= 0 ? failedIdx : 0;
+  }, [deliveries]);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [showFullBatchRequest, setShowFullBatchRequest] = useState(false);
 
-  const safeIndex = selectedIndex < deliveries.length ? selectedIndex : 0;
+  const safeIndex =
+    selectedIndex !== null && selectedIndex < deliveries.length ? selectedIndex : defaultIndex;
   const active = deliveries[safeIndex] ?? null;
 
-  const scopedRequestInfo = useMemo(() => {
-    const req = active?.requestPayloadJson;
-    if (!req) {
-      return {
-        displayed: null,
-        hasRecordSlice: false,
-        totalBatchItems: 0,
-      };
-    }
-    const batchItems = Array.isArray(req['outages'])
-      ? req['outages']
-      : Array.isArray(req['events'])
-        ? req['events']
-        : Array.isArray(req['meterEvents'])
-          ? req['meterEvents']
-          : null;
-    if (!batchItems || (!recordFocusId && !recordFocusExternalId)) {
-      return {
-        displayed: req,
-        hasRecordSlice: false,
-        totalBatchItems: batchItems ? batchItems.length : 0,
-      };
-    }
-    const matched = batchItems.find((item) => {
-      if (!isRecordObject(item)) return false;
-      const itemId =
-        item['meterEventId'] ?? item['meter_event_id'] ?? item['outageId'] ?? item['id'];
-      const itemExtId =
-        item['externalEventId'] ?? item['external_event_id'] ?? item['externalOutageId'];
-      return (
-        (recordFocusId && (itemId === recordFocusId || itemExtId === recordFocusId)) ||
-        (recordFocusExternalId && itemExtId === recordFocusExternalId)
-      );
-    });
-    if (!matched || !isRecordObject(matched)) {
-      return {
-        displayed: req,
-        hasRecordSlice: false,
-        totalBatchItems: batchItems.length,
-      };
-    }
-    return {
-      displayed: showFullBatchRequest
-        ? req
-        : {
-            clusterRefId: req['clusterRefId'] ?? active?.entityId ?? null,
-            correlationId: req['correlationId'] ?? active?.correlationId ?? null,
-            batchCount: batchItems.length,
-            record: matched,
-          },
-      hasRecordSlice: batchItems.length > 1,
-      totalBatchItems: batchItems.length,
-    };
-  }, [active, recordFocusId, recordFocusExternalId, showFullBatchRequest]);
+  const scopedRequestInfo = useMemo(
+    () =>
+      scopeOutboundBatchRequest(active, recordFocusId, recordFocusExternalId, showFullBatchRequest),
+    [active, recordFocusId, recordFocusExternalId, showFullBatchRequest],
+  );
 
   if (!active) {
     const isHealthyStage =
@@ -111,27 +64,28 @@ export function OutboundStageView({
       stageSummary?.outcome === PipelineStageOutcomeKind.UNCHANGED_SKIPPED ||
       stageSummary?.outcome === PipelineStageOutcomeKind.DELIVERED;
     return (
-      <FormSection title="Outbound Delivery">
-        <div className="flex items-start gap-3 rounded-lg border border-dashed border-border bg-muted/20 p-6">
-          {isHealthyStage ? (
-            <CheckCircle2
-              aria-hidden="true"
-              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
-            />
-          ) : (
-            <Send aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-          )}
-          <div className="space-y-1 text-xs text-muted-foreground">
-            <p className="font-medium text-foreground">
-              {stageSummary?.headline ?? 'No outbound deliveries recorded'}
-            </p>
-            <p>
-              {stageSummary?.detail ??
-                'This record has not triggered an outbound delivery to an external destination system.'}
-            </p>
-          </div>
+      <section
+        aria-label="Outbound"
+        className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/20 px-4 py-3"
+      >
+        {isHealthyStage ? (
+          <CheckCircle2
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+          />
+        ) : (
+          <Send aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
+        )}
+        <div className="min-w-0 space-y-0.5 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">
+            {stageSummary?.headline ?? 'No outbound deliveries recorded'}
+          </p>
+          <p>
+            {stageSummary?.detail ??
+              'This run has not triggered an outbound request to an external destination system.'}
+          </p>
         </div>
-      </FormSection>
+      </section>
     );
   }
 
@@ -139,7 +93,7 @@ export function OutboundStageView({
     active.status === DeliveryStatus.FAILED || active.status === DeliveryStatus.RETRYING;
 
   return (
-    <div className="space-y-6">
+    <section aria-label="Outbound" className="space-y-3">
       {deliveries.length > 1 ? (
         <div className="flex flex-wrap items-center gap-2">
           {deliveries.map((dlv, idx) => {
@@ -180,10 +134,24 @@ export function OutboundStageView({
         </Alert>
       ) : null}
 
-      <FormSection
-        title="Outbound Delivery Overview"
-        actions={
-          isRetryable && onReplayDelivery ? (
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">To</span>
+          <span className="font-mono font-semibold text-foreground">{active.targetSystem}</span>
+          {active.status !== DeliveryStatus.DELIVERED ? (
+            <StatusBadge label={active.status} tone={mapOpsStatusTone(active.status)} />
+          ) : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {active.deliveredAtUtc ? (
+            <span
+              title={formatUtcTimestamp(active.deliveredAtUtc)}
+              className="font-mono text-xs tabular-nums text-muted-foreground"
+            >
+              {formatLocalTimestamp(active.deliveredAtUtc)}
+            </span>
+          ) : null}
+          {isRetryable && onReplayDelivery ? (
             <Button
               type="button"
               size="xs"
@@ -199,211 +167,69 @@ export function OutboundStageView({
               <RotateCcw aria-hidden="true" className="h-3 w-3" />
               <span>Replay Delivery</span>
             </Button>
-          ) : undefined
-        }
-      >
-        <ReadOnlyFieldGrid
-          items={[
-            {
-              key: 'targetSystem',
-              label: 'Target System',
-              value: <span className="font-mono text-xs font-semibold">{active.targetSystem}</span>,
-            },
-            {
-              key: 'transport',
-              label: 'Transport',
-              value: <span className="font-mono text-xs">{active.transport}</span>,
-            },
-            {
-              key: 'status',
-              label: 'Delivery Status',
-              value: <StatusBadge label={active.status} tone={mapOpsStatusTone(active.status)} />,
-            },
-            {
-              key: 'httpStatusCode',
-              label: 'HTTP Status',
-              value: (
-                <span className="font-mono text-xs tabular-nums">
-                  {active.httpStatusCode ?? '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'attemptCount',
-              label: 'Delivery Attempts',
-              value: (
-                <span className="font-mono text-xs tabular-nums">
-                  {active.attemptCount !== null && active.attemptCount !== undefined
-                    ? `${formatInteger(active.attemptCount)}x`
-                    : '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'recordCount',
-              label: 'Records in Payload',
-              value: (
-                <span className="font-mono text-xs tabular-nums">
-                  {active.recordCount !== null && active.recordCount !== undefined
-                    ? formatInteger(active.recordCount)
-                    : '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'externalAckId',
-              label: 'External ACK ID',
-              value: active.externalAckId ? (
-                <CopyableIdPill value={active.externalAckId} truncateLength={28} />
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              ),
-            },
-            {
-              key: 'id',
-              label: 'Delivery ID',
-              value: <CopyableIdPill value={active.id} truncateLength={26} />,
-            },
-            ...(active.entityId
-              ? [
-                  {
-                    key: 'entityRef',
-                    label: 'Entity Reference',
-                    value: (
-                      <span className="font-mono text-xs">
-                        {active.entityType ? `${active.entityType}: ` : ''}
-                        {active.entityId}
-                      </span>
-                    ),
-                  },
-                ]
-              : []),
-            ...(active.traceId
-              ? [
-                  {
-                    key: 'traceId',
-                    label: 'Trace ID',
-                    value: <CopyableIdPill value={active.traceId} truncateLength={26} />,
-                  },
-                ]
-              : []),
-            ...(active.correlationId
-              ? [
-                  {
-                    key: 'correlationId',
-                    label: 'External Correlation ID',
-                    value: <CopyableIdPill value={active.correlationId} truncateLength={26} />,
-                  },
-                ]
-              : []),
-            ...(active.idempotencyKey
-              ? [
-                  {
-                    key: 'idempotencyKey',
-                    label: 'Idempotency Key',
-                    value: <CopyableIdPill value={active.idempotencyKey} truncateLength={30} />,
-                  },
-                ]
-              : []),
-            ...(active.createdAtUtc
-              ? [
-                  {
-                    key: 'createdAtUtc',
-                    label: 'Created At',
-                    value: (
-                      <span
-                        title={formatUtcTimestamp(active.createdAtUtc)}
-                        className="font-mono text-xs tabular-nums"
-                      >
-                        {formatLocalTimestamp(active.createdAtUtc)}
-                      </span>
-                    ),
-                  },
-                ]
-              : []),
-            ...(active.deliveredAtUtc
-              ? [
-                  {
-                    key: 'deliveredAtUtc',
-                    label: 'Delivered At',
-                    value: (
-                      <span
-                        title={formatUtcTimestamp(active.deliveredAtUtc)}
-                        className="font-mono text-xs tabular-nums"
-                      >
-                        {formatLocalTimestamp(active.deliveredAtUtc)}
-                      </span>
-                    ),
-                  },
-                ]
-              : []),
-            ...(active.outboundPayloadUri
-              ? [
-                  {
-                    key: 'outboundPayloadUri',
-                    label: 'Outbound Payload URI',
-                    value: <CopyableIdPill value={active.outboundPayloadUri} truncateLength={32} />,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </FormSection>
-
-      <FormSection title="Outbound Payloads (What We Sent & Response)">
-        <div className="space-y-5">
-          <PayloadBodyBlock
-            title="Request Sent"
-            payload={scopedRequestInfo.displayed}
-            badge={
-              scopedRequestInfo.hasRecordSlice ? (
-                <Badge variant="outline" className="text-xs">
-                  {showFullBatchRequest
-                    ? `Full batch (${scopedRequestInfo.totalBatchItems} records)`
-                    : 'Scoped to this record'}
-                </Badge>
-              ) : undefined
-            }
-            headerExtra={
-              scopedRequestInfo.hasRecordSlice ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setShowFullBatchRequest((prev) => !prev)}
-                >
-                  {showFullBatchRequest
-                    ? 'Show this record only'
-                    : `Show full batch payload (${scopedRequestInfo.totalBatchItems})`}
-                </Button>
-              ) : undefined
-            }
-            emptyText={
-              active.outboundPayloadUri
-                ? `Payload stored in object storage: ${active.outboundPayloadUri}`
-                : 'No inline request payload captured for this delivery.'
-            }
-          />
-
-          <PayloadBodyBlock
-            title="Destination Response"
-            payload={active.responsePayloadJson}
-            badge={
-              active.httpStatusCode !== null ? (
-                <StatusBadge
-                  label={`HTTP ${active.httpStatusCode}`}
-                  tone={mapOpsStatusTone(
-                    active.httpStatusCode >= 200 && active.httpStatusCode < 300
-                      ? 'DELIVERED'
-                      : 'FAILED',
-                  )}
-                />
-              ) : undefined
-            }
-            emptyText="No inline destination response body recorded."
-          />
+          ) : null}
         </div>
-      </FormSection>
-    </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <PayloadBodyBlock
+          title="Request Sent"
+          payload={scopedRequestInfo.displayed}
+          badge={
+            scopedRequestInfo.hasRecordSlice ? (
+              <Badge variant="outline" className="text-xs">
+                {showFullBatchRequest
+                  ? `Full batch (${scopedRequestInfo.totalBatchItems} records)`
+                  : 'Scoped to this record'}
+              </Badge>
+            ) : undefined
+          }
+          headerExtra={
+            scopedRequestInfo.hasRecordSlice ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setShowFullBatchRequest((prev) => !prev)}
+              >
+                {showFullBatchRequest
+                  ? 'Show this record only'
+                  : `Show full batch payload (${scopedRequestInfo.totalBatchItems})`}
+              </Button>
+            ) : undefined
+          }
+          emptyText={
+            active.outboundPayloadUri
+              ? `Payload stored in object storage: ${active.outboundPayloadUri}`
+              : 'No outbound request payload captured for this delivery.'
+          }
+        />
+
+        <PayloadBodyBlock
+          title="Destination Response"
+          payload={active.responsePayloadJson}
+          badge={
+            active.httpStatusCode !== null ? (
+              <StatusBadge
+                label={`HTTP ${active.httpStatusCode}`}
+                tone={mapOpsStatusTone(
+                  active.httpStatusCode >= 200 && active.httpStatusCode < 300
+                    ? DeliveryStatus.DELIVERED
+                    : DeliveryStatus.FAILED,
+                )}
+              />
+            ) : undefined
+          }
+          emptyText="No synchronous destination response body (Kafka broker ACK)."
+        />
+      </div>
+
+      <TechnicalDetailsDisclosure
+        label="Technical Details"
+        summary={`${active.transport} · ${active.attemptCount ?? 1}x attempt · ${active.id.slice(0, 18)}`}
+      >
+        <ReadOnlyFieldGrid items={buildOutboundTechnicalFields(active)} />
+      </TechnicalDetailsDisclosure>
+    </section>
   );
 }

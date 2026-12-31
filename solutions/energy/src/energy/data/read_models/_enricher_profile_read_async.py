@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from audit import SqlAlchemyRawEventAuditRepository
 from correlation import WorkflowLinkRecord, WorkflowLinkStatus
 from delivery_ledger import DeliveryStatus, SqlAlchemyDeliveryLedgerRepository
+from energy.domain.models import PROFILE_READ_KAFKA_WORKFLOW_SUFFIX
 from runtime.read_model_contracts import (
     PipelineStageId,
     PipelineStageOutcomeKind,
@@ -77,9 +78,31 @@ async def enrich_profile_read_response_workflow(
         )
     )
     label = link.item_label if link is not None and link.item_label else workflow_id
+    is_kafka_cb = bool(
+        (raw_event is not None and raw_event.source_stream_ref)
+        or (
+            link is not None
+            and link.child_workflow_type
+            and link.child_workflow_type.endswith(PROFILE_READ_KAFKA_WORKFLOW_SUFFIX)
+        )
+    )
+    transport_label = "Kafka" if is_kafka_cb else "webhook"
+    if is_suppressed:
+        summary_headline = (
+            f"Late HES {transport_label} callback for {label} suppressed after deadline."
+        )
+    elif is_failed:
+        summary_headline = f"HES {transport_label} callback for {label} failed."
+    elif delivered_count > 0:
+        summary_headline = (
+            f"Received HES {transport_label} callback for {label} "
+            f"→ Published {delivered_count:,} message(s) to MDM Kafka."
+        )
+    else:
+        summary_headline = f"Received HES {transport_label} callback for {label}."
     summary = WorkflowRunPipelineSummaryDto(
         stages_shape=WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND,
-        headline=f"Async HES callback for {label}: {proc_headline}.",
+        headline=summary_headline,
         records_fetched=1 if raw_event is not None else 0,
         records_processed=1,
         records_quarantined=1 if is_failed else 0,
@@ -89,7 +112,7 @@ async def enrich_profile_read_response_workflow(
                 stage_id=PipelineStageId.INBOUND.value,
                 label="Inbound",
                 outcome=PipelineStageOutcomeKind.DATA_PROCESSED,
-                headline=f"HES webhook callback · {label}",
+                headline=f"HES {transport_label} callback · {label}",
                 record_count=1 if raw_event is not None else 0,
             ),
             WorkflowStageSummaryDto(

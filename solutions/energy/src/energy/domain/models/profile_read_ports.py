@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
@@ -33,6 +33,23 @@ class ProfileReadDueChunk:
     has_unfinished_commands: bool
 
 
+@dataclass(frozen=True, slots=True)
+class ProfileReadCommandTerminalUpdate:
+    """Single item in a zero-N+1 bulk terminal command update for Kafka DIRECT_INGEST batches."""
+
+    command_id: str
+    status: ProfileReadCommandStatus
+    attempts_used: int
+    records_published: int
+    delivery_ledger_id: str | None
+    status_delivery_ledger_id: str | None
+    bronze_uri: str | None
+    hes_vendor: str | None
+    hes_connection_id: str | None
+    error_code: str | None
+    error_message: str | None
+
+
 class ProfileReadRepositoryPort(Protocol):
     """PostgreSQL 16 control-plane persistence port for ``profile_read_batches`` & ``commands``."""
 
@@ -60,6 +77,10 @@ class ProfileReadRepositoryPort(Protocol):
     async def get_command_by_hes_job_id(
         self, *, hes_vendor: str, hes_job_id: str
     ) -> ProfileReadCommand | None: ...
+
+    async def get_commands_and_batches_by_hes_job_ids(
+        self, keys: Sequence[tuple[str, str]]
+    ) -> tuple[Mapping[tuple[str, str], ProfileReadCommand], Mapping[str, ProfileReadBatch]]: ...
 
     async def list_overdue_awaiting_commands(
         self, *, now_utc: datetime, limit: int = 250
@@ -117,12 +138,24 @@ class ProfileReadRepositoryPort(Protocol):
         now_utc: datetime,
     ) -> Result[None, DomainError]: ...
 
+    async def mark_commands_terminal_batch(
+        self,
+        *,
+        updates: Sequence[ProfileReadCommandTerminalUpdate],
+        now_utc: datetime,
+    ) -> Result[int, DomainError]: ...
+
     async def finalize_batch(
         self, *, batch_id: str, now_utc: datetime
     ) -> Result[ProfileReadBatch, DomainError]: ...
 
+    async def finalize_batches_bulk(
+        self, *, batch_ids: Sequence[str], now_utc: datetime
+    ) -> Result[int, DomainError]: ...
+
 
 __all__ = [
+    "ProfileReadCommandTerminalUpdate",
     "ProfileReadCreateReceipt",
     "ProfileReadDueChunk",
     "ProfileReadRepositoryPort",

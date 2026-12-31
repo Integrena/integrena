@@ -22,6 +22,11 @@ from energy.domain.models import (
 )
 from energy.domain.rules import is_profile_read_error_retryable
 from energy.use_cases.profile_read._async_links import record_awaiting_profile_command
+from energy.use_cases.profile_read._hes_dispatch_audit import (
+    build_fallback_hes_request_payload,
+    record_hes_dispatch_delivered,
+    record_hes_dispatch_failed,
+)
 from energy.use_cases.profile_read._publisher import (
     CommandExecutionOutcome,
     map_domain_error_to_profile_code,
@@ -157,6 +162,12 @@ async def execute_single_profile_command(
         )
 
     # 4. Call vendor OCP HesProfileReaderPort (outside any DB transaction)
+    fallback_req = build_fallback_hes_request_payload(
+        endpoint_url=hes_conn.endpoint_url,
+        hes_device_id=binding.hes_device_id,
+        profile_obis_canonical=catalog_entry.profile_obis_canonical,
+        batch=batch,
+    )
     read_res = await reader.read_profile(
         base_url=hes_conn.endpoint_url,
         destination=batch.command_to,
@@ -170,12 +181,23 @@ async def execute_single_profile_command(
         include_vendor_diagnostic_registers=policy.include_vendor_diagnostic_registers,
     )
     if read_res.is_err:
+        read_err = read_res.unwrap_err()
+        await record_hes_dispatch_failed(
+            ctx=ctx,
+            batch=batch,
+            command=command,
+            attempt_num=command.attempts_used + 1,
+            vendor=vendor,
+            request_payload_json=fallback_req,
+            err=read_err,
+            now_utc=ctx.clock(),
+        )
         return await _handle_attempt_failure(
             ctx=ctx,
             profile_repo=profile_repo,
             batch=batch,
             command=command,
-            err=read_res.unwrap_err(),
+            err=read_err,
             iana_timezone=tz,
             policy=policy,
             kafka_conn=kafka_conn,
@@ -192,9 +214,8 @@ async def execute_single_profile_command(
         batch_id=f"{batch.id}_{command.id}_a{attempt_num}",
         payload_bytes=read_out.raw_bytes,
     )
-    if bronze_res.is_ok:
-        bronze_uri: str | None = bronze_res.unwrap().uri
-    else:
+    bronze_uri: str | None = bronze_res.unwrap().uri if bronze_res.is_ok else None
+    if bronze_res.is_err:
         bronze_err = bronze_res.unwrap_err()
         logger.error(
             "profile_read_bronze_archive_failed",
@@ -204,10 +225,23 @@ async def execute_single_profile_command(
             error_code=bronze_err.code,
             message=scrub_string_value(bronze_err.message),
         )
-        bronze_uri = None
+
+    after_utc = ctx.clock()
+    await record_hes_dispatch_delivered(
+        ctx=ctx,
+        batch=batch,
+        command=command,
+        attempt_num=attempt_num,
+        vendor=vendor,
+        http_status_code=read_out.http_status_code,
+        external_ack_id=read_out.hes_job_id,
+        request_payload_json=read_out.request_payload_json or fallback_req,
+        response_payload_json=read_out.response_payload_json,
+        bronze_uri=bronze_uri,
+        now_utc=after_utc,
+    )
 
     # 6. Stale result suppression if hard deadline elapsed while waiting for HES
-    after_utc = ctx.clock()
     if batch.expiry_at_utc is not None and after_utc >= batch.expiry_at_utc:
         return await publish_terminal_profile_outcome(
             ctx=ctx,

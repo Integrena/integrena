@@ -15,28 +15,44 @@ from energy.domain.models import (
 )
 from energy.domain.policies.profile_read import build_profile_read_policy_descriptor
 from energy.use_cases.profile_read.contracts import (
+    PROFILE_READ_CALLBACK_CONSUMER_GROUP,
+    PROFILE_READ_CALLBACK_DEFAULT_TOPIC,
+    PROFILE_READ_CALLBACK_MAX_BATCH_BYTES,
+    PROFILE_READ_CALLBACK_MAX_BATCH_SIZE,
+    PROFILE_READ_CALLBACK_MAX_BATCH_WAIT_MS,
+    PROFILE_READ_CALLBACK_TRIGGER_NAME,
+    PROFILE_READ_STREAM_DIRECT_TASK_QUEUE,
     PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS,
     WORKFLOW_BILLING_HESDB,
+    WORKFLOW_BILLING_HESDB_KAFKA,
     WORKFLOW_BILLING_HESDB_RESPONSE,
     WORKFLOW_BILLING_METER,
+    WORKFLOW_BILLING_METER_KAFKA,
     WORKFLOW_BILLING_METER_RESPONSE,
     WORKFLOW_DAILY_LOAD_HESDB,
+    WORKFLOW_DAILY_LOAD_HESDB_KAFKA,
     WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
     WORKFLOW_DAILY_LOAD_METER,
+    WORKFLOW_DAILY_LOAD_METER_KAFKA,
     WORKFLOW_DAILY_LOAD_METER_RESPONSE,
     WORKFLOW_DELTA_LOAD_HESDB,
+    WORKFLOW_DELTA_LOAD_HESDB_KAFKA,
     WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
     WORKFLOW_DELTA_LOAD_METER,
+    WORKFLOW_DELTA_LOAD_METER_KAFKA,
     WORKFLOW_DELTA_LOAD_METER_RESPONSE,
     WORKFLOW_INSTANTANEOUS_HESDB,
+    WORKFLOW_INSTANTANEOUS_HESDB_KAFKA,
     WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
     WORKFLOW_INSTANTANEOUS_METER,
+    WORKFLOW_INSTANTANEOUS_METER_KAFKA,
     WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
     WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
 )
-from runtime import ActivityRegistrationSpec, CallableRef, UseCaseSlice
+from runtime import ActivityRegistrationSpec, CallableRef, StreamTriggerSpec, UseCaseSlice
 from runtime.entity_specs import DeliveryWorkflowIdRule, WorkflowPrefixPresentationRule
 from temporal.contracts import (
+    StreamDispatchMode,
     WorkflowCatalogEntryDto,
     WorkflowEntityFilterDto,
     WorkflowTaskQueue,
@@ -70,7 +86,8 @@ def _profile_connected_pair(
     destination: ProfileCommandDestination,
     dispatch_type: str,
     response_type: str,
-) -> tuple[WorkflowCatalogEntryDto, WorkflowCatalogEntryDto]:
+    kafka_stream_type: str,
+) -> tuple[WorkflowCatalogEntryDto, WorkflowCatalogEntryDto, WorkflowCatalogEntryDto]:
     filters = _profile_filters(profile_name, destination)
     return (
         WorkflowCatalogEntryDto(
@@ -79,7 +96,7 @@ def _profile_connected_pair(
             tags=("ami",),
             entity_keys=_PROFILE_ENTITY_KEYS,
             entity_filters=filters,
-            trigger_kind=WorkflowTriggerKind.WEBHOOK,
+            trigger_kind=WorkflowTriggerKind.API,
             task_queue=WorkflowTaskQueue.DEFAULT.value,
             description=(
                 f"Dispatches {group_label} commands to HES, archives Sync ACK to Bronze, "
@@ -92,15 +109,33 @@ def _profile_connected_pair(
         ),
         WorkflowCatalogEntryDto(
             workflow_type=response_type,
-            display_name=f"{group_label} · Receive Data from HES",
+            display_name=f"{group_label} · Receive Data from HES (Webhook)",
             tags=("ami",),
             entity_keys=_PROFILE_ENTITY_KEYS,
             entity_filters=filters,
             trigger_kind=WorkflowTriggerKind.WEBHOOK,
             task_queue=WorkflowTaskQueue.DEFAULT.value,
             description=(
-                f"Receives async HES callback payloads for {group_label}, binds to parent run, "
-                "normalizes OBIS registers, and publishes to MDM Kafka."
+                f"Receives HMAC-signed HTTP webhook callbacks for {group_label}, normalizes "
+                "OBIS registers, and publishes to MDM Kafka."
+            ),
+            contains_pii=False,
+            flow_group_key=group_key,
+            flow_group_label=group_label,
+            parent_workflow_type=dispatch_type,
+            step_order=2,
+        ),
+        WorkflowCatalogEntryDto(
+            workflow_type=kafka_stream_type,
+            display_name=f"{group_label} · Receive Data from HES (Kafka)",
+            tags=("ami", "stream-direct"),
+            entity_keys=_PROFILE_ENTITY_KEYS,
+            entity_filters=filters,
+            trigger_kind=WorkflowTriggerKind.STREAM,
+            task_queue=PROFILE_READ_STREAM_DIRECT_TASK_QUEUE,
+            description=(
+                f"Streams async Kafka callbacks for {group_label} via Stream Direct (HES -> "
+                "Integrena -> MDM) with zero hot-path RustFS I/O and tiered audit bundles."
             ),
             contains_pii=False,
             flow_group_key=group_key,
@@ -119,6 +154,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.HESDB,
         dispatch_type=WORKFLOW_INSTANTANEOUS_HESDB,
         response_type=WORKFLOW_INSTANTANEOUS_HESDB_RESPONSE,
+        kafka_stream_type=WORKFLOW_INSTANTANEOUS_HESDB_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-instantaneous-meter",
@@ -127,6 +163,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.METER,
         dispatch_type=WORKFLOW_INSTANTANEOUS_METER,
         response_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+        kafka_stream_type=WORKFLOW_INSTANTANEOUS_METER_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-daily-load-hesdb",
@@ -135,6 +172,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.HESDB,
         dispatch_type=WORKFLOW_DAILY_LOAD_HESDB,
         response_type=WORKFLOW_DAILY_LOAD_HESDB_RESPONSE,
+        kafka_stream_type=WORKFLOW_DAILY_LOAD_HESDB_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-daily-load-meter",
@@ -143,6 +181,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.METER,
         dispatch_type=WORKFLOW_DAILY_LOAD_METER,
         response_type=WORKFLOW_DAILY_LOAD_METER_RESPONSE,
+        kafka_stream_type=WORKFLOW_DAILY_LOAD_METER_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-delta-load-hesdb",
@@ -151,6 +190,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.HESDB,
         dispatch_type=WORKFLOW_DELTA_LOAD_HESDB,
         response_type=WORKFLOW_DELTA_LOAD_HESDB_RESPONSE,
+        kafka_stream_type=WORKFLOW_DELTA_LOAD_HESDB_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-delta-load-meter",
@@ -159,6 +199,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.METER,
         dispatch_type=WORKFLOW_DELTA_LOAD_METER,
         response_type=WORKFLOW_DELTA_LOAD_METER_RESPONSE,
+        kafka_stream_type=WORKFLOW_DELTA_LOAD_METER_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-billing-hesdb",
@@ -167,6 +208,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.HESDB,
         dispatch_type=WORKFLOW_BILLING_HESDB,
         response_type=WORKFLOW_BILLING_HESDB_RESPONSE,
+        kafka_stream_type=WORKFLOW_BILLING_HESDB_KAFKA,
     ),
     *_profile_connected_pair(
         group_key="profile-read-billing-meter",
@@ -175,6 +217,7 @@ _PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         destination=ProfileCommandDestination.METER,
         dispatch_type=WORKFLOW_BILLING_METER,
         response_type=WORKFLOW_BILLING_METER_RESPONSE,
+        kafka_stream_type=WORKFLOW_BILLING_METER_KAFKA,
     ),
     WorkflowCatalogEntryDto(
         workflow_type=WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
@@ -246,6 +289,21 @@ PROFILE_READ_SLICE = UseCaseSlice(
         ),
     ),
     webhook_command_workflows=PROFILE_READ_WEBHOOK_RESPONSE_WORKFLOWS,
+    stream_triggers=(
+        StreamTriggerSpec(
+            trigger_name=PROFILE_READ_CALLBACK_TRIGGER_NAME,
+            topic=PROFILE_READ_CALLBACK_DEFAULT_TOPIC,
+            consumer_group=PROFILE_READ_CALLBACK_CONSUMER_GROUP,
+            dispatch_mode=StreamDispatchMode.DIRECT_INGEST,
+            direct_handler_factory=CallableRef(
+                "energy.use_cases.profile_read.stream_handler",
+                "build_profile_read_kafka_callback_handler",
+            ),
+            max_batch_size=PROFILE_READ_CALLBACK_MAX_BATCH_SIZE,
+            max_batch_wait_ms=PROFILE_READ_CALLBACK_MAX_BATCH_WAIT_MS,
+            max_batch_bytes=PROFILE_READ_CALLBACK_MAX_BATCH_BYTES,
+        ),
+    ),
     activity_registrations=(
         ActivityRegistrationSpec(
             CallableRef("energy.use_cases.profile_read.wiring", "build_activities"),

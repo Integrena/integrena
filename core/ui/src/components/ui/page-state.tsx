@@ -13,7 +13,7 @@ export function PageLoadingSkeleton({
   label = 'Loading view',
 }: PageLoadingSkeletonProps): React.JSX.Element {
   return (
-    <div aria-busy="true" aria-label={label} className="space-y-4">
+    <div role="status" aria-busy="true" aria-label={label} className="space-y-4">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <Skeleton className="h-24 w-full rounded-lg" />
         <Skeleton className="h-24 w-full rounded-lg" />

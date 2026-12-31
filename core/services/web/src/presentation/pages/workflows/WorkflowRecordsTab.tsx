@@ -43,17 +43,17 @@ export function WorkflowRecordsTab({
 
   return (
     <FormSection
-      title={`Run Data (${formatInteger(effectiveTotal)})`}
+      title={`Synced Records (${formatInteger(effectiveTotal)})`}
       description={
         isTruncated
-          ? `Showing the most recent ${formatInteger(records.length)} of ${formatInteger(effectiveTotal)} canonical records linked to this run.`
-          : 'Canonical records processed during this workflow execution.'
+          ? `Showing the most recent ${formatInteger(records.length)} of ${formatInteger(effectiveTotal)} canonical records created or updated in this run.`
+          : 'Canonical records created or updated during this run.'
       }
     >
       <DataTable
         variant="grid"
         maxHeight="none"
-        ariaLabel="Workflow run records"
+        ariaLabel="Workflow run items"
         columns={columns}
         data={records}
         getRowId={(r) => `${r.entityKey}:${r.recordId}`}

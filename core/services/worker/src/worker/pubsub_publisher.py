@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections import defaultdict
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
 import structlog
@@ -11,6 +12,7 @@ import structlog
 from connections import (
     ConnectionSecretLookupPort,
     ConnectionSpec,
+    JsonBatchMessage,
     JsonMessagePublisherPort,
 )
 from http_client import OAuth2TokenManagerPort
@@ -28,13 +30,7 @@ logger = structlog.get_logger(__name__)
 
 _DEFAULT_COMMAND_EVENT_TYPE = "platform.command"
 _RESERVED_PUBSUB_HEADERS: frozenset[str] = frozenset(
-    {
-        "x-event-id",
-        "x-event-type",
-        "x-produced-at-utc",
-        "x-correlation-id",
-        "x-schema-id",
-    }
+    {"x-event-id", "x-event-type", "x-produced-at-utc", "x-correlation-id", "x-schema-id"}
 )
 _FATAL_PRODUCER_ERROR_CODES: frozenset[str] = frozenset({"KAFKA_PRODUCER_FATAL", "PRODUCER_CLOSED"})
 DEFAULT_BROKER_UNCONFIGURED_CODE = "DEFAULT_BROKER_UNCONFIGURED"
@@ -134,12 +130,20 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
                 )
 
     async def _publish_external_connection(
+        self, *, connection: ConnectionSpec, dest_uri: str, envelope: PubSubEnvelope
+    ) -> Result[str, DomainError]:
+        res = await self._publish_external_grouped(
+            connection=connection, grouped={dest_uri: [(0, envelope)]}, total_count=1
+        )
+        return Result.ok(res.unwrap()[0]) if res.is_ok else Result.fail(res.unwrap_err())
+
+    async def _publish_external_grouped(
         self,
         *,
         connection: ConnectionSpec,
-        dest_uri: str,
-        envelope: PubSubEnvelope,
-    ) -> Result[str, DomainError]:
+        grouped: Mapping[str, Sequence[tuple[int, PubSubEnvelope]]],
+        total_count: int,
+    ) -> Result[tuple[str, ...], DomainError]:
         profile_res = build_broker_connection_profile(
             connection,
             secret_provider=self._secret_provider,
@@ -150,15 +154,15 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
         if profile_res.is_err:
             return Result.fail(profile_res.unwrap_err())
         profile, oauth_provider = profile_res.unwrap()
+        msg_ids = [""] * total_count
         leased_pub: MessagePublisherPort | None = None
         async with self._broker_pool.acquire_publisher(
-            profile,
-            oauth_token_provider=oauth_provider,
+            profile, oauth_token_provider=oauth_provider
         ) as pub_res:
             if pub_res.is_err:
                 return Result.fail(pub_res.unwrap_err())
             leased_pub = pub_res.unwrap()
-            send_res = await leased_pub.publish(dest_uri, envelope)
+            send_res = await self._send_grouped_batches(leased_pub, grouped, msg_ids)
 
         if send_res.is_err:
             err = send_res.unwrap_err()
@@ -169,10 +173,7 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
                     connection_slug=connection.slug,
                     error_code=err.code,
                 )
-                await self._broker_pool.invalidate(
-                    connection.id,
-                    expected_publisher=leased_pub,
-                )
+                await self._broker_pool.invalidate(connection.id, expected_publisher=leased_pub)
                 return Result.fail(
                     TransientError(
                         code="BROKER_PUBLISH_FAILED",
@@ -184,7 +185,34 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
                     )
                 )
             return Result.fail(err)
-        return Result.ok(send_res.unwrap().message_id)
+        return Result.ok(tuple(msg_ids))
+
+    def _build_envelope(
+        self,
+        *,
+        topic: str,
+        key: str,
+        payload_bytes: bytes,
+        correlation_id: str | None,
+        headers: Mapping[str, str] | None,
+        event_type: str,
+    ) -> Result[tuple[str, PubSubEnvelope], DomainError]:
+        hdrs = {
+            k: v
+            for k, v in (headers or {}).items()
+            if k.strip().lower() not in _RESERVED_PUBSUB_HEADERS
+        }
+        env_res = PubSubEnvelope.create(
+            event_type=event_type.strip() or _DEFAULT_COMMAND_EVENT_TYPE,
+            payload_bytes=payload_bytes,
+            partition_key=key,
+            correlation_id=correlation_id,
+            headers=hdrs or None,
+        )
+        if env_res.is_err:
+            return Result.fail(env_res.unwrap_err())
+        dest_uri = topic if "://" in topic else f"{BrokerScheme.KAFKA.value}://{topic}"
+        return Result.ok((dest_uri, env_res.unwrap()))
 
     async def publish_json(
         self,
@@ -197,30 +225,21 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
         event_type: str = _DEFAULT_COMMAND_EVENT_TYPE,
         connection: ConnectionSpec | None = None,
     ) -> Result[str, DomainError]:
-        filtered_headers: dict[str, str] = {}
-        if headers:
-            for k, v in headers.items():
-                if k.strip().lower() not in _RESERVED_PUBSUB_HEADERS:
-                    filtered_headers[k] = v
-        env_res = PubSubEnvelope.create(
-            event_type=event_type.strip() or _DEFAULT_COMMAND_EVENT_TYPE,
+        built = self._build_envelope(
+            topic=topic,
+            key=key,
             payload_bytes=payload_bytes,
-            partition_key=key,
             correlation_id=correlation_id,
-            headers=filtered_headers or None,
+            headers=headers,
+            event_type=event_type,
         )
-        if env_res.is_err:
-            return Result.fail(env_res.unwrap_err())
-        dest_uri = topic if "://" in topic else f"{BrokerScheme.KAFKA.value}://{topic}"
-        envelope = env_res.unwrap()
-
+        if built.is_err:
+            return Result.fail(built.unwrap_err())
+        dest_uri, envelope = built.unwrap()
         if connection is not None:
             return await self._publish_external_connection(
-                connection=connection,
-                dest_uri=dest_uri,
-                envelope=envelope,
+                connection=connection, dest_uri=dest_uri, envelope=envelope
             )
-
         start_res = await self._ensure_default_started()
         if start_res.is_err:
             return Result.fail(start_res.unwrap_err())
@@ -229,23 +248,76 @@ class ConnectionBackedCommandMessagePublisher(JsonMessagePublisherPort):
         if pub_res.is_err:
             err = pub_res.unwrap_err()
             if err.code in _FATAL_PRODUCER_ERROR_CODES:
-                logger.error(
-                    "default_broker_producer_reset_after_fatal_error",
-                    error_code=err.code,
-                )
+                logger.error("default_broker_producer_reset_after_fatal_error", error_code=err.code)
                 await self._reset_default_publisher(active_default)
                 return Result.fail(
                     TransientError(
                         code="BROKER_PUBLISH_FAILED",
-                        message=(
-                            f"Default cell broker producer entered a fatal state ({err.code}) "
-                            "and was reset for retry."
-                        ),
+                        message=f"Default cell broker producer entered a fatal state ({err.code}) and was reset for retry.",
                         remediation_hint="DeliveryExecutor will recreate the producer on retry.",
                     )
                 )
             return Result.fail(err)
         return Result.ok(pub_res.unwrap().message_id)
+
+    async def _send_grouped_batches(
+        self,
+        publisher: MessagePublisherPort,
+        grouped: Mapping[str, Sequence[tuple[int, PubSubEnvelope]]],
+        msg_ids: list[str],
+    ) -> Result[None, DomainError]:
+        for dest_uri, indexed_envs in grouped.items():
+            if len(indexed_envs) == 1:
+                orig_idx, env = indexed_envs[0]
+                one_res = await publisher.publish(dest_uri, env)
+                if one_res.is_err:
+                    return Result.fail(one_res.unwrap_err())
+                msg_ids[orig_idx] = one_res.unwrap().message_id
+                continue
+            send_res = await publisher.publish_batch(dest_uri, [env for _, env in indexed_envs])
+            if send_res.is_err:
+                return Result.fail(send_res.unwrap_err())
+            for (orig_idx, _), receipt in zip(indexed_envs, send_res.unwrap(), strict=True):
+                msg_ids[orig_idx] = receipt.message_id
+        return Result.ok(None)
+
+    async def publish_json_batch(
+        self, *, messages: Sequence[JsonBatchMessage], connection: ConnectionSpec | None = None
+    ) -> Result[tuple[str, ...], DomainError]:
+        """Publish a batch of messages pipelined per topic in one flush() per destination topic."""
+        if not messages:
+            return Result.ok(())
+        grouped: dict[str, list[tuple[int, PubSubEnvelope]]] = defaultdict(list)
+        for idx, item in enumerate(messages):
+            built = self._build_envelope(
+                topic=item.topic,
+                key=item.key,
+                payload_bytes=item.payload_bytes,
+                correlation_id=item.correlation_id,
+                headers=item.headers,
+                event_type=item.event_type,
+            )
+            if built.is_err:
+                return Result.fail(built.unwrap_err())
+            dest_uri, envelope = built.unwrap()
+            grouped[dest_uri].append((idx, envelope))
+
+        if connection is not None:
+            return await self._publish_external_grouped(
+                connection=connection, grouped=grouped, total_count=len(messages)
+            )
+        start_res = await self._ensure_default_started()
+        if start_res.is_err:
+            return Result.fail(start_res.unwrap_err())
+        active_default = start_res.unwrap()
+        msg_ids = [""] * len(messages)
+        res = await self._send_grouped_batches(active_default, grouped, msg_ids)
+        if res.is_err:
+            err = res.unwrap_err()
+            if err.code in _FATAL_PRODUCER_ERROR_CODES:
+                await self._reset_default_publisher(active_default)
+            return Result.fail(err)
+        return Result.ok(tuple(msg_ids))
 
     async def aclose(self) -> None:
         try:

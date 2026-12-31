@@ -164,6 +164,8 @@ async def submit_bulk_profile_read(
     uc_res = await SubmitBulkProfileReadUseCase(
         repo=repo,
         ingress_dispatcher=state.ingress_dispatcher,
+        raw_event_repo=state.raw_event_repo,
+        object_storage=state.object_storage,
         policy=policy,
     ).execute(raw_body)
     if uc_res.is_err:

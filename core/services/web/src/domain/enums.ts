@@ -265,6 +265,7 @@ export const WorkflowLinkKind = {
   CONTINUATION: 'CONTINUATION',
   EXPIRY_SWEEP: 'EXPIRY_SWEEP',
   LATE_CALLBACK_SUPPRESSED: 'LATE_CALLBACK_SUPPRESSED',
+  REPLAY: 'REPLAY',
 } as const;
 
 export type WorkflowLinkKindValue = (typeof WorkflowLinkKind)[keyof typeof WorkflowLinkKind];
@@ -444,10 +445,12 @@ export type WorkflowExecutionStatusValue =
   (typeof WorkflowExecutionStatus)[keyof typeof WorkflowExecutionStatus];
 
 export const WorkflowTriggerKind = {
+  API: 'API',
+  WEBHOOK: 'WEBHOOK',
   STREAM: 'STREAM',
   SCHEDULED: 'SCHEDULED',
   MANUAL: 'MANUAL',
-  WEBHOOK: 'WEBHOOK',
+  REPLAY: 'REPLAY',
   EVENT: 'EVENT',
 } as const;
 

@@ -10,12 +10,12 @@ export function buildWorkflowRecordColumns(
   return [
     {
       accessorKey: 'displayKey',
-      header: 'Record Key',
+      header: 'Item',
       cell: ({ row }) => <CopyableIdPill value={row.original.displayKey} truncateLength={26} />,
     },
     {
       accessorKey: 'secondaryKey',
-      header: 'Secondary Key',
+      header: 'System',
       cell: ({ row }) =>
         row.original.secondaryKey ? (
           <span className="font-mono text-xs">{row.original.secondaryKey}</span>
@@ -25,14 +25,14 @@ export function buildWorkflowRecordColumns(
     },
     {
       accessorKey: 'summary',
-      header: 'Context',
+      header: 'Result',
       cell: ({ row }) => (
         <span className="text-xs text-muted-foreground">{row.original.summary ?? '—'}</span>
       ),
     },
     {
       accessorKey: 'status',
-      header: 'Record Status',
+      header: 'Status',
       cell: ({ row }) =>
         row.original.status ? (
           <StatusBadge
@@ -68,7 +68,7 @@ export function buildWorkflowRecordColumns(
           className="gap-1"
           onClick={() => onSelectRecord(row.original)}
         >
-          <span>Inspect</span>
+          <span>Open</span>
           <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
         </Button>
       ),

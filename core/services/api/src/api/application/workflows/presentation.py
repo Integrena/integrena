@@ -51,17 +51,7 @@ def format_entity_label(raw_name: str) -> str:
 
 
 def _trigger_label_for_kind(kind: WorkflowTriggerKind) -> str:
-    match kind:
-        case WorkflowTriggerKind.STREAM:
-            return "Stream"
-        case WorkflowTriggerKind.SCHEDULED:
-            return "Scheduled"
-        case WorkflowTriggerKind.MANUAL:
-            return "Manual"
-        case WorkflowTriggerKind.WEBHOOK:
-            return "Webhook"
-        case WorkflowTriggerKind.EVENT:
-            return "Event"
+    return kind.label
 
 
 @dataclass(frozen=True)

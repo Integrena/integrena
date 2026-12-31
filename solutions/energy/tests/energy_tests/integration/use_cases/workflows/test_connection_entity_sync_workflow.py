@@ -177,6 +177,12 @@ class _InMemoryRawEventRepo:
             self._events[ev.id] = ev
         return Result.ok(len(events))
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
     def seed_webhook_records(self, records: tuple[JsonDict, ...]) -> str:
         ev = RawEventAudit.received(
             source_system="sap-webhook",

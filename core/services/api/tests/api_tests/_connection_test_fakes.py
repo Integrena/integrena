@@ -188,6 +188,12 @@ class InMemoryRawEventRepo:
             await self.save(ev)
         return Result.ok(len(events))
 
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[object]
+    ) -> Result[int, DomainError]:
+        _ = attachments
+        return Result.ok(0)
+
 
 class FakeDiscoveryConnector:
     def __init__(self) -> None:

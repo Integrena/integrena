@@ -24,6 +24,7 @@ from api.routers.workflows._shared import (
     require_workflow_ops,
     sync_workflow_types,
 )
+from api.routers.workflows._trace_detail import STREAM_DIRECT_TASK_QUEUE
 from api.runtime import get_api_runtime
 from authz import PlatformCapability
 from connections import ConnectionEntityConfig, ConnectionSpec, SyncRun, SyncRunQueryPort
@@ -157,8 +158,6 @@ async def list_workflows(
 ) -> WorkflowListResponse:
     runtime = get_api_runtime(request)
     bundle = resolve_module_catalog(runtime)
-    workflow_ops = require_workflow_ops(runtime)
-    use_case = ListWorkflowsUseCase(workflow_ops=workflow_ops)
 
     normalized_tag = tag.strip().lower() if tag and tag.strip() else None
     tag_types = (
@@ -168,21 +167,50 @@ async def list_workflows(
     )
     if tag_types is not None and not tag_types:
         return WorkflowListResponse(items=[], next_page_token=None)
-    res = await use_case.execute(
-        ListWorkflowsQuery(
-            status=status,
-            workflow_type=workflow_type,
-            workflow_types=tag_types,
-            task_queue=task_queue,
-            workflow_id_prefix=workflow_id_prefix,
-            page_size=page_size,
-            next_page_token=next_page_token,
-        )
+
+    catalog_entry = (
+        bundle.workflow_catalog_by_type.get(workflow_type.strip())
+        if workflow_type and workflow_type.strip()
+        else None
     )
-    if res.is_err:
-        raise_http_for_domain_error(res.unwrap_err())
-    page = res.unwrap()
-    raw_items = page.items
+    is_stream_direct_query = (
+        task_queue is not None and task_queue.strip() == STREAM_DIRECT_TASK_QUEUE
+    ) or (catalog_entry is not None and catalog_entry.task_queue == STREAM_DIRECT_TASK_QUEUE)
+    if is_stream_direct_query and runtime.workflow_index is not None:
+        offset = int(next_page_token) if next_page_token and next_page_token.isdigit() else 0
+        idx_res = await runtime.workflow_index.list_executions(
+            workflow_type=workflow_type,
+            status=status,
+            task_queue=task_queue or STREAM_DIRECT_TASK_QUEUE,
+            workflow_id_prefix=workflow_id_prefix,
+            limit=page_size + 1,
+            offset=offset,
+        )
+        if idx_res.is_err:
+            raise_http_for_domain_error(idx_res.unwrap_err())
+        idx_rows = idx_res.unwrap()
+        has_more = len(idx_rows) > page_size
+        raw_items = idx_rows[:page_size]
+        page_next_token: str | None = str(offset + page_size) if has_more else None
+    else:
+        workflow_ops = require_workflow_ops(runtime)
+        use_case = ListWorkflowsUseCase(workflow_ops=workflow_ops)
+        res = await use_case.execute(
+            ListWorkflowsQuery(
+                status=status,
+                workflow_type=workflow_type,
+                workflow_types=tag_types,
+                task_queue=task_queue,
+                workflow_id_prefix=workflow_id_prefix,
+                page_size=page_size,
+                next_page_token=next_page_token,
+            )
+        )
+        if res.is_err:
+            raise_http_for_domain_error(res.unwrap_err())
+        page = res.unwrap()
+        raw_items = page.items
+        page_next_token = page.next_page_token
     sync_types = sync_workflow_types(bundle)
     resolver = await build_presentation_resolver(
         runtime,
@@ -240,5 +268,5 @@ async def list_workflows(
         )
     return WorkflowListResponse(
         items=enriched,
-        next_page_token=page.next_page_token,
+        next_page_token=page_next_token,
     )

@@ -152,7 +152,6 @@ export function PipelineProgressStepper<TId extends string>({
         const nextStep = index < steps.length - 1 ? steps[index + 1] : undefined;
         const isSelected = activeStepId === step.id;
         const stepNumber = index + 1;
-        const accessibleLabel = `${step.label} ${step.subtitle} (step ${stepNumber}, ${step.state})`;
         const labelClass =
           step.state === 'failed'
             ? 'font-semibold text-destructive'
@@ -198,7 +197,6 @@ export function PipelineProgressStepper<TId extends string>({
               role="tab"
               tabIndex={isSelected ? 0 : -1}
               title={step.tooltip ?? `${step.label} · ${step.subtitle}`}
-              aria-label={accessibleLabel}
               aria-selected={isSelected}
               aria-controls={idPrefix ? `${idPrefix}-panel` : undefined}
               onClick={() => onSelectStep(step.id)}
@@ -220,6 +218,10 @@ export function PipelineProgressStepper<TId extends string>({
               </span>
               <span className="max-w-full truncate font-mono text-xs text-muted-foreground">
                 {step.subtitle}
+              </span>
+              <span className="sr-only">
+                {' '}
+                (step {stepNumber}, {step.state})
               </span>
             </button>
           </li>

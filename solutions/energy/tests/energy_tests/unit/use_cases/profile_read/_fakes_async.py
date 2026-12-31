@@ -135,6 +135,33 @@ class InMemoryWorkflowLinkRepo:
         self.links.append(late)
         return Result.ok(late)
 
+    async def record_replay_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None, WorkflowLinkStatus]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        now = now_utc or T0_UTC
+        for parent_link, child_wf_id, child_wf_type, child_trace_id, status in entries:
+            self.links.append(
+                WorkflowLink.create(
+                    module_name=parent_link.module_name,
+                    root_workflow_id=parent_link.root_workflow_id,
+                    parent_workflow_id=parent_link.parent_workflow_id,
+                    parent_workflow_type=parent_link.parent_workflow_type,
+                    child_workflow_id=child_wf_id,
+                    child_workflow_type=child_wf_type,
+                    link_kind=WorkflowLinkKind.REPLAY,
+                    status=status,
+                    correlation_key=parent_link.correlation_key,
+                    connection_id=parent_link.connection_id,
+                    vendor=parent_link.vendor,
+                    child_trace_id=child_trace_id,
+                    clock=lambda: now,
+                )
+            )
+        return Result.ok(len(entries))
+
     async def mark_link_terminal(
         self,
         *,
@@ -183,9 +210,10 @@ class InMemoryWorkflowLinkRepo:
         self,
         *,
         child_statuses: Mapping[str, tuple[WorkflowLinkStatus, datetime | None]],
+        child_workflow_types: Mapping[str, str] | None = None,
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
-        _ = (child_statuses, now_utc)
+        _ = (child_statuses, child_workflow_types, now_utc)
         return Result.ok(0)
 
     async def get_run_tree(

@@ -21,6 +21,7 @@ from seedwork import (
 )
 
 DEFAULT_MAX_PUBSUB_PAYLOAD_BYTES = 2 * 1024 * 1024  # 2 MiB (matches Claim-Check ceiling)
+DEFAULT_MAX_BATCH_BYTES = 4 * 1024 * 1024  # 4 MiB micro-batch byte cap
 KAFKA_WIRE_FRAMING_HEADROOM_BYTES = 64 * 1024  # 64 KiB headroom for keys, headers, RecordBatch
 KAFKA_TENANT_ID_HEADER = "x-integrena-tenant-id"
 KAFKA_APP_SLUG_HEADER = "x-integrena-app-slug"
@@ -311,6 +312,7 @@ class KafkaConsumerConfig:
     auto_offset_reset: str = KafkaAutoOffsetReset.EARLIEST.value
     max_batch_size: int = 1000
     max_batch_wait_ms: int = 200
+    max_batch_bytes: int | None = None
     session_timeout_ms: int = 30_000
     max_poll_interval_ms: int = 300_000
     dlq_destination_uri: str | None = None
@@ -338,6 +340,10 @@ class KafkaConsumerConfig:
             raise ValueError("max_batch_size must be between 1 and 10000")
         if isinstance(self.max_batch_wait_ms, bool) or self.max_batch_wait_ms <= 0:
             raise ValueError("max_batch_wait_ms must be positive")
+        if self.max_batch_bytes is not None and (
+            isinstance(self.max_batch_bytes, bool) or self.max_batch_bytes <= 0
+        ):
+            raise ValueError("max_batch_bytes must be positive when provided")
         if (
             isinstance(self.session_timeout_ms, bool)
             or isinstance(self.max_poll_interval_ms, bool)

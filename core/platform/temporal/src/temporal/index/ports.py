@@ -74,6 +74,21 @@ class WorkflowIndexReadPort(Protocol):
         DomainError,
     ]: ...
 
+    async def get_execution_by_id(
+        self, workflow_id: str
+    ) -> Result[WorkflowExecutionSummary | None, DomainError]: ...
+
+    async def list_executions(
+        self,
+        *,
+        workflow_type: str | None = None,
+        status: WorkflowExecutionStatus | None = None,
+        task_queue: str | None = None,
+        workflow_id_prefix: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> Result[tuple[WorkflowExecutionSummary, ...], DomainError]: ...
+
 
 class WorkflowIndexWritePort(Protocol):
     """Write-side CQRS port updated by the background syncer and optimistic API write-through."""

@@ -8,6 +8,7 @@ _TOPIC_NAME_RE = re.compile(r"\A[A-Za-z0-9._-]{1,249}\Z")
 _ENTITY_KEY_RE = re.compile(r"\A[a-z][a-z0-9_-]{0,63}\Z")
 
 DATA_WEBHOOK_INGRESS_TOPIC = "integrena.webhooks.data.ingress"
+AUDIT_PAYLOADS_TOPIC = "integrena.audit.payloads"
 
 
 def validate_topic_name(topic: str) -> str:
@@ -52,8 +53,24 @@ def data_ingress_topic_for(entity_key: str) -> str:
     return validate_topic_name(f"integrena.data.ingress.{cleaned}")
 
 
+def audit_payloads_topic_for(app_slug: str | None = None) -> str:
+    """Derive the canonical internal audit tap topic, scoped by ``app_slug`` in multi-app cells."""
+    if app_slug is None:
+        return AUDIT_PAYLOADS_TOPIC
+    cleaned = app_slug.strip().lower()
+    if not cleaned or cleaned == "platform":
+        return AUDIT_PAYLOADS_TOPIC
+    if _ENTITY_KEY_RE.fullmatch(cleaned) is None:
+        raise ValueError(
+            f"Invalid app_slug '{app_slug}': expected lowercase [a-z][a-z0-9_-]{{0,63}}."
+        )
+    return validate_topic_name(f"{AUDIT_PAYLOADS_TOPIC}.{cleaned}")
+
+
 __all__ = [
+    "AUDIT_PAYLOADS_TOPIC",
     "DATA_WEBHOOK_INGRESS_TOPIC",
+    "audit_payloads_topic_for",
     "data_ingress_topic_for",
     "data_webhook_ingress_topic_for",
     "dlq_topic_for",

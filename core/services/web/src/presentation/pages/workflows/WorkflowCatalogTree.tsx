@@ -139,13 +139,13 @@ export function WorkflowCatalogTree({
       <div className="scrollbar-thin max-w-full overflow-x-auto">
         <table
           aria-label="Deployed workflows"
-          className={`w-full min-w-[780px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
+          className={`w-full min-w-[960px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
         >
           <colgroup>
-            <col />
-            <col className="w-[26%]" />
-            <col className="w-[210px]" />
-            <col className="w-[108px]" />
+            <col className="w-[38%]" />
+            <col className="w-[30%]" />
+            <col className="w-[22%]" />
+            <col className="w-[10%]" />
           </colgroup>
           <thead>
             <tr className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85">

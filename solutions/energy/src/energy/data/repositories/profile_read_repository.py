@@ -2,15 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import intercept_db_errors
+from energy.data.repositories._profile_read_batch import (
+    finalize_batches_bulk_in_session,
+    get_commands_and_batches_by_hes_job_ids_in_session,
+    list_profile_read_batches_in_session,
+    mark_commands_terminal_batch_in_session,
+)
 from energy.data.repositories._profile_read_claim import (
     claim_due_profile_read_chunk,
     finalize_profile_read_batch_in_session,
@@ -28,6 +34,7 @@ from energy.domain.models import (
     ProfileReadBatchStatus,
     ProfileReadCommand,
     ProfileReadCommandStatus,
+    ProfileReadCommandTerminalUpdate,
     ProfileReadCreateReceipt,
     ProfileReadDueChunk,
     ProfileReadRepositoryPort,
@@ -154,23 +161,8 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
         limit: int = 50,
         offset: int = 0,
     ) -> OpsPage[ProfileReadBatch]:
-        count_stmt = select(func.count()).select_from(ProfileReadBatchRecord)
-        rows_stmt = (
-            select(ProfileReadBatchRecord)
-            .order_by(
-                ProfileReadBatchRecord.created_at_utc.desc(), ProfileReadBatchRecord.id.desc()
-            )
-            .limit(max(1, min(limit, 200)))
-            .offset(max(0, offset))
-        )
-        if status is not None:
-            count_stmt = count_stmt.where(ProfileReadBatchRecord.status == status.value)
-            rows_stmt = rows_stmt.where(ProfileReadBatchRecord.status == status.value)
-        total = int((await self._session.execute(count_stmt)).scalar_one())
-        rows = (await self._session.execute(rows_stmt)).scalars().all()
-        return OpsPage(
-            items=tuple(profile_read_batch_to_domain(row) for row in rows),
-            total_count=total,
+        return await list_profile_read_batches_in_session(
+            self._session, status=status, limit=limit, offset=offset
         )
 
     async def get_commands_by_ids(
@@ -201,6 +193,11 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
             )
         ).scalar_one_or_none()
         return profile_read_command_to_domain(row) if row is not None else None
+
+    async def get_commands_and_batches_by_hes_job_ids(
+        self, keys: Sequence[tuple[str, str]]
+    ) -> tuple[Mapping[tuple[str, str], ProfileReadCommand], Mapping[str, ProfileReadBatch]]:
+        return await get_commands_and_batches_by_hes_job_ids_in_session(self._session, keys)
 
     async def list_overdue_awaiting_commands(
         self, *, now_utc: datetime, limit: int = 250
@@ -337,11 +334,28 @@ class SqlAlchemyProfileReadRepository(ProfileReadRepositoryPort):
             },
         )
 
+    async def mark_commands_terminal_batch(
+        self,
+        *,
+        updates: Sequence[ProfileReadCommandTerminalUpdate],
+        now_utc: datetime,
+    ) -> Result[int, DomainError]:
+        return await mark_commands_terminal_batch_in_session(
+            self._session, updates=updates, now_utc=now_utc
+        )
+
     async def finalize_batch(
         self, *, batch_id: str, now_utc: datetime
     ) -> Result[ProfileReadBatch, DomainError]:
         return await finalize_profile_read_batch_in_session(
             self._session, batch_id=batch_id, now_utc=now_utc
+        )
+
+    async def finalize_batches_bulk(
+        self, *, batch_ids: Sequence[str], now_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await finalize_batches_bulk_in_session(
+            self._session, batch_ids=batch_ids, now_utc=now_utc
         )
 
 

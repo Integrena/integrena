@@ -66,8 +66,13 @@ class RawEventAuditRecord(Base):
             name="ck_raw_event_audit_http_status",
         ),
         CheckConstraint(
-            "request_payload_json IS NOT NULL OR bronze_uri IS NOT NULL",
+            "request_payload_json IS NOT NULL OR bronze_uri IS NOT NULL OR payload_hot_ref IS NOT NULL",
             name="ck_raw_event_audit_payload_ref",
+        ),
+        CheckConstraint(
+            "(bronze_byte_offset IS NULL AND bronze_byte_length IS NULL) "
+            "OR (bronze_uri IS NOT NULL AND bronze_byte_offset >= 0 AND bronze_byte_length > 0)",
+            name="ck_raw_event_audit_bronze_range",
         ),
         CheckConstraint(
             f"request_payload_json IS NULL OR pg_column_size(request_payload_json) <= {MAX_INLINE_JSONB_BYTES}",
@@ -99,6 +104,11 @@ class RawEventAuditRecord(Base):
             text("id DESC"),
             postgresql_where=text("trace_id IS NOT NULL"),
         ),
+        Index(
+            "ix_raw_event_audit_hot_pending",
+            "payload_hot_ref",
+            postgresql_where=text("payload_hot_ref IS NOT NULL AND bronze_uri IS NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
@@ -115,8 +125,15 @@ class RawEventAuditRecord(Base):
     request_payload_json: Mapped[JsonDict | None] = mapped_column(JSONB)
     response_payload_json: Mapped[JsonDict | None] = mapped_column(JSONB)
     bronze_uri: Mapped[str | None] = mapped_column(String(1024))
+    bronze_byte_offset: Mapped[int | None] = mapped_column(BigInteger)
+    bronze_byte_length: Mapped[int | None] = mapped_column(Integer)
+    bronze_codec: Mapped[str | None] = mapped_column(String(16))
+    bronze_frame_sha256: Mapped[str | None] = mapped_column(String(64))
+    payload_hot_ref: Mapped[str | None] = mapped_column(String(512))
+    source_stream_ref: Mapped[str | None] = mapped_column(String(512))
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     quarantine_reason_code: Mapped[str | None] = mapped_column(String(64))
+    remediation_hint: Mapped[str | None] = mapped_column(Text)
     received_at_utc: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

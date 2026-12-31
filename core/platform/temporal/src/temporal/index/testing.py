@@ -102,6 +102,45 @@ class InMemoryWorkflowIndex(WorkflowIndexReadPort, WorkflowIndexWritePort):
                 out[spec.key] = matches[0]
         return Result.ok(out)
 
+    async def get_execution_by_id(
+        self, workflow_id: str
+    ) -> Result[WorkflowExecutionSummary | None, DomainError]:
+        if self.fail_reads is not None:
+            return Result.fail(self.fail_reads)
+        return Result.ok(self.executions.get(workflow_id.strip()))
+
+    async def list_executions(
+        self,
+        *,
+        workflow_type: str | None = None,
+        status: WorkflowExecutionStatus | None = None,
+        task_queue: str | None = None,
+        workflow_id_prefix: str | None = None,
+        limit: int = 25,
+        offset: int = 0,
+    ) -> Result[tuple[WorkflowExecutionSummary, ...], DomainError]:
+        if self.fail_reads is not None:
+            return Result.fail(self.fail_reads)
+        rows = list(self.executions.values())
+        if workflow_type and workflow_type.strip():
+            rows = [r for r in rows if r.workflow_type == workflow_type.strip()]
+        if status is not None:
+            rows = [r for r in rows if r.status is status]
+        if task_queue and task_queue.strip():
+            rows = [r for r in rows if r.task_queue == task_queue.strip()]
+        if workflow_id_prefix and workflow_id_prefix.strip():
+            rows = [r for r in rows if r.workflow_id.startswith(workflow_id_prefix.strip())]
+        rows.sort(
+            key=lambda item: (
+                item.start_time_utc or datetime.min.replace(tzinfo=UTC),
+                item.workflow_id,
+            ),
+            reverse=True,
+        )
+        safe_offset = max(0, offset)
+        safe_limit = max(1, min(limit, 100))
+        return Result.ok(tuple(rows[safe_offset : safe_offset + safe_limit]))
+
     async def list_schedules(
         self, *, limit: int = 500
     ) -> Result[tuple[WorkflowScheduleSummary, ...], DomainError]:

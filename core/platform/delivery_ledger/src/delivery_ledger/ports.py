@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
@@ -16,6 +16,31 @@ from delivery_ledger.domain import (
     DeliveryTransportOutcome,
 )
 from seedwork import DomainError, JsonDict, Result
+
+
+class ColdRefCodecProtocol(Protocol):
+    @property
+    def value(self) -> str: ...
+
+
+class ColdBundleRefLike(Protocol):
+    @property
+    def bundle_uri(self) -> str: ...
+    @property
+    def byte_offset(self) -> int: ...
+    @property
+    def byte_length(self) -> int: ...
+    @property
+    def codec(self) -> ColdRefCodecProtocol: ...
+    @property
+    def frame_sha256(self) -> str: ...
+
+
+class ColdBundleAttachmentLike(Protocol):
+    @property
+    def payload_hot_ref(self) -> str: ...
+    @property
+    def cold_ref(self) -> ColdBundleRefLike: ...
 
 
 class DeliveryLedgerRepositoryPort(Protocol):
@@ -43,6 +68,14 @@ class DeliveryLedgerRepositoryPort(Protocol):
     async def update_final(
         self, entry: DeliveryLedgerEntry
     ) -> Result[DeliveryLedgerEntry, DomainError]: ...
+
+    async def record_delivered_batch(
+        self, entries: Sequence[DeliveryLedgerEntry]
+    ) -> Result[Mapping[str, str], DomainError]: ...
+
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[ColdBundleAttachmentLike]
+    ) -> Result[int, DomainError]: ...
 
 
 class DeliveryLedgerQueryPort(Protocol):

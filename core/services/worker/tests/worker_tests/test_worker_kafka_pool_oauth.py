@@ -107,6 +107,7 @@ async def test_connection_backed_publisher_routes_external_kafka_connection_via_
             dlq_destination_uri: str | None = None,
             max_batch_size: int = 1000,
             max_batch_wait_ms: int = 200,
+            max_batch_bytes: int | None = None,
             oauth_token_provider: OAuthTokenProviderPort | None = None,
         ) -> Result[BatchConsumerPort, DomainError]:
             _ = (
@@ -118,6 +119,7 @@ async def test_connection_backed_publisher_routes_external_kafka_connection_via_
                 dlq_destination_uri,
                 max_batch_size,
                 max_batch_wait_ms,
+                max_batch_bytes,
                 oauth_token_provider,
             )
             raise AssertionError("not used")

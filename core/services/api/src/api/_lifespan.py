@@ -26,6 +26,7 @@ from api.adapters import (
 )
 from api.ports import ApiRuntime
 from audit import DatabaseProviderRawEventRepository
+from audit.stream_archive.reader import TieredAuditPayloadReader
 from authz import OidcJwksTokenVerifierAdapter
 from calendars.adapters import DatabaseProviderCalendarRepository
 from config import RuntimeEnvironment, RuntimeSettings, TenancyMode
@@ -59,6 +60,7 @@ from notification.facade import (
 from notification.temporal.trigger import TemporalNotificationDispatchTrigger
 from observability import ObservabilityContainer
 from policies import DatabaseProviderPolicyRepository
+from pubsub import KafkaOffsetSeekReader, build_kafka_security_config_from_env
 from replay import UniversalReplayCoordinator
 from runtime.api import (
     ApiHostContext,
@@ -244,10 +246,24 @@ def build_production_lifespan(
                 workflow_index=workflow_index_repo,
             )
             data_webhook_ingress = KafkaDataWebhookIngressAdapter.from_settings(resolved)
+            kafka_seek_reader = (
+                KafkaOffsetSeekReader(
+                    bootstrap_servers=resolved.kafka_bootstrap_servers,
+                    security=build_kafka_security_config_from_env(is_local=is_local),
+                    client_id=f"{resolved.instance_id}-ops-api-seek",
+                )
+                if resolved.kafka_bootstrap_servers.strip()
+                else None
+            )
+            tiered_payload_reader = TieredAuditPayloadReader(
+                object_storage=object_storage,
+                seek_reader=kafka_seek_reader,
+            )
             raw_event_replayer = (
                 KafkaRawEventReplayDispatcher(
                     publisher=data_webhook_ingress.publisher,
                     object_storage=object_storage,
+                    tiered_payload_reader=tiered_payload_reader,
                     webhook_endpoint_repo=webhook_endpoint_repo,
                     connection_repo=connection_repo,
                     default_app_slug=resolved.mt_app_slug,
@@ -338,6 +354,7 @@ def build_production_lifespan(
                 ),
                 platform_ops_store=platform_ops_store,
                 object_storage=object_storage,
+                tiered_payload_reader=tiered_payload_reader,
                 replay_coordinator=replay_coordinator,
                 replay_ledger_repo=replay_ledger_repo,
                 raw_event_replayer=raw_event_replayer,

@@ -54,6 +54,7 @@ class FakeProfileRuntimeContext:
         raw_event_repo: object | None = None,
         object_storage: object | None = None,
         connection_repo: object | None = None,
+        delivery_ledger_repo: object | None = None,
     ) -> None:
         self.clock = clock
         self._hes_conn = hes_conn or ConnectionSpec(
@@ -74,6 +75,7 @@ class FakeProfileRuntimeContext:
         self.raw_event_repo = raw_event_repo
         self.object_storage = object_storage
         self.connection_repo = connection_repo
+        self.delivery_ledger_repo = delivery_ledger_repo
         self.bronze_writes: list[tuple[str, str, bytes]] = []
         self.kafka_publishes: list[PublishedKafkaRecord] = []
 

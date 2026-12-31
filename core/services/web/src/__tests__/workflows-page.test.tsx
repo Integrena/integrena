@@ -188,13 +188,12 @@ describe('WorkflowDetailPage', () => {
       },
     );
 
-    await waitFor(() => {
-      expect(screen.getByRole('tab', { name: /Process.*step 2/i })).toBeInTheDocument();
-    });
-    await user.click(screen.getByRole('tab', { name: /Process.*step 2/i }));
+    await user.click(await screen.findByRole('tab', { name: /Process.*step 2/i }));
+    const techToggle = await screen.findByRole('button', { name: /Technical Details/i });
+    await user.click(techToggle);
     expect(await screen.findByText(/Execution Timeline/i)).toBeInTheDocument();
     expect(screen.getByText('energy.execute_connection_entity_sync')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /Data \(1\)/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Synced Records \(1\)/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Cancel Run/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Force Terminate/i })).not.toBeInTheDocument();
     expect(screen.getAllByText('ig_trc_wf_001').length).toBeGreaterThanOrEqual(1);

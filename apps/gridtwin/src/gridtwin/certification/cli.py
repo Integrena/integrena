@@ -39,6 +39,9 @@ from gridtwin.certification.flows_scenarios_connected import (
 from gridtwin.certification.flows_scenarios_onboarding import (
     check_scen5_capability_driven_onboarding,
 )
+from gridtwin.certification.flows_scenarios_profile_kafka import (
+    check_scen7_profile_read_kafka_observability,
+)
 from gridtwin.certification.flows_scenarios_sync import (
     check_scen1_living_master_data_matrix,
     check_scen2_outbound_erp_sync_matrix,
@@ -169,6 +172,13 @@ def _build_scenario_check_specs(cell: LiveCellClient) -> list[_CheckSpec]:
             FlowCategory.ALL_SCENARIOS,
             30_000.0,
             lambda: check_scen6_connected_async_workflows(cell),
+        ),
+        (
+            "SCEN-07",
+            "Profile Read Kafka Step 2 (All 8 Use Cases + Hot/Cold Support Obs + 1-Click Replay)",
+            FlowCategory.ALL_SCENARIOS,
+            60_000.0,
+            lambda: check_scen7_profile_read_kafka_observability(cell),
         ),
     ]
 

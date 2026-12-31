@@ -8,6 +8,7 @@ from datetime import datetime
 from typing import Protocol
 
 from audit.domain import OperatorAuditEntry, RawEventAudit, RawEventStatus
+from audit.stream_archive.ports import ColdBundleAttachment
 from seedwork import DomainError, Result
 
 
@@ -68,6 +69,10 @@ class RawEventAuditRepositoryPort(Protocol):
     async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]: ...
 
     async def save_batch(self, events: Sequence[RawEventAudit]) -> Result[int, DomainError]: ...
+
+    async def attach_cold_bundle_refs_batch(
+        self, attachments: Sequence[ColdBundleAttachment]
+    ) -> Result[int, DomainError]: ...
 
 
 @dataclass(frozen=True, slots=True)

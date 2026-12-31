@@ -78,6 +78,7 @@ class KafkaBrokerPlugin:
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
         max_batch_wait_ms: int = 200,
+        max_batch_bytes: int | None = None,
     ) -> BatchConsumerPort:
         return KafkaBatchConsumer(
             KafkaConsumerConfig(
@@ -86,6 +87,7 @@ class KafkaBrokerPlugin:
                 client_id=self._client_id or "pubsub-consumer",
                 max_batch_size=max_batch_size,
                 max_batch_wait_ms=max_batch_wait_ms,
+                max_batch_bytes=max_batch_bytes,
                 dlq_destination_uri=dlq_destination_uri,
                 security=self._security,
             ),

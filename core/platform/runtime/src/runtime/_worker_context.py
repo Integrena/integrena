@@ -8,6 +8,7 @@ from datetime import datetime
 from pathlib import Path
 
 from audit import RawEventAuditRepositoryPort
+from audit.stream_archive.ports import StreamAuditTapPort
 from config import RuntimeSettings
 from connections import (
     ConnectionProtocol,
@@ -39,6 +40,7 @@ from sftp.ports import SftpTransferPort
 from storage.bronze import BronzeArchiveReceipt, archive_bronze_payload
 from storage.ports import ClaimCheckPort, CompressionCodec, ObjectStoragePort
 from strace import TraceRecordLinkRepositoryPort, TraceRepositoryPort
+from temporal.index.ports import WorkflowIndexWritePort
 
 
 @dataclass(frozen=True)
@@ -72,6 +74,8 @@ class RuntimeContext:
     mtls_configured: bool = False
     clock: Callable[[], datetime] = utc_now
     entity_ingestors: EntityRecordIngestorRegistry | None = None
+    stream_audit_tap: StreamAuditTapPort | None = None
+    workflow_index_repo: WorkflowIndexWritePort | None = None
 
     async def find_connection(
         self,

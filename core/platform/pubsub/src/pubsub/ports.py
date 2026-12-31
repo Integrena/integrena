@@ -69,6 +69,19 @@ class BatchConsumerPort(Protocol):
     async def health_check(self) -> bool: ...
 
 
+class MessageSeekReaderPort(Protocol):
+    """Point-in-time read-only single-offset reader for hot audit payload lookup."""
+
+    async def read_at_offset(
+        self,
+        *,
+        topic: str,
+        partition: int,
+        offset: int,
+        timeout_seconds: float = 2.0,
+    ) -> Result[ReceivedMessage, DomainError]: ...
+
+
 class BrokerTransportPlugin(Protocol):
     """Open-Closed plugin interface for registering broker adapters in BrokerTransportRegistry.
 
@@ -97,4 +110,5 @@ class BrokerTransportPlugin(Protocol):
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
         max_batch_wait_ms: int = 200,
+        max_batch_bytes: int | None = None,
     ) -> BatchConsumerPort: ...

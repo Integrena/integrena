@@ -23,12 +23,20 @@ from pubsub.ports import (
     BatchConsumerPort,
     BatchMessageHandler,
     MessagePublisherPort,
+    MessageSeekReaderPort,
     SchemaValidatorPort,
 )
 from pubsub.registry import parse_broker_uri
 from pubsub.topics import dlq_topic_for
 from security import scrub_string_value
-from seedwork import DomainError, InternalError, Result, TransientError, ValidationError
+from seedwork import (
+    DomainError,
+    InternalError,
+    NotFoundError,
+    Result,
+    TransientError,
+    ValidationError,
+)
 
 logger = structlog.get_logger(__name__)
 
@@ -98,7 +106,12 @@ class InMemoryEventBus:
         )
 
     def read_partitioned_batch(
-        self, *, topic: str, group_id: str, max_records: int
+        self,
+        *,
+        topic: str,
+        group_id: str,
+        max_records: int,
+        max_bytes: int | None = None,
     ) -> list[_InMemoryPartitionRecord]:
         batch: list[_InMemoryPartitionRecord] = []
         partitions = self._topics.get(topic)
@@ -110,14 +123,31 @@ class InMemoryEventBus:
         ordered_parts = sorted_parts[start_idx:] + sorted_parts[:start_idx]
         self._read_rotation[rot_key] = (start_idx + 1) % len(sorted_parts)
 
+        acc_bytes = 0
         for partition in ordered_parts:
             if len(batch) >= max_records:
                 break
             part_log = partitions[partition]
             cursor = self._committed_offsets[(group_id, topic, partition)]
             remaining = max_records - len(batch)
-            batch.extend(part_log[cursor : cursor + remaining])
+            for rec in part_log[cursor : cursor + remaining]:
+                msg_len = len(rec.message.payload_bytes)
+                if max_bytes is not None and batch and acc_bytes + msg_len > max_bytes:
+                    return batch
+                batch.append(rec)
+                acc_bytes += msg_len
+                if max_bytes is not None and acc_bytes >= max_bytes:
+                    return batch
         return batch
+
+    def read_at_offset(self, *, topic: str, partition: int, offset: int) -> ReceivedMessage | None:
+        partitions = self._topics.get(topic)
+        if not partitions:
+            return None
+        part_log = partitions.get(partition)
+        if not part_log or offset < 0 or offset >= len(part_log):
+            return None
+        return part_log[offset].message
 
     def read_batch(self, *, topic: str, group_id: str, max_records: int) -> list[ReceivedMessage]:
         return [
@@ -237,6 +267,7 @@ class InMemoryBatchConsumer(BatchConsumerPort):
         dlq_publisher: MessagePublisherPort | None = None,
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
+        max_batch_bytes: int | None = None,
         allowed_scheme: str | None = BrokerScheme.MEMORY.value,
     ) -> None:
         parsed = parse_broker_uri(source_uri)
@@ -255,6 +286,10 @@ class InMemoryBatchConsumer(BatchConsumerPort):
             raise ValueError("group_id must be non-empty")
         if isinstance(max_batch_size, bool) or max_batch_size <= 0 or max_batch_size > 10_000:
             raise ValueError("max_batch_size must be between 1 and 10000")
+        if max_batch_bytes is not None and (
+            isinstance(max_batch_bytes, bool) or max_batch_bytes <= 0
+        ):
+            raise ValueError("max_batch_bytes must be positive when provided")
         self._bus = bus
         self._topic = topic
         self._group_id = group_id.strip()
@@ -262,6 +297,7 @@ class InMemoryBatchConsumer(BatchConsumerPort):
         self._dlq_publisher = dlq_publisher
         self._dlq_uri = dlq_destination_uri or f"{scheme}://{dlq_topic_for(topic)}"
         self._max_batch_size = max_batch_size
+        self._max_batch_bytes = max_batch_bytes
         self._running = False
         self._op_lock = asyncio.Lock()
 
@@ -290,6 +326,7 @@ class InMemoryBatchConsumer(BatchConsumerPort):
                 topic=self._topic,
                 group_id=self._group_id,
                 max_records=self._max_batch_size,
+                max_bytes=self._max_batch_bytes,
             )
             if not records:
                 return Result.ok(0)
@@ -425,6 +462,7 @@ class InMemoryBrokerPlugin:
         dlq_destination_uri: str | None = None,
         max_batch_size: int = 1000,
         max_batch_wait_ms: int = 200,
+        max_batch_bytes: int | None = None,
     ) -> BatchConsumerPort:
         _ = max_batch_wait_ms
         return InMemoryBatchConsumer(
@@ -435,4 +473,45 @@ class InMemoryBrokerPlugin:
             dlq_publisher=dlq_publisher,
             dlq_destination_uri=dlq_destination_uri,
             max_batch_size=max_batch_size,
+            max_batch_bytes=max_batch_bytes,
         )
+
+
+class InMemoryMessageSeekReader(MessageSeekReaderPort):
+    """Deterministic in-memory direct-offset reader with full KafkaOffsetSeekReader parity."""
+
+    def __init__(self, bus: InMemoryEventBus) -> None:
+        self._bus = bus
+
+    async def read_at_offset(
+        self,
+        *,
+        topic: str,
+        partition: int,
+        offset: int,
+        timeout_seconds: float = 2.0,
+    ) -> Result[ReceivedMessage, DomainError]:
+        _ = timeout_seconds
+        if isinstance(partition, bool) or partition < 0:
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_KAFKA_PARTITION",
+                    message="Partition must be a non-negative integer.",
+                )
+            )
+        if isinstance(offset, bool) or offset < 0:
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_KAFKA_OFFSET",
+                    message="Offset must be a non-negative integer.",
+                )
+            )
+        msg = self._bus.read_at_offset(topic=topic.strip(), partition=partition, offset=offset)
+        if msg is None:
+            return Result.fail(
+                NotFoundError(
+                    code="KAFKA_OFFSET_EXPIRED",
+                    message=f"Offset {topic}[{partition}]@{offset} not found on in-memory bus.",
+                )
+            )
+        return Result.ok(msg)

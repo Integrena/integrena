@@ -1,22 +1,27 @@
 import {
+  Alert,
+  AlertDescription,
+  AlertTitle,
   Badge,
   Button,
-  CopyableIdPill,
   formatLocalTimestamp,
   formatUtcTimestamp,
-  FormSection,
   StatusBadge,
 } from '@integrena/ui';
-import { ArrowDownLeft, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, ArrowDownLeft, CheckCircle2 } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import {
   type DataRecordRawEventLineage,
   PipelineStageOutcomeKind,
+  WorkflowExecutionStatus,
   type WorkflowStageSummary,
 } from '../../../domain';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatBytesCompact, mapOpsStatusTone } from '../status-mapping';
+import { isInboundErrorStatus, scopeInboundBatchPayload } from './pipeline-payload-scoping';
+import { buildInboundTechnicalFields } from './pipeline-technical-fields';
 import { PayloadBodyBlock } from './PipelineSharedBlocks';
+import { TechnicalDetailsDisclosure } from './TechnicalDetailsDisclosure';
 
 export interface InboundStageViewProps {
   readonly rawEvent: DataRecordRawEventLineage | null | undefined;
@@ -25,10 +30,6 @@ export interface InboundStageViewProps {
   readonly recordFocusExternalId?: string | null;
   readonly fallbackSourceSystem?: string | null;
   readonly fallbackReceivedAtUtc?: string | null;
-}
-
-function isRecordObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 export function InboundStageView({
@@ -41,51 +42,10 @@ export function InboundStageView({
 }: InboundStageViewProps): React.JSX.Element {
   const [showFullBatch, setShowFullBatch] = useState(false);
 
-  const scopedPayloadInfo = useMemo(() => {
-    const req = rawEvent?.requestPayloadJson;
-    if (!req) {
-      return {
-        displayed: null,
-        hasRecordSlice: false,
-        totalBatchItems: 0,
-      };
-    }
-    const events = Array.isArray(req['events']) ? req['events'] : null;
-    if (!events || (!recordFocusId && !recordFocusExternalId)) {
-      return {
-        displayed: req,
-        hasRecordSlice: false,
-        totalBatchItems: events ? events.length : 0,
-      };
-    }
-    const matched = events.find((item) => {
-      if (!isRecordObject(item)) return false;
-      const extId = item['externalEventId'] ?? item['external_event_id'] ?? item['id'];
-      const recId = item['meterEventId'] ?? item['recordId'] ?? item['id'];
-      return (
-        (recordFocusExternalId && extId === recordFocusExternalId) ||
-        (recordFocusId && (recId === recordFocusId || extId === recordFocusId))
-      );
-    });
-    if (!matched || !isRecordObject(matched)) {
-      return {
-        displayed: req,
-        hasRecordSlice: false,
-        totalBatchItems: events.length,
-      };
-    }
-    return {
-      displayed: showFullBatch
-        ? req
-        : {
-            batchId: req['batchId'] ?? rawEvent?.correlationId ?? null,
-            sourceTopic: req['sourceTopic'] ?? req['topic'] ?? null,
-            record: matched,
-          },
-      hasRecordSlice: events.length > 1,
-      totalBatchItems: events.length,
-    };
-  }, [rawEvent, recordFocusId, recordFocusExternalId, showFullBatch]);
+  const scopedPayloadInfo = useMemo(
+    () => scopeInboundBatchPayload(rawEvent, recordFocusId, recordFocusExternalId, showFullBatch),
+    [rawEvent, recordFocusId, recordFocusExternalId, showFullBatch],
+  );
 
   if (!rawEvent) {
     const isHealthyStage =
@@ -93,200 +53,125 @@ export function InboundStageView({
       stageSummary?.outcome === PipelineStageOutcomeKind.UNCHANGED_SKIPPED ||
       stageSummary?.outcome === PipelineStageOutcomeKind.DATA_PROCESSED;
     return (
-      <div className="space-y-6">
-        <FormSection title="Inbound Overview">
-          <div className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/30 p-4">
-            {isHealthyStage ? (
-              <CheckCircle2
-                aria-hidden="true"
-                className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
-              />
-            ) : (
-              <ArrowDownLeft
-                aria-hidden="true"
-                className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
-              />
-            )}
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p className="font-medium text-foreground">
-                {stageSummary?.headline ?? 'No inline inbound audit payload recorded for this run.'}
-              </p>
-              <p>
-                {stageSummary?.detail ??
-                  `${
-                    fallbackSourceSystem
-                      ? `Received from ${fallbackSourceSystem}${
-                          fallbackReceivedAtUtc
-                            ? ` at ${formatLocalTimestamp(fallbackReceivedAtUtc)}`
-                            : ''
-                        }. `
-                      : ''
-                  }New stream batches and API/webhook ingestions persist full inbound request and response JSON in the audit ledger.`}
-              </p>
-            </div>
-          </div>
-        </FormSection>
-      </div>
+      <section
+        aria-label="Inbound"
+        className="flex items-start gap-3 rounded-lg border border-border/80 bg-muted/20 px-4 py-3"
+      >
+        {isHealthyStage ? (
+          <CheckCircle2
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400"
+          />
+        ) : (
+          <ArrowDownLeft
+            aria-hidden="true"
+            className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"
+          />
+        )}
+        <div className="min-w-0 space-y-0.5 text-xs text-muted-foreground">
+          <p className="font-medium text-foreground">
+            {stageSummary?.headline ?? 'No inbound request payload recorded for this run.'}
+          </p>
+          <p>
+            {stageSummary?.detail ??
+              `${
+                fallbackSourceSystem
+                  ? `Received from ${fallbackSourceSystem}${
+                      fallbackReceivedAtUtc
+                        ? ` at ${formatLocalTimestamp(fallbackReceivedAtUtc)}`
+                        : ''
+                    }. `
+                  : ''
+              }Inbound request and response payloads are captured automatically on new runs.`}
+          </p>
+        </div>
+      </section>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <FormSection title="Inbound Event Overview">
-        <ReadOnlyFieldGrid
-          items={[
-            {
-              key: 'id',
-              label: 'Inbound Audit ID',
-              value: <CopyableIdPill value={rawEvent.id} truncateLength={26} />,
-            },
-            {
-              key: 'sourceSystem',
-              label: 'Source System',
-              value: <span className="font-mono text-xs font-medium">{rawEvent.sourceSystem}</span>,
-            },
-            {
-              key: 'eventType',
-              label: 'Event Type / Topic',
-              value: <span className="font-mono text-xs">{rawEvent.eventType}</span>,
-            },
-            {
-              key: 'status',
-              label: 'Status',
-              value: (
-                <StatusBadge label={rawEvent.status} tone={mapOpsStatusTone(rawEvent.status)} />
-              ),
-            },
-            {
-              key: 'httpStatusCode',
-              label: 'HTTP Status',
-              value: (
-                <span className="font-mono text-xs tabular-nums">
-                  {rawEvent.httpStatusCode ?? '—'}
-                </span>
-              ),
-            },
-            {
-              key: 'payloadBytes',
-              label: 'Payload Size',
-              value: (
-                <span className="font-mono text-xs tabular-nums">
-                  {formatBytesCompact(rawEvent.payloadBytes)}
-                </span>
-              ),
-            },
-            {
-              key: 'traceId',
-              label: 'Trace ID',
-              value: rawEvent.traceId ? (
-                <CopyableIdPill value={rawEvent.traceId} truncateLength={26} />
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              ),
-            },
-            {
-              key: 'correlationId',
-              label: 'External Correlation ID',
-              value: rawEvent.correlationId ? (
-                <CopyableIdPill value={rawEvent.correlationId} truncateLength={26} />
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              ),
-            },
-            {
-              key: 'receivedAtUtc',
-              label: 'Received At',
-              value: (
-                <span
-                  title={formatUtcTimestamp(rawEvent.receivedAtUtc)}
-                  className="font-mono text-xs tabular-nums"
-                >
-                  {formatLocalTimestamp(rawEvent.receivedAtUtc)}
-                </span>
-              ),
-            },
-            {
-              key: 'processedAtUtc',
-              label: 'Processed At',
-              value: rawEvent.processedAtUtc ? (
-                <span
-                  title={formatUtcTimestamp(rawEvent.processedAtUtc)}
-                  className="font-mono text-xs tabular-nums"
-                >
-                  {formatLocalTimestamp(rawEvent.processedAtUtc)}
-                </span>
-              ) : (
-                <span className="text-xs text-muted-foreground">—</span>
-              ),
-            },
-            {
-              key: 'payloadSha256',
-              label: 'SHA-256 Digest',
-              value: <CopyableIdPill value={rawEvent.payloadSha256} truncateLength={24} />,
-            },
-            ...(rawEvent.bronzeUri
-              ? [
-                  {
-                    key: 'bronzeUri',
-                    label: 'Bronze Object URI',
-                    value: <CopyableIdPill value={rawEvent.bronzeUri} truncateLength={32} />,
-                  },
-                ]
-              : []),
-          ]}
-        />
-      </FormSection>
+    <section aria-label="Inbound" className="space-y-3">
+      {rawEvent.remediationHint ? (
+        <Alert variant="destructive">
+          <AlertTriangle aria-hidden="true" className="h-4 w-4" />
+          <AlertTitle className="font-mono text-xs font-semibold">
+            {rawEvent.quarantineReasonCode ?? 'QUARANTINED_EVENT'}
+          </AlertTitle>
+          <AlertDescription className="text-xs">{rawEvent.remediationHint}</AlertDescription>
+        </Alert>
+      ) : null}
 
-      <FormSection title="Inbound Payloads (What We Received & Response)">
-        <div className="space-y-5">
-          <PayloadBodyBlock
-            title="Request Received"
-            payload={scopedPayloadInfo.displayed}
-            badge={
-              scopedPayloadInfo.hasRecordSlice ? (
-                <Badge variant="outline" className="text-xs">
-                  {showFullBatch
-                    ? `Full batch (${scopedPayloadInfo.totalBatchItems} events)`
-                    : 'Scoped to this record'}
-                </Badge>
-              ) : undefined
-            }
-            headerExtra={
-              scopedPayloadInfo.hasRecordSlice ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="xs"
-                  onClick={() => setShowFullBatch((prev) => !prev)}
-                >
-                  {showFullBatch
-                    ? 'Show this record only'
-                    : `Show full batch payload (${scopedPayloadInfo.totalBatchItems})`}
-                </Button>
-              ) : undefined
-            }
-            emptyText="No inline request body was stored for this inbound event."
-          />
-
-          <PayloadBodyBlock
-            title="Response Returned"
-            payload={rawEvent.responsePayloadJson}
-            badge={
-              rawEvent.httpStatusCode !== null && rawEvent.httpStatusCode !== undefined ? (
-                <StatusBadge
-                  label={`HTTP ${rawEvent.httpStatusCode}`}
-                  tone={mapOpsStatusTone(
-                    rawEvent.httpStatusCode >= 200 && rawEvent.httpStatusCode < 300
-                      ? 'COMPLETED'
-                      : 'FAILED',
-                  )}
-                />
-              ) : undefined
-            }
-            emptyText="No inline response payload recorded for this inbound event."
-          />
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-muted/25 px-3.5 py-2 text-xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-muted-foreground">From</span>
+          <span className="font-mono font-semibold text-foreground">{rawEvent.sourceSystem}</span>
+          {isInboundErrorStatus(rawEvent.status) ? (
+            <StatusBadge label={rawEvent.status} tone={mapOpsStatusTone(rawEvent.status)} />
+          ) : null}
         </div>
-      </FormSection>
-    </div>
+        <span
+          title={formatUtcTimestamp(rawEvent.receivedAtUtc)}
+          className="font-mono text-xs tabular-nums text-muted-foreground"
+        >
+          {formatLocalTimestamp(rawEvent.receivedAtUtc)}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <PayloadBodyBlock
+          title="Request Received"
+          payload={scopedPayloadInfo.displayed}
+          badge={
+            scopedPayloadInfo.hasRecordSlice ? (
+              <Badge variant="outline" className="text-xs">
+                {showFullBatch
+                  ? `Full batch (${scopedPayloadInfo.totalBatchItems} events)`
+                  : 'Scoped to this record'}
+              </Badge>
+            ) : undefined
+          }
+          headerExtra={
+            scopedPayloadInfo.hasRecordSlice ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                onClick={() => setShowFullBatch((prev) => !prev)}
+              >
+                {showFullBatch
+                  ? 'Show this record only'
+                  : `Show full batch payload (${scopedPayloadInfo.totalBatchItems})`}
+              </Button>
+            ) : undefined
+          }
+          emptyText="No inbound request payload was captured for this event."
+        />
+
+        <PayloadBodyBlock
+          title="Response Returned"
+          payload={rawEvent.responsePayloadJson}
+          badge={
+            rawEvent.httpStatusCode !== null && rawEvent.httpStatusCode !== undefined ? (
+              <StatusBadge
+                label={`HTTP ${rawEvent.httpStatusCode}`}
+                tone={mapOpsStatusTone(
+                  rawEvent.httpStatusCode >= 200 && rawEvent.httpStatusCode < 300
+                    ? WorkflowExecutionStatus.COMPLETED
+                    : WorkflowExecutionStatus.FAILED,
+                )}
+              />
+            ) : undefined
+          }
+          emptyText="No synchronous response returned (async stream event)."
+        />
+      </div>
+
+      <TechnicalDetailsDisclosure
+        label="Technical Details"
+        summary={`${formatBytesCompact(rawEvent.payloadBytes)} · ${rawEvent.eventType}`}
+      >
+        <ReadOnlyFieldGrid items={buildInboundTechnicalFields(rawEvent)} />
+      </TechnicalDetailsDisclosure>
+    </section>
   );
 }

@@ -82,7 +82,15 @@ export function CodeBlockViewer({
         </div>
       </div>
 
-      <div className={cn('scrollbar-thin overflow-auto bg-card/80', maxHeightClass)}>
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label={label ?? 'Payload JSON'}
+        className={cn(
+          'scrollbar-thin overflow-auto bg-card/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
+          maxHeightClass,
+        )}
+      >
         {renderLineNumbers ? (
           <div className="table w-full border-collapse font-mono text-xs leading-relaxed">
             {lines.map((line, idx) => (
@@ -90,7 +98,7 @@ export function CodeBlockViewer({
                 <span
                   aria-hidden="true"
                   className={cn(
-                    'table-cell w-1 select-none border-r border-border/60 bg-muted/40 px-2.5 text-right align-top text-xs tabular-nums text-muted-foreground/70',
+                    'table-cell w-1 select-none border-r border-border/60 bg-muted/40 px-2.5 text-right align-top text-xs tabular-nums text-muted-foreground',
                     idx === 0 && 'pt-3',
                     idx === lines.length - 1 && 'pb-3',
                   )}

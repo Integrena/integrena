@@ -1,42 +1,25 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-  PageHeader,
-  Skeleton,
-  StatusBadge,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from '@integrena/ui';
+import { Alert, AlertDescription, AlertTitle, PageHeader, Skeleton, StatusBadge } from '@integrena/ui';
 import { AlertTriangle } from 'lucide-react';
 import React, { useState } from 'react';
-import { useLineageSearch, useOperatorSession, useWorkflowDetail } from '../../application';
 import {
-  canExecuteReplay,
-  canOperateCockpit,
-  ReplayStage,
-  ReplayTargetType,
-  WorkflowExecutionStatus,
-} from '../../domain';
+  useLineageSearch,
+  useOperatorSession,
+  useWorkflowDetail,
+  useWorkflowLinks,
+} from '../../application';
+import { canExecuteReplay, canOperateCockpit, WorkflowExecutionStatus } from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
-  formatInteger,
   mapOpsStatusTone,
-  RecordPipelinePanel,
   type ReplaySeed,
   ReplaySheet,
 } from '../shared';
 import { WorkflowDetailHeaderActions } from './workflows/WorkflowDetailHeaderActions';
-import { WorkflowLinksTreePanel } from './workflows/WorkflowLinksTreePanel';
-import { WorkflowQuarantineTab } from './workflows/WorkflowQuarantineTab';
-import { WorkflowRecordsTab } from './workflows/WorkflowRecordsTab';
+import { type WorkflowDetailTab, WorkflowDetailTabs } from './workflows/WorkflowDetailTabs';
 import { WorkflowRunControlDialog } from './workflows/WorkflowRunControlDialog';
 import { WorkflowRunTraceBar } from './workflows/WorkflowRunTraceBar';
 import {
-  buildWorkflowRunRecordTarget,
   resolveDefaultWorkflowReplaySeed,
   resolveWorkflowDetailBackButton,
   type WorkflowDetailConnectionScope,
@@ -60,14 +43,27 @@ export function WorkflowDetailPage({
 
   const [tabSelection, setTabSelection] = useState<{
     readonly workflowId: string;
-    readonly tab: 'pipeline' | 'records' | 'quarantine';
+    readonly tab: WorkflowDetailTab;
   }>({ workflowId: trimmedWorkflowId, tab: 'pipeline' });
-  const activeTab = tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
   const [actionMode, setActionMode] = useState<'cancel' | 'terminate' | null>(null);
   const [replaySeed, setReplaySeed] = useState<ReplaySeed | null>(null);
 
   const detailQuery = useWorkflowDetail(trimmedWorkflowId);
   const detail = detailQuery.data;
+  const linksQuery = useWorkflowLinks({
+    workflowId: detail ? trimmedWorkflowId : '',
+    limit: 20,
+  });
+  const linksTree = linksQuery.data;
+  const hasConnectedRuns = Boolean(
+    linksTree && (linksTree.parentLink !== null || linksTree.counts.total > 0),
+  );
+  const connectedCount = linksTree
+    ? linksTree.counts.total + (linksTree.parentLink ? 1 : 0)
+    : 0;
+
+  const rawTab: WorkflowDetailTab =
+    tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
   const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
   const linkedBatches = lineageQuery.data?.batches ?? [];
   const quarantinedEvents = detail?.quarantinedEvents ?? [];
@@ -76,6 +72,12 @@ export function WorkflowDetailPage({
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const batchRecordsTotal = detail?.batchRecordsTotal ?? batchRecords.length;
+  const activeTab: WorkflowDetailTab =
+    (rawTab === 'connected' && !hasConnectedRuns) ||
+    (rawTab === 'records' && batchRecordsTotal === 0) ||
+    (rawTab === 'quarantine' && totalQuarantined === 0)
+      ? 'pipeline'
+      : rawTab;
   const workflowTraces =
     detail?.traces && detail.traces.length > 0 ? detail.traces : (lineageQuery.data?.traces ?? []);
   const deliveries = detail?.deliveries ?? [];
@@ -83,75 +85,69 @@ export function WorkflowDetailPage({
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={
-          <span className="flex flex-wrap items-center gap-2.5">
-            <span>
-              {detail
-                ? (detail.summary.displayName ?? detail.summary.workflowType)
-                : 'Workflow Execution'}
+      <div className="space-y-2">
+        <PageHeader
+          title={
+            <span className="flex flex-wrap items-center gap-2.5">
+              <span>
+                {detail
+                  ? (detail.summary.displayName ?? detail.summary.workflowType)
+                  : 'Workflow Execution'}
+              </span>
+              {detail ? (
+                <StatusBadge
+                  label={detail.summary.status}
+                  tone={mapOpsStatusTone(detail.summary.status)}
+                />
+              ) : null}
             </span>
-            {detail ? (
-              <StatusBadge
-                label={detail.summary.status}
-                tone={mapOpsStatusTone(detail.summary.status)}
-              />
-            ) : null}
-          </span>
-        }
-        description={
-          detail
-            ? [detail.summary.triggerLabel, detail.summary.targetSummary]
-                .filter(Boolean)
-                .join(' · ') || undefined
-            : undefined
-        }
-        backButton={resolveWorkflowDetailBackButton({
-          detail,
-          connectionScope,
-          onNavigate,
-        })}
-        actions={
-          <WorkflowDetailHeaderActions
-            isFetching={detailQuery.isFetching}
-            hasWorkflowId={Boolean(trimmedWorkflowId)}
-            isRunning={isRunning}
-            canOperate={canOperate}
-            canAdmin={canAdmin}
-            hasReplayTarget={defaultReplaySeed !== null}
-            replayDisabledReason="No replayable batches, raw events, or deliveries recorded for this run"
-            onRefresh={() => void detailQuery.refetch()}
-            onRequestReplay={() => {
-              if (defaultReplaySeed) setReplaySeed(defaultReplaySeed);
-            }}
-            onRequestCancel={() => setActionMode('cancel')}
-            onRequestTerminate={() => setActionMode('terminate')}
-          />
-        }
-      />
+          }
+          description={
+            detail
+              ? [detail.summary.triggerLabel, detail.summary.targetSummary]
+                  .filter(Boolean)
+                  .join(' · ') || undefined
+              : undefined
+          }
+          backButton={resolveWorkflowDetailBackButton({
+            detail,
+            connectionScope,
+            onNavigate,
+          })}
+          actions={
+            <WorkflowDetailHeaderActions
+              isFetching={detailQuery.isFetching}
+              hasWorkflowId={Boolean(trimmedWorkflowId)}
+              isRunning={isRunning}
+              canOperate={canOperate}
+              canAdmin={canAdmin}
+              hasReplayTarget={defaultReplaySeed !== null}
+              replayDisabledReason="No replayable batches, raw events, or deliveries recorded for this run"
+              onRefresh={() => void detailQuery.refetch()}
+              onRequestReplay={() => {
+                if (defaultReplaySeed) setReplaySeed(defaultReplaySeed);
+              }}
+              onRequestCancel={() => setActionMode('cancel')}
+              onRequestTerminate={() => setActionMode('terminate')}
+            />
+          }
+        />
 
-      <ApiProblemBanner problem={detailQuery.problem} onRetry={() => void detailQuery.refetch()} />
-      {!detailQuery.problem && lineageQuery.problem ? (
-        <ApiProblemBanner problem={lineageQuery.problem} onRetry={() => void lineageQuery.refetch()} />
-      ) : null}
-
-      {detail ? (
-        <div className="space-y-4">
+        {detail ? (
           <WorkflowRunTraceBar
             workflowType={detail.summary.workflowType}
             workflowId={detail.summary.workflowId}
             traceId={detail.traceId}
             correlationId={detail.correlationId}
+            parentLink={linksTree?.parentLink ?? null}
             onNavigate={onNavigate}
           />
-          <WorkflowLinksTreePanel
-            key={detail.summary.workflowId}
-            workflowId={detail.summary.workflowId}
-            currentDisplayName={detail.summary.displayName ?? detail.summary.workflowType}
-            currentStatus={detail.summary.status}
-            onNavigate={onNavigate}
-          />
-        </div>
+        ) : null}
+      </div>
+
+      <ApiProblemBanner problem={detailQuery.problem} onRetry={() => void detailQuery.refetch()} />
+      {!detailQuery.problem && lineageQuery.problem ? (
+        <ApiProblemBanner problem={lineageQuery.problem} onRetry={() => void lineageQuery.refetch()} />
       ) : null}
 
       {!trimmedWorkflowId ? (
@@ -166,73 +162,26 @@ export function WorkflowDetailPage({
           <Skeleton className="h-64 w-full rounded-lg" />
         </div>
       ) : detail ? (
-        <Tabs
-          key={trimmedWorkflowId}
-          value={activeTab}
-          onValueChange={(val) =>
-            setTabSelection({
-              workflowId: trimmedWorkflowId,
-              tab: val === 'records' ? 'records' : val === 'quarantine' ? 'quarantine' : 'pipeline',
-            })
-          }
-          className="space-y-6"
-        >
-          <TabsList variant="underline">
-            <TabsTrigger value="pipeline" variant="underline">Pipeline</TabsTrigger>
-            <TabsTrigger value="records" variant="underline">{`Data (${formatInteger(batchRecordsTotal)})`}</TabsTrigger>
-            <TabsTrigger value="quarantine" variant="underline">{`Quarantine (${formatInteger(totalQuarantined)})`}</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="pipeline" className="m-0 space-y-6 outline-none">
-            <RecordPipelinePanel
-              rawEvent={detail.rawEvent ?? null}
-              workflowId={detail.summary.workflowId}
-              workflowDetail={detail}
-              batches={linkedBatches}
-              traces={workflowTraces}
-              deliveries={deliveries}
-              showOpenBatchButton={false}
-              canReplay={canOperate}
-              onReplayDelivery={(dlv) =>
-                setReplaySeed({
-                  targetId: dlv.id,
-                  targetType: ReplayTargetType.RECORD,
-                  targetStage: ReplayStage.EGRESS,
-                  correlationId: dlv.correlationId ?? detail.correlationId ?? null,
-                  originalTraceId: dlv.traceId ?? detail.traceId ?? null,
-                })
-              }
-              onNavigate={onNavigate}
-            />
-          </TabsContent>
-
-          <TabsContent value="records" className="m-0 space-y-6 outline-none">
-            <WorkflowRecordsTab
-              records={batchRecords}
-              totalCount={batchRecordsTotal}
-              pipelineSummary={detail.pipelineSummary ?? null}
-              onSelectRecord={(record) =>
-                onNavigate(
-                  buildWorkflowRunRecordTarget({
-                    workflowId: detail.summary.workflowId,
-                    entityKey: record.entityKey,
-                    recordId: record.recordId,
-                    connectionScope,
-                  }),
-                )
-              }
-            />
-          </TabsContent>
-
-          <TabsContent value="quarantine" className="m-0 space-y-6 outline-none">
-            <WorkflowQuarantineTab
-              batches={linkedBatches}
-              quarantinedEvents={quarantinedEvents}
-              isLoadingBatches={lineageQuery.isLoading}
-              canOperate={canOperate}
-            />
-          </TabsContent>
-        </Tabs>
+        <WorkflowDetailTabs
+          workflowId={trimmedWorkflowId}
+          activeTab={activeTab}
+          onTabChange={(tab) => setTabSelection({ workflowId: trimmedWorkflowId, tab })}
+          detail={detail}
+          connectionScope={connectionScope}
+          linkedBatches={linkedBatches}
+          workflowTraces={workflowTraces}
+          deliveries={deliveries}
+          batchRecords={batchRecords}
+          batchRecordsTotal={batchRecordsTotal}
+          quarantinedEvents={quarantinedEvents}
+          totalQuarantined={totalQuarantined}
+          hasConnectedRuns={hasConnectedRuns}
+          connectedCount={connectedCount}
+          isLoadingBatches={lineageQuery.isLoading}
+          canOperate={canOperate}
+          onRequestReplay={setReplaySeed}
+          onNavigate={onNavigate}
+        />
       ) : null}
 
       <WorkflowRunControlDialog

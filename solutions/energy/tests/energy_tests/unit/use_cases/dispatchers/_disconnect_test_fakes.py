@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from datetime import UTC, datetime, timedelta
 
 from connections import (
@@ -11,6 +11,7 @@ from connections import (
     ConnectionProtocol,
     ConnectionSpec,
     ConnectionStatus,
+    JsonBatchMessage,
     JsonMessagePublisherPort,
 )
 from delivery_ledger import (
@@ -176,6 +177,21 @@ class FakeKafkaPublisher(JsonMessagePublisherPort):
         self.published.append((topic, key, payload_bytes, correlation_id))
         self.connections.append(connection)
         return Result.ok(f"msg-{len(self.published)}")
+
+    async def publish_json_batch(
+        self,
+        *,
+        messages: Sequence[JsonBatchMessage],
+        connection: ConnectionSpec | None = None,
+    ) -> Result[tuple[str, ...], DomainError]:
+        if self.fail:
+            return Result.fail(TransientError(code="BROKER_DOWN", message="Kafka unreachable"))
+        ids: list[str] = []
+        for msg in messages:
+            self.published.append((msg.topic, msg.key, msg.payload_bytes, msg.correlation_id))
+            self.connections.append(connection)
+            ids.append(f"msg-{len(self.published)}")
+        return Result.ok(tuple(ids))
 
 
 def make_conn(

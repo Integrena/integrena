@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from audit import (
+    INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
+    RawEventAudit,
+    RawEventAuditRepositoryPort,
+    RawEventStatus,
+)
 from energy.domain.models import (
     DEFAULT_PROFILE_READ_POLICY_KEY,
     PROFILE_READ_WORKFLOW_ID_PREFIX,
@@ -25,6 +33,7 @@ from energy.domain.rules import (
 from energy.use_cases.profile_read.contracts import resolve_profile_read_workflow_name
 from http_api import IngressTemporalDispatcherPort, OpsPage
 from seedwork import (
+    TRACE_ID_PREFIX,
     DomainError,
     JsonDict,
     NotFoundError,
@@ -33,6 +42,9 @@ from seedwork import (
     generate_id,
     utc_now,
 )
+from storage.ports import ObjectStoragePort, StorageLayer
+
+_MDM_ACCEPTED_MESSAGE = "Your command has been successfully submitted and is being processed."
 
 
 @dataclass(frozen=True)
@@ -52,12 +64,16 @@ class SubmitBulkProfileReadUseCase:
         *,
         repo: ProfileReadRepositoryPort,
         ingress_dispatcher: IngressTemporalDispatcherPort | None,
+        raw_event_repo: RawEventAuditRepositoryPort | None = None,
+        object_storage: ObjectStoragePort | None = None,
         policy: ProfileReadPolicyConfig | None = None,
         policy_key: str = DEFAULT_PROFILE_READ_POLICY_KEY,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._repo = repo
         self._dispatcher = ingress_dispatcher
+        self._raw_event_repo = raw_event_repo
+        self._object_storage = object_storage
         self._policy = policy or ProfileReadPolicyConfig()
         self._policy_key = policy_key
         self._clock = clock
@@ -71,6 +87,61 @@ class SubmitBulkProfileReadUseCase:
         now = self._clock()
         batch_id = generate_id(EnergyIdPrefix.PROFILE_READ_BATCH)
         workflow_id = f"{PROFILE_READ_WORKFLOW_ID_PREFIX}{batch_id}"
+        trace_id = generate_id(TRACE_ID_PREFIX)
+        ack_ts_initial = format_local_wire_timestamp(now, iana_timezone=self._policy.iana_timezone)
+        response_preview: JsonDict = {
+            "requestId": req.request_id,
+            "result": True,
+            "data": [
+                {
+                    "profileName": [req.catalog_entry.profile_name.value],
+                    "commandTriggered": "Bulk",
+                }
+            ],
+            "message": _MDM_ACCEPTED_MESSAGE,
+            "timestamp": ack_ts_initial,
+        }
+        raw_event_id: str | None = None
+        if self._raw_event_repo is not None:
+            raw_bytes = json.dumps(raw_body, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            inline_req: JsonDict | None = raw_body
+            bronze_uri: str | None = None
+            if len(raw_bytes) > INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES:
+                inline_req = None
+                if self._object_storage is not None:
+                    spill_res = await self._object_storage.put_partitioned(
+                        layer=StorageLayer.BRONZE,
+                        stream_name="profile_read_ingress",
+                        batch_id=batch_id,
+                        data=raw_bytes,
+                        extension="json",
+                        content_type="application/json",
+                        partition_date_utc=now,
+                    )
+                    if spill_res.is_ok:
+                        bronze_uri = spill_res.unwrap()
+            ev_res = RawEventAudit.received(
+                source_system=req.source_system,
+                event_type=(
+                    f"cmd.profile_read.{req.catalog_entry.profile_name.value.lower()}"
+                    f".{req.catalog_entry.destination.value.lower()}"
+                ),
+                payload_sha256=hashlib.sha256(raw_bytes).hexdigest(),
+                payload_bytes=len(raw_bytes),
+                received_at_utc=now,
+                trace_id=trace_id,
+                correlation_id=req.request_id,
+                http_status_code=202,
+                request_payload_json=inline_req,
+                response_payload_json=response_preview,
+                bronze_uri=bronze_uri,
+                status=RawEventStatus.NORMALIZED,
+                processed_at_utc=now,
+            )
+            if ev_res.is_ok:
+                save_res = await self._raw_event_repo.save(ev_res.unwrap())
+                if save_res.is_ok:
+                    raw_event_id = save_res.unwrap().id
 
         batch = ProfileReadBatch(
             id=batch_id,
@@ -95,10 +166,11 @@ class SubmitBulkProfileReadUseCase:
             expired_count=0,
             status=ProfileReadBatchStatus.RECEIVED,
             temporal_workflow_id=workflow_id,
-            raw_event_id=None,
+            raw_event_id=raw_event_id,
             ack_timestamp_utc=now,
             created_at_utc=now,
             completed_at_utc=None,
+            trace_id=trace_id,
         )
         commands = tuple(
             ProfileReadCommand(
