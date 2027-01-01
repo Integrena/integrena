@@ -43,6 +43,8 @@ def verify_workflow_catalog_contracts(
     """Validate declarative catalog metadata and 1:1 alignment with registered workflow classes."""
     violations: list[WorkflowContractViolation] = []
     seen_catalog_types: set[str] = set()
+    covered_run_types: set[str] = set()
+    declared_extra_run_types: list[tuple[str, str]] = []
     stream_direct_types: set[str] = set()
 
     for entry in catalog_entries:
@@ -65,10 +67,13 @@ def verify_workflow_catalog_contracts(
                 )
             )
         seen_catalog_types.add(wf_type)
-        if (
-            entry.task_queue.strip() == _STREAM_DIRECT_TASK_QUEUE
-            and entry.trigger_kind is WorkflowTriggerKind.STREAM
-        ):
+        covered_run_types.add(wf_type)
+        for extra_type in entry.run_workflow_types:
+            clean_extra = extra_type.strip()
+            if clean_extra:
+                covered_run_types.add(clean_extra)
+                declared_extra_run_types.append((wf_type, clean_extra))
+        if entry.task_queue.strip() == _STREAM_DIRECT_TASK_QUEUE:
             stream_direct_types.add(wf_type)
         if not entry.display_name.strip():
             violations.append(
@@ -94,12 +99,14 @@ def verify_workflow_catalog_contracts(
                     message=f"Workflow '{wf_type}' must declare a non-empty task_queue.",
                 )
             )
-        if not isinstance(entry.trigger_kind, WorkflowTriggerKind):
+        if not isinstance(entry.trigger_kind, WorkflowTriggerKind) or any(
+            not isinstance(kind, WorkflowTriggerKind) for kind in entry.resolved_trigger_kinds
+        ):
             violations.append(
                 WorkflowContractViolation(
                     workflow_type=wf_type,
                     code="INVALID_TRIGGER_KIND",
-                    message=f"Workflow '{wf_type}' has invalid trigger_kind.",
+                    message=f"Workflow '{wf_type}' has invalid trigger_kind or trigger_kinds.",
                 )
             )
 
@@ -118,6 +125,8 @@ def verify_workflow_catalog_contracts(
             )
             continue
         wf_type = resolved_name.strip()
+        if wf_type in registered_types:
+            continue
         registered_types.add(wf_type)
         if not _has_temporal_run_method(cls):
             violations.append(
@@ -127,7 +136,7 @@ def verify_workflow_catalog_contracts(
                     message=f"Workflow class '{cls.__name__}' lacks an async run() entrypoint.",
                 )
             )
-        if wf_type not in seen_catalog_types and wf_type not in exempt_internal_types:
+        if wf_type not in covered_run_types and wf_type not in exempt_internal_types:
             violations.append(
                 WorkflowContractViolation(
                     workflow_type=wf_type,
@@ -147,6 +156,18 @@ def verify_workflow_catalog_contracts(
                     code="DANGLING_CATALOG_ENTRY",
                     message=(
                         f"Catalog workflow '{catalog_type}' has no matching registered workflow class."
+                    ),
+                )
+            )
+    for owner_type, extra_run_type in declared_extra_run_types:
+        if extra_run_type not in registered_types:
+            violations.append(
+                WorkflowContractViolation(
+                    workflow_type=extra_run_type,
+                    code="DANGLING_RUN_WORKFLOW_TYPE",
+                    message=(
+                        f"Catalog workflow '{owner_type}' declares run_workflow_type "
+                        f"'{extra_run_type}' with no matching registered workflow class."
                     ),
                 )
             )

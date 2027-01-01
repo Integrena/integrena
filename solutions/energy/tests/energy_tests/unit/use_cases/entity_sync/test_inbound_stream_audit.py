@@ -51,9 +51,9 @@ class _FakeHttpClient:
         *,
         headers: dict[str, str] | None = None,
         json_body: object | None = None,
-        **_: object,
+        **kwargs: object,
     ) -> Result[HttpResponseSnapshot, DomainError]:
-        _ = (method, headers, json_body)
+        _ = (method, headers, json_body, kwargs)
         return Result.ok(
             HttpResponseSnapshot(
                 status_code=self._status,

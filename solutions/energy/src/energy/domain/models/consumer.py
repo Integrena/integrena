@@ -7,21 +7,17 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from types import MappingProxyType
 
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import (
     DomainError,
+    JsonDict,
     JsonValue,
-    ReadOnlyJsonValue,
     Result,
     ValidationError,
-    freeze_json_mapping,
     generate_id,
 )
 from seedwork.validation import normalize_optional_utc
-
-_EMPTY_ATTRS: Mapping[str, ReadOnlyJsonValue] = MappingProxyType({})
 
 
 class ConsumerType(StrEnum):
@@ -77,7 +73,7 @@ class Consumer:
     external_entity_id: str | None = None
     is_primary: bool = True
     record_lifecycle_state: ConsumerRecordLifecycleState = ConsumerRecordLifecycleState.ACTIVE
-    vendor_attributes: Mapping[str, ReadOnlyJsonValue] = field(default_factory=lambda: _EMPTY_ATTRS)
+    vendor_attributes: JsonDict = field(default_factory=dict)
     source_connection_id: str | None = None
     source_event_id: str | None = None
     updated_at_utc: datetime | None = None
@@ -102,7 +98,7 @@ class Consumer:
         external_entity_id: str | None = None,
         is_primary: bool = True,
         record_lifecycle_state: ConsumerRecordLifecycleState = ConsumerRecordLifecycleState.ACTIVE,
-        vendor_attributes: Mapping[str, JsonValue] | Mapping[str, ReadOnlyJsonValue] | None = None,
+        vendor_attributes: Mapping[str, JsonValue] | None = None,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
         updated_at_utc: datetime | None = None,
@@ -160,7 +156,7 @@ class Consumer:
         upd_res = normalize_optional_utc(updated_at_utc, field_name="updated_at_utc")
         if upd_res.is_err:
             return Result.fail(upd_res.unwrap_err())
-        frozen_attrs = freeze_json_mapping(vendor_attributes) if vendor_attributes else _EMPTY_ATTRS
+        attrs_copy: JsonDict = dict(vendor_attributes) if vendor_attributes else {}
         return Result.ok(
             cls(
                 id=_clean_opt(consumer_id) or generate_id(EnergyIdPrefix.CONSUMER),
@@ -180,7 +176,7 @@ class Consumer:
                 external_entity_id=_clean_opt(external_entity_id),
                 is_primary=is_primary,
                 record_lifecycle_state=record_lifecycle_state,
-                vendor_attributes=frozen_attrs,
+                vendor_attributes=attrs_copy,
                 source_connection_id=_clean_opt(source_connection_id),
                 source_event_id=_clean_opt(source_event_id),
                 updated_at_utc=upd_res.unwrap(),

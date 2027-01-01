@@ -21,9 +21,7 @@ from energy.domain.models import (
 from seedwork import (
     DomainError,
     Result,
-    freeze_json_mapping,
     require_aware_utc,
-    unfreeze_json_mapping,
 )
 
 
@@ -47,7 +45,7 @@ def consumer_to_domain(record: ConsumerRecord) -> Consumer:
         external_entity_id=record.external_entity_id,
         is_primary=record.is_primary,
         record_lifecycle_state=ConsumerRecordLifecycleState(record.record_lifecycle_state),
-        vendor_attributes=freeze_json_mapping(record.vendor_attributes_json or {}),
+        vendor_attributes=dict(record.vendor_attributes_json or {}),
         source_connection_id=record.source_connection_id,
         source_event_id=record.source_event_id,
         updated_at_utc=record.updated_at_utc,
@@ -73,7 +71,7 @@ def _apply_consumer(record: ConsumerRecord, consumer: Consumer) -> None:
         record.group_id = consumer.group_id
     if consumer.external_entity_id is not None:
         record.external_entity_id = consumer.external_entity_id
-    record.vendor_attributes_json = unfreeze_json_mapping(consumer.vendor_attributes)
+    record.vendor_attributes_json = dict(consumer.vendor_attributes)
     if consumer.source_connection_id is not None:
         record.source_connection_id = consumer.source_connection_id
     if consumer.source_event_id is not None:
