@@ -30,7 +30,8 @@ def test_sharding_manifest_factories_resolve_cleanly() -> None:
     cp_manifest = build_control_migrations_manifest()
     assert cp_manifest.name == "sharding"
     assert cp_manifest.migrations_dir.is_dir()
-    assert len(PLATFORM_TENANT_TABLES) == 27
+    assert len(PLATFORM_TENANT_TABLES) == 28
+    assert "entity_sync_routes" in PLATFORM_TENANT_TABLES
     assert "trace_record_links" in PLATFORM_TENANT_TABLES
     assert "workflow_executions_index" in PLATFORM_TENANT_TABLES
     assert "workflow_schedules_index" in PLATFORM_TENANT_TABLES

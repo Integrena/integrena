@@ -1,8 +1,11 @@
-import { DataTable, FormSection } from '@integrena/ui';
+import { DataTable, FormSection, Skeleton } from '@integrena/ui';
 import { Link2 } from 'lucide-react';
 import React, { useMemo } from 'react';
-import type { DataEntityRecordDetail } from '../../../domain';
-import { type CockpitNavigateFn, ReadOnlyFieldGrid } from '../../shared';
+import { useEntityGroupDetail } from '../../../application';
+import type { DataEntityRecordDetail, GemCrosswalkEntry } from '../../../domain';
+import { ApiProblemBanner, type CockpitNavigateFn, ReadOnlyFieldGrid } from '../../shared';
+import { EntityCrossAppCard } from './EntityCrossAppCard';
+import { EntityFieldDiffTable } from './EntityFieldDiffTable';
 import {
   buildGemColumns,
   buildLinkedContextItems,
@@ -11,16 +14,29 @@ import {
 
 export interface RecordDataTabProps {
   readonly detail: DataEntityRecordDetail;
+  readonly canReplay?: boolean;
+  readonly onReplayGemEntry?: (entry: GemCrosswalkEntry) => void;
   readonly onNavigate: CockpitNavigateFn;
 }
 
-export function RecordDataTab({ detail, onNavigate }: RecordDataTabProps): React.JSX.Element {
+export function RecordDataTab({
+  detail,
+  canReplay = false,
+  onReplayGemEntry,
+  onNavigate,
+}: RecordDataTabProps): React.JSX.Element {
   const recordFieldItems = useMemo(() => buildRecordFieldItems(detail), [detail]);
   const linkedContextItems = useMemo(
     () => buildLinkedContextItems(detail, onNavigate),
     [detail, onNavigate],
   );
   const gemColumns = useMemo(() => buildGemColumns(), []);
+  const rawGroupId = detail.data['group_id'];
+  const groupId = typeof rawGroupId === 'string' ? rawGroupId.trim() : '';
+  const groupEntityType = detail.lineage.gemEntries[0]?.entityType;
+  const groupDetailQuery = useEntityGroupDetail(groupId, groupEntityType);
+  const groupDetail = groupDetailQuery.data ?? null;
+  const isGroupMissing = groupDetailQuery.problem?.status === 404;
 
   return (
     <>
@@ -38,7 +54,31 @@ export function RecordDataTab({ detail, onNavigate }: RecordDataTabProps): React
         </FormSection>
       ) : null}
 
-      {detail.lineage.gemEntries.length > 0 ? (
+      {groupId && groupDetailQuery.isLoading ? (
+        <FormSection title="Cross-App Identity Map">
+          <Skeleton className="h-32 w-full rounded-lg" />
+        </FormSection>
+      ) : groupId && groupDetailQuery.problem && !isGroupMissing ? (
+        <ApiProblemBanner
+          problem={groupDetailQuery.problem}
+          onRetry={() => void groupDetailQuery.refetch()}
+        />
+      ) : groupDetail && groupDetail.gemEntries.length > 0 ? (
+        <>
+          <EntityCrossAppCard
+            group={groupDetail}
+            canReplay={canReplay}
+            onReplayEntry={onReplayGemEntry}
+            onNavigate={onNavigate}
+          />
+          {groupDetail.fieldDiffs.length > 0 ? (
+            <EntityFieldDiffTable
+              gemEntries={groupDetail.gemEntries}
+              fieldDiffs={groupDetail.fieldDiffs}
+            />
+          ) : null}
+        </>
+      ) : detail.lineage.gemEntries.length > 0 ? (
         <FormSection title={`Identity Crosswalk (${detail.lineage.gemEntries.length})`}>
           <DataTable
             variant="grid"

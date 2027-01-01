@@ -18,6 +18,9 @@ export function buildInboundTechnicalFields(
       label: 'Ingest Status',
       value: <StatusBadge label={rawEvent.status} tone={mapOpsStatusTone(rawEvent.status)} />,
     },
+    ...(rawEvent.quarantineReasonCode
+      ? [{ key: 'quarantineReasonCode', label: 'Error Code', value: <span className="font-mono text-xs">{rawEvent.quarantineReasonCode}</span> }]
+      : []),
     ...(rawEvent.payloadReadSource
       ? [
           {
@@ -118,6 +121,9 @@ export function buildOutboundTechnicalFields(
       label: 'Delivery Status',
       value: <StatusBadge label={active.status} tone={mapOpsStatusTone(active.status)} />,
     },
+    ...(active.errorCode
+      ? [{ key: 'errorCode', label: 'Error Code', value: <span className="font-mono text-xs">{active.errorCode}</span> }]
+      : []),
     ...(active.externalAckId
       ? [
           {

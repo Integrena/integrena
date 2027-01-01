@@ -834,7 +834,7 @@ depends_on = [
 path = "audit"
 depends_on = ["audit.domain", "audit.ports", "audit.models", "audit.adapters"]
 
-# Entity Map (Global Entity Map cross-system identity mapping)
+# Entity Map (Global Entity Map cross-system identity mapping & EntitySyncRoute policies)
 [[modules]]
 path = "entity_map.domain"
 depends_on = ["seedwork"]
@@ -848,8 +848,73 @@ path = "entity_map.models"
 depends_on = ["seedwork", "database"]
 
 [[modules]]
+path = "entity_map._mappers"
+depends_on = [
+    "seedwork",
+    "entity_map.domain",
+    "entity_map.models",
+]
+
+[[modules]]
+path = "entity_map._batch_adapters"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_map.domain",
+    "entity_map.models",
+    "entity_map._mappers",
+]
+
+[[modules]]
 path = "entity_map.adapters"
-depends_on = ["seedwork", "database", "entity_map.domain", "entity_map.models", "entity_map.ports"]
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_map.domain",
+    "entity_map.models",
+    "entity_map.ports",
+    "entity_map._mappers",
+    "entity_map._batch_adapters",
+]
+
+[[modules]]
+path = "entity_map.route_adapters"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_map.domain",
+    "entity_map.models",
+    "entity_map.ports",
+    "entity_map._mappers",
+]
+
+[[modules]]
+path = "entity_map.db_provider"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_map.domain",
+    "entity_map.ports",
+    "entity_map.adapters",
+    "entity_map.route_adapters",
+]
+
+[[modules]]
+path = "entity_map._in_memory_gem"
+depends_on = [
+    "seedwork",
+    "entity_map.domain",
+    "entity_map.ports",
+]
+
+[[modules]]
+path = "entity_map.testing"
+depends_on = [
+    "seedwork",
+    "entity_map.domain",
+    "entity_map.ports",
+    "entity_map._in_memory_gem",
+]
 
 [[modules]]
 path = "entity_map"
@@ -857,7 +922,10 @@ depends_on = [
     "entity_map.domain",
     "entity_map.ports",
     "entity_map.models",
+    "entity_map._mappers",
     "entity_map.adapters",
+    "entity_map.route_adapters",
+    "entity_map.db_provider",
 ]
 
 # HTTP Client (Standalone IP-pinned SSRF REST/OAuth2/mTLS/Circuit-Breaker + XXE-safe SOAP client)
@@ -2101,6 +2169,7 @@ depends_on = [
 path = "energy.data.read_models.providers"
 depends_on = [
     "audit",
+    "entity_map",
     "runtime.read_model_contracts",
     "energy.domain.models",
     "energy.data.lakehouse",
@@ -2752,6 +2821,153 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.use_cases.entity_sync._enums"
+depends_on = []
+
+[[modules]]
+path = "energy.use_cases.entity_sync.contracts"
+depends_on = ["seedwork", "entity_map", "energy.use_cases.entity_sync._enums"]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.ports"
+depends_on = ["seedwork", "energy.use_cases.entity_sync.contracts"]
+
+[[modules]]
+path = "energy.use_cases.entity_sync._consumer_mapper"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "energy.domain.models",
+    "energy.use_cases.entity_sync.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.inbound_processor"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "energy.domain.models",
+    "energy.use_cases.entity_sync._consumer_mapper",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.ports",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.outbound_adapters"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "http_client",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.ports",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.outbound_processor"
+depends_on = [
+    "seedwork",
+    "security",
+    "connections",
+    "delivery_ledger",
+    "entity_map",
+    "energy.domain.models",
+    "energy.use_cases.entity_sync._consumer_mapper",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.ports",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.match_merge_service"
+depends_on = ["seedwork", "entity_map", "energy.domain.models", "energy.use_cases.entity_sync._enums"]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.initial_push_workflow"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "temporal.contracts",
+    "temporal.registry",
+    "energy.domain.models",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.outbound_processor",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync._route_schemas"
+depends_on = ["entity_map", "energy.domain.models"]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "entity_map",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.entity_sync._route_schemas",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.match_merge_service",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.sync_route_routes"
+depends_on = [
+    "seedwork",
+    "authz",
+    "entity_map",
+    "http_api",
+    "energy.domain.models",
+    "energy.data.read_models",
+    "energy.use_cases.entity_sync._route_schemas",
+    "energy.use_cases.entity_sync.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync._inbound_audit"
+depends_on = [
+    "audit",
+    "pubsub.domain",
+    "security",
+    "seedwork",
+    "energy.use_cases.entity_sync.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.wiring"
+depends_on = [
+    "seedwork",
+    "audit",
+    "connections",
+    "entity_map",
+    "pubsub.domain",
+    "pubsub.ports",
+    "runtime.worker",
+    "energy.data.repositories",
+    "energy.use_cases.entity_sync._inbound_audit",
+    "energy.use_cases.entity_sync.contracts",
+    "energy.use_cases.entity_sync.inbound_processor",
+    "energy.use_cases.entity_sync.initial_push_workflow",
+    "energy.use_cases.entity_sync.outbound_adapters",
+    "energy.use_cases.entity_sync.outbound_processor",
+    "energy.use_cases.entity_sync.ports",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync.slice"
+depends_on = [
+    "runtime",
+    "runtime.entity_specs",
+    "temporal.contracts",
+    "energy.domain.models",
+    "energy.use_cases.entity_sync.contracts",
+]
+
+[[modules]]
+path = "energy.use_cases.entity_sync"
+depends_on = []
+
+[[modules]]
 path = "energy.use_cases"
 depends_on = []
 
@@ -2766,6 +2982,7 @@ depends_on = [
     "energy.domain.orphan_rules",
     "energy.domain.policies",
     "energy.mappers.registry",
+    "energy.use_cases.entity_sync.slice",
     "energy.use_cases.obis_catalog.slice",
     "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.profile_read.slice",
@@ -3061,6 +3278,7 @@ depends_on = [
     "delivery_ledger",
     "delivery_ledger.executor",
     "entity_map",
+    "entity_map.testing",
     "storage",
     "storage.ports",
     "storage.adapters",

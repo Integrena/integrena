@@ -75,7 +75,7 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             to: '/connections/$connectionId/entities/$entityId',
             params: { connectionId: target.connectionId, entityId: target.entityId },
             search:
-              target.tab === 'schema' || target.tab === 'runs' || target.tab === 'settings'
+              target.tab === 'schema' || target.tab === 'settings'
                 ? { tab: target.tab }
                 : {},
           });

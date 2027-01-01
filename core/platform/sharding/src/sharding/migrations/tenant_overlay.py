@@ -41,6 +41,9 @@ from sharding.migrations.tenant_overlay_specs import (
     PLATFORM_0010_OVERLAY_SPECS,
     PLATFORM_0010_SCOPED_PARTIAL_INDEXES,
     PLATFORM_0010_TENANT_TABLES,
+    PLATFORM_0012_OVERLAY_SPECS,
+    PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS,
+    PLATFORM_0012_TENANT_TABLES,
     PLATFORM_COMPOSITE_FK_PARENTS,
     PLATFORM_COMPOSITE_FOREIGN_KEYS,
     PLATFORM_SCOPED_PARTIAL_INDEXES,
@@ -148,6 +151,20 @@ def revert_platform_workflow_links_overlay() -> None:
         disable_tenant_rls_on_table(table_name, connection=conn)
 
 
+def apply_platform_gold_gem_overlay() -> None:
+    """Apply PG16 RLS to entity_sync_routes and re-scope global_entity_map unique lookup."""
+    apply_module_tenant_overlays(op.get_bind(), PLATFORM_0012_OVERLAY_SPECS)
+
+
+def revert_platform_gold_gem_overlay() -> None:
+    """Revert Multi-Tenant RLS overlay on entity_sync_routes and gold global_entity_map."""
+    conn = op.get_bind()
+    for uq in reversed(PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS):
+        unscope_unique_constraint(uq.table, uq.constraint_name, uq.columns, connection=conn)
+    for table_name in reversed(PLATFORM_0012_TENANT_TABLES):
+        disable_tenant_rls_on_table(table_name, connection=conn)
+
+
 def revert_platform_multi_tenant_overlay() -> None:
     """Revert Multi-Tenant RLS overlay back to Dedicated single-tenant platform schema."""
     conn = op.get_bind()
@@ -183,6 +200,7 @@ __all__ = [
     "ScopedUniqueOverlaySpec",
     "TenantTableOverlaySpec",
     "apply_module_tenant_overlays",
+    "apply_platform_gold_gem_overlay",
     "apply_platform_multi_tenant_overlay",
     "apply_platform_operational_calendar_overlay",
     "apply_platform_trace_record_links_overlay",
@@ -191,6 +209,7 @@ __all__ = [
     "apply_platform_workflow_links_overlay",
     "disable_tenant_rls_on_table",
     "enable_tenant_rls_on_table",
+    "revert_platform_gold_gem_overlay",
     "revert_platform_multi_tenant_overlay",
     "revert_platform_operational_calendar_overlay",
     "revert_platform_trace_record_links_overlay",

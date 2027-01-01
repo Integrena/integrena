@@ -46,6 +46,8 @@ PLATFORM_0008_TENANT_TABLES: tuple[str, ...] = (
 
 PLATFORM_0010_TENANT_TABLES: tuple[str, ...] = ("platform_workflow_links",)
 
+PLATFORM_0012_TENANT_TABLES: tuple[str, ...] = ("entity_sync_routes",)
+
 PLATFORM_TENANT_TABLES: tuple[str, ...] = (
     PLATFORM_0001_TENANT_TABLES
     + PLATFORM_0002_TENANT_TABLES
@@ -53,6 +55,7 @@ PLATFORM_TENANT_TABLES: tuple[str, ...] = (
     + PLATFORM_0007_TENANT_TABLES
     + PLATFORM_0008_TENANT_TABLES
     + PLATFORM_0010_TENANT_TABLES
+    + PLATFORM_0012_TENANT_TABLES
 )
 
 PLATFORM_SCOPED_UNIQUE_CONSTRAINTS: tuple[ScopedUniqueOverlaySpec, ...] = (
@@ -61,16 +64,6 @@ PLATFORM_SCOPED_UNIQUE_CONSTRAINTS: tuple[ScopedUniqueOverlaySpec, ...] = (
     ),
     ScopedUniqueOverlaySpec(
         "replay_ledger", "uq_replay_ledger_idempotency_key", ("idempotency_key",)
-    ),
-    ScopedUniqueOverlaySpec(
-        "global_entity_map",
-        "uq_gem_external_lookup",
-        ("entity_type", "external_system", "external_id"),
-    ),
-    ScopedUniqueOverlaySpec(
-        "global_entity_map",
-        "uq_gem_canonical_lookup",
-        ("entity_type", "canonical_id", "external_system"),
     ),
     ScopedUniqueOverlaySpec("connections", "uq_connections_slug", ("slug",)),
     ScopedUniqueOverlaySpec(
@@ -144,6 +137,19 @@ PLATFORM_0010_SCOPED_PARTIAL_INDEXES: tuple[ScopedPartialIndexOverlaySpec, ...] 
         index_name="uq_pwl_active_corr_key",
         columns=("module_name", "correlation_key"),
         where_sql="link_kind <> 'LATE_CALLBACK_SUPPRESSED'",
+    ),
+)
+
+PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS: tuple[ScopedUniqueOverlaySpec, ...] = (
+    ScopedUniqueOverlaySpec(
+        "global_entity_map",
+        "uq_gem_external_lookup",
+        ("connection_id", "external_entity", "external_id"),
+    ),
+    ScopedUniqueOverlaySpec(
+        "entity_sync_routes",
+        "uq_entity_sync_routes_pair",
+        ("entity_type", "source_connection_id", "target_connection_id"),
     ),
 )
 
@@ -259,37 +265,44 @@ def build_platform_0010_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
     )
 
 
-def build_platform_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
-    """Assemble ``TenantTableOverlaySpec`` sequence representing all 27 platform tenant tables."""
+def build_platform_0012_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
+    """Assemble overlay specs for ``entity_sync_routes`` and upgraded ``global_entity_map``."""
     return (
+        TenantTableOverlaySpec(
+            table_name="global_entity_map",
+            unique_constraints=(PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS[0],),
+        ),
+        TenantTableOverlaySpec(
+            table_name="entity_sync_routes",
+            unique_constraints=(PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS[1],),
+        ),
+    )
+
+
+def build_platform_overlay_specs() -> tuple[TenantTableOverlaySpec, ...]:
+    """Assemble ``TenantTableOverlaySpec`` sequence representing all 28 platform tenant tables."""
+    by_table: dict[str, TenantTableOverlaySpec] = {}
+    for spec in (
         build_platform_0001_overlay_specs()
         + build_platform_0002_overlay_specs()
         + build_platform_0005_overlay_specs()
         + build_platform_0007_overlay_specs()
         + build_platform_0008_overlay_specs()
         + build_platform_0010_overlay_specs()
-    )
+        + build_platform_0012_overlay_specs()
+    ):
+        by_table[spec.table_name] = spec
+    return tuple(by_table.values())
 
 
-PLATFORM_0001_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0001_overlay_specs()
-)
-PLATFORM_0002_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0002_overlay_specs()
-)
-PLATFORM_0005_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0005_overlay_specs()
-)
-PLATFORM_0007_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0007_overlay_specs()
-)
-PLATFORM_0008_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0008_overlay_specs()
-)
-PLATFORM_0010_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
-    build_platform_0010_overlay_specs()
-)
-PLATFORM_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = build_platform_overlay_specs()
+PLATFORM_0001_OVERLAY_SPECS = build_platform_0001_overlay_specs()
+PLATFORM_0002_OVERLAY_SPECS = build_platform_0002_overlay_specs()
+PLATFORM_0005_OVERLAY_SPECS = build_platform_0005_overlay_specs()
+PLATFORM_0007_OVERLAY_SPECS = build_platform_0007_overlay_specs()
+PLATFORM_0008_OVERLAY_SPECS = build_platform_0008_overlay_specs()
+PLATFORM_0010_OVERLAY_SPECS = build_platform_0010_overlay_specs()
+PLATFORM_0012_OVERLAY_SPECS = build_platform_0012_overlay_specs()
+PLATFORM_OVERLAY_SPECS = build_platform_overlay_specs()
 
 __all__ = [
     "PLATFORM_0001_OVERLAY_SPECS",
@@ -307,6 +320,9 @@ __all__ = [
     "PLATFORM_0010_OVERLAY_SPECS",
     "PLATFORM_0010_SCOPED_PARTIAL_INDEXES",
     "PLATFORM_0010_TENANT_TABLES",
+    "PLATFORM_0012_OVERLAY_SPECS",
+    "PLATFORM_0012_SCOPED_UNIQUE_CONSTRAINTS",
+    "PLATFORM_0012_TENANT_TABLES",
     "PLATFORM_COMPOSITE_FK_PARENTS",
     "PLATFORM_COMPOSITE_FOREIGN_KEYS",
     "PLATFORM_OVERLAY_SPECS",
@@ -319,5 +335,6 @@ __all__ = [
     "build_platform_0007_overlay_specs",
     "build_platform_0008_overlay_specs",
     "build_platform_0010_overlay_specs",
+    "build_platform_0012_overlay_specs",
     "build_platform_overlay_specs",
 ]

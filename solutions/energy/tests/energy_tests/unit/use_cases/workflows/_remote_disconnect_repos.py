@@ -10,7 +10,6 @@ from datetime import date, datetime
 from audit import RawEventAudit
 from calendars.domain import OperationalCalendarEvent
 from energy.domain.models import (
-    Consumer,
     DeviceCommand,
     DeviceCommandBatch,
     DeviceCommandStatus,
@@ -19,6 +18,8 @@ from energy.domain.models import (
     ServicePoint,
 )
 from seedwork import DomainError, JsonDict, Result
+
+from ....in_memory_consumer_repo import InMemoryConsumerRepo as InMemoryConsumerRepo
 
 
 class InMemoryPolicyRepo:
@@ -316,24 +317,3 @@ class InMemoryServicePointRepo:
     async def upsert(self, service_point: ServicePoint) -> Result[ServicePoint, DomainError]:
         self._by_code[service_point.service_point_code] = service_point
         return Result.ok(service_point)
-
-
-class InMemoryConsumerRepo:
-    def __init__(self, consumers: Sequence[Consumer] = ()) -> None:
-        self._by_acct: dict[str, Consumer] = {c.account_number: c for c in consumers}
-
-    async def get_by_id(self, consumer_id: str) -> Consumer | None:
-        _ = consumer_id
-        return None
-
-    async def get_by_account_number(self, account_number: str) -> Consumer | None:
-        return self._by_acct.get(account_number)
-
-    async def get_by_account_numbers(
-        self, account_numbers: Sequence[str]
-    ) -> Mapping[str, Consumer]:
-        return {a: self._by_acct[a] for a in account_numbers if a in self._by_acct}
-
-    async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]:
-        self._by_acct[consumer.account_number] = consumer
-        return Result.ok(consumer)

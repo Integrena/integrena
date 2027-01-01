@@ -35,7 +35,7 @@ export function mapExecutionSummaryToRunRow(run: WorkflowExecutionSummary): Work
     relationBadge: null,
     tags: run.tags,
     taskQueue: run.taskQueue,
-    triggerLabel: run.triggerLabel ?? formatTriggerKindLabel(WorkflowTriggerKind.EVENT),
+    triggerLabel: run.triggerLabel ?? formatTriggerKindLabel(WorkflowTriggerKind.API),
     status: run.status,
     recordsSummary: run.recordsSummary ?? null,
     startTimeUtc: run.startTimeUtc ?? null,

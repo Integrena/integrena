@@ -98,13 +98,12 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
       recordId: 'ig_mev_001',
     });
 
-    const backBtn = await screen.findByRole('button', { name: /Back to Entity Runs/i });
+    const backBtn = await screen.findByRole('button', { name: /Back to Entity/i });
     await user.click(backBtn);
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/connections/$connectionId/entities/$entityId',
       connectionId: 'ig_con_1',
       entityId: 'ig_ent_1',
-      tab: 'runs',
     });
   });
 

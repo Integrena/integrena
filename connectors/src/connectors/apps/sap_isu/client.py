@@ -169,15 +169,16 @@ class SapIsuConnectorClient:
             entity_set = f"/odata/{quote(clean_op, safe='')}"
 
         gem_entity_type = str(request.payload.get("_gem_entity_type", "")).strip()
+        ext_entity_name = entity_set.rstrip("/").rsplit("/", 1)[-1] or gem_entity_type
         existing_external_id: str | None = None
         if gem_entity_type and request.entity_id and self._ctx.gem_repo is not None:
-            gem_entry = await self._ctx.gem_repo.resolve_external_id(
+            gem_entries = await self._ctx.gem_repo.list_by_group_for_connection(
                 entity_type=gem_entity_type,
-                canonical_id=request.entity_id,
-                external_system=self.vendor,
+                group_id=request.entity_id,
+                connection_id=self._ctx.connection.id,
             )
-            if gem_entry is not None:
-                existing_external_id = gem_entry.external_id
+            if gem_entries:
+                existing_external_id = gem_entries[0].external_id
 
         method = "PATCH" if existing_external_id else "POST"
         if existing_external_id is not None:
@@ -275,9 +276,13 @@ class SapIsuConnectorClient:
         ):
             entry_res = GlobalEntityMapEntry.create(
                 entity_type=gem_entity_type,
-                canonical_id=request.entity_id,
+                group_id=request.entity_id,
+                canonical_row_id=request.entity_id,
+                connection_id=self._ctx.connection.id,
                 external_system=self.vendor,
+                external_entity=ext_entity_name,
                 external_id=resolved_ext_id,
+                last_trace_id=request.correlation_id,
                 now_utc=ensure_aware_utc(self._ctx.clock),
             )
             if entry_res.is_err:

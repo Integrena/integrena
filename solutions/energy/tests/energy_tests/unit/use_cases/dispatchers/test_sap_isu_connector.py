@@ -60,8 +60,11 @@ async def test_sap_isu_handles_patch_request_id_odata_header_missing_id_reconcil
         await gem_repo.upsert(
             GlobalEntityMapEntry.create(
                 entity_type=EnergyEntity.SERVICE_POINT,
-                canonical_id="SP-1",
+                group_id="SP-1",
+                canonical_row_id="SP-1",
+                connection_id="sap_isu",
                 external_system="sap_isu",
+                external_entity="Installation",
                 external_id="SAP-INST-AUTO-99",
                 now_utc=utc(0),
             ).unwrap()
@@ -137,12 +140,12 @@ async def test_sap_isu_handles_patch_request_id_odata_header_missing_id_reconcil
         ).unwrap_err()
         assert no_id_err.code == "GEM_SYNC_RECONCILIATION_REQUIRED"
         assert (
-            await gem_repo.resolve_external_id(
+            await gem_repo.list_by_group_for_connection(
                 entity_type=EnergyEntity.WORK_ORDER,
-                canonical_id=wo.id,
-                external_system="sap_isu",
+                group_id=wo.id,
+                connection_id="sap_isu",
             )
-            is None
+            == []
         )
 
         # Post-delivery GEM upsert failure surfaces GEM_SYNC_RECONCILIATION_REQUIRED

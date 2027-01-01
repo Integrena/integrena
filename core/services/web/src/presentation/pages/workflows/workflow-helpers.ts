@@ -65,7 +65,6 @@ export const TRIGGER_FACET_OPTIONS: readonly FacetedFilterOption[] = [
   { value: WorkflowTriggerKind.SCHEDULED, label: 'Scheduled' },
   { value: WorkflowTriggerKind.MANUAL, label: 'Manual' },
   { value: WorkflowTriggerKind.REPLAY, label: 'Replay' },
-  { value: WorkflowTriggerKind.EVENT, label: 'Event' },
 ];
 
 export function formatTriggerKindLabel(kind: WorkflowTriggerKindValue): string {
@@ -82,8 +81,6 @@ export function formatTriggerKindLabel(kind: WorkflowTriggerKindValue): string {
       return 'Manual';
     case WorkflowTriggerKind.REPLAY:
       return 'Replay';
-    case WorkflowTriggerKind.EVENT:
-      return 'Event';
   }
 }
 
@@ -141,13 +138,12 @@ export function resolveWorkflowDetailBackButton(params: {
   const { detail, connectionScope, onNavigate } = params;
   if (connectionScope) {
     return {
-      label: 'Back to Entity Runs',
+      label: 'Back to Entity',
       onClick: () =>
         onNavigate({
           to: '/connections/$connectionId/entities/$entityId',
           connectionId: connectionScope.connectionId,
           entityId: connectionScope.entityId,
-          tab: 'runs',
         }),
     };
   }

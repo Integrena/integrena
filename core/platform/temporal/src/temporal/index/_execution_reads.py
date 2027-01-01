@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from collections.abc import Sequence
+
+from sqlalchemy import and_, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from temporal.index._mappers import execution_record_to_summary
@@ -28,6 +30,7 @@ async def fetch_executions_page(
     session: AsyncSession,
     *,
     workflow_type: str | None = None,
+    match_filters: Sequence[tuple[str, str | None]] | None = None,
     status: WorkflowExecutionStatus | None = None,
     task_queue: str | None = None,
     workflow_id_prefix: str | None = None,
@@ -36,7 +39,23 @@ async def fetch_executions_page(
 ) -> tuple[WorkflowExecutionSummary, ...]:
     """Query filtered, paginated workflow execution index rows ordered newest-first."""
     stmt = select(WorkflowExecutionIndexRecord)
-    if workflow_type and workflow_type.strip():
+    if match_filters:
+        clauses = []
+        for wf_type, wf_prefix in match_filters:
+            clean_type = wf_type.strip()
+            if not clean_type:
+                continue
+            cond = WorkflowExecutionIndexRecord.workflow_type == clean_type
+            if wf_prefix and wf_prefix.strip():
+                cond = and_(
+                    cond,
+                    WorkflowExecutionIndexRecord.workflow_id.startswith(wf_prefix.strip()),
+                )
+            clauses.append(cond)
+        if not clauses:
+            return ()
+        stmt = stmt.where(or_(*clauses))
+    elif workflow_type and workflow_type.strip():
         stmt = stmt.where(WorkflowExecutionIndexRecord.workflow_type == workflow_type.strip())
     if status is not None:
         stmt = stmt.where(WorkflowExecutionIndexRecord.status == status.value)

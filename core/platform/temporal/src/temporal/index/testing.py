@@ -113,6 +113,7 @@ class InMemoryWorkflowIndex(WorkflowIndexReadPort, WorkflowIndexWritePort):
         self,
         *,
         workflow_type: str | None = None,
+        match_filters: Sequence[tuple[str, str | None]] | None = None,
         status: WorkflowExecutionStatus | None = None,
         task_queue: str | None = None,
         workflow_id_prefix: str | None = None,
@@ -122,7 +123,22 @@ class InMemoryWorkflowIndex(WorkflowIndexReadPort, WorkflowIndexWritePort):
         if self.fail_reads is not None:
             return Result.fail(self.fail_reads)
         rows = list(self.executions.values())
-        if workflow_type and workflow_type.strip():
+        if match_filters:
+            clean_filters = [
+                (wf_type.strip(), wf_prefix.strip() if wf_prefix and wf_prefix.strip() else None)
+                for wf_type, wf_prefix in match_filters
+                if wf_type.strip()
+            ]
+            rows = [
+                r
+                for r in rows
+                if any(
+                    r.workflow_type == f_type
+                    and (f_prefix is None or r.workflow_id.startswith(f_prefix))
+                    for f_type, f_prefix in clean_filters
+                )
+            ]
+        elif workflow_type and workflow_type.strip():
             rows = [r for r in rows if r.workflow_type == workflow_type.strip()]
         if status is not None:
             rows = [r for r in rows if r.status is status]

@@ -66,7 +66,6 @@ class WorkflowTriggerKind(StrEnum):
     SCHEDULED = "SCHEDULED"
     MANUAL = "MANUAL"
     REPLAY = "REPLAY"
-    EVENT = "EVENT"
 
     @property
     def label(self) -> str:
@@ -81,7 +80,6 @@ _TRIGGER_KIND_LABELS: dict[WorkflowTriggerKind, str] = {
     WorkflowTriggerKind.SCHEDULED: "Scheduled",
     WorkflowTriggerKind.MANUAL: "Manual",
     WorkflowTriggerKind.REPLAY: "Replay",
-    WorkflowTriggerKind.EVENT: "Event",
 }
 
 
@@ -112,6 +110,7 @@ class WorkflowCatalogEntryDto:
     task_queue: str
     description: str
     tags: tuple[str, ...] = ()
+    trigger_kinds: tuple[WorkflowTriggerKind, ...] = ()
     entity_keys: tuple[str, ...] = ()
     entity_filters: tuple[WorkflowEntityFilterDto, ...] = ()
     bulk_view: WorkflowBulkViewKind | None = None
@@ -122,6 +121,15 @@ class WorkflowCatalogEntryDto:
     flow_group_label: str | None = None
     parent_workflow_type: str | None = None
     step_order: int = 0
+    run_workflow_types: tuple[str, ...] = ()
+    include_entity_sync_runs: bool = False
+
+    @property
+    def resolved_trigger_kinds(self) -> tuple[WorkflowTriggerKind, ...]:
+        """Return ordered unique trigger kinds declared for this workflow."""
+        if self.trigger_kinds:
+            return tuple(dict.fromkeys(self.trigger_kinds))
+        return (self.trigger_kind,)
 
 
 def egress_task_queue(connection_slug: str) -> str:

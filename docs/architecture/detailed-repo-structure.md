@@ -63,7 +63,7 @@ integrena/
 │   │   ├── connections/                             # connections: ConnectionSpec, ConnectionEntityConfig, SyncRun, OAuth2 token store, PipelineGraphSpec
 │   │   ├── correlation/                             # correlation: Generic async callback correlation store (platform_workflow_correlations) & signal resolver
 │   │   ├── delivery_ledger/                         # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry & TwoPhaseDeliveryExecutor
-│   │   ├── entity_map/                              # entity-map: GlobalEntityMapEntry canonical<->external identity crosswalk
+│   │   ├── entity_map/                              # entity-map: Hub-and-Spoke GlobalEntityMapEntry (domain/), EntitySyncRoute policies & route-projected echo/conflict engine
 │   │   ├── webhooks/                                # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
 │   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
 │   │   ├── calendars/                               # calendars: Industry-agnostic Operational Calendar (holidays, observances, moratoriums, blackouts)
@@ -107,7 +107,8 @@ integrena/
 │               ├── master_data_sync/                #   workflows/, connection_sync_activities/, gem_activities.py, contracts/, wiring.py
 │               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
 │               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, schemas.py, routes.py, slice.py
-│               └── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
+│               ├── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
+│               └── entity_sync/                     #   Unified 2-way CRUD Hub-and-Spoke sync: inbound_processor.py, _inbound_audit.py, outbound_processor.py, outbound_adapters.py, initial_push_workflow.py, match_merge_service.py, routes.py, sync_route_routes.py, wiring.py, slice.py
 │
 ├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism

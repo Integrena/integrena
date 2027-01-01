@@ -289,7 +289,7 @@ def test_energy_enabled_boot_exposes_100_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 101
+    assert len(op_signatures) == 110
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
         (
             "get",

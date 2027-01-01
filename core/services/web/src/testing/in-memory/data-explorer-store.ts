@@ -3,6 +3,7 @@ import {
   type DataEntityCatalogItem,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
+  type EntityGroupDetail,
   type OrphanQualityReport,
 } from '../../domain';
 import type { ListEntityRecordsParams } from '../../ports';
@@ -264,6 +265,74 @@ export class InMemoryDataExplorerStore {
           targetEntityKey: 'meter_hes_bindings',
           orphanCount: 1,
           sampleKeys: ['M-200'],
+        },
+      ],
+    });
+  }
+
+  public async getEntityGroupDetail(
+    groupId: string,
+    entityType = 'CONSUMER',
+  ): Promise<Result<EntityGroupDetail, ApiProblem>> {
+    const forced = this.ctx.consumeForcedError<EntityGroupDetail>();
+    if (forced) return forced;
+    return ok({
+      groupId,
+      entityType,
+      naturalKey: 'CA-100234',
+      gemEntries: [
+        {
+          id: 'ig_gem_sap_1',
+          groupId,
+          entityType,
+          canonicalRowId: 'ig_con_row_sap_1',
+          connectionId: 'ig_con_sap_isu',
+          externalSystem: 'sap_isu',
+          externalEntity: 'Consumer',
+          externalId: 'SAP-BP-101',
+          naturalKey: 'CA-100234',
+          isOrigin: true,
+          lifecycleState: 'ACTIVE',
+          matchStatus: 'MATCHED',
+          syncStatus: 'SYNCED',
+          lastOperation: 'UPDATE',
+          lastTraceId: 'ig_trc_sync_1',
+          lastErrorCode: null,
+          lastErrorSummary: null,
+          lastSyncedAtUtc: '2026-12-31T10:00:00Z',
+          updatedAtUtc: '2026-12-31T10:00:00Z',
+        },
+        {
+          id: 'ig_gem_oms_1',
+          groupId,
+          entityType,
+          canonicalRowId: 'ig_con_row_oms_1',
+          connectionId: 'ig_con_oms',
+          externalSystem: 'oms',
+          externalEntity: 'Customer',
+          externalId: 'OMS-CUST-88',
+          naturalKey: 'CA-100234',
+          isOrigin: false,
+          lifecycleState: 'ACTIVE',
+          matchStatus: 'MATCHED',
+          syncStatus: 'FAILED',
+          lastOperation: 'UPDATE',
+          lastTraceId: 'ig_trc_sync_1',
+          lastErrorCode: 'UPSTREAM_HTTP_503',
+          lastErrorSummary: 'OMS returned HTTP 503 during consumer update.',
+          lastSyncedAtUtc: null,
+          updatedAtUtc: '2026-12-31T10:00:05Z',
+        },
+      ],
+      appRecords: [],
+      fieldDiffs: [
+        {
+          fieldName: 'phone',
+          hasDrift: true,
+          valuesByConnection: {
+            ig_con_sap_isu: '+91-9876543210',
+            ig_con_oms: '+91-9111111111',
+          },
         },
       ],
     });

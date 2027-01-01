@@ -89,18 +89,11 @@ from energy.domain.models import (
 )
 from entity_map import (
     GlobalEntityMapEntry,
-    gem_entry_to_domain,
-    gem_entry_to_record,
-)
-from entity_map.adapters import (
     apply_gem_reassignment,
     apply_gem_sync_update,
-    build_gem_by_canonical_stmt,
-    build_gem_by_external_stmt,
-    build_gem_insert_stmt,
-    build_gem_list_stmt,
-    build_lock_gem_stmt,
     gem_conflict_error,
+    gem_entry_to_domain,
+    gem_entry_to_record,
     gem_not_found_error,
     validate_gem_upsert,
 )
@@ -126,8 +119,11 @@ def test_transactional_mappers_roundtrip_all_entities() -> None:
 
     gem = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.METER_ASSET,
-        canonical_id="ig_mtr_1",
+        group_id="ig_grp_mtr_1",
+        canonical_row_id="ig_mtr_1",
+        connection_id="conn_sap",
         external_system="sap_isu",
+        external_entity="Device",
         external_id="SAP-EQ-1",
         now_utc=_utc(1),
         last_synced_hash="b" * 64,
@@ -262,8 +258,11 @@ def test_raw_event_audit_guards_block_sha_mutation_regression() -> None:
 def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() -> None:
     gem = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_1",
+        group_id="ig_grp_so_1",
+        canonical_row_id="ig_sro_1",
+        connection_id="conn_sap",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-1",
         now_utc=_utc(2),
         last_synced_hash="a" * 64,
@@ -271,21 +270,13 @@ def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() ->
     ).unwrap()
     rec = gem_entry_to_record(gem)
 
-    diff_ext = GlobalEntityMapEntry.create(
-        entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_1",
-        external_system="sap_isu",
-        external_id="SAP-2",
-        now_utc=_utc(3),
-    ).unwrap()
-    err_imm = validate_gem_upsert(rec, diff_ext)
-    assert err_imm is not None
-    assert err_imm.code == "GEM_EXTERNAL_ID_IMMUTABLE"
-
     stale = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_1",
+        group_id="ig_grp_so_1",
+        canonical_row_id="ig_sro_1",
+        connection_id="conn_sap",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-1",
         now_utc=_utc(1),
     ).unwrap()
@@ -296,8 +287,11 @@ def test_gem_guards_enforce_immutability_staleness_non_clobbering_sync_hash() ->
     # Incoming None last_synced_hash MUST NOT wipe existing persisted hash (M4)
     no_hash = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_1",
+        group_id="ig_grp_so_1",
+        canonical_row_id="ig_sro_1",
+        connection_id="conn_sap",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-1",
         now_utc=_utc(3),
     ).unwrap()
@@ -470,11 +464,6 @@ def test_delivery_ledger_claim_final_guards_enforce_fencing_leases() -> None:
 def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() -> None:
     lock_stmts = (
         build_lock_raw_event_stmt("ig_raw_1"),
-        build_lock_gem_stmt(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_1",
-            external_system="SAP_ISU",
-        ),
         build_lock_service_order_stmt("SO-1"),
         build_lock_work_order_stmt("WO-1"),
         build_lock_delivery_by_key_stmt("sap:so:1"),
@@ -485,13 +474,6 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         compiled = str(stmt.compile())
         assert "FOR UPDATE" in compiled
 
-    gem = GlobalEntityMapEntry.create(
-        entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_1",
-        external_system="sap_isu",
-        external_id="SAP-1",
-        now_utc=_utc(1),
-    ).unwrap()
     so = ServiceOrder.create(
         external_order_id="SO-1",
         service_point_id="SP-1",
@@ -517,7 +499,6 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     ).unwrap()
 
     for insert_stmt in (
-        build_gem_insert_stmt(gem),
         build_service_order_insert_stmt(so),
         build_work_order_insert_stmt(wo),
         build_delivery_insert_stmt(dlv),
@@ -531,25 +512,6 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     assert "external_dedup_key" in str(
         build_raw_event_by_dedup_stmt(
             source_system="sap", event_type="evt", external_dedup_key="k1"
-        ).compile()
-    )
-    assert "external_id" in str(
-        build_gem_by_external_stmt(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            external_system="sap_isu",
-            external_id="SAP-1",
-        ).compile()
-    )
-    assert "canonical_id" in str(
-        build_gem_by_canonical_stmt(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_1",
-            external_system="sap_isu",
-        ).compile()
-    )
-    assert "ORDER BY" in str(
-        build_gem_list_stmt(
-            entity_type=EnergyEntity.SERVICE_ORDER, canonical_id="ig_sro_1"
         ).compile()
     )
     assert "external_order_id" in str(build_service_order_by_external_stmt("SO-1").compile())
@@ -578,20 +540,13 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
     assert (
         gem_conflict_error(
             entity_type=EnergyEntity.SERVICE_ORDER,
-            external_system="sap_isu",
+            connection_id="conn_sap",
             external_id="SAP-1",
-            constraint_name="uq_gem_external",
+            constraint_name="uq_gem_external_lookup",
         ).code
         == "GEM_CONFLICT"
     )
-    assert (
-        gem_not_found_error(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_1",
-            external_system="sap_isu",
-        ).code
-        == "GEM_NOT_FOUND"
-    )
+    assert gem_not_found_error(entry_id="ig_gem_missing").code == "GEM_NOT_FOUND"
     assert (
         entity_conflict_error(
             code="SERVICE_ORDER_CONFLICT", entity_label="ServiceOrder", entity_id="ig_sro_1"

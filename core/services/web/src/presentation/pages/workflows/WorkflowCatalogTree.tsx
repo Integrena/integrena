@@ -1,22 +1,29 @@
 import {
+  computePaginationBounds,
   DATA_TABLE_GRID_CLASS,
   DATA_TABLE_GRID_WRAPPER_CLASS,
+  DataTablePagination,
   StatusBadge,
 } from '@integrena/ui';
 import { ChevronDown, ChevronRight, Clock, Folder, FolderOpen } from 'lucide-react';
-import React, { Fragment, useState } from 'react';
+import React, { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { WorkflowCatalogItem } from '../../../domain';
-import { getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
+import { getCategoryBadgeClass, mapOpsStatusTone, useViewportPageSize } from '../../shared';
 import {
   type WorkflowCatalogDirectoryNode,
   type WorkflowCatalogTreeNode,
   workflowCatalogItemKey,
 } from './workflow-catalog-tree';
+import { formatTriggerKindLabel } from './workflow-helpers';
 import { WorkflowCatalogFileRow } from './WorkflowCatalogTreeRow';
+
+const CATALOG_PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
+const TH_CLASS = 'px-4 py-2.5 text-left align-middle';
 
 export interface WorkflowCatalogTreeProps {
   readonly nodes: readonly WorkflowCatalogTreeNode[];
   readonly forceExpandAll: boolean;
+  readonly filterKey?: string;
   readonly onSelectWorkflow: (item: WorkflowCatalogItem) => void;
 }
 
@@ -71,13 +78,30 @@ function WorkflowDirectoryRows({
         </td>
 
         <td className="px-4 py-3 align-middle">
+          {node.tags.length > 0 ? (
+            <div className="flex flex-wrap items-center gap-1">
+              {node.tags.map((tag) => (
+                <span
+                  key={tag}
+                  className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+                >
+                  {tag}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )}
+        </td>
+
+        <td className="px-4 py-3 align-middle">
           <div className="flex flex-wrap items-center gap-1">
-            {node.tags.map((tag) => (
+            {node.triggerKinds.map((kind) => (
               <span
-                key={tag}
-                className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+                key={kind}
+                className="inline-flex items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
               >
-                {tag}
+                {formatTriggerKindLabel(kind)}
               </span>
             ))}
           </div>
@@ -118,73 +142,106 @@ function WorkflowDirectoryRows({
 export function WorkflowCatalogTree({
   nodes,
   forceExpandAll,
+  filterKey = '',
   onSelectWorkflow,
 }: WorkflowCatalogTreeProps): React.JSX.Element {
+  const tableWrapperRef = useRef<HTMLDivElement | null>(null);
+  const autoPageSize = useViewportPageSize(tableWrapperRef);
   const [expandedGroups, setExpandedGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [pageIndex, setPageIndex] = useState<number>(0);
+  const [manualPageSize, setManualPageSize] = useState<number | null>(null);
+
+  const pageSize = manualPageSize ?? autoPageSize;
+  const pageSizeOptions = useMemo(
+    () => Array.from(new Set([...CATALOG_PAGE_SIZE_OPTIONS, autoPageSize])).sort((a, b) => a - b),
+    [autoPageSize],
+  );
+
+  useEffect(() => {
+    setPageIndex(0);
+  }, [filterKey]);
+
+  const bounds = useMemo(
+    () => computePaginationBounds(nodes.length, pageIndex, pageSize),
+    [nodes.length, pageIndex, pageSize],
+  );
+  const pagedNodes = useMemo(() => {
+    const start = bounds.clampedPageIndex * pageSize;
+    return nodes.slice(start, start + pageSize);
+  }, [nodes, bounds.clampedPageIndex, pageSize]);
 
   const toggleGroup = (groupKey: string): void => {
     setExpandedGroups((prev) => {
       const next = new Set(prev);
-      if (next.has(groupKey)) {
-        next.delete(groupKey);
-      } else {
-        next.add(groupKey);
-      }
+      if (next.has(groupKey)) next.delete(groupKey);
+      else next.add(groupKey);
       return next;
     });
   };
 
   return (
-    <div className={DATA_TABLE_GRID_WRAPPER_CLASS}>
-      <div className="scrollbar-thin max-w-full overflow-x-auto">
-        <table
-          aria-label="Deployed workflows"
-          className={`w-full min-w-[960px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
-        >
-          <colgroup>
-            <col className="w-[38%]" />
-            <col className="w-[30%]" />
-            <col className="w-[22%]" />
-            <col className="w-[10%]" />
-          </colgroup>
-          <thead>
-            <tr className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85">
-              <th scope="col" className="px-4 py-2.5 text-left align-middle">
-                Workflow
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-left align-middle">
-                Tags &amp; Trigger
-              </th>
-              <th scope="col" className="px-4 py-2.5 text-left align-middle">
-                Latest Run
-              </th>
-              <th scope="col" className="py-2.5 pl-4 pr-5 text-right align-middle">
-                <span className="sr-only">Action</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {nodes.map((node) =>
-              node.kind === 'directory' ? (
-                <WorkflowDirectoryRows
-                  key={node.id}
-                  node={node}
-                  expanded={forceExpandAll || expandedGroups.has(node.groupKey)}
-                  onToggle={() => toggleGroup(node.groupKey)}
-                  onSelectWorkflow={onSelectWorkflow}
-                />
-              ) : (
-                <WorkflowCatalogFileRow
-                  key={node.id}
-                  item={node.item}
-                  indented={false}
-                  onSelectWorkflow={onSelectWorkflow}
-                />
-              ),
-            )}
-          </tbody>
-        </table>
+    <div className="space-y-3">
+      <div ref={tableWrapperRef} className={DATA_TABLE_GRID_WRAPPER_CLASS}>
+        <div className="scrollbar-thin max-w-full overflow-x-auto">
+          <table
+            aria-label="Deployed workflows"
+            className={`w-full min-w-[960px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
+          >
+            <colgroup>
+              <col className="w-[38%]" />
+              <col className="w-[13%]" />
+              <col className="w-[19%]" />
+              <col className="w-[20%]" />
+              <col className="w-[10%]" />
+            </colgroup>
+            <thead>
+              <tr className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85">
+                <th scope="col" className={TH_CLASS}>Workflow</th>
+                <th scope="col" className={TH_CLASS}>Tag</th>
+                <th scope="col" className={TH_CLASS}>Trigger</th>
+                <th scope="col" className={TH_CLASS}>Latest Run</th>
+                <th scope="col" className="py-2.5 pl-4 pr-5 text-right align-middle">
+                  <span className="sr-only">Action</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {pagedNodes.map((node) =>
+                node.kind === 'directory' ? (
+                  <WorkflowDirectoryRows
+                    key={node.id}
+                    node={node}
+                    expanded={forceExpandAll || expandedGroups.has(node.groupKey)}
+                    onToggle={() => toggleGroup(node.groupKey)}
+                    onSelectWorkflow={onSelectWorkflow}
+                  />
+                ) : (
+                  <WorkflowCatalogFileRow
+                    key={node.id}
+                    item={node.item}
+                    indented={false}
+                    onSelectWorkflow={onSelectWorkflow}
+                  />
+                ),
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
+
+      {nodes.length > 0 ? (
+        <DataTablePagination
+          totalItems={nodes.length}
+          pageIndex={bounds.clampedPageIndex}
+          pageSize={pageSize}
+          pageSizeOptions={pageSizeOptions}
+          onPageIndexChange={setPageIndex}
+          onPageSizeChange={(nextSize) => {
+            setManualPageSize(nextSize);
+            setPageIndex(0);
+          }}
+        />
+      ) : null}
     </div>
   );
 }

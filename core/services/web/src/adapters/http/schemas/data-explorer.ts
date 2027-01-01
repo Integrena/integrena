@@ -109,3 +109,53 @@ export const OrphanQualityWireSchema = z.object({
   total_orphan_count: z.number(),
   checks: z.array(OrphanQualityCheckWireSchema),
 });
+
+export const GemEntryWireSchema = z.object({
+  id: z.string(),
+  group_id: z.string(),
+  entity_type: z.string(),
+  canonical_row_id: z.string(),
+  connection_id: z.string(),
+  external_system: z.string(),
+  external_entity: z.string(),
+  external_id: z.string(),
+  natural_key: z.string().nullable().optional(),
+  is_origin: z.boolean(),
+  lifecycle_state: z.string(),
+  match_status: z.string(),
+  sync_status: z.string(),
+  last_operation: z.string(),
+  last_trace_id: z.string().nullable().optional(),
+  last_error_code: z.string().nullable().optional(),
+  last_error_summary: z.string().nullable().optional(),
+  last_synced_at_utc: z.string().nullable().optional(),
+  updated_at_utc: z.string(),
+});
+
+export const EntityAppRowWireSchema = z.object({
+  id: z.string(),
+  connection_id: z.string().nullable().optional(),
+  external_entity_id: z.string().nullable().optional(),
+  group_id: z.string().nullable().optional(),
+  is_primary: z.boolean(),
+  natural_key: z.string(),
+  lifecycle_status: z.string(),
+  record_lifecycle_state: z.string(),
+  fields: z.record(z.string(), z.string().nullable()).default({}),
+  updated_at_utc: z.string().nullable().optional(),
+});
+
+export const EntityFieldDiffWireSchema = z.object({
+  field_name: z.string(),
+  has_drift: z.boolean(),
+  values_by_connection: z.record(z.string(), z.string().nullable()),
+});
+
+export const EntityGroupDetailWireSchema = z.object({
+  group_id: z.string(),
+  entity_type: z.string(),
+  natural_key: z.string().nullable().optional(),
+  gem_entries: z.array(GemEntryWireSchema),
+  app_records: z.array(EntityAppRowWireSchema),
+  field_diffs: z.array(EntityFieldDiffWireSchema),
+});

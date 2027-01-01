@@ -51,7 +51,10 @@ export function WorkflowCatalogTab({
         const matchesTag = Array.from(selectedTags).some((tag) => workflowHasTag(item.tags, tag));
         if (!matchesTag) return false;
       }
-      if (selectedTriggers.size > 0 && !selectedTriggers.has(item.triggerKind)) {
+      if (
+        selectedTriggers.size > 0 &&
+        !item.triggerKinds.some((kind) => selectedTriggers.has(kind))
+      ) {
         return false;
       }
       if (!q) return true;
@@ -75,6 +78,17 @@ export function WorkflowCatalogTab({
     setSelectedTags(new Set());
     setSelectedTriggers(new Set());
   };
+
+  const filterKey = useMemo(
+    () =>
+      JSON.stringify({
+        q: searchValue.trim().toLowerCase(),
+        tags: Array.from(selectedTags).sort(),
+        triggers: Array.from(selectedTriggers).sort(),
+        includeSystem,
+      }),
+    [searchValue, selectedTags, selectedTriggers, includeSystem],
+  );
 
   return (
     <div className="space-y-4">
@@ -140,6 +154,7 @@ export function WorkflowCatalogTab({
         <WorkflowCatalogTree
           nodes={treeNodes}
           forceExpandAll={hasActiveFilters}
+          filterKey={filterKey}
           onSelectWorkflow={onSelectWorkflow}
         />
       )}

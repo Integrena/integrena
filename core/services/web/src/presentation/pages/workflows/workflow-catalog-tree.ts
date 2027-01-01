@@ -1,4 +1,8 @@
-import type { WorkflowCatalogItem, WorkflowExecutionStatusValue } from '../../../domain';
+import type {
+  WorkflowCatalogItem,
+  WorkflowExecutionStatusValue,
+  WorkflowTriggerKindValue,
+} from '../../../domain';
 
 export interface WorkflowCatalogDirectoryNode {
   readonly kind: 'directory';
@@ -7,6 +11,7 @@ export interface WorkflowCatalogDirectoryNode {
   readonly label: string;
   readonly children: readonly WorkflowCatalogItem[];
   readonly tags: readonly string[];
+  readonly triggerKinds: readonly WorkflowTriggerKindValue[];
   readonly totalWaitingCount: number;
   readonly latestRunStatus: WorkflowExecutionStatusValue | null;
   readonly latestRunStartedAtUtc: string | null;
@@ -38,6 +43,22 @@ function collectUniqueTags(items: readonly WorkflowCatalogItem[]): readonly stri
     }
   }
   return tags;
+}
+
+function collectUniqueTriggers(
+  items: readonly WorkflowCatalogItem[],
+): readonly WorkflowTriggerKindValue[] {
+  const seen = new Set<WorkflowTriggerKindValue>();
+  const triggers: WorkflowTriggerKindValue[] = [];
+  for (const item of items) {
+    for (const kind of item.triggerKinds) {
+      if (!seen.has(kind)) {
+        seen.add(kind);
+        triggers.push(kind);
+      }
+    }
+  }
+  return triggers;
 }
 
 function resolveLatestRun(items: readonly WorkflowCatalogItem[]): {
@@ -108,6 +129,7 @@ export function buildWorkflowCatalogTree(
       label,
       children,
       tags: collectUniqueTags(children),
+      triggerKinds: collectUniqueTriggers(children),
       totalWaitingCount,
       latestRunStatus: latest.status,
       latestRunStartedAtUtc: latest.startedAtUtc,

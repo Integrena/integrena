@@ -113,15 +113,19 @@ async def test_sap_isu_client_escapes_odata_single_quotes_on_patch_key() -> None
         {patch_url: Result.ok(json_snapshot(patch_url, {"d": {"OrderId": "O'Brien"}}))}
     )
     gem = InMemoryGemRepo()
+    ctx = _sap_ctx(http, gem_repo=gem)
     entry = GlobalEntityMapEntry.create(
         entity_type="ACCOUNT",
-        canonical_id="acc-1",
+        group_id="acc-1",
+        canonical_row_id="acc-1",
+        connection_id=ctx.connection.id,
         external_system="sap_isu",
+        external_entity="BusinessPartner",
         external_id="O'Brien",
         now_utc=FIXED_NOW,
     ).unwrap()
     assert (await gem.upsert(entry)).is_ok
-    client = build_sap_isu(_sap_ctx(http, gem_repo=gem)).unwrap()
+    client = build_sap_isu(ctx).unwrap()
 
     res = await client.execute_operation(
         WireOperationRequest(

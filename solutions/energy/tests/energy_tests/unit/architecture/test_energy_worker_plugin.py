@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 from typing import cast
@@ -109,3 +110,47 @@ def test_validate_connector_manifest_rejects_non_positive_max_rps(tmp_path: Path
     )
     with pytest.raises(ValueError, match="max_rps"):
         validate_connector_manifest_file(manifest_file)
+
+
+def _decorator_name(node: ast.expr) -> str:
+    target = node.func if isinstance(node, ast.Call) else node
+    if isinstance(target, ast.Attribute):
+        prefix = _decorator_name(target.value)
+        return f"{prefix}.{target.attr}" if prefix else target.attr
+    if isinstance(target, ast.Name):
+        return target.id
+    return ""
+
+
+@pytest.mark.unit
+def test_every_energy_activity_defn_declares_activity_tier() -> None:
+    """AST guard: every @activity.defn in solutions/energy MUST declare @activity_tier(...)."""
+    energy_src = Path(__file__).resolve().parents[4] / "src" / "energy"
+    missing: list[str] = []
+    for py_file in sorted(energy_src.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                continue
+            dec_names = {_decorator_name(d) for d in node.decorator_list}
+            if "activity.defn" in dec_names and "activity_tier" not in dec_names:
+                rel = py_file.relative_to(energy_src)
+                missing.append(f"{rel}:{node.lineno} ({node.name})")
+    assert missing == [], f"@activity.defn missing @activity_tier: {missing}"
+
+
+@pytest.mark.unit
+def test_every_energy_workflow_defn_declares_workflow_tier() -> None:
+    """AST guard: every @workflow.defn in solutions/energy MUST declare @workflow_tier(...)."""
+    energy_src = Path(__file__).resolve().parents[4] / "src" / "energy"
+    missing: list[str] = []
+    for py_file in sorted(energy_src.rglob("*.py")):
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ClassDef):
+                continue
+            dec_names = {_decorator_name(d) for d in node.decorator_list}
+            if "workflow.defn" in dec_names and "workflow_tier" not in dec_names:
+                rel = py_file.relative_to(energy_src)
+                missing.append(f"{rel}:{node.lineno} ({node.name})")
+    assert missing == [], f"@workflow.defn missing @workflow_tier: {missing}"

@@ -17,6 +17,7 @@ import {
   PlatformCapability,
   type WorkflowStageSummary,
 } from '../../../domain';
+import { formatSupportFailure } from '../error-presentation';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { mapOpsStatusTone } from '../status-mapping';
 import { scopeOutboundBatchRequest } from './pipeline-payload-scoping';
@@ -92,6 +93,16 @@ export function OutboundStageView({
   const isRetryable =
     active.status === DeliveryStatus.FAILED || active.status === DeliveryStatus.RETRYING;
 
+  const failureInfo =
+    active.errorCode || active.errorDetail
+      ? formatSupportFailure({
+          code: active.errorCode ?? 'DELIVERY_ERROR',
+          detail: active.errorDetail,
+          httpStatusCode: active.httpStatusCode,
+          targetSystem: active.targetSystem,
+        })
+      : null;
+
   return (
     <section aria-label="Outbound" className="space-y-3">
       {deliveries.length > 1 ? (
@@ -122,15 +133,14 @@ export function OutboundStageView({
         </div>
       ) : null}
 
-      {active.errorCode || active.errorDetail ? (
+      {failureInfo ? (
         <Alert variant="destructive">
           <AlertTriangle aria-hidden="true" className="h-4 w-4" />
-          <AlertTitle className="font-mono text-xs font-semibold">
-            {active.errorCode ?? 'DELIVERY_ERROR'}
-          </AlertTitle>
-          {active.errorDetail ? (
-            <AlertDescription className="text-xs">{active.errorDetail}</AlertDescription>
-          ) : null}
+          <AlertTitle className="text-xs font-semibold">{failureInfo.headline}</AlertTitle>
+          <AlertDescription className="text-xs">
+            {failureInfo.reason}
+            {failureInfo.action ? ` ${failureInfo.action}` : ''}
+          </AlertDescription>
         </Alert>
       ) : null}
 

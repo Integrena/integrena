@@ -10,6 +10,7 @@ from energy.data.read_models.ports import EnergyOpsStorePort, QuarantineQueryPor
 from energy.data.read_models.temporal_ops import EnergyTemporalOpsPort
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
+    ConsumerRepositoryPort,
     DeviceCommandRepositoryPort,
     DisconnectPolicyRepositoryPort,
     ObisCatalogProviderPort,
@@ -17,6 +18,7 @@ from energy.domain.models import (
     ProfileReadRepositoryPort,
 )
 from energy.domain.vee.ports import SilverReadingsQueryPort
+from entity_map import EntitySyncRouteRepositoryPort, GlobalEntityMapRepositoryPort
 from policies.ports import PolicyRepositoryPort
 from runtime.read_model_contracts import IngressTemporalDispatcherPort
 from storage.ports import ObjectStoragePort
@@ -40,6 +42,9 @@ class EnergyApiState:
     obis_catalog_repo: ObisCatalogRepositoryPort | None = None
     obis_catalog_provider: ObisCatalogProviderPort | None = None
     profile_read_repo: ProfileReadRepositoryPort | None = None
+    consumer_repo: ConsumerRepositoryPort | None = None
+    gem_repo: GlobalEntityMapRepositoryPort | None = None
+    sync_route_repo: EntitySyncRouteRepositoryPort | None = None
     raw_event_repo: RawEventAuditRepositoryPort | None = None
     policy_repo: PolicyRepositoryPort | None = None
 

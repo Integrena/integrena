@@ -4,7 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { PlatformCapability } from '../domain';
 import { WorkflowDetailPage, WorkflowsPage } from '../presentation/pages';
-import { buildWorkflowDefinitionTarget, parseCockpitDeepLink } from '../presentation/shared';
+import {
+  buildWorkflowDefinitionTarget,
+  computeViewportPageSize,
+  parseCockpitDeepLink,
+} from '../presentation/shared';
 import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
 class FailingWorkflowsRepository extends InMemoryOpsCockpitRepository {
@@ -113,6 +117,12 @@ describe('WorkflowsPage', () => {
     });
     expect(screen.getByText('Billing Profile Read (Meter)')).toBeInTheDocument();
     expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
+    // Separate Tag and Trigger columns with standard pagination and zero internal taskQueue noise
+    expect(screen.getByRole('columnheader', { name: 'Tag' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Trigger' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Tags & Trigger/i })).not.toBeInTheDocument();
+    expect(screen.queryByText('integrena-default')).not.toBeInTheDocument();
+    expect(screen.getByText(/Page 1 of 1/i)).toBeInTheDocument();
     // System workflows are hidden by default until toggled
     expect(screen.queryByText('Connection Entity Sync')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /^Runs$/i })).not.toBeInTheDocument();
@@ -161,6 +171,22 @@ describe('WorkflowsPage', () => {
       connectionId: 'ig_con_local_sap_isu',
       entityId: 'ig_ent_local_meter_assets',
     });
+  });
+
+  it('computes viewport-fitted auto page sizes across screen heights without overflow', () => {
+    const base = {
+      containerTop: 220,
+      headerHeight: 38,
+      rowHeight: 58,
+      footerHeight: 44,
+      bottomMargin: 28,
+      minRows: 6,
+      maxRows: 50,
+    };
+    expect(computeViewportPageSize({ ...base, viewportHeight: 768 })).toBe(7);
+    expect(computeViewportPageSize({ ...base, viewportHeight: 1080 })).toBe(12);
+    expect(computeViewportPageSize({ ...base, viewportHeight: 1440 })).toBe(19);
+    expect(computeViewportPageSize({ ...base, viewportHeight: 480 })).toBe(6);
   });
 
   it('surfaces ApiProblemBanner when backend returns 503', async () => {

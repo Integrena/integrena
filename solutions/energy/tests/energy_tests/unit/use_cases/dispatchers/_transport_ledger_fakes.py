@@ -17,9 +17,10 @@ from delivery_ledger import (
     IdempotencyPayloadMismatchError,
 )
 from entity_map import GlobalEntityMapEntry
+from entity_map.testing import InMemoryGlobalEntityMapRepository
 from security import IpAddress
 from security.http_ssrf import SocketOption
-from seedwork import ConflictError, DomainError, NotFoundError, Result
+from seedwork import ConflictError, DomainError, Result
 
 
 class StaticResolver:
@@ -138,49 +139,10 @@ class InMemoryDeliveryLedgerRepo:
         return Result.ok(0)
 
 
-class InMemoryGemRepo:
+class InMemoryGemRepo(InMemoryGlobalEntityMapRepository):
     def __init__(self, *, fail_upsert: bool = False) -> None:
-        self.entries: dict[tuple[str, str, str], GlobalEntityMapEntry] = {}
+        super().__init__()
         self.fail_upsert = fail_upsert
-
-    async def resolve_canonical_id(
-        self,
-        *,
-        entity_type: str,
-        external_system: str,
-        external_id: str,
-    ) -> GlobalEntityMapEntry | None:
-        clean_type = str(entity_type).strip().upper()
-        for e in self.entries.values():
-            if (
-                e.entity_type == clean_type
-                and e.external_system == external_system
-                and e.external_id == external_id
-            ):
-                return e
-        return None
-
-    async def resolve_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-    ) -> GlobalEntityMapEntry | None:
-        return self.entries.get((str(entity_type).strip().upper(), canonical_id, external_system))
-
-    async def list_for_canonical(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-    ) -> Sequence[GlobalEntityMapEntry]:
-        clean_type = str(entity_type).strip().upper()
-        return [
-            e
-            for e in self.entries.values()
-            if e.entity_type == clean_type and e.canonical_id == canonical_id
-        ]
 
     async def upsert(
         self, entry: GlobalEntityMapEntry
@@ -193,42 +155,7 @@ class InMemoryGemRepo:
                     remediation_hint="reconcile",
                 )
             )
-        key = (entry.entity_type, entry.canonical_id, entry.external_system)
-        existing = self.entries.get(key)
-        if existing is not None and existing.external_id != entry.external_id:
-            return Result.fail(
-                ConflictError(
-                    code="GEM_EXTERNAL_ID_IMMUTABLE",
-                    message=(
-                        f"Existing external_id '{existing.external_id}' cannot be silently "
-                        f"overwritten with '{entry.external_id}'."
-                    ),
-                    remediation_hint="Use reassign_external_id().",
-                )
-            )
-        self.entries[key] = entry
-        return Result.ok(entry)
-
-    async def reassign_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-        new_external_id: str,
-        updated_at_utc: datetime,
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        clean_type = str(entity_type).strip().upper()
-        existing = self.entries.get((clean_type, canonical_id, external_system))
-        if existing is None:
-            return Result.fail(
-                NotFoundError(code="GEM_NOT_FOUND", message="missing", remediation_hint="upsert")
-            )
-        updated = existing.with_reassigned_external_id(
-            new_external_id=new_external_id, updated_at_utc=updated_at_utc
-        ).unwrap()
-        self.entries[(clean_type, canonical_id, external_system)] = updated
-        return Result.ok(updated)
+        return await super().upsert(entry)
 
 
 class DummyAsyncNetworkStream(httpcore.AsyncNetworkStream):

@@ -259,6 +259,17 @@ export const DiscoveryStrategy = {
   NONE: 'none',
 } as const;
 
+export const GemSyncStatus = {
+  SYNCED: 'SYNCED',
+  PENDING_CREATE: 'PENDING_CREATE',
+  PENDING_UPDATE: 'PENDING_UPDATE',
+  PENDING_DELETE: 'PENDING_DELETE',
+  FAILED: 'FAILED',
+  CONFLICT: 'CONFLICT',
+} as const;
+
+export type GemSyncStatusValue = (typeof GemSyncStatus)[keyof typeof GemSyncStatus];
+
 export const WorkflowLinkKind = {
   ASYNC_CALLBACK: 'ASYNC_CALLBACK',
   CHILD_WORKFLOW: 'CHILD_WORKFLOW',
@@ -451,7 +462,6 @@ export const WorkflowTriggerKind = {
   SCHEDULED: 'SCHEDULED',
   MANUAL: 'MANUAL',
   REPLAY: 'REPLAY',
-  EVENT: 'EVENT',
 } as const;
 
 export type WorkflowTriggerKindValue =

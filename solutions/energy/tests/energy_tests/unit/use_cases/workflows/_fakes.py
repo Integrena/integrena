@@ -19,7 +19,6 @@ from delivery_ledger import (
     DeliveryTransport,
 )
 from energy.domain.models import (
-    Consumer,
     EnergyIdPrefix,
     ExtractionJob,
     ExtractionSlice,
@@ -39,7 +38,7 @@ from energy.domain.models import (
     ServicePoint,
     WorkOrder,
 )
-from entity_map import GlobalEntityMapEntry
+from entity_map.testing import InMemoryGlobalEntityMapRepository
 from seedwork import (
     ConflictError,
     DomainError,
@@ -55,6 +54,8 @@ from storage import (
     StorageLayer,
     StoredObjectMeta,
 )
+
+from ....in_memory_consumer_repo import InMemoryConsumerRepo as InMemoryConsumerRepo
 
 
 def make_meter_asset(
@@ -189,32 +190,6 @@ class InMemoryMeterHesBindingRepo:
     async def upsert(self, binding: MeterHesBinding) -> Result[MeterHesBinding, DomainError]:
         self._by_serial[binding.meter_serial] = binding
         return Result.ok(binding)
-
-
-class InMemoryConsumerRepo:
-    def __init__(self, consumers: Sequence[Consumer] = ()) -> None:
-        self._by_id: dict[str, Consumer] = {c.id: c for c in consumers}
-        self._by_account: dict[str, Consumer] = {c.account_number: c for c in consumers}
-
-    async def get_by_id(self, consumer_id: str) -> Consumer | None:
-        return self._by_id.get(consumer_id)
-
-    async def get_by_account_number(self, account_number: str) -> Consumer | None:
-        return self._by_account.get(account_number.strip())
-
-    async def get_by_account_numbers(
-        self, account_numbers: Sequence[str]
-    ) -> Mapping[str, Consumer]:
-        return {
-            a.strip(): self._by_account[a.strip()]
-            for a in account_numbers
-            if a.strip() in self._by_account
-        }
-
-    async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]:
-        self._by_id[consumer.id] = consumer
-        self._by_account[consumer.account_number] = consumer
-        return Result.ok(consumer)
 
 
 class InMemoryPremiseRepo:
@@ -840,67 +815,7 @@ class FakeOmsPublisher:
         )
 
 
-class InMemoryGemRepo:
-    def __init__(self, entries: Sequence[GlobalEntityMapEntry] = ()) -> None:
-        self._entries = list(entries)
-
-    async def resolve_canonical_id(
-        self, *, entity_type: str, external_system: str, external_id: str
-    ) -> GlobalEntityMapEntry | None:
-        clean_type = str(entity_type).strip().upper()
-        return next(
-            (
-                e
-                for e in self._entries
-                if e.entity_type == clean_type
-                and e.external_system == external_system
-                and e.external_id == external_id
-            ),
-            None,
-        )
-
-    async def resolve_external_id(
-        self, *, entity_type: str, canonical_id: str, external_system: str
-    ) -> GlobalEntityMapEntry | None:
-        clean_type = str(entity_type).strip().upper()
-        return next(
-            (
-                e
-                for e in self._entries
-                if e.entity_type == clean_type
-                and e.canonical_id == canonical_id
-                and e.external_system == external_system
-            ),
-            None,
-        )
-
-    async def list_for_canonical(
-        self, *, entity_type: str, canonical_id: str
-    ) -> Sequence[GlobalEntityMapEntry]:
-        clean_type = str(entity_type).strip().upper()
-        return [
-            e
-            for e in self._entries
-            if e.entity_type == clean_type and e.canonical_id == canonical_id
-        ]
-
-    async def upsert(
-        self, entry: GlobalEntityMapEntry
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        self._entries.append(entry)
-        return Result.ok(entry)
-
-    async def reassign_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-        new_external_id: str,
-        updated_at_utc: datetime,
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        _ = (entity_type, canonical_id, external_system, new_external_id, updated_at_utc)
-        return Result.fail(ValidationError(code="UNSUPPORTED", message="Not used"))
+InMemoryGemRepo = InMemoryGlobalEntityMapRepository
 
 
 class InMemoryServiceOrderRepo:

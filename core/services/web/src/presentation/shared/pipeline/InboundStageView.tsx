@@ -16,6 +16,7 @@ import {
   WorkflowExecutionStatus,
   type WorkflowStageSummary,
 } from '../../../domain';
+import { formatSupportFailure } from '../error-presentation';
 import { ReadOnlyFieldGrid } from '../ReadOnlyFieldGrid';
 import { formatBytesCompact, mapOpsStatusTone } from '../status-mapping';
 import { isInboundErrorStatus, scopeInboundBatchPayload } from './pipeline-payload-scoping';
@@ -89,15 +90,24 @@ export function InboundStageView({
     );
   }
 
+  const failureInfo =
+    rawEvent.remediationHint || rawEvent.quarantineReasonCode
+      ? formatSupportFailure({
+          code: rawEvent.quarantineReasonCode ?? 'QUARANTINED_EVENT',
+          detail: rawEvent.remediationHint,
+        })
+      : null;
+
   return (
     <section aria-label="Inbound" className="space-y-3">
-      {rawEvent.remediationHint ? (
+      {failureInfo ? (
         <Alert variant="destructive">
           <AlertTriangle aria-hidden="true" className="h-4 w-4" />
-          <AlertTitle className="font-mono text-xs font-semibold">
-            {rawEvent.quarantineReasonCode ?? 'QUARANTINED_EVENT'}
-          </AlertTitle>
-          <AlertDescription className="text-xs">{rawEvent.remediationHint}</AlertDescription>
+          <AlertTitle className="text-xs font-semibold">{failureInfo.headline}</AlertTitle>
+          <AlertDescription className="text-xs">
+            {failureInfo.reason}
+            {failureInfo.action ? ` ${failureInfo.action}` : ''}
+          </AlertDescription>
         </Alert>
       ) : null}
 

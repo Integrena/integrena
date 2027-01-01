@@ -22,11 +22,11 @@ from correlation import (
     DatabaseProviderWorkflowLinkRepository,
 )
 from database import DatabaseProvider, SessionProviderPort
-from delivery_ledger import (
-    DatabaseProviderDeliveryLedgerRepository,
-    TwoPhaseDeliveryExecutor,
+from delivery_ledger import DatabaseProviderDeliveryLedgerRepository, TwoPhaseDeliveryExecutor
+from entity_map import (
+    DatabaseProviderEntitySyncRouteRepository,
+    DatabaseProviderGlobalEntityMapRepository,
 )
-from entity_map import DatabaseProviderGlobalEntityMapRepository
 from http_client import (
     DistributedOAuth2TokenManager,
     ResilientHttpClient,
@@ -180,13 +180,8 @@ async def build_worker_dependencies(
         delivery_ledger_repo = DatabaseProviderDeliveryLedgerRepository(db_provider)
         connection_repo = DatabaseProviderConnectionRepository(db_provider)
         correlation_repo = DatabaseProviderCorrelationRepository(db_provider)
-        workflow_link_repo = DatabaseProviderWorkflowLinkRepository(db_provider)
-        policy_repo = DatabaseProviderPolicyRepository(db_provider)
         sync_run_repo = DatabaseProviderSyncRunRepository(db_provider)
         raw_event_repo = DatabaseProviderRawEventRepository(db_provider)
-        workflow_index_repo = DatabaseProviderWorkflowIndexRepository(db_provider)
-        trace_repo = DatabaseProviderTraceRepository(db_provider)
-        trace_record_link_repo = DatabaseProviderTraceRecordLinkRepository(db_provider)
         token_cipher = resolve_token_cipher(secret_lookup=base_secret_provider, environ=environ)
         oauth2_token_store: DatabaseProviderOAuth2TokenRepository | None = None
         if token_cipher is not None:
@@ -194,8 +189,7 @@ async def build_worker_dependencies(
                 db_provider, cipher=token_cipher
             )
             oauth2_token_manager = DistributedOAuth2TokenManager.create(
-                token_store=oauth2_token_store,
-                ssrf_policy=ssrf_policy,
+                token_store=oauth2_token_store, ssrf_policy=ssrf_policy
             )
         delivery_executor = TwoPhaseDeliveryExecutor(
             delivery_ledger_repo, audit_storage=object_storage
@@ -253,19 +247,20 @@ async def build_worker_dependencies(
             delivery_executor=delivery_executor,
             gem_repo=gem_repo,
             message_publisher=command_message_publisher,
+            sync_route_repo=DatabaseProviderEntitySyncRouteRepository(db_provider),
             connectors=connector_registry,
             connector_manifest_path=manifest_path,
             correlation_repo=correlation_repo,
-            workflow_link_repo=workflow_link_repo,
-            policy_repo=policy_repo,
-            trace_repo=trace_repo,
-            trace_record_link_repo=trace_record_link_repo,
+            workflow_link_repo=DatabaseProviderWorkflowLinkRepository(db_provider),
+            policy_repo=DatabaseProviderPolicyRepository(db_provider),
+            trace_repo=DatabaseProviderTraceRepository(db_provider),
+            trace_record_link_repo=DatabaseProviderTraceRecordLinkRepository(db_provider),
             secret_provider=secret_provider,
             oauth2_token_manager=oauth2_token_manager,
             environ=environ,
             mtls_configured=mtls_config is not None,
             stream_audit_tap=stream_audit_tap,
-            workflow_index_repo=workflow_index_repo,
+            workflow_index_repo=DatabaseProviderWorkflowIndexRepository(db_provider),
         )
         runtime_context = replace(
             runtime_context,

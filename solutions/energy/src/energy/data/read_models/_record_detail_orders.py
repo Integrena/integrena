@@ -24,9 +24,9 @@ async def load_service_order_detail(
         )
     )
     gem_entries = tuple(
-        await repos.gem_repo.list_for_canonical(
+        await repos.gem_repo.list_for_canonical_row(
             entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id=service_order.id,
+            canonical_row_id=service_order.id,
         )
     )
     deliveries_map: dict[str, DeliveryLedgerEntry] = {
@@ -74,9 +74,9 @@ async def load_work_order_detail(
         )
     )
     gem_entries = tuple(
-        await repos.gem_repo.list_for_canonical(
+        await repos.gem_repo.list_for_canonical_row(
             entity_type=EnergyEntity.WORK_ORDER,
-            canonical_id=work_order.id,
+            canonical_row_id=work_order.id,
         )
     )
     deliveries_map: dict[str, DeliveryLedgerEntry] = {

@@ -40,7 +40,6 @@ export interface EntityDetailHeaderProps {
   readonly entity: ConnectionEntityConfig | null;
   readonly latestRun: SyncRun | null;
   readonly entityTotalCount: number;
-  readonly quarantinedEventsCount?: number;
   readonly isFetching: boolean;
   readonly canOperate: boolean;
   readonly canStop: boolean;
@@ -62,7 +61,6 @@ export function EntityDetailHeader({
   entity,
   latestRun,
   entityTotalCount,
-  quarantinedEventsCount = 0,
   isFetching,
   canOperate,
   canStop,
@@ -190,19 +188,9 @@ export function EntityDetailHeader({
             <StatCard
               title="Stream Status"
               value={!entity.isEnabled ? 'Paused' : 'Live'}
-              subtitle={
-                quarantinedEventsCount > 0
-                  ? `${formatInteger(quarantinedEventsCount)} quarantined`
-                  : 'Kafka-First Push'
-              }
+              subtitle="Kafka-First Push"
               icon={<Radio aria-hidden="true" />}
-              tone={
-                !entity.isEnabled
-                  ? 'default'
-                  : quarantinedEventsCount > 0
-                    ? 'warning'
-                    : 'healthy'
-              }
+              tone={!entity.isEnabled ? 'default' : 'healthy'}
             />
           ) : (
             <StatCard
