@@ -43,10 +43,10 @@ from ._worker_test_fakes import (
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_28_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_29_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 28
+    assert len(catalog.all_workflows()) == 29
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
@@ -61,6 +61,7 @@ def test_default_cell_workflow_catalog_discovers_all_28_tiered_workflows() -> No
         profile_workflows
         | {
             "energy.ConnectionEntitySyncWorkflow",
+            "energy.ConsumerInitialPushWorkflow",
             "energy.HesVendorExtractChildWorkflow",
             "energy.MdmHesExtractWorkflow",
             "energy.MeterAssetSyncWorkflow",
@@ -231,6 +232,7 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
         assert default_names == [
             "energy.check_parent_gem_link",
             "energy.dispatch_hes_command_chunk",
+            "energy.entity_sync.push_consumer_page",
             "energy.evaluate_disconnect_window",
             "energy.execute_connection_entity_sync",
             "energy.execute_replay",

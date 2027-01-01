@@ -7,17 +7,16 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from api.application.workflows.presentation import format_entity_label
+from api.application.workflows._entity_sync_runs import (
+    CatalogTarget,
+    build_connection_sync_targets,
+    build_unified_run_match_filters,
+    pick_newest_execution,
+    resolve_entity_sync_scopes,
+)
 from api.application.workflows.queries import collect_schedules_bounded
 from api.ports import WorkflowOperationsPort
-from connections import (
-    CONNECTION_SYNC_TAG,
-    ConnectionEntityConfig,
-    ConnectionSpec,
-    SyncMode,
-    schedule_id_for,
-    sync_workflow_id_prefix_for,
-)
+from connections import ConnectionEntityConfig, ConnectionSpec
 from correlation import WorkflowLinkRepositoryPort
 from http_api import strip_tenant_workflow_prefix
 from runtime import EntityDefinition
@@ -26,7 +25,6 @@ from temporal import (
     WorkflowBulkViewKind,
     WorkflowCatalogEntryDto,
     WorkflowEntityFilterDto,
-    WorkflowExecutionPage,
     WorkflowExecutionStatus,
     WorkflowExecutionSummary,
     WorkflowScheduleSummary,
@@ -49,7 +47,7 @@ class WorkflowCatalogItemDto:
     workflow_type: str
     display_name: str
     tags: tuple[str, ...]
-    trigger_kind: WorkflowTriggerKind
+    trigger_kinds: tuple[WorkflowTriggerKind, ...]
     task_queue: str
     description: str
     entity_keys: tuple[str, ...] = ()
@@ -70,84 +68,6 @@ class WorkflowCatalogItemDto:
     parent_workflow_type: str | None = None
     step_order: int = 0
     waiting_links_count: int = 0
-
-
-@dataclass(frozen=True)
-class _CatalogTarget:
-    workflow_type: str
-    display_name: str
-    tags: tuple[str, ...]
-    trigger_kind: WorkflowTriggerKind
-    task_queue: str
-    description: str
-    entity_keys: tuple[str, ...]
-    entity_filters: tuple[WorkflowEntityFilterDto, ...]
-    bulk_view: WorkflowBulkViewKind | None
-    is_system: bool
-    connection_id: str | None = None
-    connection_entity_id: str | None = None
-    workflow_id_prefix: str | None = None
-    schedule_id: str | None = None
-    flow_group_key: str | None = None
-    flow_group_label: str | None = None
-    parent_workflow_type: str | None = None
-    step_order: int = 0
-
-
-def _sync_mode_to_trigger_kind(mode: SyncMode) -> WorkflowTriggerKind:
-    if mode is SyncMode.SCHEDULED:
-        return WorkflowTriggerKind.SCHEDULED
-    return WorkflowTriggerKind.MANUAL
-
-
-def _build_connection_sync_targets(
-    *,
-    sync_workflow_type: str | None,
-    base_task_queue: str,
-    connections: Sequence[ConnectionSpec],
-    entities: Sequence[ConnectionEntityConfig],
-    entity_definitions: Sequence[EntityDefinition],
-) -> tuple[_CatalogTarget, ...]:
-    if not sync_workflow_type or not connections or not entities:
-        return ()
-    conn_by_id = {conn.id: conn for conn in connections}
-    defn_by_canonical = {defn.canonical_type.strip().upper(): defn for defn in entity_definitions}
-    targets: list[_CatalogTarget] = []
-    for ent in entities:
-        # Continuous WEBHOOK DATA streams run on Kafka + Stream Worker (zero Temporal Runs)
-        # and live under Connections -> Entity (Inbound Events & Quarantine), not /workflows.
-        if not ent.is_enabled or ent.sync_mode is SyncMode.WEBHOOK:
-            continue
-        conn = conn_by_id.get(ent.connection_id)
-        if conn is None:
-            continue
-        defn = defn_by_canonical.get(ent.canonical_entity_type.strip().upper())
-        entity_label = format_entity_label(ent.source_entity_name)
-        target_label = defn.label if defn is not None else entity_label
-        schedule_id = ent.temporal_schedule_id or schedule_id_for(conn.id, ent.id)
-        targets.append(
-            _CatalogTarget(
-                workflow_type=sync_workflow_type,
-                display_name=f"{conn.name} → {entity_label}",
-                tags=(CONNECTION_SYNC_TAG,),
-                trigger_kind=_sync_mode_to_trigger_kind(ent.sync_mode),
-                task_queue=base_task_queue,
-                description=(
-                    f"Syncs {entity_label} from {conn.name} ({conn.vendor}) into canonical "
-                    f"{target_label}."
-                ),
-                entity_keys=(defn.entity_key,) if defn is not None else (),
-                entity_filters=(),
-                bulk_view=None,
-                is_system=False,
-                connection_id=conn.id,
-                connection_entity_id=ent.id,
-                workflow_id_prefix=sync_workflow_id_prefix_for(conn.id, ent.id),
-                schedule_id=schedule_id,
-            )
-        )
-    targets.sort(key=lambda item: item.display_name.lower())
-    return tuple(targets)
 
 
 class ListWorkflowCatalogUseCase:
@@ -178,31 +98,63 @@ class ListWorkflowCatalogUseCase:
         self._entities: tuple[ConnectionEntityConfig, ...] = tuple(entities)
         self._entity_definitions: tuple[EntityDefinition, ...] = tuple(entity_definitions)
 
-    def _build_targets(self) -> tuple[_CatalogTarget, ...]:
-        static_targets = tuple(
-            _CatalogTarget(
-                workflow_type=defn.workflow_type,
-                display_name=defn.display_name,
-                tags=defn.tags,
-                trigger_kind=defn.trigger_kind,
-                task_queue=defn.task_queue,
-                description=defn.description,
-                entity_keys=defn.entity_keys,
-                entity_filters=defn.entity_filters,
-                bulk_view=defn.bulk_view,
-                is_system=defn.is_system,
-                flow_group_key=defn.flow_group_key,
-                flow_group_label=defn.flow_group_label,
-                parent_workflow_type=defn.parent_workflow_type,
-                step_order=defn.step_order,
+    def _build_targets(self) -> tuple[CatalogTarget, ...]:
+        static_targets: list[CatalogTarget] = []
+        for defn in self._catalog:
+            has_unified_runs = bool(defn.run_workflow_types) or defn.include_entity_sync_runs
+            run_lookups = (
+                build_unified_run_match_filters(
+                    defn,
+                    default_sync_workflow_name=self._default_sync_workflow_name,
+                    entities=self._entities,
+                    entity_definitions=self._entity_definitions,
+                )
+                if has_unified_runs
+                else ()
             )
+            extra_sched_ids = (
+                tuple(
+                    sched_id
+                    for _prefix, sched_id in resolve_entity_sync_scopes(
+                        entity_keys=defn.entity_keys,
+                        entities=self._entities,
+                        entity_definitions=self._entity_definitions,
+                    )
+                )
+                if defn.include_entity_sync_runs
+                else ()
+            )
+            static_targets.append(
+                CatalogTarget(
+                    workflow_type=defn.workflow_type,
+                    display_name=defn.display_name,
+                    tags=defn.tags,
+                    trigger_kinds=defn.resolved_trigger_kinds,
+                    task_queue=defn.task_queue,
+                    description=defn.description,
+                    entity_keys=defn.entity_keys,
+                    entity_filters=defn.entity_filters,
+                    bulk_view=defn.bulk_view,
+                    is_system=defn.is_system,
+                    flow_group_key=defn.flow_group_key,
+                    flow_group_label=defn.flow_group_label,
+                    parent_workflow_type=defn.parent_workflow_type,
+                    step_order=defn.step_order,
+                    run_lookups=run_lookups,
+                    extra_schedule_ids=extra_sched_ids,
+                )
+            )
+        owned_entity_keys = frozenset(
+            key
             for defn in self._catalog
+            if defn.include_entity_sync_runs
+            for key in defn.entity_keys
         )
         sync_entry = next(
             (d for d in self._catalog if d.workflow_type == self._default_sync_workflow_name),
             None,
         )
-        sync_targets = _build_connection_sync_targets(
+        sync_targets = build_connection_sync_targets(
             sync_workflow_type=self._default_sync_workflow_name,
             base_task_queue=(
                 sync_entry.task_queue if sync_entry is not None else WorkflowTaskQueue.DEFAULT.value
@@ -210,30 +162,48 @@ class ListWorkflowCatalogUseCase:
             connections=self._connections,
             entities=self._entities,
             entity_definitions=self._entity_definitions,
+            owned_entity_keys=owned_entity_keys,
         )
-        return static_targets + sync_targets
+        return tuple(static_targets) + sync_targets
 
     async def _load_from_index(
         self,
-        targets: tuple[_CatalogTarget, ...],
+        targets: tuple[CatalogTarget, ...],
         index_repo: WorkflowIndexReadPort,
     ) -> Result[
         tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
         DomainError,
     ]:
-        specs = tuple(
-            CatalogLatestLookupSpec(
-                key=str(idx),
-                workflow_type=target.workflow_type,
-                workflow_id_prefix=target.workflow_id_prefix,
-            )
-            for idx, target in enumerate(targets)
-        )
-        return await index_repo.get_catalog_snapshot(specs)
+        specs: list[CatalogLatestLookupSpec] = []
+        target_keys: dict[int, list[str]] = {}
+        for idx, target in enumerate(targets):
+            lookups = target.run_lookups or ((target.workflow_type, target.workflow_id_prefix),)
+            keys: list[str] = []
+            for sub_idx, (wf_type, wf_prefix) in enumerate(lookups):
+                key = f"{idx}:{sub_idx}"
+                keys.append(key)
+                specs.append(
+                    CatalogLatestLookupSpec(
+                        key=key,
+                        workflow_type=wf_type,
+                        workflow_id_prefix=wf_prefix,
+                    )
+                )
+            target_keys[idx] = keys
+        snap_res = await index_repo.get_catalog_snapshot(specs)
+        if snap_res.is_err:
+            return snap_res
+        schedules, raw_latest = snap_res.unwrap()
+        merged: dict[str, WorkflowExecutionSummary] = {}
+        for idx, keys in target_keys.items():
+            best = pick_newest_execution([raw_latest[k] for k in keys if k in raw_latest])
+            if best is not None:
+                merged[str(idx)] = best
+        return Result.ok((schedules, merged))
 
     async def _load_from_temporal_fallback(
         self,
-        targets: tuple[_CatalogTarget, ...],
+        targets: tuple[CatalogTarget, ...],
         workflow_ops: WorkflowOperationsPort,
     ) -> Result[
         tuple[tuple[WorkflowScheduleSummary, ...], dict[str, WorkflowExecutionSummary]],
@@ -241,13 +211,24 @@ class ListWorkflowCatalogUseCase:
     ]:
         semaphore = asyncio.Semaphore(_CATALOG_CONCURRENCY_LIMIT)
 
-        async def _latest_for(target: _CatalogTarget) -> Result[WorkflowExecutionPage, DomainError]:
+        async def _latest_for(
+            target: CatalogTarget,
+        ) -> Result[WorkflowExecutionSummary | None, DomainError]:
+            lookups = target.run_lookups or ((target.workflow_type, target.workflow_id_prefix),)
+            candidates: list[WorkflowExecutionSummary] = []
             async with semaphore:
-                return await workflow_ops.list_workflows(
-                    workflow_type=target.workflow_type,
-                    workflow_id_prefix=target.workflow_id_prefix,
-                    page_size=1,
-                )
+                for wf_type, wf_prefix in lookups:
+                    res = await workflow_ops.list_workflows(
+                        workflow_type=wf_type,
+                        workflow_id_prefix=wf_prefix,
+                        page_size=1,
+                    )
+                    if res.is_err:
+                        return Result.fail(res.unwrap_err())
+                    page = res.unwrap()
+                    if page.items:
+                        candidates.append(page.items[0])
+            return Result.ok(pick_newest_execution(candidates))
 
         schedules_res, per_target_results = await asyncio.gather(
             collect_schedules_bounded(workflow_ops),
@@ -259,9 +240,9 @@ class ListWorkflowCatalogUseCase:
         for idx, res in enumerate(per_target_results):
             if res.is_err:
                 return Result.fail(res.unwrap_err())
-            page = res.unwrap()
-            if page.items:
-                latest_map[str(idx)] = page.items[0]
+            summary = res.unwrap()
+            if summary is not None:
+                latest_map[str(idx)] = summary
         return Result.ok((tuple(schedules_res.unwrap()), latest_map))
 
     async def execute(self) -> Result[tuple[WorkflowCatalogItemDto, ...], DomainError]:
@@ -308,14 +289,22 @@ class ListWorkflowCatalogUseCase:
                 )
                 active_scheds = [matched] if matched is not None else []
             else:
-                active_scheds = schedules_by_type.get(target.workflow_type, [])
+                active_scheds = list(schedules_by_type.get(target.workflow_type, ()))
+                seen_sched_ids = {s.schedule_id for s in active_scheds}
+                for extra_sid in target.extra_schedule_ids:
+                    matched = schedules_by_id.get(extra_sid) or schedules_by_id.get(
+                        strip_tenant_workflow_prefix(extra_sid)
+                    )
+                    if matched is not None and matched.schedule_id not in seen_sched_ids:
+                        seen_sched_ids.add(matched.schedule_id)
+                        active_scheds.append(matched)
             next_times = [s.next_action_utc for s in active_scheds if s.next_action_utc is not None]
             entries.append(
                 WorkflowCatalogItemDto(
                     workflow_type=target.workflow_type,
                     display_name=target.display_name,
                     tags=target.tags,
-                    trigger_kind=target.trigger_kind,
+                    trigger_kinds=target.trigger_kinds,
                     task_queue=target.task_queue,
                     description=target.description,
                     entity_keys=target.entity_keys,

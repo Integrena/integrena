@@ -20,12 +20,17 @@ from energy.data.read_models.temporal_ops import EnergyTemporalOpsAdapter
 from energy.data.read_models.workflow_enricher import EnergyWorkflowPipelineEnricher
 from energy.data.repositories import (
     CachedObisCatalogProvider,
+    DatabaseProviderConsumerRepository,
     DatabaseProviderDeviceCommandRepository,
     DatabaseProviderDisconnectPolicyRepository,
     DatabaseProviderObisCatalogRepository,
     DatabaseProviderProfileReadRepository,
 )
 from energy.domain.models import EnergyEntity
+from entity_map import (
+    DatabaseProviderEntitySyncRouteRepository,
+    DatabaseProviderGlobalEntityMapRepository,
+)
 from runtime.read_model_contracts import (
     CustomEntityReaderPort,
     ModuleProviderContext,
@@ -58,6 +63,21 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
     obis_catalog_provider = CachedObisCatalogProvider(repo=obis_catalog_repo)
     profile_read_repo = (
         DatabaseProviderProfileReadRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    consumer_repo = (
+        DatabaseProviderConsumerRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    gem_repo = (
+        DatabaseProviderGlobalEntityMapRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    sync_route_repo = (
+        DatabaseProviderEntitySyncRouteRepository(db_provider=ctx.db_provider)
         if ctx.db_provider is not None
         else None
     )
@@ -112,6 +132,9 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         obis_catalog_repo=obis_catalog_repo,
         obis_catalog_provider=obis_catalog_provider,
         profile_read_repo=profile_read_repo,
+        consumer_repo=consumer_repo,
+        gem_repo=gem_repo,
+        sync_route_repo=sync_route_repo,
         raw_event_repo=raw_event_repo,
         policy_repo=ctx.policy_repo,
     )

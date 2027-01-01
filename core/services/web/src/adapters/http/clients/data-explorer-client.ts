@@ -4,11 +4,16 @@ import type {
   DataEntityCatalogItem,
   DataEntityRecordDetail,
   DataEntityRecordsPage,
+  EntityGroupDetail,
   OrphanQualityReport,
 } from '../../../domain';
 import type { ListEntityRecordsParams } from '../../../ports';
 import { parseAndMapResult } from '../parse-wire';
-import { DataEntitiesCatalogWireSchema, OrphanQualityWireSchema } from '../schemas';
+import {
+  DataEntitiesCatalogWireSchema,
+  EntityGroupDetailWireSchema,
+  OrphanQualityWireSchema,
+} from '../schemas';
 import {
   mapColumnSchema,
   parseEntityRecordDetailResponse,
@@ -109,6 +114,69 @@ export class DataExplorerHttpClient {
         })),
       }),
       'GET /api/v1/data/quality/orphans',
+      this.logger,
+    );
+  }
+
+  public async getEntityGroupDetail(
+    groupId: string,
+    entityType?: string,
+    signal?: AbortSignal,
+  ): Promise<Result<EntityGroupDetail, ApiProblem>> {
+    const raw = await this.http.get<unknown>(
+      `/api/v1/entity-map/groups/${encodeURIComponent(groupId)}`,
+      {
+        signal,
+        params: entityType ? { entity_type: entityType } : undefined,
+      },
+    );
+    return parseAndMapResult(
+      raw,
+      EntityGroupDetailWireSchema,
+      (w) => ({
+        groupId: w.group_id,
+        entityType: w.entity_type,
+        naturalKey: w.natural_key ?? null,
+        gemEntries: w.gem_entries.map((g) => ({
+          id: g.id,
+          groupId: g.group_id,
+          entityType: g.entity_type,
+          canonicalRowId: g.canonical_row_id,
+          connectionId: g.connection_id,
+          externalSystem: g.external_system,
+          externalEntity: g.external_entity,
+          externalId: g.external_id,
+          naturalKey: g.natural_key ?? null,
+          isOrigin: g.is_origin,
+          lifecycleState: g.lifecycle_state,
+          matchStatus: g.match_status,
+          syncStatus: g.sync_status,
+          lastOperation: g.last_operation,
+          lastTraceId: g.last_trace_id ?? null,
+          lastErrorCode: g.last_error_code ?? null,
+          lastErrorSummary: g.last_error_summary ?? null,
+          lastSyncedAtUtc: g.last_synced_at_utc ?? null,
+          updatedAtUtc: g.updated_at_utc,
+        })),
+        appRecords: w.app_records.map((r) => ({
+          id: r.id,
+          connectionId: r.connection_id ?? null,
+          externalEntityId: r.external_entity_id ?? null,
+          groupId: r.group_id ?? null,
+          isPrimary: r.is_primary,
+          naturalKey: r.natural_key,
+          lifecycleStatus: r.lifecycle_status,
+          recordLifecycleState: r.record_lifecycle_state,
+          fields: r.fields,
+          updatedAtUtc: r.updated_at_utc ?? null,
+        })),
+        fieldDiffs: w.field_diffs.map((d) => ({
+          fieldName: d.field_name,
+          hasDrift: d.has_drift,
+          valuesByConnection: d.values_by_connection,
+        })),
+      }),
+      'GET /api/v1/entity-map/groups/{group_id}',
       this.logger,
     );
   }

@@ -251,9 +251,19 @@ def serialize_energy_record_lineage(
         ],
         "gem_entries": [
             {
+                "id": g.id,
+                "group_id": g.group_id,
+                "connection_id": g.connection_id,
                 "external_system": g.external_system,
+                "external_entity": g.external_entity,
                 "external_id": g.external_id,
                 "entity_type": g.entity_type,
+                "lifecycle_state": g.lifecycle_state.value,
+                "last_operation": g.last_operation.value,
+                "sync_status": g.sync_status.value,
+                "last_trace_id": g.last_trace_id,
+                "last_error_code": g.last_error_code,
+                "last_error_summary": g.last_error_summary,
             }
             for g in snapshot.gem_entries
         ],

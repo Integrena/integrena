@@ -14,12 +14,14 @@ from delivery_ledger.domain import (
     DeliveryTransportFailure,
     DeliveryTransportOutcome,
 )
-from entity_map.domain import GlobalEntityMapEntry
+from entity_map.testing import InMemoryGlobalEntityMapRepository
 from seedwork import DomainError, JsonDict, NotFoundError, Result
 from sftp.ports import SftpTransferError
 from storage.ports import ClaimCheckEnvelope, ClaimCheckMode
 
 from ._http_fakes import FIXED_NOW
+
+InMemoryGemRepo = InMemoryGlobalEntityMapRepository
 
 
 class RecordingDeliveryExecutor:
@@ -158,75 +160,6 @@ class InMemoryConnectionRepo:
     async def delete_entity(self, entity_id: str) -> Result[bool, DomainError]:
         _ = entity_id
         return Result.ok(False)
-
-
-class InMemoryGemRepo:
-    def __init__(self) -> None:
-        self.entries: dict[tuple[str, str, str], GlobalEntityMapEntry] = {}
-
-    async def resolve_canonical_id(
-        self,
-        *,
-        entity_type: str,
-        external_system: str,
-        external_id: str,
-    ) -> GlobalEntityMapEntry | None:
-        for entry in self.entries.values():
-            if (
-                entry.entity_type == entity_type
-                and entry.external_system == external_system
-                and entry.external_id == external_id
-            ):
-                return entry
-        return None
-
-    async def resolve_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-    ) -> GlobalEntityMapEntry | None:
-        return self.entries.get((entity_type, canonical_id, external_system))
-
-    async def list_for_canonical(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-    ) -> Sequence[GlobalEntityMapEntry]:
-        return tuple(
-            e
-            for e in self.entries.values()
-            if e.entity_type == entity_type and e.canonical_id == canonical_id
-        )
-
-    async def upsert(
-        self, entry: GlobalEntityMapEntry
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        key = (entry.entity_type, entry.canonical_id, entry.external_system)
-        self.entries[key] = entry
-        return Result.ok(entry)
-
-    async def reassign_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-        new_external_id: str,
-        updated_at_utc: datetime,
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        entry_res = GlobalEntityMapEntry.create(
-            entity_type=entity_type,
-            canonical_id=canonical_id,
-            external_system=external_system,
-            external_id=new_external_id,
-            now_utc=updated_at_utc,
-        )
-        if entry_res.is_err:
-            return Result.fail(entry_res.unwrap_err())
-        return await self.upsert(entry_res.unwrap())
 
 
 class StubSecretProvider:

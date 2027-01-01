@@ -148,14 +148,7 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
       const entityId = safeDecodePathParam(parts[2] ?? '');
       if (connectionId && entityId) {
         const rawTab = params.get('tab');
-        const tab =
-          rawTab === 'schema' ||
-          rawTab === 'runs' ||
-          rawTab === 'events' ||
-          rawTab === 'quarantine' ||
-          rawTab === 'settings'
-            ? rawTab
-            : undefined;
+        const tab = rawTab === 'schema' || rawTab === 'settings' ? rawTab : undefined;
         return {
           to: '/connections/$connectionId/entities/$entityId',
           connectionId,

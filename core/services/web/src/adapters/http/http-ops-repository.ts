@@ -92,6 +92,7 @@ export class HttpOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public listDataEntityRecords(p: ListEntityRecordsParams, s?: AbortSignal) { return this.data.listDataEntityRecords(p, s); }
   public getDataEntityRecordDetail(key: string, id: string, s?: AbortSignal) { return this.data.getDataEntityRecordDetail(key, id, s); }
   public getOrphanQualityReport(s?: AbortSignal) { return this.data.getOrphanQualityReport(s); }
+  public getEntityGroupDetail(groupId: string, entityType?: string, s?: AbortSignal) { return this.data.getEntityGroupDetail(groupId, entityType, s); }
 
   public listConnectorCatalog(s?: AbortSignal) { return this.connections.listConnectorCatalog(s); }
   public listConnections(s?: AbortSignal) { return this.connections.listConnections(s); }

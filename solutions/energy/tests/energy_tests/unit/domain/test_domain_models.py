@@ -469,8 +469,11 @@ def test_workflow_domain_models_construct_cleanly() -> None:
 
     link = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-1",
+        group_id="SP-1",
+        canonical_row_id="SP-1",
+        connection_id="conn_sap",
         external_system="sap_isu",
+        external_entity="Installation",
         external_id="SAP-9001",
         now_utc=_utc(2026, 10, 2),
     ).unwrap()

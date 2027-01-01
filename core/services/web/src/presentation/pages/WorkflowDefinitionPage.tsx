@@ -12,9 +12,9 @@ import {
   TabsTrigger,
 } from '@integrena/ui';
 import { AlertTriangle, Database, Workflow } from 'lucide-react';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { useOperatorSession, useWorkflowCatalog, useWorkflowSchedules } from '../../application';
-import { canOperateCockpit } from '../../domain';
+import { canOperateCockpit, WorkflowTriggerKind } from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
@@ -52,10 +52,11 @@ export function WorkflowDefinitionPage({
   const trimmedConnId = connectionId?.trim() || null;
   const trimmedEntityId = entityId?.trim() || null;
 
-  const [activeTab, setActiveTab] = useState<WorkflowDefinitionTab>(initialTab ?? 'runs');
-  useEffect(() => {
-    setActiveTab(initialTab ?? 'runs');
-  }, [trimmedType, trimmedConnId, trimmedEntityId, initialTab]);
+  const tabScopeKey = `${trimmedType}::${trimmedConnId ?? ''}::${trimmedEntityId ?? ''}::${initialTab ?? ''}`;
+  const [selectedTab, setSelectedTab] = useState<{
+    readonly key: string;
+    readonly tab: WorkflowDefinitionTab;
+  } | null>(null);
   const scheduleControls = useWorkflowScheduleControls();
 
   const catalogQuery = useWorkflowCatalog();
@@ -81,10 +82,22 @@ export function WorkflowDefinitionPage({
   const hasDataTab = Boolean(
     workflow && (workflow.entityKeys.length > 0 || workflow.bulkView !== null),
   );
+  const prefersDataDefault = Boolean(
+    hasDataTab &&
+      workflow &&
+      workflow.bulkView === null &&
+      workflow.triggerKinds.some(
+        (kind) => kind === WorkflowTriggerKind.WEBHOOK || kind === WorkflowTriggerKind.STREAM,
+      ),
+  );
+  const defaultTab: WorkflowDefinitionTab =
+    initialTab ?? (prefersDataDefault ? 'data' : 'runs');
+  const activeTab = selectedTab?.key === tabScopeKey ? selectedTab.tab : defaultTab;
 
   const subtitle = useMemo(() => {
     if (!workflow) return undefined;
-    const parts = [formatTriggerKindLabel(workflow.triggerKind), `queue: ${workflow.taskQueue}`];
+    const triggerSummary = workflow.triggerKinds.map(formatTriggerKindLabel).join(' · ');
+    const parts = [triggerSummary];
     if (singleSchedule?.paused) {
       parts.push('Schedule paused');
     } else if (singleSchedule?.cadenceLabel) {
@@ -176,7 +189,9 @@ export function WorkflowDefinitionPage({
               : workflow.workflowType
           }
           value={activeTab === 'data' && !hasDataTab ? 'runs' : activeTab}
-          onValueChange={(val) => setActiveTab(val === 'data' ? 'data' : 'runs')}
+          onValueChange={(val) =>
+            setSelectedTab({ key: tabScopeKey, tab: val === 'data' ? 'data' : 'runs' })
+          }
           className="space-y-4"
         >
           <TabsList variant="underline">

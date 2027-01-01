@@ -82,6 +82,7 @@ class WorkflowIndexReadPort(Protocol):
         self,
         *,
         workflow_type: str | None = None,
+        match_filters: Sequence[tuple[str, str | None]] | None = None,
         status: WorkflowExecutionStatus | None = None,
         task_queue: str | None = None,
         workflow_id_prefix: str | None = None,

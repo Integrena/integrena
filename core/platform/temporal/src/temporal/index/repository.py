@@ -100,6 +100,7 @@ class SqlAlchemyWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowIndexWrit
         self,
         *,
         workflow_type: str | None = None,
+        match_filters: Sequence[tuple[str, str | None]] | None = None,
         status: WorkflowExecutionStatus | None = None,
         task_queue: str | None = None,
         workflow_id_prefix: str | None = None,
@@ -111,6 +112,7 @@ class SqlAlchemyWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowIndexWrit
                 await fetch_executions_page(
                     self._session,
                     workflow_type=workflow_type,
+                    match_filters=match_filters,
                     status=status,
                     task_queue=task_queue,
                     workflow_id_prefix=workflow_id_prefix,

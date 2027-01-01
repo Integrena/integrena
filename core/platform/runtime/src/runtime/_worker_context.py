@@ -31,7 +31,7 @@ from delivery_ledger import (
     DeliveryReceipt,
     execute_kafka_ledger_delivery,
 )
-from entity_map import GlobalEntityMapRepositoryPort
+from entity_map import EntitySyncRouteRepositoryPort, GlobalEntityMapRepositoryPort
 from http_client import HttpClientPort, OAuth2TokenManagerPort, SoapClientPort
 from policies import PolicyRepositoryPort
 from secret_store import SecretProviderPort
@@ -60,6 +60,7 @@ class RuntimeContext:
     delivery_executor: DeliveryExecutorPort
     gem_repo: GlobalEntityMapRepositoryPort
     message_publisher: JsonMessagePublisherPort
+    sync_route_repo: EntitySyncRouteRepositoryPort | None = None
     connectors: ConnectorClientRegistryPort | None = None
     connector_manifest_path: Path | None = None
     correlation_repo: CorrelationRepositoryPort | None = None

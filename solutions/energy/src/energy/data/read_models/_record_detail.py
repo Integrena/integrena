@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from audit import SqlAlchemyRawEventAuditRepository
 from connections import SqlAlchemySyncRunRepository
 from delivery_ledger import DeliveryLedgerEntry, SqlAlchemyDeliveryLedgerRepository
+from energy.data.read_models._record_detail_consumer import load_consumer_detail
 from energy.data.read_models._record_detail_ops import (
     RecordDetailLoader,
     _RecordDetailRepos,
@@ -36,25 +37,6 @@ from strace import (
     SqlAlchemyTraceRepository,
     TraceLineageItemDTO,
 )
-
-
-async def _load_consumer_detail(
-    repos: _RecordDetailRepos, clean_id: str
-) -> _RecordDetailResult | None:
-    consumer = await repos.ops_repo.get_consumer_by_id_or_account(clean_id)
-    if consumer is None:
-        return None
-    raw_event = (
-        await repos.raw_repo.get_by_id(consumer.source_event_id)
-        if consumer.source_event_id
-        else None
-    )
-    return _RecordDetailResult(
-        resolved_id=consumer.id,
-        correlation_key=consumer.account_number,
-        consumer=consumer,
-        raw_event=raw_event,
-    )
 
 
 async def _load_premise_detail(
@@ -125,9 +107,9 @@ async def _load_meter_asset_detail(
             meter.service_point_code
         )
     gem_entries = tuple(
-        await repos.gem_repo.list_for_canonical(
+        await repos.gem_repo.list_for_canonical_row(
             entity_type=EnergyEntity.METER_ASSET,
-            canonical_id=meter.meter_serial,
+            canonical_row_id=meter.meter_serial,
         )
     )
     deliveries_map: dict[str, DeliveryLedgerEntry] = {
@@ -233,7 +215,7 @@ _ENTITY_ALIAS_MAP: MappingProxyType[str, str] = MappingProxyType(
 
 _DETAIL_LOADERS: MappingProxyType[str, RecordDetailLoader] = MappingProxyType(
     {
-        EnergyEntity.CONSUMER.explorer_key: _load_consumer_detail,
+        EnergyEntity.CONSUMER.explorer_key: load_consumer_detail,
         EnergyEntity.PREMISE.explorer_key: _load_premise_detail,
         EnergyEntity.SERVICE_POINT.explorer_key: _load_service_point_detail,
         EnergyEntity.METER_ASSET.explorer_key: _load_meter_asset_detail,

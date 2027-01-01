@@ -23,6 +23,7 @@ from energy.domain.models import (
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.policies.remote_disconnect import build_remote_disconnect_policy_descriptor
 from energy.mappers.registry import ENERGY_SOURCE_ENTITY_MAPPINGS
+from energy.use_cases.entity_sync.slice import ENTITY_SYNC_SLICE
 from energy.use_cases.obis_catalog.slice import OBIS_CATALOG_SLICE
 from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
@@ -185,7 +186,7 @@ def build_module() -> ModuleManifest:
         entity_ingestors_factory=CallableRef(
             "energy.use_cases.master_data_sync.wiring", "build_entity_ingestors"
         ),
-        use_case_slices=(OBIS_CATALOG_SLICE, PROFILE_READ_SLICE),
+        use_case_slices=(OBIS_CATALOG_SLICE, PROFILE_READ_SLICE, ENTITY_SYNC_SLICE),
         startup_validators=(
             CallableRef(
                 "connectors.runtime.manifest_loader",

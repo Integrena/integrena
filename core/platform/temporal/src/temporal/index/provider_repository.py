@@ -74,6 +74,7 @@ class DatabaseProviderWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowInd
         self,
         *,
         workflow_type: str | None = None,
+        match_filters: Sequence[tuple[str, str | None]] | None = None,
         status: WorkflowExecutionStatus | None = None,
         task_queue: str | None = None,
         workflow_id_prefix: str | None = None,
@@ -84,6 +85,7 @@ class DatabaseProviderWorkflowIndexRepository(WorkflowIndexReadPort, WorkflowInd
             self._db,
             lambda s: SqlAlchemyWorkflowIndexRepository(s).list_executions(
                 workflow_type=workflow_type,
+                match_filters=match_filters,
                 status=status,
                 task_queue=task_queue,
                 workflow_id_prefix=workflow_id_prefix,

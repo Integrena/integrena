@@ -172,7 +172,20 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
           </TabsList>
 
           <TabsContent value="data" className="m-0 space-y-6 outline-none">
-            <RecordDataTab detail={detail} onNavigate={onNavigate} />
+            <RecordDataTab
+              detail={detail}
+              canReplay={canReplay}
+              onReplayGemEntry={(entry) =>
+                setReplaySeed({
+                  targetId: entry.id,
+                  targetType: ReplayTargetType.RECORD,
+                  targetStage: ReplayStage.EGRESS,
+                  correlationId: entry.groupId,
+                  originalTraceId: entry.lastTraceId,
+                })
+              }
+              onNavigate={onNavigate}
+            />
           </TabsContent>
 
           <TabsContent value="pipeline" className="m-0 space-y-6 outline-none">

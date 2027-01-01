@@ -9,7 +9,12 @@ from energy.domain.models.batch_manifest import BatchManifest, BatchStatus
 from energy.domain.models.calendar_event import (
     HappyHourBlackout,
 )
-from energy.domain.models.consumer import Consumer, ConsumerLifecycleStatus, ConsumerType
+from energy.domain.models.consumer import (
+    Consumer,
+    ConsumerLifecycleStatus,
+    ConsumerRecordLifecycleState,
+    ConsumerType,
+)
 from energy.domain.models.device_command import (
     TERMINAL_DEVICE_COMMAND_STATUSES,
     DeviceCommand,
@@ -222,6 +227,7 @@ __all__ = [
     "CommodityType",
     "Consumer",
     "ConsumerLifecycleStatus",
+    "ConsumerRecordLifecycleState",
     "ConsumerRepositoryPort",
     "ConsumerType",
     "DeliveryMode",

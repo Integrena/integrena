@@ -119,10 +119,11 @@ def test_workflow_catalog_r02_serves_from_postgres_when_temporal_offline() -> No
     assert outage["latest_run_id"] == "wf-outage-r02"
     assert outage["latest_run_status"] == "COMPLETED"
 
-    sync_item = next(i for i in items if i["connection_entity_id"] == ent.id)
-    assert sync_item["latest_run_id"] == f"{prefix}-20261228"
-    assert sync_item["latest_run_status"] == "RUNNING"
-    assert sync_item["active_schedule_count"] == 1
+    consumer_sync = next(i for i in items if i["workflow_type"] == "energy.ConsumerSyncWorkflow")
+    assert consumer_sync["latest_run_id"] == f"{prefix}-20261228"
+    assert consumer_sync["latest_run_status"] == "RUNNING"
+    assert consumer_sync["active_schedule_count"] == 1
+    assert not any(i.get("connection_entity_id") == ent.id for i in items)
 
 
 @pytest.mark.unit
@@ -200,8 +201,8 @@ def test_workflow_catalog_excludes_continuous_webhook_data_entities() -> None:
     ).unwrap()
     scheduled_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
-        source_entity_name="MeterAssets",
-        canonical_entity_type="meter_asset",
+        source_entity_name="Premises",
+        canonical_entity_type="premise",
         sync_mode=SyncMode.SCHEDULED,
         schedule_interval="15m",
         now_utc=now,

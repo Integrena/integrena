@@ -467,8 +467,11 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
     gem = InMemoryGlobalEntityMapStore()
     e1 = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-1",
+        group_id="SP-1",
+        canonical_row_id="SP-1",
+        connection_id="sap_isu",
         external_system="sap_isu",
+        external_entity="Installation",
         external_id="INST-1",
         now_utc=t1,
         last_synced_hash="c" * 64,
@@ -476,12 +479,15 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
     ).unwrap()
     e2 = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-2",
+        group_id="SP-2",
+        canonical_row_id="SP-2",
+        connection_id="sap_isu",
         external_system="sap_isu",
+        external_entity="Installation",
         external_id="INST-2",
         now_utc=t1,
     ).unwrap()
-    (await gem.upsert(e1)).unwrap()
+    saved_e1 = (await gem.upsert(e1)).unwrap()
     (await gem.upsert(e2)).unwrap()
 
     # Upsert without hash preserves existing last_synced_hash
@@ -491,9 +497,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
 
     # Whitespace-padded reassignment colliding with SP-2's INST-2 MUST fail with GEM_CONFLICT
     conflict_res = await gem.reassign_external_id(
-        entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-1",
-        external_system="sap_isu",
+        entry_id=saved_e1.id,
         new_external_id=" INST-2 ",
         updated_at_utc=t2,
     )
@@ -501,9 +505,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
 
     reassigned = (
         await gem.reassign_external_id(
-            entity_type=EnergyEntity.SERVICE_POINT,
-            canonical_id="SP-1",
-            external_system="sap_isu",
+            entry_id=saved_e1.id,
             new_external_id="INST-3",
             updated_at_utc=t2,
         )
@@ -512,9 +514,7 @@ async def test_in_memory_gem_store_enforces_immutability_trimmed_conflict_guard(
     assert reassigned.last_synced_hash is None
     assert (
         await gem.reassign_external_id(
-            entity_type=EnergyEntity.SERVICE_POINT,
-            canonical_id="SP-MISSING",
-            external_system="sap_isu",
+            entry_id="ig_gem_missing",
             new_external_id="INST-9",
             updated_at_utc=t2,
         )

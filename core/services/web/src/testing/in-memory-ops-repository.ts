@@ -101,6 +101,7 @@ export class InMemoryOpsCockpitRepository implements OpsCockpitRepositoryPort {
   public listDataEntityRecords(p: ListEntityRecordsParams) { return this.dataExplorer.listDataEntityRecords(p); }
   public getDataEntityRecordDetail(key: string, id: string) { return this.dataExplorer.getDataEntityRecordDetail(key, id); }
   public getOrphanQualityReport() { return this.dataExplorer.getOrphanQualityReport(); }
+  public getEntityGroupDetail(groupId: string, entityType?: string) { return this.dataExplorer.getEntityGroupDetail(groupId, entityType); }
 
   public listConnectorCatalog() { return this.connections.listConnectorCatalog(); }
   public listConnections() { return this.connections.listConnections(); }

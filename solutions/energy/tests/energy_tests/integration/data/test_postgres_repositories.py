@@ -240,55 +240,38 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
 
     gem = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_1",
+        group_id="ig_grp_sro_pg_1",
+        canonical_row_id="ig_sro_pg_1",
+        connection_id="conn_sap_pg",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-SO-PG-1",
+        natural_key="SO-PG-1",
+        is_origin=True,
         now_utc=now,
         last_synced_hash="e" * 64,
         last_synced_at_utc=now,
     ).unwrap()
-    assert (await gem_repo.upsert(gem)).is_ok
+    saved_gem = (await gem_repo.upsert(gem)).unwrap()
 
-    resolved = await gem_repo.resolve_canonical_id(
-        entity_type=EnergyEntity.SERVICE_ORDER,
-        external_system="sap_isu",
+    resolved = await gem_repo.resolve_by_external(
+        connection_id="conn_sap_pg",
+        external_entity="ServiceOrder",
         external_id="SAP-SO-PG-1",
     )
     assert resolved is not None
-    assert resolved.canonical_id == "ig_sro_pg_1"
+    assert resolved.canonical_row_id == "ig_sro_pg_1"
 
-    # Same canonical_id + external_id updates hash cleanly
-    synced = gem.with_sync_state(
+    # Same external key updates hash cleanly
+    synced = saved_gem.with_sync_state(
         synced_hash="d" * 64, synced_at_utc=now + timedelta(minutes=1)
     ).unwrap()
     assert (await gem_repo.upsert(synced)).unwrap().last_synced_hash == "d" * 64
 
-    # Silent external_id overwrite on upsert is REFUSED
-    silent_change = GlobalEntityMapEntry.create(
-        entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_1",
-        external_system="sap_isu",
-        external_id="SAP-SO-DIFFERENT",
-        now_utc=now + timedelta(minutes=2),
-    ).unwrap()
-    assert (await gem_repo.upsert(silent_change)).unwrap_err().code == "GEM_EXTERNAL_ID_IMMUTABLE"
-
-    # Another canonical entity claiming same external_id returns GEM_CONFLICT
-    conflict = GlobalEntityMapEntry.create(
-        entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_2",
-        external_system="sap_isu",
-        external_id="SAP-SO-PG-1",
-        now_utc=now + timedelta(minutes=2),
-    ).unwrap()
-    assert (await gem_repo.upsert(conflict)).unwrap_err().code == "GEM_CONFLICT"
-
     # Explicit audited reassignment succeeds and clears stale last_synced_hash (M2)
     reassigned = (
         await gem_repo.reassign_external_id(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_pg_1",
-            external_system="sap_isu",
+            entry_id=saved_gem.id,
             new_external_id="SAP-SO-PG-NEW",
             updated_at_utc=now + timedelta(minutes=3),
         )
@@ -299,52 +282,54 @@ async def test_gem_repository_enforces_immutability_reassignment_conflicts(
     # Stale timestamp update rejected (M4)
     stale_gem = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_1",
+        group_id="ig_grp_sro_pg_1",
+        canonical_row_id="ig_sro_pg_1",
+        connection_id="conn_sap_pg",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-SO-PG-NEW",
         now_utc=now,
     ).unwrap()
     assert (await gem_repo.upsert(stale_gem)).unwrap_err().code == "STALE_GEM_UPDATE"
 
-    # Reassignment on missing canonical returns GEM_NOT_FOUND
+    # Reassignment on missing entry returns GEM_NOT_FOUND
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_missing",
-            external_system="sap_isu",
+            entry_id="ig_gem_missing",
             new_external_id="SAP-X",
             updated_at_utc=now + timedelta(minutes=4),
         )
     ).unwrap_err().code == "GEM_NOT_FOUND"
 
-    # Second canonical entity creates conflict on reassignment
+    # Second entry colliding on reassignment raises GEM_CONFLICT
     other_gem = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_other",
+        group_id="ig_grp_sro_pg_other",
+        canonical_row_id="ig_sro_pg_other",
+        connection_id="conn_sap_pg",
         external_system="sap_isu",
+        external_entity="ServiceOrder",
         external_id="SAP-SO-OTHER",
         now_utc=now + timedelta(minutes=4),
     ).unwrap()
-    assert (await gem_repo.upsert(other_gem)).is_ok
+    saved_other = (await gem_repo.upsert(other_gem)).unwrap()
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=EnergyEntity.SERVICE_ORDER,
-            canonical_id="ig_sro_pg_other",
-            external_system="sap_isu",
+            entry_id=saved_other.id,
             new_external_id="SAP-SO-PG-NEW",
             updated_at_utc=now + timedelta(minutes=5),
         )
     ).unwrap_err().code == "GEM_CONFLICT"
 
-    resolved_ext = await gem_repo.resolve_external_id(
+    group_entries = await gem_repo.list_by_group_for_connection(
         entity_type=EnergyEntity.SERVICE_ORDER,
-        canonical_id="ig_sro_pg_1",
-        external_system="sap_isu",
+        group_id="ig_grp_sro_pg_1",
+        connection_id="conn_sap_pg",
     )
-    assert resolved_ext is not None
-    assert resolved_ext.external_id == "SAP-SO-PG-NEW"
-    listed_gems = await gem_repo.list_for_canonical(
-        entity_type=EnergyEntity.SERVICE_ORDER, canonical_id="ig_sro_pg_1"
+    assert len(group_entries) == 1
+    assert group_entries[0].external_id == "SAP-SO-PG-NEW"
+    listed_gems = await gem_repo.list_for_canonical_row(
+        entity_type=EnergyEntity.SERVICE_ORDER, canonical_row_id="ig_sro_pg_1"
     )
     assert len(listed_gems) == 1
 

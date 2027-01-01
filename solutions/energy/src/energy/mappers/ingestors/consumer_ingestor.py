@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal, InvalidOperation
 
 from energy.domain.models import (
     Consumer,
     ConsumerLifecycleStatus,
+    ConsumerRecordLifecycleState,
     ConsumerRepositoryPort,
     ConsumerType,
     EnergyEntity,
@@ -20,7 +22,39 @@ from energy.mappers.ingestors.base import (
     parse_strenum_result,
     str_or_none,
 )
-from seedwork import DomainError, JsonDict, Result, ValidationError
+from seedwork import DomainError, JsonDict, JsonValue, Result, ValidationError
+
+
+def _parse_optional_decimal(
+    raw: JsonValue, *, field_name: str
+) -> Result[Decimal | None, DomainError]:
+    if raw is None or raw == "":
+        return Result.ok(None)
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        return Result.fail(
+            ValidationError(
+                code="INVALID_DECIMAL_FIELD",
+                message=f"{field_name} must be a valid decimal number.",
+                remediation_hint=f"Provide a numeric {field_name} value.",
+            )
+        )
+    try:
+        return Result.ok(Decimal(str(raw)))
+    except InvalidOperation:
+        return Result.fail(
+            ValidationError(
+                code="INVALID_DECIMAL_FIELD",
+                message=f"{field_name} must be a valid decimal number.",
+                remediation_hint=f"Provide a numeric {field_name} value.",
+            )
+        )
+
+
+def _extract_vendor_attributes(record: JsonDict) -> dict[str, JsonValue] | None:
+    raw = record.get("vendor_attributes")
+    if isinstance(raw, dict):
+        return dict(raw)
+    return None
 
 
 class ConsumerRecordIngestor(EntityRecordIngestorPort):
@@ -76,6 +110,25 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
         )
         if status_res.is_err:
             return Result.fail(status_res.unwrap_err())
+        load_res = _parse_optional_decimal(
+            record.get("sanctioned_load_kw"),
+            field_name="sanctioned_load_kw",
+        )
+        if load_res.is_err:
+            return Result.fail(load_res.unwrap_err())
+        record_state_res = parse_strenum_result(
+            record.get("record_lifecycle_state"),
+            ConsumerRecordLifecycleState,
+            ConsumerRecordLifecycleState.ACTIVE,
+            field_name="record_lifecycle_state",
+        )
+        if record_state_res.is_err:
+            return Result.fail(record_state_res.unwrap_err())
+        raw_is_primary = record.get("is_primary")
+        is_primary = raw_is_primary if isinstance(raw_is_primary, bool) else True
+        external_entity_id = first_non_empty_str(
+            record, "external_entity_id", "external_id", "bp_number"
+        )
         consumer_res = Consumer.create(
             account_number=account_number,
             full_name=full_name,
@@ -83,8 +136,15 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
             email=str_or_none(record.get("email")),
             phone=str_or_none(record.get("phone")),
             billing_cycle=str_or_none(record.get("billing_cycle")),
+            tariff_category=str_or_none(record.get("tariff_category")),
+            sanctioned_load_kw=load_res.unwrap(),
             lifecycle_status=status_res.unwrap(),
             effective_from_utc=effective_res.unwrap(),
+            group_id=str_or_none(record.get("group_id")),
+            external_entity_id=external_entity_id,
+            is_primary=is_primary,
+            record_lifecycle_state=record_state_res.unwrap(),
+            vendor_attributes=_extract_vendor_attributes(record),
             source_connection_id=source_connection_id,
             source_event_id=source_event_id,
             updated_at_utc=now_utc,

@@ -154,6 +154,8 @@ export const opsQueryKeys = {
   ) => ['integrena-ops', orgUnitId, subject, 'data', 'detail', entityKey, recordId] as const,
   orphanQuality: (orgUnitId: string, subject: string) =>
     ['integrena-ops', orgUnitId, subject, 'data', 'quality', 'orphans'] as const,
+  entityGroupDetail: (orgUnitId: string, subject: string, groupId: string, entityType: string) =>
+    ['integrena-ops', orgUnitId, subject, 'entity-map', 'group', groupId, entityType] as const,
   workflowsPrefix: (orgUnitId: string, subject: string) =>
     ['integrena-ops', orgUnitId, subject, 'workflows'] as const,
   workflowCatalog: (orgUnitId: string, subject: string) =>

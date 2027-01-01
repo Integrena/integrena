@@ -9,14 +9,7 @@ export interface EntityDetailSearch {
 }
 
 function parseEntityTab(raw: unknown): EntityDetailTab | undefined {
-  if (
-    raw === 'data' ||
-    raw === 'schema' ||
-    raw === 'runs' ||
-    raw === 'events' ||
-    raw === 'quarantine' ||
-    raw === 'settings'
-  ) {
+  if (raw === 'data' || raw === 'schema' || raw === 'settings') {
     return raw;
   }
   return undefined;

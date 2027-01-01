@@ -680,7 +680,7 @@ export interface WorkflowCatalogItem {
   readonly workflowType: string;
   readonly displayName: string;
   readonly tags: readonly string[];
-  readonly triggerKind: WorkflowTriggerKindValue;
+  readonly triggerKinds: readonly WorkflowTriggerKindValue[];
   readonly taskQueue: string;
   readonly description: string;
   readonly entityKeys: readonly string[];

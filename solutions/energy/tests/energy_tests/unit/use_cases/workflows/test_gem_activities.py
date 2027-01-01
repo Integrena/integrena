@@ -9,11 +9,7 @@ from temporalio.exceptions import ApplicationError
 
 from energy.domain.models import EnergyEntity
 from energy.use_cases.master_data_sync.gem_activities import GemCrosswalkActivities
-from entity_map import (
-    EntityMapIdPrefix,
-    GlobalEntityMapEntry,
-)
-from seedwork import generate_id
+from entity_map import GlobalEntityMapEntry
 from temporal.parent_wait import ParentLinkCheckRequestDto
 
 from ._fakes import InMemoryGemRepo
@@ -22,15 +18,16 @@ from ._fakes import InMemoryGemRepo
 @pytest.mark.unit
 async def test_gem_activity_resolves_linked_parent_external_id() -> None:
     t0 = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
-    entry = GlobalEntityMapEntry(
-        id=generate_id(EntityMapIdPrefix.GLOBAL_ENTITY_MAP),
+    entry = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-1",
+        group_id="SP-1",
+        canonical_row_id="SP-1",
+        connection_id="sap_isu",
         external_system="sap_isu",
+        external_entity="Installation",
         external_id="SAP-SP-999",
-        created_at_utc=t0,
-        updated_at_utc=t0,
-    )
+        now_utc=t0,
+    ).unwrap()
     acts = GemCrosswalkActivities(gem_repo=InMemoryGemRepo([entry]))
 
     linked = await acts.check_parent_gem_link(

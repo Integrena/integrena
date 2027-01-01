@@ -16,10 +16,12 @@ from sqlalchemy import (
     String,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 import connections.models  # noqa: F401  # Registers connections on Base.metadata for Energy FKs
 from database.base import Base, utc_now
+from seedwork import JsonDict
 
 
 class MeterAssetRecord(Base):
@@ -47,8 +49,18 @@ class MeterAssetRecord(Base):
             "uq_meter_assets_current_serial",
             "meter_serial",
             unique=True,
-            postgresql_where=text("is_current = true"),
+            postgresql_where=text("is_current = true AND is_primary = true"),
         ),
+        Index(
+            "uq_meter_assets_connection_external",
+            "source_connection_id",
+            "external_entity_id",
+            unique=True,
+            postgresql_where=text(
+                "is_current = true AND source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL"
+            ),
+        ),
+        Index("ix_meter_assets_group_connection", "group_id", "source_connection_id"),
         Index(
             "ix_meter_assets_scd2_window",
             "meter_serial",
@@ -64,6 +76,11 @@ class MeterAssetRecord(Base):
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
     meter_serial: Mapped[str] = mapped_column(String(128), nullable=False)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_entity_id: Mapped[str | None] = mapped_column(String(256))
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
     service_point_code: Mapped[str | None] = mapped_column(String(128), index=True)
     manufacturer: Mapped[str | None] = mapped_column(String(128))
     model_code: Mapped[str | None] = mapped_column(String(128))
@@ -101,7 +118,7 @@ class MeterAssetRecord(Base):
 
 
 class ConsumerRecord(Base):
-    """IEC 61968 CIM authoritative utility Consumer (Customer / Billing Account)."""
+    """IEC 61968 CIM standardized per-app utility Consumer record (1 row per app per consumer)."""
 
     __tablename__ = "consumers"
     __table_args__ = (
@@ -112,14 +129,40 @@ class ConsumerRecord(Base):
             name="ck_consumers_type",
         ),
         CheckConstraint(
-            "lifecycle_status IN ('PENDING', 'ACTIVE', 'MOVE_OUT', 'SUSPENDED', 'CLOSED')",
+            "lifecycle_status IN ('PENDING', 'ACTIVE', 'TEMP_DISCONNECTED', "
+            "'PERMANENT_DISCONNECTED', 'SUSPENDED', 'CLOSED')",
             name="ck_consumers_lifecycle",
         ),
+        CheckConstraint(
+            "record_lifecycle_state IN ('ACTIVE', 'DELETED', 'ARCHIVED')",
+            name="ck_consumers_record_lifecycle_state",
+        ),
+        Index(
+            "uq_consumers_connection_external",
+            "source_connection_id",
+            "external_entity_id",
+            unique=True,
+            postgresql_where=text(
+                "source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_consumers_primary_account",
+            "account_number",
+            unique=True,
+            postgresql_where=text("is_primary = true AND record_lifecycle_state = 'ACTIVE'"),
+        ),
+        Index("ix_consumers_group_connection", "group_id", "source_connection_id"),
         Index("ix_consumers_updated_at", text("updated_at_utc DESC"), "account_number"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    account_number: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_entity_id: Mapped[str | None] = mapped_column(String(256))
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    account_number: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     full_name: Mapped[str] = mapped_column(String(256), nullable=False)
     consumer_type: Mapped[str] = mapped_column(
         String(32), nullable=False, default="RESIDENTIAL", server_default="RESIDENTIAL"
@@ -127,14 +170,22 @@ class ConsumerRecord(Base):
     email: Mapped[str | None] = mapped_column(String(256))
     phone: Mapped[str | None] = mapped_column(String(64))
     billing_cycle: Mapped[str | None] = mapped_column(String(32))
+    tariff_category: Mapped[str | None] = mapped_column(String(64))
+    sanctioned_load_kw: Mapped[Decimal | None] = mapped_column(Numeric(12, 3))
     lifecycle_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
+    )
+    record_lifecycle_state: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
     )
     is_life_support: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
     )
     is_critical_infrastructure: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=text("false")
+    )
+    vendor_attributes_json: Mapped[JsonDict] = mapped_column(
+        JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb")
     )
     effective_from_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     source_connection_id: Mapped[str | None] = mapped_column(

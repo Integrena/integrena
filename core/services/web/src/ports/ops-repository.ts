@@ -20,6 +20,7 @@ import type {
   DataEntityRecordsPage,
   DeliveryReplayResult,
   DiscoverEntitiesResult,
+  EntityGroupDetail,
   EntityInboundEventsPage,
   ExtractionJob,
   ExtractionJobDetail,
@@ -202,6 +203,11 @@ export interface OpsCockpitRepositoryPort {
     signal?: AbortSignal,
   ): Promise<Result<DataEntityRecordDetail, ApiProblem>>;
   getOrphanQualityReport(signal?: AbortSignal): Promise<Result<OrphanQualityReport, ApiProblem>>;
+  getEntityGroupDetail(
+    groupId: string,
+    entityType?: string,
+    signal?: AbortSignal,
+  ): Promise<Result<EntityGroupDetail, ApiProblem>>;
   listConnectorCatalog(
     signal?: AbortSignal,
   ): Promise<Result<readonly ConnectorCatalogItem[], ApiProblem>>;

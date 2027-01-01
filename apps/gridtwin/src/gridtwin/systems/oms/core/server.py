@@ -28,6 +28,7 @@ from gridtwin.systems.common.discovery_routes import (
     BoundedRingBuffer,
     attach_component_health_route,
 )
+from gridtwin.systems.common.entity_crud_routes import mount_entity_crud_routes
 from gridtwin.systems.common.http_parsing import (
     IDEMPOTENCY_KEY_HEADER,
     IdempotencyTracker,
@@ -240,6 +241,13 @@ def create_oms_core_simulator_app(
                 "chaos": state.chaos.snapshot_counts(),
             },
         )
+
+    app.state.consumer_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oms",
+        base_path="/api/v1/customers",
+        id_prefix="OMS-CUST",
+    )
 
     return app, state
 

@@ -2,242 +2,216 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import datetime
 
-from sqlalchemy import Select, select
-from sqlalchemy.dialects.postgresql import Insert as PgInsert
+from sqlalchemy import Select, or_, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database import SessionProviderPort, run_db_read, run_db_write_result
 from database.exceptions import DatabaseError, DuplicateEntityError
 from database.interceptors import intercept_db_errors
-from entity_map.domain import GlobalEntityMapEntry
+from entity_map._batch_adapters import merge_gem_groups, tombstone_gem_group, upsert_gem_batch
+from entity_map._mappers import (
+    apply_gem_reassignment,
+    apply_gem_sync_update,
+    gem_conflict_error,
+    gem_entry_to_domain,
+    gem_entry_to_values,
+    gem_not_found_error,
+    validate_gem_upsert,
+)
+from entity_map.domain import GemSyncStatus, GlobalEntityMapEntry
 from entity_map.models import GlobalEntityMapRecord
 from entity_map.ports import GlobalEntityMapRepositoryPort
-from seedwork import (
-    ConflictError,
-    DomainError,
-    NotFoundError,
-    Result,
-    TransientError,
-    ValidationError,
-)
+from seedwork import DomainError, Result, TransientError, ValidationError
 
 
-def gem_entry_to_domain(record: GlobalEntityMapRecord) -> GlobalEntityMapEntry:
-    return GlobalEntityMapEntry(
-        id=record.id,
-        entity_type=record.entity_type,
-        canonical_id=record.canonical_id,
-        external_system=record.external_system,
-        external_id=record.external_id,
-        last_synced_hash=record.last_synced_hash,
-        last_synced_at_utc=record.last_synced_at_utc,
-        created_at_utc=record.created_at_utc,
-        updated_at_utc=record.updated_at_utc,
-    )
-
-
-def gem_entry_to_record(entry: GlobalEntityMapEntry) -> GlobalEntityMapRecord:
-    return GlobalEntityMapRecord(
-        id=entry.id,
-        entity_type=str(entry.entity_type),
-        canonical_id=entry.canonical_id,
-        external_system=entry.external_system,
-        external_id=entry.external_id,
-        last_synced_hash=entry.last_synced_hash,
-        last_synced_at_utc=entry.last_synced_at_utc,
-        created_at_utc=entry.created_at_utc,
-        updated_at_utc=entry.updated_at_utc,
-    )
-
-
-def build_gem_by_external_stmt(
-    *, entity_type: str, external_system: str, external_id: str
-) -> Select[GlobalEntityMapRecord]:
-    return select(GlobalEntityMapRecord).where(
-        GlobalEntityMapRecord.entity_type == str(entity_type).strip().upper(),
-        GlobalEntityMapRecord.external_system == external_system.strip().lower(),
-        GlobalEntityMapRecord.external_id == external_id.strip(),
-    )
-
-
-def build_gem_by_canonical_stmt(
-    *, entity_type: str, canonical_id: str, external_system: str
-) -> Select[GlobalEntityMapRecord]:
-    return select(GlobalEntityMapRecord).where(
-        GlobalEntityMapRecord.entity_type == str(entity_type).strip().upper(),
-        GlobalEntityMapRecord.canonical_id == canonical_id.strip(),
-        GlobalEntityMapRecord.external_system == external_system.strip().lower(),
-    )
-
-
-def build_gem_list_stmt(*, entity_type: str, canonical_id: str) -> Select[GlobalEntityMapRecord]:
-    return (
-        select(GlobalEntityMapRecord)
-        .where(
-            GlobalEntityMapRecord.entity_type == str(entity_type).strip().upper(),
-            GlobalEntityMapRecord.canonical_id == canonical_id.strip(),
-        )
-        .order_by(GlobalEntityMapRecord.external_system.asc())
-    )
-
-
-def build_gem_insert_stmt(entry: GlobalEntityMapEntry) -> PgInsert:
-    return (
-        pg_insert(GlobalEntityMapRecord)
-        .values(
-            id=entry.id,
-            entity_type=str(entry.entity_type),
-            canonical_id=entry.canonical_id,
-            external_system=entry.external_system,
-            external_id=entry.external_id,
-            last_synced_hash=entry.last_synced_hash,
-            last_synced_at_utc=entry.last_synced_at_utc,
-            created_at_utc=entry.created_at_utc,
-            updated_at_utc=entry.updated_at_utc,
-        )
-        .on_conflict_do_nothing(constraint="uq_gem_canonical_lookup")
-    )
-
-
-def build_lock_gem_stmt(
-    *, entity_type: str, canonical_id: str, external_system: str
+def _lock_by_external_stmt(
+    *, connection_id: str, external_entity: str, external_id: str
 ) -> Select[GlobalEntityMapRecord]:
     return (
         select(GlobalEntityMapRecord)
         .where(
-            GlobalEntityMapRecord.entity_type == str(entity_type).strip().upper(),
-            GlobalEntityMapRecord.canonical_id == canonical_id.strip(),
-            GlobalEntityMapRecord.external_system == external_system.strip().lower(),
+            GlobalEntityMapRecord.connection_id == connection_id.strip(),
+            GlobalEntityMapRecord.external_entity == external_entity.strip(),
+            GlobalEntityMapRecord.external_id == external_id.strip(),
         )
         .with_for_update()
         .execution_options(populate_existing=True)
     )
 
 
-def validate_gem_upsert(
-    existing: GlobalEntityMapRecord, entry: GlobalEntityMapEntry
-) -> DomainError | None:
-    if existing.external_id != entry.external_id:
-        return ConflictError(
-            code="GEM_EXTERNAL_ID_IMMUTABLE",
-            message=(
-                f"GEM mapping for ({entry.entity_type}, {entry.canonical_id}, "
-                f"{entry.external_system}) is already bound to external_id "
-                f"'{existing.external_id}' and cannot be silently overwritten with "
-                f"'{entry.external_id}'."
-            ),
-            remediation_hint="Use reassign_external_id() for an audited cross-system ID reassignment.",
-        )
-    if entry.updated_at_utc < existing.updated_at_utc:
-        return ConflictError(
-            code="STALE_GEM_UPDATE",
-            message=(
-                f"Incoming GEM entry updated_at_utc ({entry.updated_at_utc.isoformat()}) "
-                f"precedes persisted state ({existing.updated_at_utc.isoformat()})."
-            ),
-            remediation_hint="Discard stale out-of-order GEM sync updates.",
-        )
-    return None
-
-
-def apply_gem_sync_update(existing: GlobalEntityMapRecord, entry: GlobalEntityMapEntry) -> None:
-    if entry.last_synced_hash is not None:
-        existing.last_synced_hash = entry.last_synced_hash
-        existing.last_synced_at_utc = entry.last_synced_at_utc
-    existing.updated_at_utc = entry.updated_at_utc
-
-
-def apply_gem_reassignment(
-    existing: GlobalEntityMapRecord, reassigned: GlobalEntityMapEntry
-) -> None:
-    existing.external_id = reassigned.external_id
-    existing.last_synced_hash = reassigned.last_synced_hash
-    existing.last_synced_at_utc = reassigned.last_synced_at_utc
-    existing.updated_at_utc = reassigned.updated_at_utc
-
-
-def gem_conflict_error(
-    *,
-    entity_type: str,
-    external_system: str,
-    external_id: str,
-    constraint_name: str | None = None,
-) -> DomainError:
-    return ConflictError(
-        code="GEM_CONFLICT",
-        message=(
-            f"GEM external_id '{external_id}' for '{external_system}' "
-            f"({entity_type}) violates '{constraint_name or 'unique'}' "
-            "and is already mapped to another canonical entity."
-        ),
-        remediation_hint="Inspect global_entity_map for conflicting cross-system ID assignments.",
-    )
-
-
-def gem_not_found_error(
-    *, entity_type: str, canonical_id: str, external_system: str
-) -> DomainError:
-    return NotFoundError(
-        code="GEM_NOT_FOUND",
-        message=f"No GEM mapping found for ({entity_type}, {canonical_id}, {external_system}).",
-        remediation_hint="Create the initial GEM mapping via upsert() before reassigning.",
-    )
-
-
 class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
-    """PostgreSQL repository for the Global Entity Map (GEM) crosswalk table."""
+    """PostgreSQL repository for the GOLD-Standard Global Entity Map (GEM) crosswalk table."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
 
-    async def resolve_canonical_id(
-        self,
-        *,
-        entity_type: str,
-        external_system: str,
-        external_id: str,
+    async def resolve_by_external(
+        self, *, connection_id: str, external_entity: str, external_id: str
     ) -> GlobalEntityMapEntry | None:
-        stmt = build_gem_by_external_stmt(
-            entity_type=entity_type,
-            external_system=external_system,
-            external_id=external_id,
+        stmt = select(GlobalEntityMapRecord).where(
+            GlobalEntityMapRecord.connection_id == connection_id.strip(),
+            GlobalEntityMapRecord.external_entity == external_entity.strip(),
+            GlobalEntityMapRecord.external_id == external_id.strip(),
         )
         record = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if record is None else gem_entry_to_domain(record)
 
-    async def resolve_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
+    async def resolve_by_system_external(
+        self, *, entity_type: str, external_system: str, external_id: str
     ) -> GlobalEntityMapEntry | None:
-        stmt = build_gem_by_canonical_stmt(
-            entity_type=entity_type,
-            canonical_id=canonical_id,
-            external_system=external_system,
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(
+                GlobalEntityMapRecord.entity_type == entity_type.strip().upper(),
+                GlobalEntityMapRecord.external_system == external_system.strip().lower(),
+                GlobalEntityMapRecord.external_id == external_id.strip(),
+            )
+            .order_by(GlobalEntityMapRecord.updated_at_utc.desc())
+            .limit(1)
         )
         record = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if record is None else gem_entry_to_domain(record)
 
-    async def list_for_canonical(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
+    async def find_by_natural_key(
+        self, *, entity_type: str, natural_key: str
     ) -> Sequence[GlobalEntityMapEntry]:
-        stmt = build_gem_list_stmt(entity_type=entity_type, canonical_id=canonical_id)
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(
+                GlobalEntityMapRecord.entity_type == entity_type.strip().upper(),
+                GlobalEntityMapRecord.natural_key == natural_key.strip(),
+            )
+            .order_by(
+                GlobalEntityMapRecord.is_origin.desc(),
+                GlobalEntityMapRecord.created_at_utc.asc(),
+            )
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [gem_entry_to_domain(row) for row in rows]
+
+    async def list_by_group(
+        self, *, entity_type: str, group_id: str
+    ) -> Sequence[GlobalEntityMapEntry]:
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(
+                GlobalEntityMapRecord.entity_type == entity_type.strip().upper(),
+                GlobalEntityMapRecord.group_id == group_id.strip(),
+            )
+            .order_by(
+                GlobalEntityMapRecord.is_origin.desc(),
+                GlobalEntityMapRecord.external_system.asc(),
+                GlobalEntityMapRecord.external_id.asc(),
+            )
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [gem_entry_to_domain(row) for row in rows]
+
+    async def list_by_group_for_connection(
+        self, *, entity_type: str, group_id: str, connection_id: str
+    ) -> Sequence[GlobalEntityMapEntry]:
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(
+                GlobalEntityMapRecord.entity_type == entity_type.strip().upper(),
+                GlobalEntityMapRecord.group_id == group_id.strip(),
+                GlobalEntityMapRecord.connection_id == connection_id.strip(),
+            )
+            .order_by(GlobalEntityMapRecord.created_at_utc.asc())
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [gem_entry_to_domain(row) for row in rows]
+
+    async def list_by_groups_for_connection(
+        self, *, entity_type: str, group_ids: Sequence[str], connection_id: str
+    ) -> Mapping[str, Sequence[GlobalEntityMapEntry]]:
+        cleaned = list(dict.fromkeys(g.strip() for g in group_ids if g.strip()))
+        if not cleaned:
+            return {}
+        et = entity_type.strip().upper()
+        cid = connection_id.strip()
+        grouped: dict[str, list[GlobalEntityMapEntry]] = {}
+        for offset in range(0, len(cleaned), 500):
+            chunk = cleaned[offset : offset + 500]
+            stmt = (
+                select(GlobalEntityMapRecord)
+                .where(
+                    GlobalEntityMapRecord.entity_type == et,
+                    GlobalEntityMapRecord.group_id.in_(chunk),
+                    GlobalEntityMapRecord.connection_id == cid,
+                )
+                .order_by(GlobalEntityMapRecord.created_at_utc.asc())
+            )
+            for row in (await self._session.execute(stmt)).scalars().all():
+                grouped.setdefault(row.group_id, []).append(gem_entry_to_domain(row))
+        return grouped
+
+    async def list_for_canonical_row(
+        self, *, entity_type: str, canonical_row_id: str
+    ) -> Sequence[GlobalEntityMapEntry]:
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(
+                GlobalEntityMapRecord.entity_type == entity_type.strip().upper(),
+                GlobalEntityMapRecord.canonical_row_id == canonical_row_id.strip(),
+            )
+            .order_by(GlobalEntityMapRecord.created_at_utc.asc())
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [gem_entry_to_domain(row) for row in rows]
+
+    async def list_by_sync_status(
+        self,
+        *,
+        sync_statuses: Sequence[GemSyncStatus],
+        entity_type: str | None = None,
+        limit: int = 100,
+    ) -> Sequence[GlobalEntityMapEntry]:
+        if not sync_statuses:
+            return ()
+        clamped = max(1, min(limit, 500))
+        stmt = select(GlobalEntityMapRecord).where(
+            GlobalEntityMapRecord.sync_status.in_([s.value for s in sync_statuses])
+        )
+        if entity_type is not None and entity_type.strip():
+            stmt = stmt.where(GlobalEntityMapRecord.entity_type == entity_type.strip().upper())
+        stmt = stmt.order_by(GlobalEntityMapRecord.updated_at_utc.desc()).limit(clamped)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [gem_entry_to_domain(row) for row in rows]
+
+    async def search(
+        self, *, query: str, entity_type: str | None = None, limit: int = 50
+    ) -> Sequence[GlobalEntityMapEntry]:
+        cleaned = query.strip()
+        if not cleaned:
+            return ()
+        clamped = max(1, min(limit, 200))
+        stmt = select(GlobalEntityMapRecord).where(
+            or_(
+                GlobalEntityMapRecord.external_id == cleaned,
+                GlobalEntityMapRecord.natural_key == cleaned,
+                GlobalEntityMapRecord.group_id == cleaned,
+                GlobalEntityMapRecord.canonical_row_id == cleaned,
+            )
+        )
+        if entity_type is not None and entity_type.strip():
+            stmt = stmt.where(GlobalEntityMapRecord.entity_type == entity_type.strip().upper())
+        stmt = stmt.order_by(GlobalEntityMapRecord.updated_at_utc.desc()).limit(clamped)
         rows = (await self._session.execute(stmt)).scalars().all()
         return [gem_entry_to_domain(row) for row in rows]
 
     async def upsert(
         self, entry: GlobalEntityMapEntry
     ) -> Result[GlobalEntityMapEntry, DomainError]:
-        insert_stmt = build_gem_insert_stmt(entry).returning(GlobalEntityMapRecord)
+        insert_stmt = (
+            pg_insert(GlobalEntityMapRecord)
+            .values(**gem_entry_to_values(entry))
+            .on_conflict_do_nothing(constraint="uq_gem_external_lookup")
+            .returning(GlobalEntityMapRecord)
+        )
         try:
             async with self._session.begin_nested(), intercept_db_errors():
                 inserted = (await self._session.scalars(insert_stmt)).one_or_none()
@@ -245,7 +219,7 @@ class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
             return Result.fail(
                 gem_conflict_error(
                     entity_type=entry.entity_type,
-                    external_system=entry.external_system,
+                    connection_id=entry.connection_id,
                     external_id=entry.external_id,
                     constraint_name=exc.constraint_name,
                 )
@@ -253,17 +227,20 @@ class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
         if inserted is not None:
             return Result.ok(gem_entry_to_domain(inserted))
 
-        stmt = build_lock_gem_stmt(
-            entity_type=entry.entity_type,
-            canonical_id=entry.canonical_id,
-            external_system=entry.external_system,
-        )
-        existing = (await self._session.execute(stmt)).scalar_one_or_none()
+        existing = (
+            await self._session.execute(
+                _lock_by_external_stmt(
+                    connection_id=entry.connection_id,
+                    external_entity=entry.external_entity,
+                    external_id=entry.external_id,
+                )
+            )
+        ).scalar_one_or_none()
         if existing is None:
             return Result.fail(
                 TransientError(
                     code="GEM_UPSERT_RACE",
-                    message=f"Conflicting GEM '{entry.canonical_id}' vanished during lock acquisition.",
+                    message=f"Conflicting GEM '{entry.external_id}' vanished during lock acquisition.",
                     remediation_hint="Retry GEM operation.",
                 )
             )
@@ -280,38 +257,65 @@ class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
             return Result.fail(
                 ValidationError(
                     code="GEM_PERSISTENCE_FAILED",
-                    message=f"Failed to update GEM entry '{entry.canonical_id}': {exc}",
+                    message=f"Failed to update GEM entry '{entry.external_id}': {exc}",
                     remediation_hint="Verify GEM fields satisfy schema constraints.",
                 )
             )
         return Result.ok(gem_entry_to_domain(existing))
 
-    async def reassign_external_id(
+    async def upsert_batch(
+        self, entries: Sequence[GlobalEntityMapEntry]
+    ) -> Result[int, DomainError]:
+        return await upsert_gem_batch(self._session, entries)
+
+    async def tombstone_group(
         self,
         *,
         entity_type: str,
-        canonical_id: str,
-        external_system: str,
-        new_external_id: str,
-        updated_at_utc: datetime,
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        stmt = build_lock_gem_stmt(
+        group_id: str,
+        deleted_at_utc: datetime,
+        trace_id: str | None = None,
+    ) -> Result[int, DomainError]:
+        return await tombstone_gem_group(
+            self._session,
             entity_type=entity_type,
-            canonical_id=canonical_id,
-            external_system=external_system,
+            group_id=group_id,
+            deleted_at_utc=deleted_at_utc,
+            trace_id=trace_id,
+        )
+
+    async def merge_groups(
+        self,
+        *,
+        entity_type: str,
+        source_group_id: str,
+        target_group_id: str,
+        merged_at_utc: datetime,
+        trace_id: str | None = None,
+    ) -> Result[int, DomainError]:
+        return await merge_gem_groups(
+            self._session,
+            entity_type=entity_type,
+            source_group_id=source_group_id,
+            target_group_id=target_group_id,
+            merged_at_utc=merged_at_utc,
+            trace_id=trace_id,
+        )
+
+    async def reassign_external_id(
+        self, *, entry_id: str, new_external_id: str, updated_at_utc: datetime
+    ) -> Result[GlobalEntityMapEntry, DomainError]:
+        stmt = (
+            select(GlobalEntityMapRecord)
+            .where(GlobalEntityMapRecord.id == entry_id.strip())
+            .with_for_update()
+            .execution_options(populate_existing=True)
         )
         existing = (await self._session.execute(stmt)).scalar_one_or_none()
         if existing is None:
-            return Result.fail(
-                gem_not_found_error(
-                    entity_type=entity_type,
-                    canonical_id=canonical_id,
-                    external_system=external_system,
-                )
-            )
+            return Result.fail(gem_not_found_error(entry_id=entry_id))
         reassigned_res = gem_entry_to_domain(existing).with_reassigned_external_id(
-            new_external_id=new_external_id,
-            updated_at_utc=updated_at_utc,
+            new_external_id=new_external_id, updated_at_utc=updated_at_utc
         )
         if reassigned_res.is_err:
             return reassigned_res
@@ -324,7 +328,7 @@ class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
             return Result.fail(
                 gem_conflict_error(
                     entity_type=reassigned.entity_type,
-                    external_system=reassigned.external_system,
+                    connection_id=reassigned.connection_id,
                     external_id=reassigned.external_id,
                     constraint_name=exc.constraint_name,
                 )
@@ -332,81 +336,4 @@ class SqlAlchemyGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
         return Result.ok(gem_entry_to_domain(existing))
 
 
-class DatabaseProviderGlobalEntityMapRepository(GlobalEntityMapRepositoryPort):
-    """Session-per-operation GlobalEntityMapRepositoryPort backed by SessionProviderPort."""
-
-    def __init__(self, db_provider: SessionProviderPort) -> None:
-        self._db = db_provider
-
-    async def resolve_canonical_id(
-        self,
-        *,
-        entity_type: str,
-        external_system: str,
-        external_id: str,
-    ) -> GlobalEntityMapEntry | None:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyGlobalEntityMapRepository(s).resolve_canonical_id(
-                entity_type=entity_type,
-                external_system=external_system,
-                external_id=external_id,
-            ),
-        )
-
-    async def resolve_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-    ) -> GlobalEntityMapEntry | None:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyGlobalEntityMapRepository(s).resolve_external_id(
-                entity_type=entity_type,
-                canonical_id=canonical_id,
-                external_system=external_system,
-            ),
-        )
-
-    async def list_for_canonical(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-    ) -> Sequence[GlobalEntityMapEntry]:
-        return await run_db_read(
-            self._db,
-            lambda s: SqlAlchemyGlobalEntityMapRepository(s).list_for_canonical(
-                entity_type=entity_type,
-                canonical_id=canonical_id,
-            ),
-        )
-
-    async def upsert(
-        self, entry: GlobalEntityMapEntry
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        return await run_db_write_result(
-            self._db, lambda s: SqlAlchemyGlobalEntityMapRepository(s).upsert(entry)
-        )
-
-    async def reassign_external_id(
-        self,
-        *,
-        entity_type: str,
-        canonical_id: str,
-        external_system: str,
-        new_external_id: str,
-        updated_at_utc: datetime,
-    ) -> Result[GlobalEntityMapEntry, DomainError]:
-        return await run_db_write_result(
-            self._db,
-            lambda s: SqlAlchemyGlobalEntityMapRepository(s).reassign_external_id(
-                entity_type=entity_type,
-                canonical_id=canonical_id,
-                external_system=external_system,
-                new_external_id=new_external_id,
-                updated_at_utc=updated_at_utc,
-            ),
-        )
+__all__ = ["SqlAlchemyGlobalEntityMapRepository"]

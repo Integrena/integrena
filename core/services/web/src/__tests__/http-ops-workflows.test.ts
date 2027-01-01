@@ -85,7 +85,7 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
               workflow_type: 'energy.OutageEscalationSweepWorkflow',
               display_name: 'Overdue Outage Escalation',
               tags: ['outage'],
-              trigger_kind: 'SCHEDULED',
+              trigger_kinds: ['SCHEDULED'],
               task_queue: 'critical',
               description: 'Escalates overdue open outages.',
             },

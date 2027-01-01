@@ -31,11 +31,19 @@ class GemCrosswalkActivities:
                 code="INVALID_ENTITY_TYPE",
                 message=f"Unsupported parent_entity_type '{req.parent_entity_type}'.",
             )
-        entry = await self._gem_repo.resolve_external_id(
+        entries = await self._gem_repo.list_by_group_for_connection(
             entity_type=parent_type,
-            canonical_id=req.parent_canonical_id,
-            external_system=req.target_system,
+            group_id=req.parent_canonical_id,
+            connection_id=req.target_system,
         )
+        entry = entries[0] if entries else None
+        if entry is None:
+            group_entries = await self._gem_repo.list_by_group(
+                entity_type=parent_type,
+                group_id=req.parent_canonical_id,
+            )
+            target_lower = req.target_system.strip().lower()
+            entry = next((e for e in group_entries if e.external_system == target_lower), None)
         if entry is None:
             return ParentLinkCheckResultDto(is_linked=False, external_parent_id=None)
         return ParentLinkCheckResultDto(is_linked=True, external_parent_id=entry.external_id)

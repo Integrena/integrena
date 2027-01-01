@@ -398,9 +398,45 @@ class DatabaseProviderConsumerRepository(ConsumerRepositoryPort):
             lambda s: SqlAlchemyConsumerRepository(s).get_by_account_numbers(account_numbers),
         )
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> Consumer | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyConsumerRepository(s).get_by_connection_external(
+                connection_id=connection_id, external_entity_id=external_entity_id
+            ),
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[Consumer]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyConsumerRepository(s).list_by_group(group_id),
+        )
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[Consumer]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyConsumerRepository(s).list_primary_page(
+                after_id=after_id, limit=limit
+            ),
+        )
+
     async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyConsumerRepository(s).upsert(consumer)
+        )
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyConsumerRepository(s).tombstone_by_group(
+                group_id=group_id, updated_at_utc=updated_at_utc
+            ),
         )
 
 

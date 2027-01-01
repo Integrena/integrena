@@ -115,7 +115,7 @@ export function buildWorkflowRunColumns(
       accessorKey: 'triggerLabel',
       header: ({ column }) => <DataTableColumnHeader column={column} title="Trigger" />,
       cell: ({ row }) => {
-        const label = row.original.triggerLabel || formatTriggerKindLabel(WorkflowTriggerKind.EVENT);
+        const label = row.original.triggerLabel || formatTriggerKindLabel(WorkflowTriggerKind.API);
         const lower = label.toLowerCase();
         const isScheduled = lower.includes('sched');
         const isReplay = lower.includes('replay');

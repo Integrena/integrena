@@ -19,11 +19,7 @@ from energy.use_cases.master_data_sync.contracts.work_order_sync import WorkOrde
 from energy.use_cases.master_data_sync.gem_activities import GemCrosswalkActivities
 from energy.use_cases.master_data_sync.work_order_sync_activities import WorkOrderSyncActivities
 from energy.use_cases.master_data_sync.workflows.work_order_sync import WorkOrderSyncWorkflow
-from entity_map import (
-    EntityMapIdPrefix,
-    GlobalEntityMapEntry,
-)
-from seedwork import generate_id
+from entity_map import GlobalEntityMapEntry
 from temporal import (
     WorkflowCatalog,
     WorkflowTaskQueue,
@@ -46,15 +42,16 @@ async def test_work_order_sync_workflow_uses_existing_gem_parent_link() -> None:
         created_at_utc=t0,
         meter_serial="M-10",
     ).unwrap()
-    gem_entry = GlobalEntityMapEntry(
-        id=generate_id(EntityMapIdPrefix.GLOBAL_ENTITY_MAP),
+    gem_entry = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="SP-LINKED",
+        group_id="SP-LINKED",
+        canonical_row_id="SP-LINKED",
+        connection_id="sap_isu",
         external_system="sap_isu",
+        external_entity="Installation",
         external_id="SAP-SP-10",
-        created_at_utc=t0,
-        updated_at_utc=t0,
-    )
+        now_utc=t0,
+    ).unwrap()
     erp = FakeErpConnector()
     gem_acts = GemCrosswalkActivities(gem_repo=InMemoryGemRepo([gem_entry]))
     wko_acts = WorkOrderSyncActivities(

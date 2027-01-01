@@ -96,24 +96,20 @@ def test_workflow_catalog_projects_system_workflows() -> None:
 
 
 @pytest.mark.unit
-def test_workflow_catalog_projects_connection_syncs() -> None:
+def test_workflow_catalog_unifies_owned_connection_syncs() -> None:
     client = _build_rich_workflow_client()
     catalog = client.get("/api/v1/workflows/catalog", headers={"Authorization": "Bearer tok"})
     assert catalog.status_code == 200
-    conn_sync_items = [
-        item for item in catalog.json()["items"] if item["connection_entity_id"] is not None
-    ]
-    assert len(conn_sync_items) == 1
-    sap_consumer = conn_sync_items[0]
-    assert sap_consumer["display_name"] == "SAP IS-U → Consumer"
-    assert sap_consumer["tags"] == ["sync"]
-    assert sap_consumer["is_system"] is False
-    assert sap_consumer["entity_keys"] == ["consumers"]
-    assert sap_consumer["workflow_id_prefix"].startswith("sync:")
-    assert not sap_consumer["workflow_id_prefix"].endswith(":")
-    assert sap_consumer["schedule_id"].startswith("sync-sched-")
-    assert sap_consumer["active_schedule_count"] == 1
-    assert sap_consumer["latest_run_status"] == "COMPLETED"
+    items = catalog.json()["items"]
+    assert not any(item["connection_entity_id"] is not None for item in items)
+    consumer_sync = next(
+        item for item in items if item["workflow_type"] == "energy.ConsumerSyncWorkflow"
+    )
+    assert consumer_sync["display_name"] == "Consumer Sync"
+    assert consumer_sync["trigger_kinds"] == ["WEBHOOK", "SCHEDULED", "MANUAL"]
+    assert consumer_sync["entity_keys"] == ["consumers"]
+    assert consumer_sync["active_schedule_count"] == 1
+    assert consumer_sync["latest_run_status"] == "COMPLETED"
 
 
 @pytest.mark.unit

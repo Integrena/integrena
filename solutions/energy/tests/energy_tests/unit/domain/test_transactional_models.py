@@ -213,8 +213,11 @@ def test_raw_event_audit_rejects_invalid_inputs() -> None:
 def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     entry = GlobalEntityMapEntry.create(
         entity_type=EnergyEntity.SERVICE_POINT,
-        canonical_id="ig_sp_001",
+        group_id="ig_grp_sp_1",
+        canonical_row_id="ig_sp_001",
+        connection_id="conn_sap",
         external_system="SAP_ISU",
+        external_entity="Installation",
         external_id="SAP-INST-44012",
         now_utc=_utc(1),
         last_synced_hash="b" * 64,
@@ -251,8 +254,10 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     assert (
         GlobalEntityMapEntry.create(
             entity_type=EnergyEntity.WORK_ORDER,
-            canonical_id=" ",
+            canonical_row_id=" ",
+            connection_id="conn_sap",
             external_system="sap",
+            external_entity="WorkOrder",
             external_id="x",
             now_utc=_utc(),
         )
@@ -263,8 +268,10 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     assert (
         GlobalEntityMapEntry.create(
             entity_type=EnergyEntity.WORK_ORDER,
-            canonical_id="ig_wko_1",
+            canonical_row_id="ig_wko_1",
+            connection_id="conn_sap",
             external_system="sap",
+            external_entity="WorkOrder",
             external_id="x",
             now_utc=datetime(2026, 11, 1, 0, 0),
         )
@@ -275,8 +282,10 @@ def test_global_entity_map_entry_tracks_sync_hash_reassignment() -> None:
     assert (
         GlobalEntityMapEntry.create(
             entity_type=EnergyEntity.WORK_ORDER,
-            canonical_id="ig_wko_1",
+            canonical_row_id="ig_wko_1",
+            connection_id="conn_sap",
             external_system="sap",
+            external_entity="WorkOrder",
             external_id="x",
             now_utc=_utc(),
             last_synced_hash="bad",

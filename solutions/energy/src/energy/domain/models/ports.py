@@ -54,7 +54,7 @@ class MeterAssetRepositoryPort(Protocol):
 
 
 class ConsumerRepositoryPort(Protocol):
-    """Port for authoritative Consumer (Customer / Billing Account) persistence."""
+    """Port for per-app standardized Consumer persistence and cross-app group lookup."""
 
     async def get_by_id(self, consumer_id: str) -> Consumer | None: ...
 
@@ -64,7 +64,21 @@ class ConsumerRepositoryPort(Protocol):
         self, account_numbers: Sequence[str]
     ) -> Mapping[str, Consumer]: ...
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> Consumer | None: ...
+
+    async def list_by_group(self, group_id: str) -> Sequence[Consumer]: ...
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[Consumer]: ...
+
     async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]: ...
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
 
 
 class PremiseRepositoryPort(Protocol):

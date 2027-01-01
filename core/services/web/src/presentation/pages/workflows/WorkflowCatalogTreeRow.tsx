@@ -104,41 +104,50 @@ export function WorkflowCatalogFileRow({
       </td>
 
       <td className="px-4 py-3 align-middle">
-        <div className="min-w-0 space-y-1">
-          {item.tags.length > 0 ? (
-            <div className="flex flex-wrap items-center gap-1">
-              {item.tags.map((tag) => (
+        {item.tags.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-1">
+            {item.tags.map((tag) => (
+              <span
+                key={tag}
+                className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+              >
+                {tag}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
+      </td>
+
+      <td className="px-4 py-3 align-middle">
+        <div className="min-w-0 space-y-0.5">
+          <div className="flex flex-wrap items-center gap-1">
+            {item.triggerKinds.map((kind) => (
+              <span
+                key={kind}
+                className="inline-flex items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
+              >
+                {formatTriggerKindLabel(kind)}
+              </span>
+            ))}
+          </div>
+          {item.activeScheduleCount > 0 ? (
+            <div className="truncate text-xs text-muted-foreground">
+              {item.nextScheduledRunUtc ? (
                 <span
-                  key={tag}
-                  className={`inline-flex items-center rounded border px-1.5 py-0.5 font-mono text-[0.6875rem] font-medium leading-none ${getCategoryBadgeClass(tag)}`}
+                  title={`${formatLocalTimestamp(item.nextScheduledRunUtc)} (${formatUtcTimestamp(item.nextScheduledRunUtc)})`}
                 >
-                  {tag}
+                  Next {formatRelativeTime(item.nextScheduledRunUtc)}
                 </span>
-              ))}
+              ) : (
+                <span>
+                  {item.activeScheduleCount}{' '}
+                  {item.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
+                </span>
+              )}
             </div>
           ) : null}
-          <div className="truncate text-xs text-muted-foreground">
-            {formatTriggerKindLabel(item.triggerKind)} ·{' '}
-            <span className="font-mono">{item.taskQueue}</span>
-            {item.activeScheduleCount > 0 ? (
-              <>
-                {' '}
-                ·{' '}
-                {item.nextScheduledRunUtc ? (
-                  <span
-                    title={`${formatLocalTimestamp(item.nextScheduledRunUtc)} (${formatUtcTimestamp(item.nextScheduledRunUtc)})`}
-                  >
-                    Next {formatRelativeTime(item.nextScheduledRunUtc)}
-                  </span>
-                ) : (
-                  <span>
-                    {item.activeScheduleCount}{' '}
-                    {item.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
-                  </span>
-                )}
-              </>
-            ) : null}
-          </div>
         </div>
       </td>
 

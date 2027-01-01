@@ -1,4 +1,4 @@
-"""Composition-root unit tests verifying all 26 Layer-1 platform ORM tables and MT RLS parity."""
+"""Composition-root unit tests verifying all Layer-1 platform ORM tables and MT RLS parity."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ from correlation.links_models import WorkflowLinkRecord
 from correlation.models import WorkflowCorrelationRecord
 from database import Base
 from delivery_ledger import DeliveryLedgerRecord
-from entity_map import GlobalEntityMapRecord
+from entity_map import EntitySyncRouteRecord, GlobalEntityMapRecord
 from notification.models import (
     NotificationCooldownBucketRecord,
     NotificationDeliveryRecord,
@@ -43,6 +43,7 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
         "audit_log",
         "raw_event_audit",
         "global_entity_map",
+        "entity_sync_routes",
         "connections",
         "connection_entities",
         "sync_runs",
@@ -71,12 +72,13 @@ EXPECTED_LAYER1_TABLES: frozenset[str] = frozenset(
 
 
 @pytest.mark.unit
-def test_platform_base_metadata_composes_all_27_layer1_tables() -> None:
+def test_platform_base_metadata_composes_all_layer1_tables() -> None:
     registered_tablenames = {
         DeliveryLedgerRecord.__tablename__,
         AuditLogRecord.__tablename__,
         RawEventAuditRecord.__tablename__,
         GlobalEntityMapRecord.__tablename__,
+        EntitySyncRouteRecord.__tablename__,
         ConnectionRecord.__tablename__,
         ConnectionEntityRecord.__tablename__,
         SyncRunRecord.__tablename__,

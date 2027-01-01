@@ -56,9 +56,7 @@ from energy.domain.models import (
     ServicePoint,
     WorkOrder,
 )
-from entity_map import GlobalEntityMapEntry
-from entity_map import adapters as entity_map_adapters
-from entity_map.adapters import DatabaseProviderGlobalEntityMapRepository
+from entity_map import DatabaseProviderGlobalEntityMapRepository, GlobalEntityMapEntry
 from http_client import OAuth2TokenRecord
 from security import TokenCipherPort
 from seedwork import ConflictError, DomainError, Result
@@ -429,16 +427,16 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
         def __init__(self, _session: AsyncSession) -> None:
             pass
 
-        async def resolve_canonical_id(self, **kwargs: object) -> GlobalEntityMapEntry | None:
-            recorded.record("resolve_canonical_id", **kwargs)
+        async def resolve_by_external(self, **kwargs: object) -> GlobalEntityMapEntry | None:
+            recorded.record("resolve_by_external", **kwargs)
             return entry
 
-        async def resolve_external_id(self, **kwargs: object) -> GlobalEntityMapEntry | None:
-            recorded.record("resolve_external_id", **kwargs)
-            return entry
+        async def list_by_group(self, **kwargs: object) -> Sequence[GlobalEntityMapEntry]:
+            recorded.record("list_by_group", **kwargs)
+            return (entry,)
 
-        async def list_for_canonical(self, **kwargs: object) -> Sequence[GlobalEntityMapEntry]:
-            recorded.record("list_for_canonical", **kwargs)
+        async def list_for_canonical_row(self, **kwargs: object) -> Sequence[GlobalEntityMapEntry]:
+            recorded.record("list_for_canonical_row", **kwargs)
             return (entry,)
 
         async def upsert(
@@ -481,7 +479,9 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
             recorded.record("update_final", item)
             return Result.ok(item)
 
-    monkeypatch.setattr(entity_map_adapters, "SqlAlchemyGlobalEntityMapRepository", _FakeGemRepo)
+    import entity_map.db_provider as entity_map_db_provider
+
+    monkeypatch.setattr(entity_map_db_provider, "SqlAlchemyGlobalEntityMapRepository", _FakeGemRepo)
     monkeypatch.setattr(
         delivery_ledger_adapters, "SqlAlchemyDeliveryLedgerRepository", _FakeLedgerRepo
     )
@@ -490,31 +490,25 @@ async def test_gem_delivery_ledger_provider_repositories_delegate(
 
     gem_repo = DatabaseProviderGlobalEntityMapRepository(provider)
     assert (
-        await gem_repo.resolve_canonical_id(
-            entity_type=EnergyEntity.METER_ASSET,
-            external_system="sap",
+        await gem_repo.resolve_by_external(
+            connection_id="conn_sap",
+            external_entity="Device",
             external_id="EXT-1",
         )
         is entry
     )
-    assert (
-        await gem_repo.resolve_external_id(
-            entity_type=EnergyEntity.METER_ASSET,
-            canonical_id="ig_mtr_1",
-            external_system="sap",
-        )
-        is entry
-    )
-    assert await gem_repo.list_for_canonical(
+    assert await gem_repo.list_by_group(
         entity_type=EnergyEntity.METER_ASSET,
-        canonical_id="ig_mtr_1",
+        group_id="ig_grp_1",
+    ) == (entry,)
+    assert await gem_repo.list_for_canonical_row(
+        entity_type=EnergyEntity.METER_ASSET,
+        canonical_row_id="ig_mtr_1",
     ) == (entry,)
     assert (await gem_repo.upsert(entry)).is_ok
     assert (
         await gem_repo.reassign_external_id(
-            entity_type=EnergyEntity.METER_ASSET,
-            canonical_id="ig_mtr_1",
-            external_system="sap",
+            entry_id="ig_gem_1",
             new_external_id="EXT-2",
             updated_at_utc=now,
         )

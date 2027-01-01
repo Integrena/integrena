@@ -128,7 +128,7 @@ def _profile_connected_pair(
         WorkflowCatalogEntryDto(
             workflow_type=kafka_stream_type,
             display_name=f"{group_label} · Receive Data from HES (Kafka)",
-            tags=("ami", "stream-direct"),
+            tags=("ami",),
             entity_keys=_PROFILE_ENTITY_KEYS,
             entity_filters=filters,
             trigger_kind=WorkflowTriggerKind.STREAM,

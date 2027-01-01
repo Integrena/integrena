@@ -33,7 +33,6 @@ const WorkflowTriggerKindSchema = z.enum([
   WorkflowTriggerKind.SCHEDULED,
   WorkflowTriggerKind.MANUAL,
   WorkflowTriggerKind.REPLAY,
-  WorkflowTriggerKind.EVENT,
 ]);
 
 const WorkflowBulkViewKindSchema = z.enum([
@@ -62,7 +61,7 @@ export const WorkflowCatalogItemWireSchema = z.object({
   workflow_type: z.string(),
   display_name: z.string(),
   tags: z.array(z.string()).default([]),
-  trigger_kind: WorkflowTriggerKindSchema,
+  trigger_kinds: z.array(WorkflowTriggerKindSchema).min(1),
   task_queue: z.string(),
   description: z.string(),
   entity_keys: z.array(z.string()).default([]),
@@ -95,12 +94,8 @@ const WorkflowLinkKindSchema = z.enum([
 ]);
 
 const WorkflowLinkStatusSchema = z.enum([
-  WorkflowLinkStatus.WAITING,
-  WorkflowLinkStatus.RUNNING,
-  WorkflowLinkStatus.COMPLETED,
-  WorkflowLinkStatus.FAILED,
-  WorkflowLinkStatus.EXPIRED,
-  WorkflowLinkStatus.LATE_SUPPRESSED,
+  WorkflowLinkStatus.WAITING, WorkflowLinkStatus.RUNNING, WorkflowLinkStatus.COMPLETED,
+  WorkflowLinkStatus.FAILED, WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.LATE_SUPPRESSED,
 ]);
 
 export const WorkflowLinkNodeWireSchema = z.object({

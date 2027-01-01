@@ -59,7 +59,7 @@ export function mapWorkflowCatalogItems(
     workflowType: item.workflow_type,
     displayName: item.display_name,
     tags: item.tags,
-    triggerKind: item.trigger_kind,
+    triggerKinds: item.trigger_kinds,
     taskQueue: item.task_queue,
     description: item.description,
     entityKeys: item.entity_keys,

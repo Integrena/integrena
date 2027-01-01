@@ -3,6 +3,7 @@ import {
   type DataEntityCatalogItem,
   type DataEntityRecordDetail,
   type DataEntityRecordsPage,
+  type EntityGroupDetail,
   type OrphanQualityReport,
 } from '../../domain';
 import type { ListEntityRecordsParams } from '../../ports';
@@ -59,5 +60,19 @@ export function useOrphanQualityReport(): PlatformResultQueryView<OrphanQualityR
     queryKey: opsQueryKeys.orphanQuality,
     queryFn: (repo, signal) => repo.getOrphanQualityReport(signal),
     staleMs: 30_000,
+  });
+}
+
+export function useEntityGroupDetail(
+  groupId: string,
+  entityType = 'CONSUMER',
+): PlatformResultQueryView<EntityGroupDetail> {
+  const cleanGroup = groupId.trim();
+  return useScopedResultQuery({
+    enabled: cleanGroup.length > 0,
+    queryKey: (orgUnitId, subject) =>
+      opsQueryKeys.entityGroupDetail(orgUnitId, subject, cleanGroup, entityType),
+    queryFn: (repo, signal) => repo.getEntityGroupDetail(cleanGroup, entityType, signal),
+    staleMs: 10_000,
   });
 }
