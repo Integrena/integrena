@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from energy.data.read_models import (
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
     DEFAULT_PROGRESS_QUERY_NAME,
     EnergyTemporalOpsAdapter,
 )

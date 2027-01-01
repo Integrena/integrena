@@ -28,7 +28,6 @@ function LineageRouteComponent(): React.JSX.Element {
           replace: true,
         });
       }}
-      onOpenJob={(jobId) => cockpitNavigate({ to: '/extractions/$jobId', jobId })}
       onNavigate={cockpitNavigate}
     />
   );

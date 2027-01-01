@@ -71,7 +71,7 @@ integrena/
 │   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
 │   │   ├── calendars/                               # calendars: Industry-agnostic Operational Calendar (holidays, observances, moratoriums, blackouts)
 │   │   ├── runtime/                                 # runtime: Declarative ModuleManifest loader, workflow_packages auto-discovery, FastAPI-free ApiEndpointSpec + API-only declarative router mounter, ingress composer & migrator CLI
-│   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver
+│   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver & FastAPI-free observability/ engines (health, lineage, pipeline metrics, workflow enricher, record lineage)
 │   │   ├── storage/                                 # storage: Pure ObjectStoragePort, PyArrow codecs, bomb-safe parquet_reader, ClaimCheckRouter & adapters
 │   │   ├── sftp/                                    # sftp: Hardened SftpTransferPort & atomic temp+rename SftpOutboundClient
 │   │   ├── http_client/                             # http-client: IP-pinned SSRF ResilientHttpClient (OAuth2/mTLS/circuit breaker), json_fetch & XXE-safe SoapMtlsClient
@@ -103,7 +103,7 @@ integrena/
 │           ├── composition.py                       # Single Energy DI Composition Root wiring repositories, Root-2 connectors & use cases (zero per-use-case wiring.py)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, ports, topics, policies, rules, VEE engine, catalog & entity_specs
 │           ├── mappers/                             # Pure translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, cis, hes_commands, sap_isu, zonos, mdms_profile_kafka)
-│           ├── data/                                # ALL Energy persistence & storage adapters: tables/, repositories/, ingestors.py, read_models/, lakehouse/, migrations/ (zero erp/http_api/fastapi)
+│           ├── data/                                # ALL Energy persistence & storage adapters: tables/, repositories/, api_state.py, command_intake.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero wiring.py/routes.py/fastapi/_shared/sqlalchemy)
 │               ├── outage_detection/                #   escalation_workflow.py, escalation_activities.py, stream_ingestion/, oms_gateway.py, endpoints.py
 │               ├── remote_disconnection/            #   workflow.py, activities/, ports.py, gateways.py, commands.py, endpoints.py

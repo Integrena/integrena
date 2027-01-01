@@ -65,10 +65,9 @@ export function WorkflowDetailPage({
   const rawTab: WorkflowDetailTab =
     tabSelection.workflowId === trimmedWorkflowId ? tabSelection.tab : 'pipeline';
   const lineageQuery = useLineageSearch(detail?.traceId ?? detail?.correlationId ?? '');
-  const linkedBatches = lineageQuery.data?.batches ?? [];
+  const linkedBatches = [] as const;
   const quarantinedEvents = detail?.quarantinedEvents ?? [];
-  const totalQuarantined =
-    linkedBatches.reduce((sum, b) => sum + b.quarantinedRowCount, 0) + quarantinedEvents.length;
+  const totalQuarantined = quarantinedEvents.length;
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const batchRecordsTotal = detail?.batchRecordsTotal ?? batchRecords.length;

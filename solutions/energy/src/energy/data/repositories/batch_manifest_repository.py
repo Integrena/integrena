@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from sqlalchemy import select
+from datetime import datetime
+
+from sqlalchemy import ColumnElement, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DuplicateEntityError, ForeignKeyViolationError
@@ -13,7 +15,7 @@ from energy.domain.models import (
     BatchManifestRepositoryPort,
     BatchStatus,
 )
-from seedwork import ConflictError, DomainError, Result, ValidationError
+from seedwork import ConflictError, DomainError, OpsPage, Result, ValidationError
 
 
 def batch_manifest_to_domain(record: BatchManifestRecord) -> BatchManifest:
@@ -80,6 +82,86 @@ class SqlAlchemyBatchManifestRepository(BatchManifestRepositoryPort):
         )
         record = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if record is None else batch_manifest_to_domain(record)
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        preds: list[ColumnElement[bool]] = []
+        if status is not None:
+            st_val = status.value if isinstance(status, BatchStatus) else status.strip().upper()
+            if st_val:
+                preds.append(BatchManifestRecord.status == st_val)
+        if hes_vendor and hes_vendor.strip():
+            preds.append(BatchManifestRecord.hes_vendor == hes_vendor.strip().lower())
+        if correlation_id and correlation_id.strip():
+            preds.append(BatchManifestRecord.correlation_id == correlation_id.strip())
+        if from_utc is not None:
+            preds.append(BatchManifestRecord.received_at_utc >= from_utc)
+        if to_utc is not None:
+            preds.append(BatchManifestRecord.received_at_utc <= to_utc)
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+        total = int(
+            (
+                await self._session.execute(
+                    select(func.count(BatchManifestRecord.id)).where(*preds)
+                )
+            ).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(BatchManifestRecord)
+            .where(*preds)
+            .order_by(desc(BatchManifestRecord.received_at_utc), desc(BatchManifestRecord.id))
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return OpsPage(items=tuple(batch_manifest_to_domain(r) for r in rows), total_count=total)
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        preds: list[ColumnElement[bool]] = [BatchManifestRecord.silver_uri.is_not(None)]
+        if hes_vendor and hes_vendor.strip():
+            preds.append(BatchManifestRecord.hes_vendor == hes_vendor.strip().lower())
+        if batch_id and batch_id.strip():
+            preds.append(BatchManifestRecord.id == batch_id.strip())
+        if source_connection_id and source_connection_id.strip():
+            preds.append(BatchManifestRecord.source_connection_id == source_connection_id.strip())
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+        total = int(
+            (
+                await self._session.execute(
+                    select(func.count(BatchManifestRecord.id)).where(*preds)
+                )
+            ).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(BatchManifestRecord)
+            .where(*preds)
+            .order_by(desc(BatchManifestRecord.received_at_utc), desc(BatchManifestRecord.id))
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return OpsPage(items=tuple(batch_manifest_to_domain(r) for r in rows), total_count=total)
 
     async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]:
         if (

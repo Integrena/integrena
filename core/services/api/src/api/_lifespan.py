@@ -45,7 +45,14 @@ from entity_map import (
     DatabaseProviderEntitySyncRouteRepository,
     DatabaseProviderGlobalEntityMapRepository,
 )
-from http_api import ApiTenancyBundle, PlatformCommandCorrelationResolver
+from http_api import (
+    ApiTenancyBundle,
+    PlatformCommandCorrelationResolver,
+    PlatformHealthOverviewService,
+    PlatformLineageSearchService,
+    PlatformPipelineMetricsService,
+    PlatformWorkflowEnricher,
+)
 from http_client import (
     DistributedOAuth2TokenManager,
     ResilientHttpClient,
@@ -337,9 +344,24 @@ def build_production_lifespan(
             replay_coordinator = UniversalReplayCoordinator(replay_ledger_repo)
             for mod_processor in module_extensions.replay_processors:
                 replay_coordinator.register_processor(mod_processor)
+            pipeline_metrics_service = PlatformPipelineMetricsService(
+                db_provider=db_provider,
+                entity_specs=module_catalog.entity_table_specs,
+            )
+            health_overview_service = PlatformHealthOverviewService(
+                db_provider=db_provider,
+                entity_specs=module_catalog.entity_table_specs,
+                health_kpi_specs=module_catalog.health_kpi_specs,
+            )
+            lineage_search_service = PlatformLineageSearchService(
+                db_provider=db_provider,
+                entity_specs=module_catalog.entity_table_specs,
+            )
+            workflow_enricher = PlatformWorkflowEnricher(db_provider=db_provider)
+
             pipeline_catalog = DeclarativePipelineCatalogAdapter(
                 specs=module_catalog.pipeline_specs,
-                metrics_provider=module_extensions.pipeline_metrics_provider,
+                metrics_service=pipeline_metrics_service,
             )
             connection_health = RepositoryConnectionHealthAdapter(
                 connection_repo=connection_repo,
@@ -372,6 +394,9 @@ def build_production_lifespan(
                 workflow_ops=temporal_ops,
                 workflow_index=workflow_index_repo,
                 workflow_link_repo=workflow_link_repo,
+                health_overview_service=health_overview_service,
+                lineage_search_service=lineage_search_service,
+                workflow_enricher=workflow_enricher,
                 notification_inbox=notification_inbox,
                 notification_admin=notification_admin,
                 notification_prefs=notification_prefs,

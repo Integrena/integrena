@@ -148,6 +148,7 @@ def build_remote_disconnect_activities(context: RuntimeContext) -> tuple[object,
             raw_event_repo=context.raw_event_repo,
             object_storage=context.object_storage,
             correlation_repo=context.correlation_repo,
+            trace_record_link_repo=context.trace_record_link_repo,
         ),
     )
 
@@ -170,6 +171,7 @@ def build_bulk_ami_extract_activities(context: RuntimeContext) -> tuple[object, 
             object_storage=context.object_storage,
             mdm_registry=loaded.mdm_registry,
             max_decoded_table_bytes=context.settings.vee_max_decoded_table_bytes,
+            trace_record_link_repo=context.trace_record_link_repo,
         ),
     )
 

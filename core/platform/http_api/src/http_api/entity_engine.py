@@ -30,11 +30,12 @@ from http_api.entity_ports import (
     EntityRecordsPageResultDto,
     OrphanQualityReportResultDto,
 )
+from http_api.observability.ports import RecordLineageServicePort
 from http_api.pii_masking import serialize_entity_row
 from http_api.ports import AuthenticatedOperator, PlatformOpsStorePort
 from http_api.sqlalchemy_entity_store import GenericEntityStorePort
 from runtime.entity_specs import EntityTableSpec, OrphanCheckRule, PiiVisibilityMode
-from runtime.read_model_contracts import CustomEntityReaderPort, RecordLineageResolverPort
+from runtime.read_model_contracts import CustomEntityReaderPort
 from seedwork import DomainError, JsonDict, Result, ValidationError
 
 _EMPTY_READERS: Mapping[str, CustomEntityReaderPort] = MappingProxyType({})
@@ -52,7 +53,7 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
         audit_store: PlatformOpsStorePort | None = None,
         connection_repo: ConnectionRepositoryPort | None = None,
         custom_readers: Mapping[str, CustomEntityReaderPort] = _EMPTY_READERS,
-        lineage_resolver: RecordLineageResolverPort | None = None,
+        lineage_service: RecordLineageServicePort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._specs: tuple[EntityTableSpec, ...] = tuple(specs)
@@ -62,7 +63,7 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
         self._audit_store = audit_store
         self._connections = connection_repo
         self._custom_readers = dict(custom_readers)
-        self._lineage_resolver = lineage_resolver
+        self._lineage_service = lineage_service
         self._clock = clock
 
     def _resolve_spec(self, entity_key: str) -> EntityTableSpec | None:
@@ -252,7 +253,7 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
             operator=operator,
             entity_store=self._entity_store,
             audit_store=self._audit_store,
-            lineage_resolver=self._lineage_resolver,
+            lineage_service=self._lineage_service,
             clock=self._clock,
         )
 
@@ -283,7 +284,7 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
             operator=operator,
             entity_store=self._entity_store,
             audit_store=self._audit_store,
-            lineage_resolver=self._lineage_resolver,
+            lineage_service=self._lineage_service,
             clock=self._clock,
         )
 

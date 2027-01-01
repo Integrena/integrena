@@ -14,11 +14,13 @@ from runtime.entity_specs import (
     EntityColumnSpec,
     EntityExtraFieldSpec,
     EntityFilterColumnSpec,
+    EntityRelationshipSpec,
     EntitySortKeySpec,
     EntityStorageTier,
     EntityTableSpec,
     FilterNormalization,
     PiiMaskStrategy,
+    RelationshipDirection,
 )
 
 
@@ -48,6 +50,29 @@ SERVICE_ORDERS_SPEC = EntityTableSpec(
         "service_point_id",
         "meter_serial",
         "correlation_id",
+    ),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_id",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.PREMISE.explorer_key,
+            source_column="premise_id",
+            target_column="premise_code",
+            direction=RelationshipDirection.PARENT,
+            label="Premise",
+        ),
     ),
     order_by=(
         EntitySortKeySpec("requested_at_utc", descending=True),
@@ -89,6 +114,22 @@ WORK_ORDERS_SPEC = EntityTableSpec(
         "service_point_id",
         "meter_serial",
         "correlation_id",
+    ),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_id",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
     ),
     order_by=(
         EntitySortKeySpec("created_at_utc", descending=True),
@@ -142,6 +183,22 @@ METER_EVENTS_SPEC = EntityTableSpec(
         "transformer_id",
         "service_point_id",
         "hes_vendor",
+    ),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_id",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
     ),
     extra_filters=(
         EntityFilterColumnSpec(
@@ -224,6 +281,29 @@ DEVICE_COMMANDS_SPEC = EntityTableSpec(
         "account_number",
         "hes_command_id",
         "batch_id",
+    ),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_code",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.CONSUMER.explorer_key,
+            source_column="account_number",
+            target_column="account_number",
+            direction=RelationshipDirection.PARENT,
+            label="Consumer",
+        ),
     ),
     extra_filters=(
         EntityFilterColumnSpec(

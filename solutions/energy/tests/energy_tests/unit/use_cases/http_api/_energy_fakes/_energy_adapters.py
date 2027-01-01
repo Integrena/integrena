@@ -12,7 +12,7 @@ from energy.domain.models import (
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
 )
-from http_api import IngressTemporalDispatcherPort
+from http_api import IngressTemporalDispatcherPort, OpsPage
 from seedwork import DomainError, JsonDict, Result
 
 
@@ -151,6 +151,18 @@ class InMemoryDeviceCommandRepo(DeviceCommandRepositoryPort):
             for c in self.commands.values()
             if c.account_number == account_number and not c.is_terminal
         )
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        items = list(self.batches.values())
+        if status and status.strip():
+            items = [b for b in items if b.status.value == status.strip().upper()]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
 
 class StubIngressDispatcher(IngressTemporalDispatcherPort):

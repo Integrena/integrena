@@ -21,6 +21,7 @@ from connections import (
 )
 from correlation.expiry_contracts import WORKFLOW_CORRELATION_EXPIRY_SWEEP
 from policies import PolicyTypeRegistry
+from runtime.entity_specs import EntityTableSpec, HealthKpiSpec, OrphanCheckRule
 from runtime.manifest import EntityDefinition, ModuleManifest
 from temporal.contracts import WorkflowCatalogEntryDto, WorkflowTaskQueue, WorkflowTriggerKind
 
@@ -46,6 +47,9 @@ class ApiModuleCatalog:
     capability_catalog: Mapping[str, CapabilityDescriptor]
     role_definitions: Mapping[str, RoleDefinitionDTO]
     entities: tuple[EntityDefinition, ...] = ()
+    entity_table_specs: tuple[EntityTableSpec, ...] = ()
+    orphan_check_rules: tuple[OrphanCheckRule, ...] = ()
+    health_kpi_specs: tuple[HealthKpiSpec, ...] = ()
     api_title: str = DEFAULT_API_TITLE
     allowed_connection_categories: frozenset[str] = field(
         default_factory=lambda: _PLATFORM_CONNECTION_CATEGORIES
@@ -73,6 +77,11 @@ def compose_api_module_catalog(
     supported_entities: set[str] = set()
     all_entities: list[EntityDefinition] = []
     seen_entity_keys: set[str] = set()
+    all_entity_specs: list[EntityTableSpec] = []
+    seen_spec_keys: set[str] = set()
+    all_orphan_rules: list[OrphanCheckRule] = []
+    all_health_kpis: list[HealthKpiSpec] = []
+    seen_health_kpi_keys: set[str] = set()
     source_mappings: dict[tuple[str, str], str] = {}
 
     workflow_by_type: dict[str, WorkflowCatalogEntryDto] = {}
@@ -110,6 +119,25 @@ def compose_api_module_catalog(
             seen_entity_keys.add(entity.entity_key)
             all_entities.append(entity)
             supported_entities.add(entity.canonical_type)
+
+        for spec in manifest.entity_table_specs:
+            if spec.entity_key in seen_spec_keys:
+                raise ValueError(
+                    f"Duplicate EntityTableSpec entity_key '{spec.entity_key}' "
+                    f"registered by module '{clean_name}'."
+                )
+            seen_spec_keys.add(spec.entity_key)
+            all_entity_specs.append(spec)
+
+        all_orphan_rules.extend(manifest.orphan_check_rules)
+
+        for kpi in manifest.health_kpi_specs:
+            if kpi.key in seen_health_kpi_keys:
+                raise ValueError(
+                    f"Duplicate HealthKpiSpec key '{kpi.key}' registered by module '{clean_name}'."
+                )
+            seen_health_kpi_keys.add(kpi.key)
+            all_health_kpis.append(kpi)
 
         for map_key, canonical_val in manifest.source_entity_mappings.items():
             if map_key in source_mappings and source_mappings[map_key] != canonical_val:
@@ -230,6 +258,9 @@ def compose_api_module_catalog(
         capability_catalog=merged_caps,
         role_definitions=merged_roles,
         entities=tuple(all_entities),
+        entity_table_specs=tuple(all_entity_specs),
+        orphan_check_rules=tuple(all_orphan_rules),
+        health_kpi_specs=tuple(all_health_kpis),
         api_title=resolved_title,
         allowed_connection_categories=frozenset(allowed_categories),
         supported_canonical_entity_types=frozenset(supported_entities),

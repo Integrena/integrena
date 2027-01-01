@@ -68,7 +68,7 @@ describe('Layer-1 Web Platform Purity Guards', () => {
       path.join(WEB_SRC_ROOT, 'presentation/shared/OpsCommandPalette.tsx'),
       path.join(WEB_SRC_ROOT, 'presentation/pages/BatchesPage.tsx'),
       path.join(WEB_SRC_ROOT, 'presentation/pages/HealthOverviewPage.tsx'),
-      path.join(WEB_SRC_ROOT, 'presentation/pages/lineage/LineageMeterAndOrdersSection.tsx'),
+      path.join(WEB_SRC_ROOT, 'presentation/pages/lineage/LineageRecordsSection.tsx'),
       path.join(WEB_SRC_ROOT, 'presentation/pages/record-detail/record-detail-helpers.tsx'),
       path.join(WEB_SRC_ROOT, 'presentation/pages/CreateConnectionPage.tsx'),
       path.join(WEB_SRC_ROOT, 'presentation/pages/connections/ConnectionSpecSection.tsx'),
@@ -83,5 +83,33 @@ describe('Layer-1 Web Platform Purity Guards', () => {
       expect(text).not.toContain('sap_isu');
       expect(text).not.toContain('utility.internal');
     }
+  });
+
+  it('forbids vertical energy field leakage in health and lineage HTTP schemas and clients', () => {
+    const guardedContractFiles = [
+      path.join(WEB_SRC_ROOT, 'adapters/http/schemas/operations.ts'),
+      path.join(WEB_SRC_ROOT, 'adapters/http/clients/operations-client.ts'),
+      path.join(WEB_SRC_ROOT, 'adapters/http/clients/deliveries-lineage-client.ts'),
+    ];
+    const forbiddenFields = [
+      'utility_id',
+      'interval_completeness_pct',
+      'open_meter_events',
+      'escalated_meter_events',
+      'active_extraction_jobs',
+      'hes_binding',
+      'meter_asset',
+    ];
+    const violations: string[] = [];
+    for (const filePath of guardedContractFiles) {
+      const text = fs.readFileSync(filePath, 'utf-8');
+      const relPath = path.relative(WEB_SRC_ROOT, filePath);
+      for (const field of forbiddenFields) {
+        if (text.includes(field)) {
+          violations.push(`${relPath} contains forbidden Energy field "${field}"`);
+        }
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

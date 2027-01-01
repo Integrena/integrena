@@ -13,11 +13,13 @@ dependencies = [
     "connections",
     "correlation",
     "delivery-ledger",
+    "entity-map",
     "policies",
     "runtime",
     "replay",
     "secret-store",
     "storage",
+    "strace",
     "temporal",
     "webhooks",
     "fastapi>=0.115.0",
@@ -35,11 +37,13 @@ audit = { workspace = true }
 connections = { workspace = true }
 correlation = { workspace = true }
 delivery-ledger = { workspace = true }
+entity-map = { workspace = true }
 policies = { workspace = true }
 runtime = { workspace = true }
 replay = { workspace = true }
 secret-store = { workspace = true }
 storage = { workspace = true }
+strace = { workspace = true }
 temporal = { workspace = true }
 webhooks = { workspace = true }
 

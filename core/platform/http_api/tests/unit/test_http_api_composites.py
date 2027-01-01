@@ -2,21 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from datetime import UTC, datetime
 
 import pytest
 
-from audit import RawEventAudit
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
 from http_api import (
     CommandSignalTarget,
     CompositeCommandCorrelationResolver,
     CompositeDeliveryWorkflowIdResolver,
-    CompositeWorkflowPipelineEnricher,
     CompositeWorkflowRunPresentationResolver,
-    WorkflowPipelineBatchRecord,
-    WorkflowPipelineContext,
     WorkflowRunPresentation,
 )
 from seedwork import DomainError, JsonDict, Result, TransientError
@@ -75,36 +70,6 @@ class _StubDeliveryResolver:
     def derive_workflow_id(self, entry: DeliveryLedgerEntry) -> str | None:
         _ = entry
         return self._workflow_id
-
-
-class _StubEnricher:
-    def __init__(
-        self,
-        ctx: WorkflowPipelineContext | None,
-        records: tuple[WorkflowPipelineBatchRecord, ...] = (),
-    ) -> None:
-        self._ctx = ctx
-        self._records = records
-
-    async def resolve_workflow_context(
-        self,
-        *,
-        workflow_id: str,
-        workflow_type: str,
-        correlation_id: str | None,
-    ) -> WorkflowPipelineContext | None:
-        _ = (workflow_id, workflow_type, correlation_id)
-        return self._ctx
-
-    def extract_batch_records(
-        self,
-        *,
-        deliveries: Sequence[DeliveryLedgerEntry],
-        raw_event: RawEventAudit | None,
-        workflow_type: str,
-    ) -> tuple[WorkflowPipelineBatchRecord, ...]:
-        _ = (deliveries, raw_event, workflow_type)
-        return self._records
 
 
 class _StubPresentationResolver:
@@ -211,24 +176,6 @@ def test_composite_delivery_resolver_fails_closed_on_conflict() -> None:
     )
     with pytest.raises(ValueError, match="Conflicting workflow IDs"):
         composite.derive_workflow_id(_sample_delivery())
-
-
-@pytest.mark.unit
-async def test_composite_workflow_enricher_delegates_context_from_first_match() -> None:
-    ctx = WorkflowPipelineContext(correlation_id="corr-1")
-    rec_a = WorkflowPipelineBatchRecord(entity_key="e", record_id="1", display_key="k1")
-    rec_b = WorkflowPipelineBatchRecord(entity_key="e", record_id="2", display_key="k2")
-    composite = CompositeWorkflowPipelineEnricher(
-        (_StubEnricher(None, (rec_a,)), _StubEnricher(ctx, (rec_b,)))
-    )
-    resolved = await composite.resolve_workflow_context(
-        workflow_id="wf-1", workflow_type="t", correlation_id="corr-1"
-    )
-    assert resolved == ctx
-    assert composite.extract_batch_records(deliveries=(), raw_event=None, workflow_type="t") == (
-        rec_a,
-        rec_b,
-    )
 
 
 @pytest.mark.unit

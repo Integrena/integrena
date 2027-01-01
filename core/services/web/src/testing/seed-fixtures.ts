@@ -24,18 +24,36 @@ import {
 } from '../domain';
 
 export const SEED_HEALTH_OVERVIEW: HealthOverview = {
-  cellId: 'reference-sandbox',
+  instanceId: 'reference-sandbox',
   env: 'local',
-  intervalCompletenessPct: 99.42,
-  rawRows24h: 120_000,
-  validRows24h: 119_304,
-  quarantinedRows24h: 496,
-  duplicateRows24h: 200,
-  activeExtractionJobs: 2,
-  openMeterEvents: 3,
-  escalatedMeterEvents: 1,
-  failedDeliveries24h: 1,
   computedAtUtc: '2026-12-08T12:00:00Z',
+  inboundEvents24h: 120_000,
+  quarantinedEvents24h: 496,
+  deliveriesSucceeded24h: 119_500,
+  deliveriesFailed24h: 4,
+  deliverySuccessRatePct: 99.99,
+  activeWorkflows: 2,
+  failedWorkflows24h: 1,
+  activeConnections: 6,
+  unhealthyConnections: 0,
+  waitingCorrelations: 3,
+  expiredCorrelations24h: 0,
+  extraKpis: [
+    {
+      key: 'open_meter_events',
+      label: 'Open Meter Events',
+      entityKey: 'meter_events',
+      value: 3,
+      severityExceeded: true,
+    },
+    {
+      key: 'escalated_meter_events',
+      label: 'Escalated Meter Events',
+      entityKey: 'meter_events',
+      value: 1,
+      severityExceeded: true,
+    },
+  ],
 };
 
 export const SEED_PIPELINES: readonly PipelineSummary[] = [
@@ -305,37 +323,63 @@ export const SEED_AUDIT_LOGS: readonly AuditLogItem[] = [
 
 export const SEED_LINEAGE_RESULT: LineageSearchResult = {
   query: 'M-100',
+  piiMasked: false,
   diagnosis: {
     severity: DiagnosisSeverity.ERROR,
+    hasFailures: true,
     headline: 'Outbound delivery to oracle_mdm failed (HTTP 503)',
     remediationHint:
-      'Oracle MDM returned 503 during maintenance. Inspect Bronze payload and execute Stage 3 Replay.',
+      'Oracle MDM returned 503 during maintenance. Inspect inbound payload and execute Stage 3 Replay.',
   },
-  meterAsset: {
-    id: 'ig_mtr_01J9MTR0001',
-    meterSerial: 'M-100',
-    hesVendor: 'landis_gyr',
-    hesEndpointKey: 'lg_north_prod',
-    servicePointId: 'SP-8810',
-    transformerId: 'TX-42',
-    feederId: 'FDR-7',
-    status: 'ACTIVE',
-  },
-  batches: [
+  matchedRecords: [
     {
-      id: 'ig_bat_01J9AMI0001',
-      hesVendor: 'landis_gyr',
-      bronzeUri: 's3://integrena-data/bronze/landis_gyr/2026/12/08/ig_bat_01J9AMI0001.xml',
-      bronzeSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
-      silverUri: 's3://integrena-data/silver/ig_bat_01J9AMI0001.parquet',
-      status: BatchStatus.NORMALIZED,
-      rawRowCount: 500,
-      validRowCount: 497,
-      quarantinedRowCount: 2,
+      entityKey: 'meter_assets',
+      label: 'Meter Assets',
+      recordId: 'ig_mtr_01J9MTR0001',
+      displayKey: 'M-100',
+      piiProtected: false,
+      data: {
+        id: 'ig_mtr_01J9MTR0001',
+        meter_serial: 'M-100',
+        hes_vendor: 'landis_gyr',
+        hes_endpoint_key: 'lg_north_prod',
+        service_point_id: 'SP-8810',
+        transformer_id: 'TX-42',
+        feeder_id: 'FDR-7',
+        status: 'ACTIVE',
+      },
     },
   ],
-  extractionJobId: 'ig_job_01J9EXT0001',
-  extractionJobStatus: ExtractionJobStatus.PARTIAL_SLA,
+  relatedRecords: [
+    {
+      entityKey: 'service_points',
+      label: 'Service Points',
+      relationshipLabel: 'Service Point',
+      direction: 'PARENT',
+      recordId: 'ig_spt_01J9SPT0001',
+      displayKey: 'SP-8810',
+      data: {
+        id: 'ig_spt_01J9SPT0001',
+        service_point_id: 'SP-8810',
+        status: 'ENERGIZED',
+      },
+    },
+  ],
+  rawEvents: [
+    {
+      id: 'ig_raw_01J9RAW0001',
+      sourceSystem: 'landis_gyr',
+      eventType: 'ami.interval_batch',
+      status: 'PROCESSED',
+      quarantineReasonCode: null,
+      payloadSha256: 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+      payloadBytes: 4096,
+      bronzeUri: 's3://integrena-data/bronze/landis_gyr/2026/12/08/ig_raw_01J9RAW0001.xml',
+      traceId: 'ig_trc_01J9TRC0001',
+      correlationId: 'corr-ami-20261208-01',
+      receivedAtUtc: '2026-12-08T11:30:00Z',
+    },
+  ],
   deliveries: [
     {
       id: 'ig_dlv_01J9DLV0001',
@@ -347,9 +391,23 @@ export const SEED_LINEAGE_RESULT: LineageSearchResult = {
       errorCode: 'MDM_UPSTREAM_503',
     },
   ],
-  meterEventIds: ['ig_mev_01J9MEV0001'],
-  serviceOrderId: 'ig_sro_01J9SRO0001',
-  workOrderId: 'ig_wko_01J9WKO0001',
+  gemEntries: [
+    {
+      id: 'ig_gem_01J9GEM0001',
+      groupId: 'ig_grp_01J9GRP0001',
+      connectionId: 'ig_con_lg_north',
+      externalSystem: 'landis_gyr',
+      externalEntity: 'meter',
+      externalId: 'M-100',
+      entityType: 'meter_asset',
+      lifecycleState: 'ACTIVE',
+      lastOperation: 'UPSERT',
+      syncStatus: 'SYNCED',
+      lastTraceId: 'ig_trc_01J9TRC0001',
+      lastErrorCode: null,
+      lastErrorSummary: null,
+    },
+  ],
   traces: [
     {
       traceId: 'ig_trc_01J9TRC0001',
@@ -362,4 +420,5 @@ export const SEED_LINEAGE_RESULT: LineageSearchResult = {
       createdAt: '2026-12-08T11:31:00Z',
     },
   ],
+  workflowLinks: [],
 };

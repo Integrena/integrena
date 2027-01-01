@@ -109,6 +109,11 @@ class RawEventAuditRecord(Base):
             "payload_hot_ref",
             postgresql_where=text("payload_hot_ref IS NOT NULL AND bronze_uri IS NULL"),
         ),
+        Index(
+            "ix_raw_event_audit_status_received",
+            "status",
+            "received_at_utc",
+        ),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -7,9 +7,8 @@ from collections.abc import Mapping
 import structlog
 
 from connections import ConnectionRepositoryPort
-from energy.data.read_models import EnergyOpsStorePort
 from energy.domain.entity_specs_ops import INTERVAL_READINGS_SPEC, EnergyFilterParam
-from energy.domain.models import EnergyConnectionCategory
+from energy.domain.models import BatchManifestRepositoryPort, EnergyConnectionCategory
 from energy.domain.vee.ports import SilverQueryFilter, SilverReadingsQueryPort
 from runtime.entity_specs import PiiVisibilityMode, to_json_scalar
 from runtime.read_model_contracts import CustomEntityReaderPort
@@ -26,11 +25,11 @@ class IntervalReadingEntityReader(CustomEntityReaderPort):
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        batch_manifest_repo: BatchManifestRepositoryPort,
         silver_query: SilverReadingsQueryPort | None,
         connection_repo: ConnectionRepositoryPort | None = None,
     ) -> None:
-        self._ops_store = ops_store
+        self._batch_manifest_repo = batch_manifest_repo
         self._silver_query = silver_query
         self._connection_repo = connection_repo
 
@@ -66,7 +65,7 @@ class IntervalReadingEntityReader(CustomEntityReaderPort):
                 and requested_vendor != conn_vendor
             ):
                 return Result.ok(OpsPage(items=(), total_count=0))
-        silver_batches = await self._ops_store.list_silver_batches(
+        silver_batches = await self._batch_manifest_repo.list_silver_batches(
             hes_vendor=requested_vendor,
             batch_id=batch_id.strip() if batch_id and batch_id.strip() else None,
             source_connection_id=clean_conn_id,

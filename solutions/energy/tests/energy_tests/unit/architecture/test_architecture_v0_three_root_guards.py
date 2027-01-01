@@ -374,3 +374,67 @@ def test_platform_command_dispatch_is_temporal_free_industry_agnostic() -> None:
         "core/platform/command_dispatch must stay 100% Temporal-free & industry-agnostic:\n"
         + "\n".join(violations)
     )
+
+
+@pytest.mark.unit
+def test_solutions_forbid_read_models_ops_read_directories() -> None:
+    solutions_root = _REPO_ROOT / "solutions"
+    forbidden_dirs = {"read_models", "ops_read"}
+    violations = [
+        str(p.relative_to(_REPO_ROOT))
+        for p in sorted(solutions_root.rglob("*"))
+        if p.is_dir()
+        and p.name in forbidden_dirs
+        and "__pycache__" not in p.parts
+        and "tests" not in p.parts
+    ]
+    assert not violations, (
+        "Observability & read-model engines live in Root 1 (core/platform/http_api/observability/), "
+        "not inside solutions/:\n" + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_platform_http_api_observability_stays_fastapi_solution_free() -> None:
+    obs_root = _REPO_ROOT / "core" / "platform" / "http_api" / "src" / "http_api" / "observability"
+    assert obs_root.is_dir(), "Expected Root-1 observability package at http_api/observability/"
+    forbidden = _discover_solution_packages() | {"fastapi", "starlette", "uvicorn", "connectors"}
+    violations: list[str] = []
+    for py_file in sorted(obs_root.rglob("*.py")):
+        if "__pycache__" in py_file.parts:
+            continue
+        bad = sorted(_extract_top_level_imports(py_file) & forbidden)
+        if bad:
+            violations.append(f"{py_file.relative_to(_REPO_ROOT)} imports forbidden {bad}")
+    assert not violations, (
+        "core/platform/http_api/observability must stay FastAPI-free & industry-agnostic:\n"
+        + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_platform_forbids_retired_vertical_read_model_ports() -> None:
+    retired_ports = frozenset(
+        {
+            "HealthOverviewProviderPort",
+            "LineageSearchProviderPort",
+            "PipelineMetricsProviderPort",
+            "WorkflowPipelineEnricherPort",
+            "RecordLineageResolverPort",
+            "CompositePipelineMetricsProvider",
+            "CompositeWorkflowPipelineEnricher",
+        }
+    )
+    platform_src = _REPO_ROOT / "core" / "platform"
+    violations: list[str] = []
+    for py_file in sorted(platform_src.rglob("*.py")):
+        if "__pycache__" in py_file.parts or "tests" in py_file.parts or "src" not in py_file.parts:
+            continue
+        text = py_file.read_text(encoding="utf-8")
+        for sym in retired_ports:
+            if sym in text:
+                violations.append(f"{py_file.relative_to(_REPO_ROOT)} references retired '{sym}'")
+    assert not violations, (
+        "Retired vertical read-model Ports must not exist in core/platform:\n"
+        + "\n".join(violations)
+    )

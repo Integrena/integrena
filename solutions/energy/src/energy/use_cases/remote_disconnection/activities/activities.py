@@ -49,6 +49,7 @@ from energy.use_cases.remote_disconnection.ports import (
     MdmCommandCallbackPort,
 )
 from storage.ports import ObjectStoragePort
+from strace import TraceRecordLinkRepositoryPort
 from temporal import ActivityQueueTarget, WorkflowTaskQueue, activity_tier
 
 
@@ -72,6 +73,7 @@ class RemoteDisconnectActivities:
         cis_billing_port: CisBillingPort,
         mdm_callback_port: MdmCommandCallbackPort,
         correlation_repo: CorrelationRepositoryPort | None = None,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     ) -> None:
         support = RemoteDisconnectSupport(
             policy_repo=policy_repo,
@@ -80,6 +82,7 @@ class RemoteDisconnectActivities:
             object_storage=object_storage,
             mdm_callback_port=mdm_callback_port,
             correlation_repo=correlation_repo,
+            trace_record_link_repo=trace_record_link_repo,
         )
         self._initializer = BatchInitializer(
             support=support,

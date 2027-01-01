@@ -8,11 +8,9 @@ from datetime import datetime
 
 import structlog
 
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-)
 from energy.domain.models import (
     BatchManifest,
+    BatchManifestRepositoryPort,
     BatchStatus,
 )
 from http_api import OpsPage
@@ -48,13 +46,13 @@ class ListBatchesQuery:
 
 
 class ListBatchesUseCase:
-    """Lists paginated AMI Batch Manifests through EnergyOpsStorePort."""
+    """Lists paginated AMI Batch Manifests through BatchManifestRepositoryPort."""
 
-    def __init__(self, *, ops_store: EnergyOpsStorePort) -> None:
-        self._ops_store = ops_store
+    def __init__(self, *, batch_manifest_repo: BatchManifestRepositoryPort) -> None:
+        self._batch_manifest_repo = batch_manifest_repo
 
     async def execute(self, query: ListBatchesQuery) -> OpsPage[BatchManifest]:
-        return await self._ops_store.list_batches(
+        return await self._batch_manifest_repo.list_batches(
             status=query.status,
             hes_vendor=query.hes_vendor,
             correlation_id=query.correlation_id,
@@ -92,10 +90,10 @@ class GetRawSnippetUseCase:
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        batch_manifest_repo: BatchManifestRepositoryPort,
         object_storage: ObjectStoragePort | None,
     ) -> None:
-        self._ops_store = ops_store
+        self._batch_manifest_repo = batch_manifest_repo
         self._object_storage = object_storage
 
     async def _read_compressed_slice(
@@ -183,7 +181,7 @@ class GetRawSnippetUseCase:
                     remediation_hint="Wire S3 / RustFS / Local ObjectStoragePort at startup.",
                 )
             )
-        batch = await self._ops_store.get_batch_by_id(query.batch_id)
+        batch = await self._batch_manifest_repo.get_by_id(query.batch_id)
         if batch is None:
             return Result.fail(
                 NotFoundError(

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.models import (
     ObisCatalogErrorCode,
     ObisCatalogProviderPort,

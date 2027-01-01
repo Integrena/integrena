@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
@@ -12,27 +13,24 @@ from sqlalchemy.exc import SQLAlchemyError
 from config import RuntimeSettings
 from connections import ConnectionRepositoryPort
 from database import DatabaseError
+from energy.data.api_state import ENERGY_STATE_KEY, EnergyApiState
 from energy.data.lakehouse.interval_reader import IntervalReadingEntityReader
-from energy.data.lakehouse.quarantine_query import ParquetQuarantineQueryAdapter
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-    EnergyTemporalOpsPort,
-    LiveExtractionProgressDto,
+from energy.data.lakehouse.quarantine_query import (
+    ParquetQuarantineQueryAdapter,
     QuarantineQueryPort,
 )
-from energy.data.read_models.api_state import ENERGY_STATE_KEY, EnergyApiState
-from energy.data.read_models.health_overview import EnergyHealthOverviewProvider
-from energy.data.read_models.lineage_search import EnergyLineageSearchProvider
-from energy.data.read_models.record_lineage import EnergyRecordLineageResolver
 from energy.domain.catalog import (
     ENERGY_DELIVERY_WORKFLOW_ID_RULES,
     ENERGY_WORKFLOW_PRESENTATION_RULES,
 )
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
+    BatchManifestRepositoryPort,
     DeviceCommandRepositoryPort,
     DisconnectPolicyRepositoryPort,
     EnergyEntity,
+    ExtractionJobRepositoryPort,
+    MeterEventRepositoryPort,
     ObisCatalogProviderPort,
     ObisCatalogRepositoryPort,
     ProfileReadRepositoryPort,
@@ -40,6 +38,10 @@ from energy.domain.models import (
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.vee.ports import SilverReadingsQueryPort
 from energy.manifest import build_module
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
+    EnergyTemporalOpsPort,
+    LiveExtractionProgressDto,
+)
 from http_api import (
     ApiHostServices,
     ApiModuleExtensions,
@@ -123,7 +125,7 @@ def _register_exception_handlers(app: FastAPI) -> None:
 def build_energy_test_app(
     *,
     authz_runtime: AuthzRuntimePort | None,
-    energy_ops_store: EnergyOpsStorePort | None = None,
+    energy_ops_store: InMemoryEnergyOpsStore | None = None,
     platform_ops_store: PlatformOpsStorePort | None = None,
     object_storage: ObjectStoragePort | None = None,
     quarantine_query: QuarantineQueryPort | None = None,
@@ -142,8 +144,23 @@ def build_energy_test_app(
     """Mount Energy API module routers onto a standalone FastAPI instance."""
     manifest = build_module()
     api_mod = resolve_api_modules((manifest,))[0]
+    batch_repo = (
+        cast(BatchManifestRepositoryPort, energy_ops_store)
+        if energy_ops_store is not None
+        else None
+    )
+    job_repo = (
+        cast(ExtractionJobRepositoryPort, energy_ops_store)
+        if energy_ops_store is not None
+        else None
+    )
+    meter_event_repo = (
+        cast(MeterEventRepositoryPort, energy_ops_store) if energy_ops_store is not None else None
+    )
     state = EnergyApiState(
-        ops_store=energy_ops_store,
+        batch_manifest_repo=batch_repo,
+        extraction_job_repo=job_repo,
+        meter_event_repo=meter_event_repo,
         object_storage=object_storage,
         quarantine_query=quarantine_query,
         silver_query=silver_query,
@@ -167,27 +184,13 @@ def build_energy_test_app(
             connection_repo=connection_repo,
             custom_readers={
                 EnergyEntity.INTERVAL_READINGS.explorer_key: IntervalReadingEntityReader(
-                    ops_store=energy_ops_store,
+                    batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_ops_store),
                     silver_query=silver_query,
                     connection_repo=connection_repo,
                 )
             },
-            lineage_resolver=EnergyRecordLineageResolver(
-                ops_store=energy_ops_store,
-                delivery_workflow_id_resolver=delivery_resolver,
-            ),
         )
         if isinstance(energy_ops_store, InMemoryEnergyOpsStore)
-        else None
-    )
-    health_overview_provider = (
-        EnergyHealthOverviewProvider(ops_store=energy_ops_store)
-        if energy_ops_store is not None
-        else None
-    )
-    lineage_search_provider = (
-        EnergyLineageSearchProvider(ops_store=energy_ops_store)
-        if energy_ops_store is not None
         else None
     )
     app = FastAPI(title=manifest.display_title or "Energy API Module Test", version="0.1.0")
@@ -202,8 +205,6 @@ def build_energy_test_app(
                 ENERGY_WORKFLOW_PRESENTATION_RULES
             ),
             entity_catalog_provider=entity_catalog_provider,
-            health_overview_provider=health_overview_provider,
-            lineage_search_provider=lineage_search_provider,
             module_state={ENERGY_STATE_KEY: state},
         ),
     )

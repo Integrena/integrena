@@ -17,7 +17,7 @@ from api.ports import ApiRuntime
 from api.routers import ALL_ROUTERS
 from config import RuntimeSettings
 from database import DatabaseError
-from http_api.routers import MODULE_EXTENSION_ROUTERS
+from http_api.routers import MODULE_EXTENSION_ROUTERS, PLATFORM_OBSERVABILITY_ROUTERS
 from notification.facade import NotifyBackendPort, bind_notify_backend
 from observability import ObservabilityContainer
 from runtime import (
@@ -136,6 +136,8 @@ def _wire_app_shell(
 
     for router in ALL_ROUTERS:
         app.include_router(router)
+    for obs_router in PLATFORM_OBSERVABILITY_ROUTERS:
+        app.include_router(obs_router)
     if runtime.resolved_module_catalog().entities:
         for ext_router in MODULE_EXTENSION_ROUTERS:
             app.include_router(ext_router)

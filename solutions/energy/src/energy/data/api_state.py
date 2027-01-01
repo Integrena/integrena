@@ -1,42 +1,93 @@
-"""FastAPI-free factory assembling Energy read-model hooks for Layer-1 runtime auto-wiring."""
+"""Thin EnergyApiState DI holder & Lakehouse custom reader factory (zero read_models)."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from types import MappingProxyType
 
-from audit import DatabaseProviderRawEventRepository
+from audit import DatabaseProviderRawEventRepository, RawEventAuditRepositoryPort
+from connections import ConnectionRepositoryPort
 from energy.data.lakehouse import (
     IntervalReadingEntityReader,
     ParquetQuarantineQueryAdapter,
     ParquetSilverQueryAdapter,
+    QuarantineQueryPort,
 )
-from energy.data.read_models.api_state import ENERGY_STATE_KEY, EnergyApiState
-from energy.data.read_models.health_overview import EnergyHealthOverviewProvider
-from energy.data.read_models.lineage_search import EnergyLineageSearchProvider
-from energy.data.read_models.pipeline_metrics import EnergyPipelineMetricsProvider
-from energy.data.read_models.record_lineage import EnergyRecordLineageResolver
-from energy.data.read_models.store import SqlAlchemyEnergyOpsStore
-from energy.data.read_models.temporal_ops import EnergyTemporalOpsAdapter
-from energy.data.read_models.workflow_enricher import EnergyWorkflowPipelineEnricher
 from energy.data.repositories import (
     CachedObisCatalogProvider,
+    DatabaseProviderBatchManifestRepository,
     DatabaseProviderDeviceCommandRepository,
     DatabaseProviderDisconnectPolicyRepository,
+    DatabaseProviderExtractionJobRepository,
+    DatabaseProviderMeterEventRepository,
     DatabaseProviderObisCatalogRepository,
     DatabaseProviderProfileReadRepository,
 )
-from energy.domain.models import EnergyEntity
+from energy.domain.models import (
+    ENERGY_MODULE_NAME,
+    BatchManifestRepositoryPort,
+    DeviceCommandRepositoryPort,
+    DisconnectPolicyRepositoryPort,
+    EnergyEntity,
+    ExtractionJobRepositoryPort,
+    MeterEventRepositoryPort,
+    ObisCatalogProviderPort,
+    ObisCatalogRepositoryPort,
+    ProfileReadRepositoryPort,
+)
+from energy.domain.vee.ports import SilverReadingsQueryPort
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
+    EnergyTemporalOpsAdapter,
+    EnergyTemporalOpsPort,
+)
+from policies.ports import PolicyRepositoryPort
 from runtime.read_model_contracts import (
     CustomEntityReaderPort,
+    IngressTemporalDispatcherPort,
     ModuleProviderContext,
     ModuleReadModelProviders,
 )
+from storage.ports import ObjectStoragePort
+
+ENERGY_STATE_KEY = ENERGY_MODULE_NAME
+
+
+@dataclass(frozen=True)
+class EnergyApiState:
+    """Thin Energy custom-endpoint repository holder (zero FastAPI imports, zero ops_read)."""
+
+    batch_manifest_repo: BatchManifestRepositoryPort | None = None
+    extraction_job_repo: ExtractionJobRepositoryPort | None = None
+    meter_event_repo: MeterEventRepositoryPort | None = None
+    object_storage: ObjectStoragePort | None = None
+    quarantine_query: QuarantineQueryPort | None = None
+    silver_query: SilverReadingsQueryPort | None = None
+    temporal_ops: EnergyTemporalOpsPort | None = None
+    ingress_dispatcher: IngressTemporalDispatcherPort | None = None
+    connection_repo: ConnectionRepositoryPort | None = None
+    disconnect_policy_repo: DisconnectPolicyRepositoryPort | None = None
+    device_command_repo: DeviceCommandRepositoryPort | None = None
+    obis_catalog_repo: ObisCatalogRepositoryPort | None = None
+    obis_catalog_provider: ObisCatalogProviderPort | None = None
+    profile_read_repo: ProfileReadRepositoryPort | None = None
+    raw_event_repo: RawEventAuditRepositoryPort | None = None
+    policy_repo: PolicyRepositoryPort | None = None
 
 
 def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelProviders:
-    """Build Energy read-model providers, Lakehouse reader, and typed EnergyApiState."""
-    energy_ops_store = (
-        SqlAlchemyEnergyOpsStore(db_provider=ctx.db_provider)
+    """Build thin EnergyApiState and Silver Parquet IntervalReadingEntityReader."""
+    batch_manifest_repo = (
+        DatabaseProviderBatchManifestRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    extraction_job_repo = (
+        DatabaseProviderExtractionJobRepository(db_provider=ctx.db_provider)
+        if ctx.db_provider is not None
+        else None
+    )
+    meter_event_repo = (
+        DatabaseProviderMeterEventRepository(db_provider=ctx.db_provider)
         if ctx.db_provider is not None
         else None
     )
@@ -77,20 +128,12 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         else None
     )
     custom_readers: dict[str, CustomEntityReaderPort] = {}
-    if energy_ops_store is not None:
+    if batch_manifest_repo is not None:
         custom_readers[EnergyEntity.INTERVAL_READINGS.explorer_key] = IntervalReadingEntityReader(
-            ops_store=energy_ops_store,
+            batch_manifest_repo=batch_manifest_repo,
             silver_query=silver_query,
             connection_repo=ctx.connection_repo,
         )
-    record_lineage_resolver = (
-        EnergyRecordLineageResolver(
-            ops_store=energy_ops_store,
-            delivery_workflow_id_resolver=ctx.delivery_workflow_id_resolver,
-        )
-        if energy_ops_store is not None
-        else None
-    )
     temporal_ops = (
         EnergyTemporalOpsAdapter(
             workflow_query=ctx.workflow_query,
@@ -100,7 +143,9 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         else None
     )
     state = EnergyApiState(
-        ops_store=energy_ops_store,
+        batch_manifest_repo=batch_manifest_repo,
+        extraction_job_repo=extraction_job_repo,
+        meter_event_repo=meter_event_repo,
         object_storage=ctx.object_storage,
         quarantine_query=quarantine_query,
         silver_query=silver_query,
@@ -116,26 +161,13 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         policy_repo=ctx.policy_repo,
     )
     return ModuleReadModelProviders(
-        health_overview_provider=(
-            EnergyHealthOverviewProvider(ops_store=energy_ops_store)
-            if energy_ops_store is not None
-            else None
-        ),
-        lineage_search_provider=(
-            EnergyLineageSearchProvider(ops_store=energy_ops_store)
-            if energy_ops_store is not None
-            else None
-        ),
-        pipeline_metrics_provider=(
-            EnergyPipelineMetricsProvider(db_provider=ctx.db_provider)
-            if ctx.db_provider is not None
-            else None
-        ),
-        workflow_pipeline_enricher=EnergyWorkflowPipelineEnricher(db_provider=ctx.db_provider),
         custom_entity_readers=MappingProxyType(custom_readers),
-        record_lineage_resolver=record_lineage_resolver,
         module_state=MappingProxyType({ENERGY_STATE_KEY: state}),
     )
 
 
-__all__ = ["build_energy_api_providers"]
+__all__ = [
+    "ENERGY_STATE_KEY",
+    "EnergyApiState",
+    "build_energy_api_providers",
+]

@@ -2,15 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
-
 import pytest
 
-from connections import PipelineGraphSpec, PipelineStageNode
 from http_api import (
     ApiModuleExtensions,
-    PipelineStageStatusDto,
     compose_api_module_extensions,
 )
 from replay import ReplayPreviewResponseDTO, ReplayStage
@@ -44,20 +39,6 @@ class _StubReplayProcessor:
         raise NotImplementedError
 
 
-class _StubMetricsProvider:
-    def __init__(self, pipeline_id: str) -> None:
-        self._pipeline_id = pipeline_id
-
-    async def compute_stage_metrics(
-        self,
-        specs: Sequence[PipelineGraphSpec],
-        *,
-        since_utc: datetime,
-    ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]:
-        _ = (specs, since_utc)
-        return {self._pipeline_id: (PipelineStageStatusDto(stage_id="in", processed_24h=7),)}
-
-
 @pytest.mark.unit
 def test_compose_extensions_fails_closed_on_duplicate_replay_stage() -> None:
     ext_a = ApiModuleExtensions(replay_processors=(_StubReplayProcessor(ReplayStage.EGRESS),))
@@ -79,24 +60,4 @@ def test_compose_extensions_rejects_duplicate_module_name() -> None:
     with pytest.raises(ValueError, match="Duplicate ApiModuleExtensions"):
         compose_api_module_extensions(
             [("alpha", ApiModuleExtensions()), ("ALPHA", ApiModuleExtensions())]
-        )
-
-
-@pytest.mark.unit
-async def test_composite_pipeline_metrics_provider_rejects_duplicate_pipeline_id() -> None:
-    composed = compose_api_module_extensions(
-        [
-            ("alpha", ApiModuleExtensions(pipeline_metrics_provider=_StubMetricsProvider("p1"))),
-            ("beta", ApiModuleExtensions(pipeline_metrics_provider=_StubMetricsProvider("p1"))),
-        ]
-    )
-    assert composed.pipeline_metrics_provider is not None
-    spec = PipelineGraphSpec(
-        pipeline_id="p1",
-        name="P1",
-        stages=(PipelineStageNode(stage_id="in", label="In", kind="INGEST"),),
-    )
-    with pytest.raises(ValueError, match="emitted metrics for pipeline_id 'p1'"):
-        await composed.pipeline_metrics_provider.compute_stage_metrics(
-            (spec,), since_utc=datetime.now(UTC)
         )

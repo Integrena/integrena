@@ -16,12 +16,13 @@ from energy.data.repositories.work_order_repository import SqlAlchemyWorkOrderRe
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
+    BatchStatus,
     ServiceOrder,
     ServiceOrderRepositoryPort,
     WorkOrder,
     WorkOrderRepositoryPort,
 )
-from seedwork import DomainError, Result
+from seedwork import DomainError, OpsPage, Result
 
 
 class DatabaseProviderServiceOrderRepository(ServiceOrderRepositoryPort):
@@ -181,6 +182,46 @@ class DatabaseProviderBatchManifestRepository(BatchManifestRepositoryPort):
         return await run_db_read(
             self._db, lambda s: self._repo(s).get_by_bronze_sha256(bronze_sha256)
         )
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        async with self._db.read_only_snapshot_session() as session:
+            return await self._repo(session).list_batches(
+                status=status,
+                hes_vendor=hes_vendor,
+                correlation_id=correlation_id,
+                from_utc=from_utc,
+                to_utc=to_utc,
+                limit=limit,
+                offset=offset,
+            )
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        async with self._db.read_only_snapshot_session() as session:
+            return await self._repo(session).list_silver_batches(
+                hes_vendor=hes_vendor,
+                batch_id=batch_id,
+                source_connection_id=source_connection_id,
+                limit=limit,
+                offset=offset,
+            )
 
     async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]:
         return await run_db_write_result(self._db, lambda s: self._repo(s).save(manifest))

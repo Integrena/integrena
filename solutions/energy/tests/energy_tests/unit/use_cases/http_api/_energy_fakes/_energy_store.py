@@ -1,4 +1,4 @@
-"""Typed in-memory EnergyOpsStorePort composition root for Energy API unit tests."""
+"""Typed in-memory Energy repository fake composition root for Energy API unit tests."""
 
 from __future__ import annotations
 
@@ -6,7 +6,6 @@ from collections.abc import Sequence
 
 from audit import RawEventAudit
 from delivery_ledger import DeliveryLedgerEntry
-from energy.data.read_models import EnergyOpsStorePort
 from energy.domain.models import (
     BatchManifest,
     Consumer,
@@ -25,18 +24,11 @@ from energy.domain.models import (
 )
 from strace import TraceLineageItemDTO
 
-from ._energy_store_lineage import _EnergyStoreLineageMixin
 from ._energy_store_queries import _EnergyStoreQueriesMixin
-from ._energy_store_records import _EnergyStoreRecordsMixin
 
 
-class InMemoryEnergyOpsStore(
-    _EnergyStoreQueriesMixin,
-    _EnergyStoreLineageMixin,
-    _EnergyStoreRecordsMixin,
-    EnergyOpsStorePort,
-):
-    """Typed in-memory EnergyOpsStorePort fake composed from SRP query/lineage/detail mixins."""
+class InMemoryEnergyOpsStore(_EnergyStoreQueriesMixin):
+    """Typed in-memory Energy repository fake for API unit tests."""
 
     def __init__(
         self,

@@ -9,17 +9,17 @@ from datetime import datetime
 import structlog
 
 from audit import OperatorAuditEntry
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-    EnergyTemporalOpsPort,
-    LiveExtractionProgressDto,
-)
 from energy.domain.models import (
     EnergyAuditAction,
     ExtractionJob,
+    ExtractionJobRepositoryPort,
     ExtractionJobStatus,
     ExtractionSlice,
     ExtractionSliceStatus,
+)
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
+    EnergyTemporalOpsPort,
+    LiveExtractionProgressDto,
 )
 from http_api import (
     OpsPage,
@@ -51,13 +51,13 @@ class ListExtractionJobsQuery:
 
 
 class ListExtractionJobsUseCase:
-    """Lists paginated MDM Extraction Jobs through EnergyOpsStorePort."""
+    """Lists paginated MDM Extraction Jobs through ExtractionJobRepositoryPort."""
 
-    def __init__(self, *, ops_store: EnergyOpsStorePort) -> None:
-        self._ops_store = ops_store
+    def __init__(self, *, extraction_job_repo: ExtractionJobRepositoryPort) -> None:
+        self._extraction_job_repo = extraction_job_repo
 
     async def execute(self, query: ListExtractionJobsQuery) -> OpsPage[ExtractionJob]:
-        return await self._ops_store.list_extraction_jobs(
+        return await self._extraction_job_repo.list_jobs(
             status=query.status,
             requested_by_system=query.requested_by_system,
             hes_vendor=query.hes_vendor,
@@ -111,16 +111,16 @@ class GetExtractionDetailUseCase:
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        extraction_job_repo: ExtractionJobRepositoryPort,
         temporal_ops: EnergyTemporalOpsPort | None = None,
     ) -> None:
-        self._ops_store = ops_store
+        self._extraction_job_repo = extraction_job_repo
         self._temporal_ops = temporal_ops
 
     async def execute(
         self, query: GetExtractionDetailQuery
     ) -> Result[ExtractionJobDetailDto, DomainError]:
-        loaded = await self._ops_store.get_extraction_job_with_slices(query.job_id)
+        loaded = await self._extraction_job_repo.get_job_with_slices(query.job_id)
         if loaded is None:
             return Result.fail(
                 NotFoundError(
@@ -159,11 +159,11 @@ class ReplayExtractionSliceUseCase:
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        extraction_job_repo: ExtractionJobRepositoryPort,
         platform_ops_store: PlatformOpsStorePort,
         temporal_ops: EnergyTemporalOpsPort | None,
     ) -> None:
-        self._ops_store = ops_store
+        self._extraction_job_repo = extraction_job_repo
         self._platform_ops_store = platform_ops_store
         self._temporal_ops = temporal_ops
 
@@ -184,7 +184,7 @@ class ReplayExtractionSliceUseCase:
                     remediation_hint="Configure EnergyTemporalOpsPort to trigger replays.",
                 )
             )
-        job = await self._ops_store.get_extraction_job_by_id(cmd.job_id)
+        job = await self._extraction_job_repo.get_job_by_id(cmd.job_id)
         if job is None:
             return Result.fail(
                 NotFoundError(
@@ -193,7 +193,7 @@ class ReplayExtractionSliceUseCase:
                     remediation_hint="Verify job_id before replaying a slice.",
                 )
             )
-        slc = await self._ops_store.get_extraction_slice_by_id(cmd.slice_id)
+        slc = await self._extraction_job_repo.get_slice_by_id(cmd.slice_id)
         if slc is None or slc.job_id != job.id:
             return Result.fail(
                 NotFoundError(

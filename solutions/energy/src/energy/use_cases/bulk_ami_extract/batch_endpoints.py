@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.models import BatchManifest, BatchStatus
 from energy.use_cases.bulk_ami_extract.batch_queries import (
     MAX_RAW_SNIPPET_BYTES,
@@ -56,11 +56,14 @@ def _batch_to_dict(b: BatchManifest) -> JsonDict:
 
 
 async def list_batches(req: ApiEndpointRequest) -> ApiEndpointResult:
-    if not isinstance(req.module_state, EnergyApiState) or req.module_state.ops_store is None:
+    if (
+        not isinstance(req.module_state, EnergyApiState)
+        or req.module_state.batch_manifest_repo is None
+    ):
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Batch manifest repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -75,7 +78,9 @@ async def list_batches(req: ApiEndpointRequest) -> ApiEndpointResult:
     for chk in (status_res, vendor_res, corr_res, from_res, to_res, limit_res, offset_res):
         if chk.is_err:
             return Result.fail(chk.unwrap_err())
-    page = await ListBatchesUseCase(ops_store=req.module_state.ops_store).execute(
+    page = await ListBatchesUseCase(
+        batch_manifest_repo=req.module_state.batch_manifest_repo
+    ).execute(
         ListBatchesQuery(
             status=status_res.unwrap(),
             hes_vendor=vendor_res.unwrap(),
@@ -99,11 +104,11 @@ async def list_batches(req: ApiEndpointRequest) -> ApiEndpointResult:
 
 async def get_batch_raw_snippet(req: ApiEndpointRequest) -> ApiEndpointResult:
     state = req.module_state
-    if not isinstance(state, EnergyApiState) or state.ops_store is None:
+    if not isinstance(state, EnergyApiState) or state.batch_manifest_repo is None:
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Batch manifest repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -116,7 +121,7 @@ async def get_batch_raw_snippet(req: ApiEndpointRequest) -> ApiEndpointResult:
     if length_res.is_err:
         return Result.fail(length_res.unwrap_err())
     res = await GetRawSnippetUseCase(
-        ops_store=state.ops_store,
+        batch_manifest_repo=state.batch_manifest_repo,
         object_storage=state.object_storage,
     ).execute(
         GetRawSnippetQuery(
@@ -145,11 +150,11 @@ async def get_batch_raw_snippet(req: ApiEndpointRequest) -> ApiEndpointResult:
 
 async def get_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResult:
     state = req.module_state
-    if not isinstance(state, EnergyApiState) or state.ops_store is None:
+    if not isinstance(state, EnergyApiState) or state.batch_manifest_repo is None:
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Batch manifest repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -160,7 +165,7 @@ async def get_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResult:
         if chk.is_err:
             return Result.fail(chk.unwrap_err())
     res = await QueryBatchQuarantineUseCase(
-        ops_store=state.ops_store,
+        batch_manifest_repo=state.batch_manifest_repo,
         quarantine_query=state.quarantine_query,
     ).execute(
         QueryBatchQuarantineQuery(
@@ -200,11 +205,11 @@ async def get_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResult:
 
 async def reprocess_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResult:
     state = req.module_state
-    if not isinstance(state, EnergyApiState) or state.ops_store is None:
+    if not isinstance(state, EnergyApiState) or state.batch_manifest_repo is None:
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Batch manifest repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -220,7 +225,7 @@ async def reprocess_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResu
     if reason_res.is_err:
         return Result.fail(reason_res.unwrap_err())
     res = await TriggerQuarantineReprocessUseCase(
-        ops_store=state.ops_store,
+        batch_manifest_repo=state.batch_manifest_repo,
         platform_ops_store=cast(PlatformOpsStorePort, req.platform_ops_store),
         temporal_ops=state.temporal_ops,
     ).execute(

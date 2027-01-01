@@ -21,8 +21,9 @@ describe('Energy Operations Cockpit read screens', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(<HealthOverviewPage onNavigate={onNavigate} />);
 
-    expect(await screen.findByText('99.42%')).toBeInTheDocument();
-    expect(screen.getByText('ZERO-LOSS BALANCED')).toBeInTheDocument();
+    expect(await screen.findByText('99.99%')).toBeInTheDocument();
+    expect(screen.getByText('Solution KPIs')).toBeInTheDocument();
+    expect(screen.getByText('Open Meter Events')).toBeInTheDocument();
     expect(screen.getByText('Recent Activity')).toBeInTheDocument();
 
     const user = userEvent.setup();
@@ -52,18 +53,15 @@ describe('Energy Operations Cockpit read screens', () => {
     expect(replayButtons[1]).toBeEnabled();
   });
 
-  it('renders LineageSearchPage diagnosis card, waterfall, and Bronze raw snippet drawer', async () => {
-    renderWithCockpit(<LineageSearchPage initialQuery="M-100" onOpenJob={vi.fn()} />);
+  it('renders LineageSearchPage diagnosis card, matched records, and deliveries', async () => {
+    renderWithCockpit(<LineageSearchPage initialQuery="M-100" />);
 
     expect(
       await screen.findByText('Outbound delivery to oracle_mdm failed (HTTP 503)'),
     ).toBeInTheDocument();
-    expect(screen.getByText('FDR-7')).toBeInTheDocument();
+    expect(screen.getByText('Matched Records (1)')).toBeInTheDocument();
+    expect(screen.getByText('Related Records (1)')).toBeInTheDocument();
     expect(screen.getByText('MDM_UPSTREAM_503')).toBeInTheDocument();
-
-    const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Raw Snippet' }));
-    expect(await screen.findByText(/IntervalReading meter="M-100"/)).toBeInTheDocument();
   });
 
   it('renders QuarantineWorkbenchPage with batches and Pre-VEE remediation hints', async () => {

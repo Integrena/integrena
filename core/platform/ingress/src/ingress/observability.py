@@ -24,6 +24,7 @@ from ingress.contracts import (
 )
 from ingress.correlation_binder import LateLinkRecord
 from seedwork import DomainError, JsonDict, Result, TransientError
+from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
 from temporal import WorkflowExecutionStatus, WorkflowExecutionSummary
 from temporal.index.ports import WorkflowIndexWritePort
 
@@ -100,6 +101,7 @@ async def persist_inbound_observability(
     stream_audit_tap: StreamAuditTapPort | None,
     now_utc: datetime,
     record_raw_audits: bool,
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     index_task_queue: str = INGRESS_STREAM_DIRECT_TASK_QUEUE,
     raw_bytes_override: Mapping[int, bytes] | None = None,
     child_workflow_id_override: str | None = None,
@@ -270,9 +272,22 @@ async def persist_inbound_observability(
                 index_summaries, synced_at_utc=now_utc
             )
             if idx_res.is_err:
-                logger.warning(
+                logger.error(
                     "platform_ingress_workflow_index_upsert_failed",
                     error_code=idx_res.unwrap_err().code,
+                )
+
+    if trace_record_link_repo is not None:
+        all_links: list[TraceRecordLink] = [
+            link for outcome in outcomes for link in outcome.record_links
+        ]
+        if all_links:
+            link_res = await trace_record_link_repo.bulk_upsert(all_links)
+            if link_res.is_err:
+                logger.error(
+                    "platform_ingress_trace_record_links_upsert_failed",
+                    error_code=link_res.unwrap_err().code,
+                    link_count=len(all_links),
                 )
 
     return Result.ok(dlv_id_by_key)

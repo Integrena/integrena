@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.models import DeviceCommandBatch
 from energy.use_cases.remote_disconnection.commands import (
     CancelDisconnectBatchCommand,
@@ -52,11 +52,14 @@ def _batch_to_dict(batch: DeviceCommandBatch) -> JsonDict:
 
 
 async def list_device_command_batches(req: ApiEndpointRequest) -> ApiEndpointResult:
-    if not isinstance(req.module_state, EnergyApiState) or req.module_state.ops_store is None:
+    if (
+        not isinstance(req.module_state, EnergyApiState)
+        or req.module_state.device_command_repo is None
+    ):
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Device command repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -69,7 +72,9 @@ async def list_device_command_batches(req: ApiEndpointRequest) -> ApiEndpointRes
     offset_res = parse_query_int(req.query_params, "offset", default=0, ge=0)
     if offset_res.is_err:
         return Result.fail(offset_res.unwrap_err())
-    res = await ListDeviceCommandBatchesUseCase(ops_store=req.module_state.ops_store).execute(
+    res = await ListDeviceCommandBatchesUseCase(
+        command_repo=req.module_state.device_command_repo
+    ).execute(
         ListDeviceCommandBatchesQuery(
             status=status_res.unwrap(), limit=limit_res.unwrap(), offset=offset_res.unwrap()
         )

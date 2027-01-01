@@ -30,6 +30,7 @@ from seedwork import (
     DomainError,
     JsonDict,
     NotFoundError,
+    OpsPage,
     ReadOnlyJsonValue,
     Result,
     ValidationError,
@@ -292,6 +293,37 @@ class InMemoryMeterEventStore:
     async def get_by_external_id(self, external_event_id: str) -> MeterEvent | None:
         cleaned = external_event_id.strip()
         return self._by_external_id.get(cleaned) if cleaned else None
+
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | None = None,
+        severity: MeterEventSeverity | None = None,
+        status: MeterEventStatus | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]:
+        _ = (
+            query,
+            event_category,
+            severity,
+            status,
+            hes_vendor,
+            feeder_id,
+            transformer_id,
+            meter_serial,
+            from_utc,
+            to_utc,
+        )
+        items = list(self._by_external_id.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def list_open_event_meter_serials(
         self,
@@ -675,6 +707,34 @@ class InMemoryBatchManifestStore:
 
     async def get_by_bronze_sha256(self, bronze_sha256: str) -> BatchManifest | None:
         return self._by_sha.get(bronze_sha256.strip().lower())
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (status, hes_vendor, correlation_id, from_utc, to_utc)
+        items = list(self._by_id.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (hes_vendor, batch_id, source_connection_id)
+        items = [b for b in self._by_id.values() if b.silver_uri is not None]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]:
         if (

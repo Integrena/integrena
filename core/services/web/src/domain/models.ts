@@ -46,19 +46,30 @@ export interface OpsPage<TItem> {
   readonly totalCount: number;
 }
 
+export interface HealthKpiCard {
+  readonly key: string;
+  readonly label: string;
+  readonly entityKey: string;
+  readonly value: number;
+  readonly severityExceeded: boolean;
+}
+
 export interface HealthOverview {
-  readonly cellId: string;
+  readonly instanceId: string;
   readonly env: string;
-  readonly intervalCompletenessPct: number | null;
-  readonly rawRows24h: number;
-  readonly validRows24h: number;
-  readonly quarantinedRows24h: number;
-  readonly duplicateRows24h: number;
-  readonly activeExtractionJobs: number;
-  readonly openMeterEvents: number;
-  readonly escalatedMeterEvents: number;
-  readonly failedDeliveries24h: number;
   readonly computedAtUtc: string;
+  readonly inboundEvents24h: number;
+  readonly quarantinedEvents24h: number;
+  readonly deliveriesSucceeded24h: number;
+  readonly deliveriesFailed24h: number;
+  readonly deliverySuccessRatePct: number | null;
+  readonly activeWorkflows: number;
+  readonly failedWorkflows24h: number;
+  readonly activeConnections: number;
+  readonly unhealthyConnections: number;
+  readonly waitingCorrelations: number;
+  readonly expiredCorrelations24h: number;
+  readonly extraKpis: readonly HealthKpiCard[];
 }
 
 export interface PipelineStageNode {
@@ -200,19 +211,44 @@ export interface DeliveryReplayResult {
 
 export interface DiagnosisCard {
   readonly severity: DiagnosisSeverityValue;
+  readonly hasFailures?: boolean;
   readonly headline: string;
   readonly remediationHint: string;
 }
 
-export interface MeterAssetSummary {
+export interface LineageMatchedRecord {
+  readonly entityKey: string;
+  readonly label: string;
+  readonly recordId: string;
+  readonly displayKey: string;
+  readonly piiProtected: boolean;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+export interface LineageRelatedRecord {
+  readonly entityKey: string;
+  readonly label: string;
+  readonly relationshipLabel: string;
+  readonly direction: string;
+  readonly recordId: string;
+  readonly displayKey: string;
+  readonly data: Readonly<Record<string, unknown>>;
+}
+
+export interface LineageGemEntry {
   readonly id: string;
-  readonly meterSerial: string;
-  readonly hesVendor: string | null;
-  readonly hesEndpointKey: string | null;
-  readonly servicePointId: string | null;
-  readonly transformerId: string | null;
-  readonly feederId: string | null;
-  readonly status: string;
+  readonly groupId: string;
+  readonly connectionId: string;
+  readonly externalSystem: string;
+  readonly externalEntity: string;
+  readonly externalId: string;
+  readonly entityType: string;
+  readonly lifecycleState: string;
+  readonly lastOperation: string;
+  readonly syncStatus: string;
+  readonly lastTraceId: string | null;
+  readonly lastErrorCode: string | null;
+  readonly lastErrorSummary: string | null;
 }
 
 export interface LineageBatchSummary {
@@ -267,16 +303,14 @@ export interface LineageTraceItem {
 
 export interface LineageSearchResult {
   readonly query: string;
+  readonly piiMasked: boolean;
   readonly diagnosis: DiagnosisCard;
-  readonly meterAsset: MeterAssetSummary | null;
-  readonly batches: readonly LineageBatchSummary[];
-  readonly extractionJobId: string | null;
-  readonly extractionJobStatus: ExtractionJobStatusValue | null;
-  readonly deliveries: readonly LineageDeliverySummary[];
-  readonly meterEventIds: readonly string[];
-  readonly serviceOrderId: string | null;
-  readonly workOrderId: string | null;
+  readonly matchedRecords: readonly LineageMatchedRecord[];
+  readonly relatedRecords: readonly LineageRelatedRecord[];
+  readonly rawEvents: readonly DataRecordRawEventLineage[];
   readonly traces: readonly LineageTraceItem[];
+  readonly deliveries: readonly LineageDeliverySummary[];
+  readonly gemEntries: readonly LineageGemEntry[];
   readonly workflowLinks?: readonly WorkflowLinkNode[];
 }
 

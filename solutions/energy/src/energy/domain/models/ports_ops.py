@@ -6,19 +6,25 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Protocol
 
-from energy.domain.models.batch_manifest import BatchManifest
+from energy.domain.models.batch_manifest import BatchManifest, BatchStatus
 from energy.domain.models.device_command import DeviceCommand, DeviceCommandStatus
 from energy.domain.models.device_command_batch import DeviceCommandBatch
 from energy.domain.models.disconnect_policy import DisconnectPolicy
 from energy.domain.models.extraction import (
     ExtractionJob,
+    ExtractionJobStatus,
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from energy.domain.models.meter_event import MeterEvent, MeterEventCategory
+from energy.domain.models.meter_event import (
+    MeterEvent,
+    MeterEventCategory,
+    MeterEventSeverity,
+    MeterEventStatus,
+)
 from energy.domain.models.service_order import ServiceOrder
 from energy.domain.models.work_order import WorkOrder
-from seedwork import DomainError, Result
+from seedwork import DomainError, OpsPage, Result
 
 
 class BatchManifestRepositoryPort(Protocol):
@@ -27,6 +33,28 @@ class BatchManifestRepositoryPort(Protocol):
     async def get_by_id(self, batch_id: str) -> BatchManifest | None: ...
 
     async def get_by_bronze_sha256(self, bronze_sha256: str) -> BatchManifest | None: ...
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]: ...
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]: ...
 
     async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]: ...
 
@@ -136,6 +164,23 @@ class MeterEventRepositoryPort(Protocol):
         event_category: MeterEventCategory | None = None,
     ) -> frozenset[str]: ...
 
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | None = None,
+        severity: MeterEventSeverity | None = None,
+        status: MeterEventStatus | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]: ...
+
 
 class ExtractionJobRepositoryPort(Protocol):
     """Port for multi-HES MDM scatter-gather ExtractionJob and ExtractionSlice tracking."""
@@ -143,6 +188,22 @@ class ExtractionJobRepositoryPort(Protocol):
     async def save_job(self, job: ExtractionJob) -> Result[ExtractionJob, DomainError]: ...
 
     async def get_job_by_id(self, job_id: str) -> ExtractionJob | None: ...
+
+    async def get_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None: ...
+
+    async def list_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]: ...
 
     async def get_job_by_correlation_id(self, correlation_id: str) -> ExtractionJob | None: ...
 
@@ -268,3 +329,11 @@ class DeviceCommandRepositoryPort(Protocol):
     async def list_active_commands_by_account(
         self, account_number: str
     ) -> tuple[DeviceCommand, ...]: ...
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]: ...

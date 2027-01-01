@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import Update, and_, case, func, or_, select, update
+from sqlalchemy import ColumnElement, Update, and_, case, desc, func, or_, select, update
 from sqlalchemy.dialects.postgresql import Insert as PgInsert
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from database import escape_ilike
 from database.exceptions import DuplicateEntityError
 from database.interceptors import intercept_db_errors
 from energy.data.repositories._validation import validate_aware_utc
@@ -26,6 +27,7 @@ from seedwork import (
     DomainError,
     JsonDict,
     NotFoundError,
+    OpsPage,
     ReadOnlyJsonValue,
     Result,
     ValidationError,
@@ -685,3 +687,67 @@ class SqlAlchemyMeterEventRepository(MeterEventRepositoryPort):
             rows = (await self._session.scalars(stmt)).all()
             found.update(rows)
         return frozenset(found)
+
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | None = None,
+        severity: MeterEventSeverity | None = None,
+        status: MeterEventStatus | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]:
+        preds: list[ColumnElement[bool]] = []
+        if event_category is not None:
+            preds.append(MeterEventRecord.event_category == event_category.value)
+        if severity is not None:
+            preds.append(MeterEventRecord.severity == severity.value)
+        if status is not None:
+            preds.append(MeterEventRecord.status == status.value)
+        if hes_vendor and hes_vendor.strip():
+            preds.append(MeterEventRecord.hes_vendor == hes_vendor.strip().lower())
+        if feeder_id and feeder_id.strip():
+            preds.append(MeterEventRecord.feeder_id == feeder_id.strip())
+        if transformer_id and transformer_id.strip():
+            preds.append(MeterEventRecord.transformer_id == transformer_id.strip())
+        if meter_serial and meter_serial.strip():
+            preds.append(MeterEventRecord.meter_serial == meter_serial.strip())
+        if from_utc is not None:
+            preds.append(MeterEventRecord.detected_at_utc >= from_utc)
+        if to_utc is not None:
+            preds.append(MeterEventRecord.detected_at_utc <= to_utc)
+        if query and query.strip():
+            pattern = escape_ilike(query.strip())
+            preds.append(
+                or_(
+                    MeterEventRecord.external_event_id.ilike(pattern, escape="\\"),
+                    MeterEventRecord.meter_serial.ilike(pattern, escape="\\"),
+                    MeterEventRecord.feeder_id.ilike(pattern, escape="\\"),
+                    MeterEventRecord.transformer_id.ilike(pattern, escape="\\"),
+                    MeterEventRecord.service_point_id.ilike(pattern, escape="\\"),
+                )
+            )
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+        total = int(
+            (
+                await self._session.execute(select(func.count(MeterEventRecord.id)).where(*preds))
+            ).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(MeterEventRecord)
+            .where(*preds)
+            .order_by(desc(MeterEventRecord.detected_at_utc), desc(MeterEventRecord.id))
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return OpsPage(items=tuple(meter_event_to_domain(r) for r in rows), total_count=total)

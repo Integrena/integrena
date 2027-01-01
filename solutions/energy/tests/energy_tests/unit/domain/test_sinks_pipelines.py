@@ -49,7 +49,7 @@ from energy.domain.vee.sinks import (
     ParquetSilverSink,
 )
 from energy.mappers.parsers import default_vendor_parser_registry
-from seedwork import ConflictError, DomainError, Result, TransientError
+from seedwork import ConflictError, DomainError, OpsPage, Result, TransientError
 from storage import (
     CompressionCodec,
     StorageLayer,
@@ -68,6 +68,34 @@ class _InMemoryManifestRepo:
 
     async def get_by_bronze_sha256(self, bronze_sha256: str) -> BatchManifest | None:
         return self.by_sha.get(bronze_sha256)
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (status, hes_vendor, correlation_id, from_utc, to_utc)
+        items = list(self.by_id.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (hes_vendor, batch_id, source_connection_id)
+        items = [b for b in self.by_id.values() if b.silver_uri is not None]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]:
         existing = self.by_id.get(manifest.id)

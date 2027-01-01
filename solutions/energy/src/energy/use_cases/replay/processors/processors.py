@@ -28,7 +28,7 @@ class IngressReplayProcessor(_BaseStageReplayProcessor):
     stage = ReplayStage.INGRESS
 
     async def _resolve_target(self, target_id: str) -> Result[_ResolvedStageTarget, DomainError]:
-        slc = await self._energy_ops.get_extraction_slice_by_id(target_id)
+        slc = await self._extraction_job_repo.get_slice_by_id(target_id)
         if slc is not None:
             if slc.status is ExtractionSliceStatus.DELIVERED:
                 return Result.fail(
@@ -41,7 +41,7 @@ class IngressReplayProcessor(_BaseStageReplayProcessor):
                         remediation_hint="Use the EGRESS checkpoint to replay delivery instead.",
                     )
                 )
-            job = await self._energy_ops.get_extraction_job_by_id(slc.job_id)
+            job = await self._extraction_job_repo.get_job_by_id(slc.job_id)
             return Result.ok(
                 _ResolvedStageTarget(
                     target_id=slc.id,
@@ -58,7 +58,7 @@ class IngressReplayProcessor(_BaseStageReplayProcessor):
 
         job_pair: (
             tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None
-        ) = await self._energy_ops.get_extraction_job_with_slices(target_id)
+        ) = await self._extraction_job_repo.get_job_with_slices(target_id)
         if job_pair is not None:
             job, slices = job_pair
             return Result.ok(
@@ -75,7 +75,7 @@ class IngressReplayProcessor(_BaseStageReplayProcessor):
                 )
             )
 
-        batch = await self._energy_ops.get_batch_by_id(target_id)
+        batch = await self._batch_manifest_repo.get_by_id(target_id)
         if batch is not None:
             uri_res = await self._require_storage_artifact(
                 batch.bronze_uri,
@@ -282,7 +282,7 @@ class EgressReplayProcessor(_BaseStageReplayProcessor):
                 )
             )
 
-        batch = await self._energy_ops.get_batch_by_id(target_id)
+        batch = await self._batch_manifest_repo.get_by_id(target_id)
         if batch is not None:
             uri_res = await self._require_storage_artifact(
                 batch.silver_uri,

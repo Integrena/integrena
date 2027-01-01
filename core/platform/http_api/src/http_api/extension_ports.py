@@ -9,12 +9,6 @@ from typing import Protocol
 from runtime.read_model_contracts import (
     DeliveryWorkflowIdResolverPort as DeliveryWorkflowIdResolverPort,
 )
-from runtime.read_model_contracts import (
-    PipelineMetricsProviderPort as PipelineMetricsProviderPort,
-)
-from runtime.read_model_contracts import (
-    WorkflowPipelineEnricherPort as WorkflowPipelineEnricherPort,
-)
 from seedwork import DomainError, JsonDict, Result
 from temporal import WorkflowExecutionSummary
 

@@ -10,6 +10,7 @@ from enum import StrEnum
 from correlation.links_domain import WorkflowLink, WorkflowLinkStatus
 from delivery_ledger import DeliveryTransport
 from seedwork import JsonDict
+from strace import TraceRecordLink
 
 INGRESS_STREAM_DIRECT_TASK_QUEUE = "stream-direct"
 
@@ -90,6 +91,7 @@ class InboundOutcome:
     disposition: InboundDisposition
     workflow_type_for_index: str | None = None
     emissions: tuple[OutboundEmission, ...] = ()
+    record_links: tuple[TraceRecordLink, ...] = ()
     quarantine_code: str | None = None
     remediation_hint: str | None = None
     terminal_link_status: WorkflowLinkStatus | None = None

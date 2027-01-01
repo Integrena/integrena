@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.models import (
     MeterEvent,
     MeterEventCategory,
@@ -44,11 +44,14 @@ def _event_to_dict(ev: MeterEvent) -> JsonDict:
 
 
 async def list_meter_events(req: ApiEndpointRequest) -> ApiEndpointResult:
-    if not isinstance(req.module_state, EnergyApiState) or req.module_state.ops_store is None:
+    if (
+        not isinstance(req.module_state, EnergyApiState)
+        or req.module_state.meter_event_repo is None
+    ):
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Meter event repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -82,7 +85,7 @@ async def list_meter_events(req: ApiEndpointRequest) -> ApiEndpointResult:
         if chk.is_err:
             return Result.fail(chk.unwrap_err())
 
-    res = await ListMeterEventsUseCase(ops_store=req.module_state.ops_store).execute(
+    res = await ListMeterEventsUseCase(meter_event_repo=req.module_state.meter_event_repo).execute(
         ListMeterEventsQuery(
             query=q_res.unwrap(),
             event_category=cat_res.unwrap(),

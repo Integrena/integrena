@@ -440,6 +440,10 @@ export const RawEventStatus = {
 
 export type RawEventStatusValue = (typeof RawEventStatus)[keyof typeof RawEventStatus];
 
+export function isRawEventFailureStatus(status: string): boolean {
+  return status === RawEventStatus.QUARANTINED || status === RawEventStatus.FAILED;
+}
+
 export const WorkflowExecutionStatus = {
   RUNNING: 'RUNNING',
   COMPLETED: 'COMPLETED',

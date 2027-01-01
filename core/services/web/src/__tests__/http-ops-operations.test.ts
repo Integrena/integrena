@@ -34,18 +34,29 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
         captured.url = String(input);
         captured.headers = new Headers(init?.headers);
         return buildJsonResponse({
-          utility_id: 'acme-grid',
+          instance_id: 'acme-grid',
           env: 'prod',
-          interval_completeness_pct: 99.85,
-          raw_rows_24h: 1000,
-          valid_rows_24h: 998,
-          quarantined_rows_24h: 2,
-          duplicate_rows_24h: 0,
-          active_extraction_jobs: 1,
-          open_meter_events: 0,
-          escalated_meter_events: 0,
-          failed_deliveries_24h: 0,
           computed_at_utc: '2026-12-08T12:00:00Z',
+          inbound_events_24h: 1000,
+          quarantined_events_24h: 2,
+          deliveries_succeeded_24h: 998,
+          deliveries_failed_24h: 0,
+          delivery_success_rate_pct: 100.0,
+          active_workflows: 1,
+          failed_workflows_24h: 0,
+          active_connections: 4,
+          unhealthy_connections: 0,
+          waiting_correlations: 0,
+          expired_correlations_24h: 0,
+          extra_kpis: [
+            {
+              key: 'open_alerts',
+              label: 'Open Alerts',
+              entity_key: 'alerts',
+              value: 2,
+              severity_exceeded: true,
+            },
+          ],
         });
       },
       { token: 'jwt-token-123', orgUnitId: 'div_north' },
@@ -54,9 +65,10 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
     const result = await repo.getHealthOverview();
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect(result.value.cellId).toBe('acme-grid');
-      expect(result.value.intervalCompletenessPct).toBe(99.85);
-      expect(result.value.rawRows24h).toBe(1000);
+      expect(result.value.instanceId).toBe('acme-grid');
+      expect(result.value.deliverySuccessRatePct).toBe(100.0);
+      expect(result.value.inboundEvents24h).toBe(1000);
+      expect(result.value.extraKpis).toHaveLength(1);
     }
     expect(captured.url).toBe('https://api.integrena.local/api/v1/health/overview');
     expect(captured.headers?.get('Authorization')).toBe('Bearer jwt-token-123');
@@ -64,7 +76,7 @@ describe('HttpOpsCockpitRepository Operations & Deliveries', () => {
   });
 
   it('returns SCHEMA_DRIFT ApiProblem when backend payload violates Zod wire contract', async () => {
-    const repo = makeRepo(async () => buildJsonResponse({ utility_id: 'acme-grid' }));
+    const repo = makeRepo(async () => buildJsonResponse({ instance_id: 'acme-grid' }));
     const result = await repo.getHealthOverview();
     expect(result.ok).toBe(false);
     if (!result.ok) {

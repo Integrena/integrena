@@ -8,6 +8,7 @@ from entity_sync._enums import ENTITY_SYNC_WORKFLOW_ID_PREFIX
 from http_api.correlation_resolver import PlatformCommandCorrelationResolver
 from http_api.entity_engine import PlatformEntityCatalogService
 from http_api.module_extensions import ApiHostContext, ApiModuleExtensions
+from http_api.observability import PlatformRecordLineageService
 from http_api.rule_resolvers import (
     RuleBasedDeliveryWorkflowIdResolver,
     RuleBasedWorkflowPresentationResolver,
@@ -153,7 +154,11 @@ def build_declarative_extensions_factory(
                 audit_store=ctx.platform_ops_store,
                 connection_repo=ctx.connection_repo,
                 custom_readers=providers.custom_entity_readers,
-                lineage_resolver=providers.record_lineage_resolver,
+                lineage_service=PlatformRecordLineageService(
+                    db_provider=ctx.db_provider,
+                    specs=manifest.entity_table_specs,
+                    delivery_workflow_id_resolver=delivery_resolver,
+                ),
             )
             if manifest.entity_table_specs and ctx.db_provider is not None
             else None
@@ -167,13 +172,9 @@ def build_declarative_extensions_factory(
 
         return ApiModuleExtensions(
             command_correlation_resolver=cmd_resolver,
-            pipeline_metrics_provider=providers.pipeline_metrics_provider,
             delivery_workflow_id_resolver=delivery_resolver,
-            workflow_pipeline_enricher=providers.workflow_pipeline_enricher,
             workflow_presentation_resolver=presentation_resolver,
             entity_catalog_provider=entity_catalog_provider,
-            health_overview_provider=providers.health_overview_provider,
-            lineage_search_provider=providers.lineage_search_provider,
             replay_processors=replay_processors,
             module_state=providers.module_state,
             closers=providers.closers,

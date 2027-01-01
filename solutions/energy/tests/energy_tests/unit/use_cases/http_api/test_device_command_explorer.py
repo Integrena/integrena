@@ -1,17 +1,13 @@
-"""API and matcher tests for Device Commands Data Explorer detail and sibling-meter isolation."""
+"""API tests for Device Commands Data Explorer detail and PII masking."""
 
 from __future__ import annotations
 
-import hashlib
-import json
 from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from audit import PlatformAuditAction, RawEventAudit
+from audit import PlatformAuditAction
 from connections import ConnectionProtocol
-from delivery_ledger import DeliveryLedgerEntry, DeliveryTransport
-from energy.data.read_models.matchers import delivery_contains_device_command
 from energy.domain.models import (
     CommandResponseMode,
     DeviceCommand,
@@ -19,10 +15,8 @@ from energy.domain.models import (
     DeviceCommandStatus,
     DeviceCommandType,
     DisconnectReasonCode,
-    EnergyEntity,
     HesDispatchMode,
 )
-from seedwork import JsonDict
 
 from ._energy_fakes import build_energy_operations_client
 
@@ -32,17 +26,6 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
     client, harness, energy_store, platform_store, _, _, _ = build_energy_operations_client()
     viewer_tok = harness.mint_token("usr_viewer")
     now = datetime.now(UTC)
-
-    raw_bytes = json.dumps({"batch_id": "MDM-EXP-1"}).encode()
-    raw_ev = RawEventAudit.received(
-        source_system="oracle_mdm",
-        event_type="meter.remote_disconnect",
-        payload_sha256=hashlib.sha256(raw_bytes).hexdigest(),
-        payload_bytes=len(raw_bytes),
-        received_at_utc=now,
-        request_payload_json={"batch_id": "MDM-EXP-1"},
-    ).unwrap()
-    energy_store.raw_events[raw_ev.id] = raw_ev
 
     batch = DeviceCommandBatch.create(
         external_batch_id="MDM-EXP-1",
@@ -54,7 +37,6 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
         expires_at_utc=now + timedelta(hours=4),
         total_count=1,
         temporal_workflow_id="wf-exp-1",
-        raw_event_id=raw_ev.id,
         now_utc=now,
     ).unwrap()
     energy_store.device_command_batches[batch.id] = batch
@@ -110,9 +92,6 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
     assert detail_body["data"]["outcome_reason_code"] == "HES_DISCONNECTED"
     assert detail_body["data"]["account_number"] is None
     assert detail_body["data"]["rule_evaluation_json"] is None
-    assert detail_body["lineage"]["workflow_id"] == "wf-exp-1"
-    assert detail_body["lineage"]["raw_event"]["id"] == raw_ev.id
-    assert detail_body["lineage"]["raw_event"]["request_payload_json"] is None
 
     pii_tok = harness.mint_token("usr_replay_admin")
     unmasked_detail = client.get(
@@ -124,118 +103,7 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
     assert unmasked_body["pii_masked"] is False
     assert unmasked_body["data"]["account_number"] == "ACC-9001"
     assert unmasked_body["data"]["rule_evaluation_json"]["meter_serial"] == "MTR-9001"
-    assert unmasked_body["lineage"]["raw_event"]["request_payload_json"] == {
-        "batch_id": "MDM-EXP-1"
-    }
     assert any(
         e.action == PlatformAuditAction.PII_RECORD_VIEW.value and e.resource_id == cmd.id
         for e in platform_store.audit_entries
-    )
-
-
-@pytest.mark.unit
-def test_delivery_contains_device_command_isolates_sibling_meters() -> None:
-    now = datetime.now(UTC)
-    cmd_a = DeviceCommand.create(
-        batch_id="dbat_1",
-        external_command_id="EXT-A",
-        meter_serial="MTR-A",
-        account_number="ACC-A",
-        expires_at_utc=now + timedelta(hours=1),
-    ).unwrap()
-    cmd_b = DeviceCommand.create(
-        batch_id="dbat_1",
-        external_command_id="EXT-B",
-        meter_serial="MTR-B",
-        account_number="ACC-B",
-        expires_at_utc=now + timedelta(hours=1),
-    ).unwrap()
-
-    def _entry(
-        payload: JsonDict | None,
-        *,
-        entity_id: str = "dbat_1",
-        suffix: str = "1",
-    ) -> DeliveryLedgerEntry:
-        return DeliveryLedgerEntry.in_flight(
-            idempotency_key=f"idem-{suffix}",
-            target_system="mdm",
-            transport=DeliveryTransport.REST,
-            entity_type=EnergyEntity.DEVICE_COMMAND_BATCH,
-            entity_id=entity_id,
-            payload_sha256="a" * 64,
-            record_count=1,
-            request_payload_json=payload,
-            outbound_payload_uri="s3://audit/payload.json" if payload is None else None,
-            created_at_utc=now,
-        ).unwrap()
-
-    d_a = _entry({"command_id": cmd_a.id}, suffix="a")
-    d_b = _entry({"command_id": cmd_b.id}, suffix="b")
-    d_batch_ab = _entry(
-        {"commands": [{"command_id": cmd_a.id}, {"command_id": cmd_b.id}]}, suffix="ab"
-    )
-    d_batch_b = _entry({"commands": [{"command_id": cmd_b.id}]}, suffix="b_only")
-    d_ambiguous = _entry({"batch_id": "dbat_1"}, suffix="amb")
-    d_none = _entry(None, suffix="none")
-
-    assert (
-        delivery_contains_device_command(
-            d_a,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=None,
-            mdm_callback_delivery_id=None,
-        )
-        is True
-    )
-    assert (
-        delivery_contains_device_command(
-            d_b,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=None,
-            mdm_callback_delivery_id=None,
-        )
-        is False
-    )
-    assert (
-        delivery_contains_device_command(
-            d_batch_ab,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=None,
-            mdm_callback_delivery_id=None,
-        )
-        is True
-    )
-    assert (
-        delivery_contains_device_command(
-            d_batch_b,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=None,
-            mdm_callback_delivery_id=None,
-        )
-        is False
-    )
-    assert (
-        delivery_contains_device_command(
-            d_ambiguous,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=None,
-            mdm_callback_delivery_id=None,
-        )
-        is False
-    )
-    assert (
-        delivery_contains_device_command(
-            d_none,
-            command_id=cmd_a.id,
-            external_command_id=cmd_a.external_command_id,
-            hes_delivery_ledger_id=d_none.id,
-            mdm_callback_delivery_id=None,
-        )
-        is True
     )

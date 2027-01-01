@@ -213,6 +213,11 @@ class HesChunkDispatcher:
                     command_id=cmd.id,
                     now_utc=dispatched_at,
                 )
+                await self._support.record_command_trace_links(
+                    trace_id=req.correlation_id,
+                    commands=(persisted_cmd,),
+                    now_utc=dispatched_at,
+                )
                 if term_status is DeviceCommandStatus.SUCCEEDED:
                     sync_terminal_count += 1
                 else:
@@ -240,6 +245,11 @@ class HesChunkDispatcher:
                     secondary_key=outcome.hes_command_id,
                     connection_id=outcome.hes_connection_id,
                     vendor=outcome.hes_vendor,
+                )
+                await self._support.record_command_trace_links(
+                    trace_id=req.correlation_id,
+                    commands=(async_cmd,),
+                    now_utc=dispatched_at,
                 )
                 async_dispatched_count += 1
 

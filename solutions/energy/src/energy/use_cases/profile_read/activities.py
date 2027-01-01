@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
+import structlog
 from temporalio import activity
 
 from command_dispatch import (
@@ -27,7 +28,7 @@ from connectors.runtime.mdm_delivery import (
     resolve_mdm_kafka_target,
 )
 from correlation import WorkflowLink
-from delivery_ledger import DeliveryTransport
+from delivery_ledger import DeliveryStatus, DeliveryTransport
 from energy.domain.catalog import (
     PROFILE_READ_INBOUND_EVENT_TYPE,
     PROFILE_READ_INBOUND_HANDLER_KEY,
@@ -113,8 +114,11 @@ from seedwork import (
     clamp_attempt_timeout,
     evaluate_retry_decision,
 )
+from strace import TraceRecordLink
 from temporal.errors import raise_temporal_for_domain_error
 from temporal.registry import ActivityQueueTarget, activity_tier
+
+logger = structlog.get_logger(__name__)
 
 _BRONZE_STREAM_PREFIX = "hes_profile_read"
 _EVENT_TYPE_PREFIX = "energy.profile_read"
@@ -268,6 +272,29 @@ async def publish_terminal_profile_outcome(
     )
     if mark_res.is_err:
         return Result.fail(mark_res.unwrap_err())
+    if ctx.trace_record_link_repo is not None and batch.trace_id and batch.trace_id.strip():
+        link_res = await ctx.trace_record_link_repo.bulk_upsert(
+            (
+                TraceRecordLink.create(
+                    trace_id=batch.trace_id,
+                    entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+                    record_id=command.id,
+                    display_key=command.tracking_id,
+                    secondary_key=command.device_id,
+                    summary=f"{batch.profile_name.value} ({batch.command_to.value})",
+                    status=status.value,
+                    delivery_status=DeliveryStatus.DELIVERED.value,
+                    created_at_utc=now_utc,
+                ),
+            )
+        )
+        if link_res.is_err:
+            logger.error(
+                "profile_read_trace_record_links_upsert_failed",
+                trace_id=batch.trace_id,
+                command_id=command.id,
+                error_code=link_res.unwrap_err().code,
+            )
     return Result.ok(CommandItemOutcome(is_terminal=True, is_retry_scheduled=False))
 
 
@@ -525,6 +552,29 @@ async def execute_single_profile_command(
         )
         if mark_res.is_err:
             return Result.fail(mark_res.unwrap_err())
+        if ctx.trace_record_link_repo is not None and batch.trace_id and batch.trace_id.strip():
+            link_res = await ctx.trace_record_link_repo.bulk_upsert(
+                (
+                    TraceRecordLink.create(
+                        trace_id=batch.trace_id,
+                        entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+                        record_id=command.id,
+                        display_key=command.tracking_id,
+                        secondary_key=command.device_id,
+                        summary=f"{batch.profile_name.value} ({vendor})",
+                        status=ProfileReadCommandStatus.AWAITING_HES_DATA.value,
+                        delivery_status=DeliveryStatus.IN_FLIGHT.value,
+                        created_at_utc=after_utc,
+                    ),
+                )
+            )
+            if link_res.is_err:
+                logger.error(
+                    "profile_read_trace_record_links_upsert_failed",
+                    trace_id=batch.trace_id,
+                    command_id=command.id,
+                    error_code=link_res.unwrap_err().code,
+                )
         return Result.ok(
             CommandItemOutcome(
                 is_terminal=False, is_retry_scheduled=False, is_awaiting_response=True
@@ -1001,11 +1051,39 @@ class ProfileReadActivities:
                 )
             )
             touched_batches.append(batch.id)
+            record_links: list[TraceRecordLink] = [
+                TraceRecordLink.create(
+                    trace_id=msg.trace_id,
+                    entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+                    record_id=cmd.id,
+                    display_key=cmd.tracking_id,
+                    secondary_key=cmd.device_id,
+                    summary=f"{batch.profile_name.value} ({parsed.vendor or cmd.hes_vendor or ''})".strip(),
+                    status=norm.command_status.value,
+                    delivery_status="DELIVERED",
+                    created_at_utc=now_utc,
+                )
+            ]
+            if batch.trace_id and batch.trace_id.strip() and batch.trace_id.strip() != msg.trace_id:
+                record_links.append(
+                    TraceRecordLink.create(
+                        trace_id=batch.trace_id,
+                        entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+                        record_id=cmd.id,
+                        display_key=cmd.tracking_id,
+                        secondary_key=cmd.device_id,
+                        summary=f"{batch.profile_name.value} ({parsed.vendor or cmd.hes_vendor or ''})".strip(),
+                        status=norm.command_status.value,
+                        delivery_status="DELIVERED",
+                        created_at_utc=now_utc,
+                    )
+                )
             outcomes.append(
                 InboundOutcome(
                     disposition=InboundDisposition.PROCESSED,
                     workflow_type_for_index=wf_type,
                     emissions=tuple(emissions),
+                    record_links=tuple(record_links),
                     terminal_link_status=norm.link_status,
                     correlation_id_for_audit=batch.request_id,
                 )
@@ -1057,6 +1135,7 @@ class ProfileReadActivities:
             workflow_link_repo=self._ctx.workflow_link_repo,
             workflow_index_repo=self._ctx.workflow_index_repo,
             stream_audit_tap=self._ctx.stream_audit_tap,
+            trace_record_link_repo=self._ctx.trace_record_link_repo,
             clock=self._ctx.clock,
             child_workflow_id_override=payload.child_workflow_id,
             child_workflow_type_override=payload.child_workflow_type,

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import Select, and_, or_, select
+from sqlalchemy import ColumnElement, Select, and_, desc, exists, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DuplicateEntityError, ForeignKeyViolationError
@@ -22,7 +22,7 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from seedwork import ConflictError, DomainError, NotFoundError, Result, ValidationError
+from seedwork import ConflictError, DomainError, NotFoundError, OpsPage, Result, ValidationError
 
 _MAX_SLICE_WINDOW_LIMIT = 2000
 _SLICE_INSERT_CHUNK_SIZE = 1000
@@ -454,6 +454,71 @@ class SqlAlchemyExtractionJobRepository(ExtractionJobRepositoryPort):
         stmt = select(ExtractionJobRecord).where(ExtractionJobRecord.id == cleaned)
         row = (await self._session.execute(stmt)).scalar_one_or_none()
         return None if row is None else extraction_job_to_domain(row)
+
+    async def get_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None:
+        job = await self.get_job_by_id(job_id)
+        if job is None:
+            return None
+        slices = tuple(await self.list_slices_by_job_id(job.id))
+        return (job, slices)
+
+    async def list_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]:
+        preds: list[ColumnElement[bool]] = []
+        if status is not None:
+            st_val = (
+                status.value if isinstance(status, ExtractionJobStatus) else status.strip().upper()
+            )
+            if st_val:
+                preds.append(ExtractionJobRecord.status == st_val)
+        if requested_by_system and requested_by_system.strip():
+            preds.append(
+                ExtractionJobRecord.requested_by_system == requested_by_system.strip().lower()
+            )
+        if hes_vendor and hes_vendor.strip():
+            clean_vendor = hes_vendor.strip().lower()
+            preds.append(
+                exists(
+                    select(ExtractionSliceRecord.id).where(
+                        ExtractionSliceRecord.job_id == ExtractionJobRecord.id,
+                        ExtractionSliceRecord.hes_vendor == clean_vendor,
+                    )
+                )
+            )
+        if from_utc is not None:
+            preds.append(ExtractionJobRecord.created_at_utc >= from_utc)
+        if to_utc is not None:
+            preds.append(ExtractionJobRecord.created_at_utc <= to_utc)
+        safe_limit = max(1, min(limit, 500))
+        safe_offset = max(0, offset)
+        total = int(
+            (
+                await self._session.execute(
+                    select(func.count(ExtractionJobRecord.id)).where(*preds)
+                )
+            ).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(ExtractionJobRecord)
+            .where(*preds)
+            .order_by(desc(ExtractionJobRecord.created_at_utc), desc(ExtractionJobRecord.id))
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return OpsPage(items=tuple(extraction_job_to_domain(r) for r in rows), total_count=total)
 
     async def get_job_by_trace_id(self, trace_id: str) -> ExtractionJob | None:
         cleaned = trace_id.strip()

@@ -356,7 +356,7 @@ async def test_platform_entity_catalog_invokes_lineage_resolver_on_detail() -> N
     svc = PlatformEntityCatalogService(
         specs=(_CONTACTS_SPEC,),
         entity_store=_InMemoryStore((row,)),
-        lineage_resolver=_StubLineage(),
+        lineage_service=_StubLineage(),
     )
     res = await svc.get_entity_record_detail(
         entity_key="contacts",

@@ -201,8 +201,11 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
         ok: true,
         value: {
           ...baseLineage.value,
-          batches: [],
+          matchedRecords: [],
+          relatedRecords: [],
+          rawEvents: [],
           deliveries: [],
+          gemEntries: [],
           traces: [],
           workflowLinks: [],
         },

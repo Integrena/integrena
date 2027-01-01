@@ -1,34 +1,34 @@
 import { Button, PageHeader, StatCard } from '@integrena/ui';
-import { AlertTriangle, GitBranch, Package, RefreshCw, Send } from 'lucide-react';
+import { Database, GitBranch, Inbox, RefreshCw, Send } from 'lucide-react';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLineageSearch, useOperatorSession } from '../../application';
-import { canOperateCockpit } from '../../domain';
+import { canOperateCockpit, isRawEventFailureStatus } from '../../domain';
 import {
   type CockpitNavigateFn,
   formatInteger,
-  RawSnippetSheet,
-  type RawSnippetTarget,
   type ReplaySeed,
   ReplaySheet,
 } from '../shared';
-import { LineageMeterAndOrdersSection } from './lineage/LineageMeterAndOrdersSection';
+import { LineageRecordsSection } from './lineage/LineageRecordsSection';
 import { LineageDiagnosisBanner, LineageSearchControls } from './lineage/LineageSearchHeader';
 import { LineageTraceSections } from './lineage/LineageTraceSections';
 import { LineageWorkflowLinksSection } from './lineage/LineageWorkflowLinksSection';
-import { buildLineageBatchColumns, buildLineageDeliveryColumns } from './lineage/lineage-columns';
+import {
+  buildLineageDeliveryColumns,
+  buildLineageGemColumns,
+  buildLineageRawEventColumns,
+} from './lineage/lineage-columns';
 import { buildReplayTreeNodes, buildTraceTimelineItems } from './lineage/lineage-view-helpers';
 
 export interface LineageSearchPageProps {
   readonly initialQuery?: string;
   readonly onQueryChange?: (nextQuery: string) => void;
-  readonly onOpenJob: (jobId: string) => void;
   readonly onNavigate?: CockpitNavigateFn;
 }
 
 export function LineageSearchPage({
   initialQuery = '',
   onQueryChange,
-  onOpenJob,
   onNavigate,
 }: LineageSearchPageProps): React.JSX.Element {
   const { capabilities } = useOperatorSession();
@@ -36,7 +36,6 @@ export function LineageSearchPage({
 
   const [inputValue, setInputValue] = useState(initialQuery);
   const [submittedQuery, setSubmittedQuery] = useState(initialQuery);
-  const [snippetTarget, setSnippetTarget] = useState<RawSnippetTarget | null>(null);
   const [replaySeed, setReplaySeed] = useState<ReplaySeed | null>(null);
 
   useEffect(() => {
@@ -55,25 +54,28 @@ export function LineageSearchPage({
   };
 
   const verifiedCorrelationId = useMemo(
-    () => result?.traces.find((t) => t.correlationId)?.correlationId ?? null,
+    () =>
+      result?.traces.find((t) => t.correlationId)?.correlationId ??
+      result?.rawEvents.find((ev) => ev.correlationId)?.correlationId ??
+      null,
     [result],
   );
-  const primaryTraceId = result?.traces[0]?.traceId ?? null;
+  const primaryTraceId = result?.traces[0]?.traceId ?? result?.rawEvents[0]?.traceId ?? null;
   const traceTimelineItems = useMemo(() => buildTraceTimelineItems(result), [result]);
   const replayTreeNodes = useMemo(() => buildReplayTreeNodes(result), [result]);
 
-  const batchColumns = useMemo(
+  const rawEventColumns = useMemo(
     () =>
-      buildLineageBatchColumns({
+      buildLineageRawEventColumns({
         canOperate,
         verifiedCorrelationId,
         primaryTraceId,
-        onInspectSnippet: setSnippetTarget,
         onReplaySeed: setReplaySeed,
-        onNavigate,
       }),
-    [canOperate, onNavigate, primaryTraceId, verifiedCorrelationId],
+    [canOperate, primaryTraceId, verifiedCorrelationId],
   );
+
+  const gemColumns = useMemo(() => buildLineageGemColumns(), []);
 
   const deliveryColumns = useMemo(
     () =>
@@ -86,8 +88,8 @@ export function LineageSearchPage({
     [canOperate, primaryTraceId, verifiedCorrelationId],
   );
 
-  const totalQuarantined =
-    result?.batches.reduce((acc, b) => acc + b.quarantinedRowCount, 0) ?? 0;
+  const quarantinedRawCount =
+    result?.rawEvents.filter((ev) => isRawEventFailureStatus(ev.status)).length ?? 0;
 
   return (
     <div className="space-y-6">
@@ -129,15 +131,15 @@ export function LineageSearchPage({
 
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <StatCard
-              title="Linked AMI Batches"
-              value={formatInteger(result.batches.length)}
-              icon={<Package aria-hidden="true" />}
+              title="Matched Records"
+              value={formatInteger(result.matchedRecords.length)}
+              icon={<Database aria-hidden="true" />}
             />
             <StatCard
-              title="Quarantined Rows"
-              value={formatInteger(totalQuarantined)}
-              tone={totalQuarantined > 0 ? 'warning' : 'healthy'}
-              icon={<AlertTriangle aria-hidden="true" />}
+              title="Inbound Events"
+              value={formatInteger(result.rawEvents.length)}
+              tone={quarantinedRawCount > 0 ? 'warning' : 'healthy'}
+              icon={<Inbox aria-hidden="true" />}
             />
             <StatCard
               title="Outbound Deliveries"
@@ -151,15 +153,7 @@ export function LineageSearchPage({
             />
           </div>
 
-          <LineageMeterAndOrdersSection
-            result={result}
-            canOperate={canOperate}
-            verifiedCorrelationId={verifiedCorrelationId}
-            primaryTraceId={primaryTraceId}
-            onOpenJob={onOpenJob}
-            onReplaySeed={setReplaySeed}
-            onNavigate={onNavigate}
-          />
+          <LineageRecordsSection result={result} onNavigate={onNavigate} />
 
           <LineageWorkflowLinksSection
             links={result.workflowLinks ?? []}
@@ -170,7 +164,8 @@ export function LineageSearchPage({
             result={result}
             submittedQuery={submittedQuery}
             primaryTraceId={primaryTraceId}
-            batchColumns={batchColumns}
+            rawEventColumns={rawEventColumns}
+            gemColumns={gemColumns}
             deliveryColumns={deliveryColumns}
             replayTreeNodes={replayTreeNodes}
             traceTimelineItems={traceTimelineItems}
@@ -183,7 +178,6 @@ export function LineageSearchPage({
         </div>
       ) : null}
 
-      <RawSnippetSheet target={snippetTarget} onClose={() => setSnippetTarget(null)} />
       <ReplaySheet seed={replaySeed} onClose={() => setReplaySeed(null)} />
     </div>
   );

@@ -8,13 +8,9 @@ from dataclasses import dataclass, field
 import structlog
 
 from audit import OperatorAuditEntry
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-    EnergyTemporalOpsPort,
-    QuarantinePageResultDto,
-    QuarantineQueryPort,
-)
-from energy.domain.models import EnergyAuditAction
+from energy.data.lakehouse import QuarantinePageResultDto, QuarantineQueryPort
+from energy.domain.models import BatchManifestRepositoryPort, EnergyAuditAction
+from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsPort
 from http_api import PlatformOpsStorePort
 from seedwork import DomainError, NotFoundError, Result, TransientError, ValidationError
 
@@ -57,16 +53,16 @@ class QueryBatchQuarantineUseCase:
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        batch_manifest_repo: BatchManifestRepositoryPort,
         quarantine_query: QuarantineQueryPort | None,
     ) -> None:
-        self._ops_store = ops_store
+        self._batch_manifest_repo = batch_manifest_repo
         self._quarantine_query = quarantine_query
 
     async def execute(
         self, query: QueryBatchQuarantineQuery
     ) -> Result[QuarantinePageResultDto, DomainError]:
-        batch = await self._ops_store.get_batch_by_id(query.batch_id)
+        batch = await self._batch_manifest_repo.get_by_id(query.batch_id)
         if batch is None:
             return Result.fail(
                 NotFoundError(
@@ -100,11 +96,11 @@ class TriggerQuarantineReprocessUseCase:
     def __init__(
         self,
         *,
-        ops_store: EnergyOpsStorePort,
+        batch_manifest_repo: BatchManifestRepositoryPort,
         platform_ops_store: PlatformOpsStorePort,
         temporal_ops: EnergyTemporalOpsPort | None,
     ) -> None:
-        self._ops_store = ops_store
+        self._batch_manifest_repo = batch_manifest_repo
         self._platform_ops_store = platform_ops_store
         self._temporal_ops = temporal_ops
 
@@ -127,7 +123,7 @@ class TriggerQuarantineReprocessUseCase:
                     remediation_hint="Configure EnergyTemporalOpsPort to reprocess quarantine.",
                 )
             )
-        batch = await self._ops_store.get_batch_by_id(cmd.batch_id)
+        batch = await self._batch_manifest_repo.get_by_id(cmd.batch_id)
         if batch is None:
             return Result.fail(
                 NotFoundError(

@@ -966,6 +966,32 @@ class SyncRun:
         )
 
 
+class PipelineStageMetricKind(StrEnum):
+    """Industry-agnostic Root-1 data source for computing live 24h pipeline stage metrics."""
+
+    STRACE_EVENT = "STRACE_EVENT"
+    RAW_EVENT_AUDIT = "RAW_EVENT_AUDIT"
+    DELIVERY_LEDGER = "DELIVERY_LEDGER"
+    WORKFLOW_ACTIVE = "WORKFLOW_ACTIVE"
+    ENTITY_COUNT = "ENTITY_COUNT"
+
+
+@dataclass(frozen=True)
+class PipelineStageMetricSpec:
+    """Declarative live 24h metric source binding for one PipelineStageNode."""
+
+    kind: PipelineStageMetricKind
+    event_types: tuple[str, ...] = ()
+    failed_event_types: tuple[str, ...] = ()
+    entity_types: tuple[str, ...] = ()
+    workflow_types: tuple[str, ...] = ()
+    entity_key: str | None = None
+    filter_column: str | None = None
+    filter_values: tuple[str, ...] = ()
+    timestamp_column: str | None = None
+    count_as_lag: bool = False
+
+
 @dataclass(frozen=True)
 class PipelineStageNode:
     """Single stage in a data integration pipeline graph."""
@@ -973,6 +999,7 @@ class PipelineStageNode:
     stage_id: str
     label: str
     kind: str
+    metric_spec: PipelineStageMetricSpec | None = None
 
 
 @dataclass(frozen=True)

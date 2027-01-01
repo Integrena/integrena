@@ -5,12 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-)
 from energy.domain.models import (
     MeterEvent,
     MeterEventCategory,
+    MeterEventRepositoryPort,
     MeterEventSeverity,
     MeterEventStatus,
 )
@@ -37,10 +35,10 @@ class ListMeterEventsQuery:
 
 
 class ListMeterEventsUseCase:
-    """Lists paginated canonical Meter Events through EnergyOpsStorePort."""
+    """Lists paginated canonical Meter Events through MeterEventRepositoryPort."""
 
-    def __init__(self, *, ops_store: EnergyOpsStorePort) -> None:
-        self._ops_store = ops_store
+    def __init__(self, *, meter_event_repo: MeterEventRepositoryPort) -> None:
+        self._meter_event_repo = meter_event_repo
 
     async def execute(
         self, query: ListMeterEventsQuery
@@ -65,7 +63,7 @@ class ListMeterEventsUseCase:
                     remediation_hint="Provide a valid UTC date range where from_utc <= to_utc.",
                 )
             )
-        page = await self._ops_store.list_meter_events(
+        page = await self._meter_event_repo.list_meter_events(
             query=query.query,
             event_category=query.event_category,
             severity=query.severity,

@@ -87,7 +87,7 @@ def test_energy_api_subpackage_excludes_host_worker_heavy_imports() -> None:
     energy_src = _REPO_ROOT / "solutions" / "energy" / "src" / "energy"
     http_adapters_root = energy_src / "adapters" / "http"
     api_files = [
-        energy_src / "data" / "read_models" / "providers.py",
+        energy_src / "data" / "api_state.py",
         *[p for p in sorted(http_adapters_root.rglob("*.py")) if "__pycache__" not in p.parts],
     ]
     assert api_files
@@ -128,9 +128,7 @@ def test_energy_api_tests_exclude_host_api_imports() -> None:
 
 @pytest.mark.unit
 def test_platform_http_api_excludes_vertical_worker_imports() -> None:
-    forbidden = frozenset(
-        {"uvicorn", "strace", "pubsub", "sftp", "olap", "api", "worker", "energy"}
-    )
+    forbidden = frozenset({"uvicorn", "pubsub", "sftp", "olap", "api", "worker", "energy"})
     for py_file in _iter_python_files(_REPO_ROOT / "core" / "platform" / "http_api" / "src"):
         imports = _top_level_imports(py_file)
         bad = sorted((imports & forbidden) | {mod for mod in imports if mod.startswith("energy_")})
@@ -261,7 +259,8 @@ def test_platform_only_boot_loads_zero_energy_modules() -> None:
         "assert not leaked, f'leaked energy modules: {leaked}'; "
         "paths = set(app.openapi()['paths'].keys()); "
         "assert '/healthz' in paths and '/api/v1/pipelines' in paths; "
-        "assert '/api/v1/batches' not in paths and '/api/v1/health/overview' not in paths"
+        "assert '/api/v1/health/overview' in paths and '/api/v1/lineage/search' in paths; "
+        "assert '/api/v1/batches' not in paths and '/api/v1/extractions' not in paths"
     )
     proc = subprocess.run(
         [sys.executable, "-c", probe],

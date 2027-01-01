@@ -19,7 +19,12 @@ import {
   ReplayExecuteWireSchema,
   ReplayPreviewWireSchema,
 } from '../schemas';
-import { mapLineageBatch, mapLineageTrace, mapWorkflowLinkNode } from './mappers';
+import {
+  mapLineageDelivery,
+  mapLineageTrace,
+  mapRawEventLineage,
+  mapWorkflowLinkNode,
+} from './mappers';
 
 export class DeliveriesLineageHttpClient {
   private readonly http: HttpClientPort;
@@ -70,39 +75,48 @@ export class DeliveriesLineageHttpClient {
       LineageSearchWireSchema,
       (w) => ({
         query: w.query,
+        piiMasked: w.pii_masked,
         diagnosis: {
           severity: w.diagnosis.severity,
+          hasFailures: w.diagnosis.has_failures,
           headline: w.diagnosis.headline,
-          remediationHint: w.diagnosis.remediation_hint,
+          remediationHint: w.diagnosis.remediation_hint ?? '',
         },
-        meterAsset: w.meter_asset
-          ? {
-              id: w.meter_asset.id,
-              meterSerial: w.meter_asset.meter_serial,
-              hesVendor: w.meter_asset.hes_vendor,
-              hesEndpointKey: w.meter_asset.hes_endpoint_key,
-              servicePointId: w.meter_asset.service_point_id,
-              transformerId: w.meter_asset.transformer_id,
-              feederId: w.meter_asset.feeder_id,
-              status: w.meter_asset.status,
-            }
-          : null,
-        batches: w.batches.map((b) => mapLineageBatch(b)),
-        extractionJobId: w.extraction_job_id,
-        extractionJobStatus: w.extraction_job_status,
-        deliveries: w.deliveries.map((d) => ({
-          id: d.id,
-          targetSystem: d.target_system,
-          transport: d.transport,
-          status: d.status,
-          externalAckId: d.external_ack_id,
-          httpStatusCode: d.http_status_code,
-          errorCode: d.error_code,
+        matchedRecords: w.matched_records.map((rec) => ({
+          entityKey: rec.entity_key,
+          label: rec.label,
+          recordId: rec.record_id,
+          displayKey: rec.display_key,
+          piiProtected: rec.pii_protected,
+          data: rec.data,
         })),
-        meterEventIds: w.meter_event_ids,
-        serviceOrderId: w.service_order_id,
-        workOrderId: w.work_order_id,
+        relatedRecords: w.related_records.map((rel) => ({
+          entityKey: rel.entity_key,
+          label: rel.label,
+          relationshipLabel: rel.relationship_label,
+          direction: rel.direction,
+          recordId: rel.record_id,
+          displayKey: rel.display_key,
+          data: rel.data,
+        })),
+        rawEvents: w.raw_events.map((ev) => mapRawEventLineage(ev)),
         traces: w.traces.map((t) => mapLineageTrace(t)),
+        deliveries: w.deliveries.map((d) => mapLineageDelivery(d)),
+        gemEntries: w.gem_entries.map((g) => ({
+          id: g.id,
+          groupId: g.group_id,
+          connectionId: g.connection_id,
+          externalSystem: g.external_system,
+          externalEntity: g.external_entity,
+          externalId: g.external_id,
+          entityType: g.entity_type,
+          lifecycleState: g.lifecycle_state,
+          lastOperation: g.last_operation,
+          syncStatus: g.sync_status,
+          lastTraceId: g.last_trace_id,
+          lastErrorCode: g.last_error_code,
+          lastErrorSummary: g.last_error_summary,
+        })),
         workflowLinks: w.workflow_links.map((item) => mapWorkflowLinkNode(item)),
       }),
       'GET /api/v1/lineage/search',
