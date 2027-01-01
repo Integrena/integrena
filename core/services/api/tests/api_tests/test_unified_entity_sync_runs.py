@@ -173,7 +173,10 @@ def test_entity_sync_workflows_expose_uniform_multi_triggers_in_catalog() -> Non
 
     for wf_type in (
         "energy.ConsumerSyncWorkflow",
+        "energy.PremiseSyncWorkflow",
+        "energy.ServicePointSyncWorkflow",
         "energy.MeterAssetSyncWorkflow",
+        "energy.GridTopologySyncWorkflow",
         "energy.ServiceOrderSyncWorkflow",
         "energy.WorkOrderSyncWorkflow",
     ):

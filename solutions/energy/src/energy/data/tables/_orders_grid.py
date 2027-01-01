@@ -175,7 +175,7 @@ class WorkOrderRecord(Base):
 
 
 class GridTopologyRecord(Base):
-    """GIS electrical connectivity (Substation -> Feeder -> Transformer) keyed by service_point_code."""
+    """GIS per-app canonical electrical connectivity linked across apps by ``group_id``."""
 
     __tablename__ = "grid_topology"
     __table_args__ = (
@@ -187,11 +187,39 @@ class GridTopologyRecord(Base):
             "('A', 'B', 'C', 'AB', 'BC', 'CA', 'ABC')",
             name="ck_grid_topology_phase",
         ),
+        CheckConstraint(
+            "record_lifecycle_state IN ('ACTIVE', 'DELETED', 'ARCHIVED')",
+            name="ck_grid_topology_record_lifecycle_state",
+        ),
+        Index(
+            "uq_grid_topology_connection_external",
+            "source_connection_id",
+            "external_entity_id",
+            unique=True,
+            postgresql_where=text(
+                "source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_grid_topology_primary_sp_code",
+            "service_point_code",
+            unique=True,
+            postgresql_where=text("is_primary = true AND record_lifecycle_state = 'ACTIVE'"),
+        ),
+        Index("ix_grid_topology_group_connection", "group_id", "source_connection_id"),
         Index("ix_grid_topology_updated_at", text("updated_at_utc DESC"), "service_point_code"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    service_point_code: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    service_point_code: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_entity_id: Mapped[str | None] = mapped_column(String(256))
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    record_lifecycle_state: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
+    )
     substation_id: Mapped[str | None] = mapped_column(String(128), index=True)
     feeder_id: Mapped[str | None] = mapped_column(String(128), index=True)
     transformer_id: Mapped[str | None] = mapped_column(String(128), index=True)

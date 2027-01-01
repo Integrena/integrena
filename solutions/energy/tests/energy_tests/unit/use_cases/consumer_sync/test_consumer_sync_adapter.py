@@ -63,6 +63,7 @@ async def test_consumer_adapter_upserts_inbound_masks_pii_fail_closed() -> None:
         mask_name=lambda v: f"{v[:1]}***",
         mask_email=lambda v: "p***@utility.test" if v else None,
         mask_phone=lambda v: "***3210" if v else None,
+        mask_address=lambda v: "*** Street" if v else None,
     )
     masked_custom = adapter.serialize_app_row(saved, masked=True, maskers=maskers)
     assert masked_custom.fields["full_name"] == "P***"

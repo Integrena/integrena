@@ -25,6 +25,7 @@ class PiiMaskers:
     mask_name: Callable[[str], str]
     mask_email: Callable[[str | None], str | None]
     mask_phone: Callable[[str | None], str | None]
+    mask_address: Callable[[str | None], str | None]
 
 
 @dataclass(frozen=True)

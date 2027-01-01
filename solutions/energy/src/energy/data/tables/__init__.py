@@ -12,12 +12,14 @@ from energy.data.tables._ingestion import (
     ExtractionSliceRecord,
     MeterEventRecord,
 )
+from energy.data.tables._location_points import (
+    PremiseRecord,
+    ServicePointRecord,
+)
 from energy.data.tables._master import (
     ConsumerRecord,
     MeterAssetRecord,
     MeterHesBindingRecord,
-    PremiseRecord,
-    ServicePointRecord,
 )
 from energy.data.tables._obis import ObisCodeDefinitionRecord
 from energy.data.tables._orders_grid import (

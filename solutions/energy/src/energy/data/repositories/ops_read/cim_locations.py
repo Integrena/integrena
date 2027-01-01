@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 
 from energy.data.repositories.consumer_repository import consumer_to_domain
 from energy.data.repositories.ops_read._common import _OpsReadBase
@@ -11,6 +11,7 @@ from energy.data.repositories.service_point_repository import service_point_to_d
 from energy.data.tables import ConsumerRecord, PremiseRecord, ServicePointRecord
 from energy.domain.models import (
     Consumer,
+    EntityRecordLifecycleState,
     Premise,
     ServicePoint,
 )
@@ -31,6 +32,19 @@ class _OpsCimLocationsMixin(_OpsReadBase):
                     ConsumerRecord.account_number == clean,
                 )
             )
+            .order_by(
+                case((ConsumerRecord.id == clean, 1), else_=0).desc(),
+                case(
+                    (
+                        ConsumerRecord.record_lifecycle_state
+                        == EntityRecordLifecycleState.ACTIVE.value,
+                        1,
+                    ),
+                    else_=0,
+                ).desc(),
+                ConsumerRecord.is_primary.desc(),
+                ConsumerRecord.updated_at_utc.desc(),
+            )
             .limit(1)
         )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
@@ -48,6 +62,19 @@ class _OpsCimLocationsMixin(_OpsReadBase):
                     PremiseRecord.premise_code == clean,
                 )
             )
+            .order_by(
+                case((PremiseRecord.id == clean, 1), else_=0).desc(),
+                case(
+                    (
+                        PremiseRecord.record_lifecycle_state
+                        == EntityRecordLifecycleState.ACTIVE.value,
+                        1,
+                    ),
+                    else_=0,
+                ).desc(),
+                PremiseRecord.is_primary.desc(),
+                PremiseRecord.updated_at_utc.desc(),
+            )
             .limit(1)
         )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
@@ -64,6 +91,19 @@ class _OpsCimLocationsMixin(_OpsReadBase):
                     ServicePointRecord.id == clean,
                     ServicePointRecord.service_point_code == clean,
                 )
+            )
+            .order_by(
+                case((ServicePointRecord.id == clean, 1), else_=0).desc(),
+                case(
+                    (
+                        ServicePointRecord.record_lifecycle_state
+                        == EntityRecordLifecycleState.ACTIVE.value,
+                        1,
+                    ),
+                    else_=0,
+                ).desc(),
+                ServicePointRecord.is_primary.desc(),
+                ServicePointRecord.updated_at_utc.desc(),
             )
             .limit(1)
         )

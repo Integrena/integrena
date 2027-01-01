@@ -103,19 +103,21 @@ from energy.domain.models.obis_seed import (
     BUILTIN_OBIS_DEFINITIONS,
     build_builtin_obis_definitions,
 )
-from energy.domain.models.ports import (
-    BatchManifestRepositoryPort,
+from energy.domain.models.ports_master import (
     ConsumerRepositoryPort,
+    GridTopologyRepositoryPort,
+    MeterAssetRepositoryPort,
+    MeterHesBindingRepositoryPort,
+    PremiseRepositoryPort,
+    ServicePointRepositoryPort,
+)
+from energy.domain.models.ports_ops import (
+    BatchManifestRepositoryPort,
     DeviceCommandRepositoryPort,
     DisconnectPolicyRepositoryPort,
     ExtractionJobRepositoryPort,
-    GridTopologyRepositoryPort,
-    MeterAssetRepositoryPort,
     MeterEventRepositoryPort,
-    MeterHesBindingRepositoryPort,
-    PremiseRepositoryPort,
     ServiceOrderRepositoryPort,
-    ServicePointRepositoryPort,
     WorkOrderRepositoryPort,
 )
 from energy.domain.models.premise import Premise, PremiseType

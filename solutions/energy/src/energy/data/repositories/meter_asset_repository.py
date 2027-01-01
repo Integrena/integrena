@@ -12,17 +12,15 @@ from database.exceptions import DuplicateEntityError, ForeignKeyViolationError
 from database.interceptors import intercept_db_errors
 from energy.data.repositories._meter_asset_mappers import (
     build_current_meter_stmt,
+    build_current_topology_stmt,
     build_effective_at_meter_stmt,
     build_lock_current_meter_stmt,
+    build_vee_snapshots_stmt,
     meter_asset_to_domain,
     meter_asset_to_record,
     validate_scd2_transition,
 )
-from energy.data.tables import (
-    GridTopologyRecord,
-    MeterAssetRecord,
-    ServicePointRecord,
-)
+from energy.data.tables import MeterAssetRecord
 from energy.domain.models import (
     EntityRecordLifecycleState,
     MeterAsset,
@@ -265,24 +263,7 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
         snapshots: list[MeterAssetVeeSnapshot] = []
         for idx in range(0, len(unique_serials), _SERIAL_CHUNK_SIZE):
             chunk = unique_serials[idx : idx + _SERIAL_CHUNK_SIZE]
-            stmt = (
-                select(
-                    MeterAssetRecord,
-                    ServicePointRecord.premise_code,
-                    GridTopologyRecord.feeder_id,
-                    GridTopologyRecord.transformer_id,
-                )
-                .outerjoin(
-                    ServicePointRecord,
-                    ServicePointRecord.service_point_code == MeterAssetRecord.service_point_code,
-                )
-                .outerjoin(
-                    GridTopologyRecord,
-                    GridTopologyRecord.service_point_code == MeterAssetRecord.service_point_code,
-                )
-                .where(MeterAssetRecord.meter_serial.in_(chunk))
-                .order_by(MeterAssetRecord.meter_serial, MeterAssetRecord.effective_from_utc)
-            )
+            stmt = build_vee_snapshots_stmt(chunk)
             for meter, premise_code, feeder_id, transformer_id in (
                 await self._session.execute(stmt)
             ).all():
@@ -311,26 +292,7 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
         found: dict[str, MeterTopologySnapshot] = {}
         for idx in range(0, len(unique_serials), _SERIAL_CHUNK_SIZE):
             chunk = unique_serials[idx : idx + _SERIAL_CHUNK_SIZE]
-            stmt = (
-                select(
-                    MeterAssetRecord.meter_serial,
-                    MeterAssetRecord.service_point_code,
-                    GridTopologyRecord.feeder_id,
-                    GridTopologyRecord.transformer_id,
-                )
-                .outerjoin(
-                    GridTopologyRecord,
-                    GridTopologyRecord.service_point_code == MeterAssetRecord.service_point_code,
-                )
-                .where(
-                    MeterAssetRecord.meter_serial.in_(chunk),
-                    MeterAssetRecord.is_current.is_(True),
-                )
-                .order_by(
-                    MeterAssetRecord.is_primary.desc(),
-                    MeterAssetRecord.effective_from_utc.desc(),
-                )
-            )
+            stmt = build_current_topology_stmt(chunk)
             for serial, sp_code, feeder_id, transformer_id in (
                 await self._session.execute(stmt)
             ).all():

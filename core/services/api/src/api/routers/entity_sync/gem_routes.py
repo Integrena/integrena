@@ -29,6 +29,7 @@ from http_api import (
     PiiVisibilityMode,
     RequireCapability,
     append_operator_audit,
+    mask_address,
     mask_email,
     mask_name,
     mask_phone,
@@ -42,7 +43,12 @@ from seedwork import TRACE_ID_PREFIX, NotFoundError, ValidationError, generate_i
 router = APIRouter(tags=["entity-sync"])
 
 _GEM_RESOURCE = "entity_map"
-_API_PII_MASKERS = PiiMaskers(mask_name=mask_name, mask_email=mask_email, mask_phone=mask_phone)
+_API_PII_MASKERS = PiiMaskers(
+    mask_name=mask_name,
+    mask_email=mask_email,
+    mask_phone=mask_phone,
+    mask_address=mask_address,
+)
 
 _VIEWER_GEM_DEP = Depends(
     RequireCapability(PlatformCapability.OPS_VIEWER, resource_type=_GEM_RESOURCE)

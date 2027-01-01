@@ -207,95 +207,6 @@ class ConsumerRecord(Base):
     )
 
 
-class PremiseRecord(Base):
-    """IEC 61968 CIM authoritative physical Premise keyed by business premise_code."""
-
-    __tablename__ = "premises"
-    __table_args__ = (
-        CheckConstraint("btrim(premise_code) <> ''", name="ck_premises_code_non_blank"),
-        CheckConstraint(
-            "premise_type IS NULL OR premise_type IN "
-            "('RESIDENTIAL', 'COMMERCIAL', 'INDUSTRIAL', 'SUBSTATION')",
-            name="ck_premises_type",
-        ),
-        CheckConstraint(
-            "latitude IS NULL OR (latitude >= -90 AND latitude <= 90)",
-            name="ck_premises_latitude_bounds",
-        ),
-        CheckConstraint(
-            "longitude IS NULL OR (longitude >= -180 AND longitude <= 180)",
-            name="ck_premises_longitude_bounds",
-        ),
-        Index("ix_premises_updated_at", text("updated_at_utc DESC"), "premise_code"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    premise_code: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
-    street_address: Mapped[str | None] = mapped_column(String(512))
-    city: Mapped[str | None] = mapped_column(String(128))
-    state_region: Mapped[str | None] = mapped_column(String(64))
-    postal_code: Mapped[str | None] = mapped_column(String(32))
-    country_code: Mapped[str] = mapped_column(
-        String(8), nullable=False, default="US", server_default="US"
-    )
-    premise_type: Mapped[str | None] = mapped_column(String(32))
-    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
-    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
-    source_connection_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
-    )
-    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
-    updated_at_utc: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=utc_now,
-        onupdate=utc_now,
-        server_default=text("now()"),
-    )
-
-
-class ServicePointRecord(Base):
-    """IEC 61968 CIM ServicePoint referencing Premise/Consumer by business keys (no FKs)."""
-
-    __tablename__ = "service_points"
-    __table_args__ = (
-        CheckConstraint("btrim(service_point_code) <> ''", name="ck_service_points_code_non_blank"),
-        CheckConstraint(
-            "commodity_type IN ('ELECTRIC', 'GAS', 'WATER')",
-            name="ck_service_points_commodity",
-        ),
-        CheckConstraint(
-            "lifecycle_status IN ('PROVISIONED', 'ENERGIZED', 'DE_ENERGIZED', 'RETIRED')",
-            name="ck_service_points_lifecycle",
-        ),
-        Index("ix_service_points_updated_at", text("updated_at_utc DESC"), "service_point_code"),
-    )
-
-    id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    service_point_code: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
-    premise_code: Mapped[str | None] = mapped_column(String(128), index=True)
-    account_number: Mapped[str | None] = mapped_column(String(128), index=True)
-    commodity_type: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="ELECTRIC", server_default="ELECTRIC"
-    )
-    voltage_level: Mapped[str | None] = mapped_column(String(64))
-    service_class: Mapped[str | None] = mapped_column(String(64))
-    lifecycle_status: Mapped[str] = mapped_column(
-        String(32), nullable=False, default="ENERGIZED", server_default="ENERGIZED", index=True
-    )
-    source_connection_id: Mapped[str | None] = mapped_column(
-        String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
-    )
-    source_event_id: Mapped[str | None] = mapped_column(String(64), index=True)
-    updated_at_utc: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        nullable=False,
-        default=utc_now,
-        onupdate=utc_now,
-        server_default=text("now()"),
-    )
-
-
 class MeterHesBindingRecord(Base):
     """Operational AMI routing binding mapping meter_serial to its Head-End System endpoint."""
 
@@ -342,6 +253,4 @@ __all__ = [
     "ConsumerRecord",
     "MeterAssetRecord",
     "MeterHesBindingRecord",
-    "PremiseRecord",
-    "ServicePointRecord",
 ]

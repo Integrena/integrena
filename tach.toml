@@ -2936,6 +2936,108 @@ depends_on = [
 path = "energy.use_cases.work_order_sync"
 depends_on = []
 
+# Slice: premise_sync
+[[modules]]
+path = "energy.use_cases.premise_sync._mapping"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.premise_sync.adapter"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_sync",
+    "energy.domain.models",
+    "energy.data.repositories",
+    "energy.use_cases.premise_sync._mapping",
+]
+
+[[modules]]
+path = "energy.use_cases.premise_sync.slice"
+depends_on = [
+    "runtime",
+    "temporal.contracts",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.premise_sync"
+depends_on = []
+
+# Slice: service_point_sync
+[[modules]]
+path = "energy.use_cases.service_point_sync._mapping"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.service_point_sync.adapter"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_sync",
+    "energy.domain.models",
+    "energy.data.repositories",
+    "energy.use_cases.service_point_sync._mapping",
+]
+
+[[modules]]
+path = "energy.use_cases.service_point_sync.slice"
+depends_on = [
+    "runtime",
+    "temporal.contracts",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.service_point_sync"
+depends_on = []
+
+# Slice: grid_topology_sync
+[[modules]]
+path = "energy.use_cases.grid_topology_sync._mapping"
+depends_on = [
+    "seedwork",
+    "entity_map",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.grid_topology_sync.adapter"
+depends_on = [
+    "seedwork",
+    "database",
+    "entity_sync",
+    "energy.domain.models",
+    "energy.data.repositories",
+    "energy.use_cases.grid_topology_sync._mapping",
+]
+
+[[modules]]
+path = "energy.use_cases.grid_topology_sync.slice"
+depends_on = [
+    "runtime",
+    "temporal.contracts",
+    "entity_sync",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.use_cases.grid_topology_sync"
+depends_on = []
+
 # Slice: replay
 [[modules]]
 path = "energy.use_cases.replay.contracts"
@@ -3168,12 +3270,15 @@ depends_on = [
     "energy.domain.policies",
     "energy.mappers.registry",
     "energy.use_cases.consumer_sync.slice",
+    "energy.use_cases.grid_topology_sync.slice",
     "energy.use_cases.meter_asset_sync.slice",
     "energy.use_cases.obis_catalog.slice",
     "energy.use_cases.outage_detection.contracts",
+    "energy.use_cases.premise_sync.slice",
     "energy.use_cases.profile_read.slice",
     "energy.use_cases.remote_disconnection.contracts",
     "energy.use_cases.service_order_sync.slice",
+    "energy.use_cases.service_point_sync.slice",
     "energy.use_cases.work_order_sync.slice",
 ]
 
