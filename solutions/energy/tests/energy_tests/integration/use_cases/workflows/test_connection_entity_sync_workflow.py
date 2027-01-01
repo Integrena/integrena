@@ -37,10 +37,8 @@ from energy.mappers.ingestors import (
     build_default_entity_ingestor_registry,
 )
 from energy.mappers.ingestors.base import parse_decimal
-from energy.use_cases.master_data_sync.connection_sync_activities import (
+from entity_sync import (
     ConnectionEntitySyncActivities,
-)
-from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
     ConnectionEntitySyncInput,
 )
 from http_client import (

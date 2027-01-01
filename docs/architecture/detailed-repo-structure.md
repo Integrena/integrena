@@ -64,6 +64,7 @@ integrena/
 │   │   ├── correlation/                             # correlation: Generic async callback correlation store (platform_workflow_correlations) & signal resolver
 │   │   ├── delivery_ledger/                         # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry & TwoPhaseDeliveryExecutor
 │   │   ├── entity_map/                              # entity-map: Hub-and-Spoke GlobalEntityMapEntry (domain/), EntitySyncRoute policies & route-projected echo/conflict engine
+│   │   ├── entity_sync/                             # entity-sync: Industry-agnostic 2-Way CRUD Entity Sync engine, ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow, Match/Merge & Kafka stream processors
 │   │   ├── webhooks/                                # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
 │   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
 │   │   ├── calendars/                               # calendars: Industry-agnostic Operational Calendar (holidays, observances, moratoriums, blackouts)
@@ -98,17 +99,19 @@ integrena/
 │       └── src/energy/
 │           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy CallableRefs ONLY)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, topics, policies, rules, VEE engine, catalog & entity_specs
-│           ├── mappers/                             # Source-to-canonical entity registry, parsers, ingestors, SAP IS-U, ZONOS & MDMS Kafka mappers
-│           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
+│           ├── mappers/                             # Source-to-canonical entity registry, parsers, SAP IS-U, ZONOS & MDMS Kafka mappers
+│           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, ingestors.py, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero _shared/cockpit/data_explorer/extensions/sqlalchemy)
 │               ├── outage_detection/                #   escalation_workflow.py, stream_ingestion/, oms_publisher.py, routes.py, wiring.py
 │               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
 │               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
-│               ├── master_data_sync/                #   workflows/, connection_sync_activities/, gem_activities.py, contracts/, wiring.py
+│               ├── consumer_sync/                   #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for Consumer)
+│               ├── meter_asset_sync/                #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for MeterAsset)
+│               ├── service_order_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for ServiceOrder)
+│               ├── work_order_sync/                 #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for WorkOrder)
 │               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
 │               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, schemas.py, routes.py, slice.py
-│               ├── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
-│               └── entity_sync/                     #   Unified 2-way CRUD Hub-and-Spoke sync: inbound_processor.py, _inbound_audit.py, outbound_processor.py, outbound_adapters.py, initial_push_workflow.py, match_merge_service.py, routes.py, sync_route_routes.py, wiring.py, slice.py
+│               └── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
 │
 ├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism

@@ -15,6 +15,10 @@ from connections import (
     schedule_id_for,
     sync_workflow_id_prefix_for,
 )
+from entity_sync import (
+    WORKFLOW_ENTITY_INITIAL_PUSH,
+    entity_initial_push_workflow_id_prefix,
+)
 from runtime import EntityDefinition
 from temporal import (
     WorkflowBulkViewKind,
@@ -157,16 +161,29 @@ def build_unified_run_match_filters(
         if clean and (clean, None) not in seen:
             seen.add((clean, None))
             filters.append((clean, None))
-    if defn.include_entity_sync_runs and default_sync_workflow_name:
-        for prefix, _sched_id in resolve_entity_sync_scopes(
-            entity_keys=defn.entity_keys,
-            entities=entities,
-            entity_definitions=entity_definitions,
-        ):
-            pair = (default_sync_workflow_name, prefix)
-            if pair not in seen:
-                seen.add(pair)
-                filters.append(pair)
+    if defn.include_entity_sync_runs:
+        key_set = {k.strip() for k in defn.entity_keys if k and k.strip()}
+        for ent_defn in entity_definitions:
+            if ent_defn.entity_key in key_set:
+                canonical_slug = ent_defn.canonical_type.strip().lower()
+                if canonical_slug:
+                    push_pair = (
+                        WORKFLOW_ENTITY_INITIAL_PUSH,
+                        entity_initial_push_workflow_id_prefix(canonical_slug),
+                    )
+                    if push_pair not in seen:
+                        seen.add(push_pair)
+                        filters.append(push_pair)
+        if default_sync_workflow_name:
+            for prefix, _sched_id in resolve_entity_sync_scopes(
+                entity_keys=defn.entity_keys,
+                entities=entities,
+                entity_definitions=entity_definitions,
+            ):
+                pair = (default_sync_workflow_name, prefix)
+                if pair not in seen:
+                    seen.add(pair)
+                    filters.append(pair)
     return tuple(filters)
 
 

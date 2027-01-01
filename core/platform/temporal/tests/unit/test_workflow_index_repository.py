@@ -74,7 +74,7 @@ def _sample_exec(wf_id: str) -> WorkflowExecutionSummary:
     return WorkflowExecutionSummary(
         workflow_id=wf_id,
         run_id="run-1",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         status=WorkflowExecutionStatus.RUNNING,
         task_queue="default",
         start_time_utc=datetime(2026, 12, 28, 9, 0, tzinfo=UTC),
@@ -87,7 +87,7 @@ def _sample_exec(wf_id: str) -> WorkflowExecutionSummary:
 def _sample_sched(sched_id: str) -> WorkflowScheduleSummary:
     return WorkflowScheduleSummary(
         schedule_id=sched_id,
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes="hourly",
         cadence_label="Every 1h",

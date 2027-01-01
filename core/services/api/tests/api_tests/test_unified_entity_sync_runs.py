@@ -82,14 +82,15 @@ def _build_fixture() -> tuple[TestClient, dict[str, str]]:
     consumer_sched_id = schedule_id_for(sap.id, consumer_ent.id)
 
     wf_initial_sync = f"{consumer_prefix}-initial-20270101"
-    wf_initial_push = "esync:push-oracle-mdm-01"
+    wf_initial_push = "entity-sync:initial-push:consumer:ig_esr_01:ig_trc_01"
     wf_meter_sync = f"{meter_prefix}-initial-20270101"
+    wf_meter_push = "entity-sync:initial-push:meter_asset:ig_esr_02:ig_trc_02"
 
     index = InMemoryWorkflowIndex()
     index.executions[wf_initial_sync] = WorkflowExecutionSummary(
         workflow_id=wf_initial_sync,
         run_id="run-consumer-initial-sync",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         status=WorkflowExecutionStatus.COMPLETED,
         task_queue="default",
         start_time_utc=_NOW - timedelta(minutes=10),
@@ -100,7 +101,7 @@ def _build_fixture() -> tuple[TestClient, dict[str, str]]:
     index.executions[wf_initial_push] = WorkflowExecutionSummary(
         workflow_id=wf_initial_push,
         run_id="run-consumer-initial-push",
-        workflow_type="energy.ConsumerInitialPushWorkflow",
+        workflow_type="platform.EntityInitialPushWorkflow",
         status=WorkflowExecutionStatus.COMPLETED,
         task_queue="default",
         start_time_utc=_NOW - timedelta(minutes=2),
@@ -111,7 +112,7 @@ def _build_fixture() -> tuple[TestClient, dict[str, str]]:
     index.executions[wf_meter_sync] = WorkflowExecutionSummary(
         workflow_id=wf_meter_sync,
         run_id="run-meter-initial-sync",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         status=WorkflowExecutionStatus.COMPLETED,
         task_queue="default",
         start_time_utc=_NOW - timedelta(minutes=5),
@@ -119,9 +120,20 @@ def _build_fixture() -> tuple[TestClient, dict[str, str]]:
         execution_duration_ms=1500,
         history_length=9,
     )
+    index.executions[wf_meter_push] = WorkflowExecutionSummary(
+        workflow_id=wf_meter_push,
+        run_id="run-meter-initial-push",
+        workflow_type="platform.EntityInitialPushWorkflow",
+        status=WorkflowExecutionStatus.COMPLETED,
+        task_queue="default",
+        start_time_utc=_NOW - timedelta(minutes=3),
+        close_time_utc=_NOW - timedelta(minutes=2),
+        execution_duration_ms=1200,
+        history_length=7,
+    )
     index.schedules[consumer_sched_id] = WorkflowScheduleSummary(
         schedule_id=consumer_sched_id,
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes=None,
         cadence_label="Every 15m",
@@ -148,6 +160,7 @@ def _build_fixture() -> tuple[TestClient, dict[str, str]]:
         "consumer_initial_sync": wf_initial_sync,
         "consumer_initial_push": wf_initial_push,
         "meter_initial_sync": wf_meter_sync,
+        "meter_initial_push": wf_meter_push,
     }
 
 
@@ -172,7 +185,7 @@ def test_entity_sync_workflows_expose_uniform_multi_triggers_in_catalog() -> Non
     assert consumer_item["active_schedule_count"] == 1
 
     meter_item = by_type["energy.MeterAssetSyncWorkflow"]
-    assert meter_item["latest_run_id"] == ids["meter_initial_sync"]
+    assert meter_item["latest_run_id"] == ids["meter_initial_push"]
     assert meter_item["latest_run_status"] == "COMPLETED"
     assert all("trigger_kind" not in item for item in resp.json()["items"])
     assert not any(item.get("connection_entity_id") is not None for item in resp.json()["items"])
@@ -190,6 +203,7 @@ def test_consumer_sync_runs_tab_returns_unified_consumer_batch_runs() -> None:
     returned_ids = [row["workflow_id"] for row in resp.json()["items"]]
     assert returned_ids == [ids["consumer_initial_push"], ids["consumer_initial_sync"]]
     assert ids["meter_initial_sync"] not in returned_ids
+    assert ids["meter_initial_push"] not in returned_ids
 
 
 @pytest.mark.unit
@@ -202,4 +216,5 @@ def test_meter_asset_sync_runs_tab_scopes_to_meter_entity_sync_runs() -> None:
     )
     assert resp.status_code == 200
     returned_ids = [row["workflow_id"] for row in resp.json()["items"]]
-    assert returned_ids == [ids["meter_initial_sync"]]
+    assert returned_ids == [ids["meter_initial_push"], ids["meter_initial_sync"]]
+    assert ids["consumer_initial_push"] not in returned_ids

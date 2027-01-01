@@ -7,11 +7,13 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import StrEnum
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import (
     ConflictError,
     DomainError,
     JsonDict,
+    JsonValue,
     Result,
     ValidationError,
     generate_id,
@@ -102,6 +104,10 @@ class ServiceOrder:
     correlation_id: str | None = None
     source_event_id: str | None = None
     source_connection_id: str | None = None
+    group_id: str | None = None
+    external_entity_id: str | None = None
+    is_primary: bool = True
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     payload: JsonDict = field(default_factory=dict)
 
     @classmethod
@@ -122,6 +128,10 @@ class ServiceOrder:
         correlation_id: str | None = None,
         source_event_id: str | None = None,
         source_connection_id: str | None = None,
+        group_id: str | None = None,
+        external_entity_id: str | None = None,
+        is_primary: bool = True,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         payload: JsonDict | None = None,
         service_order_id: str | None = None,
     ) -> Result[ServiceOrder, DomainError]:
@@ -223,6 +233,14 @@ class ServiceOrder:
                     if source_connection_id and source_connection_id.strip()
                     else None
                 ),
+                group_id=group_id.strip() if group_id and group_id.strip() else None,
+                external_entity_id=(
+                    external_entity_id.strip()
+                    if external_entity_id and external_entity_id.strip()
+                    else None
+                ),
+                is_primary=is_primary,
+                record_lifecycle_state=record_lifecycle_state,
                 payload=dict(payload or {}),
             )
         )
@@ -291,3 +309,20 @@ class ServiceOrder:
 
     def mark_cancelled(self, *, updated_at_utc: datetime) -> Result[ServiceOrder, DomainError]:
         return self._transition(target=ServiceOrderStatus.CANCELLED, updated_at_utc=updated_at_utc)
+
+    def to_sync_field_map(self) -> dict[str, JsonValue]:
+        """Return normalized canonical fields used for route-projected hashing and 2-way diffing."""
+        return {
+            "external_order_id": self.external_order_id,
+            "service_point_id": self.service_point_id,
+            "order_type": self.order_type.value,
+            "status": self.status.value,
+            "meter_serial": self.meter_serial,
+            "premise_id": self.premise_id,
+            "scheduled_at_utc": (
+                self.scheduled_at_utc.isoformat() if self.scheduled_at_utc is not None else None
+            ),
+            "completed_at_utc": (
+                self.completed_at_utc.isoformat() if self.completed_at_utc is not None else None
+            ),
+        }

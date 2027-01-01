@@ -33,7 +33,7 @@ def _make_exec(
     return WorkflowExecutionSummary(
         workflow_id=workflow_id,
         run_id=f"run-{workflow_id}",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         status=status,
         task_queue="default",
         start_time_utc=start_time_utc,
@@ -46,7 +46,7 @@ def _make_exec(
 def _make_schedule(schedule_id: str) -> WorkflowScheduleSummary:
     return WorkflowScheduleSummary(
         schedule_id=schedule_id,
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes=None,
         cadence_label="Every 15m",

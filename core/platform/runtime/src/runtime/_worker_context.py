@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
+from types import MappingProxyType
 
 from audit import RawEventAuditRepositoryPort
 from audit.stream_archive.ports import StreamAuditTapPort
@@ -32,6 +33,7 @@ from delivery_ledger import (
     execute_kafka_ledger_delivery,
 )
 from entity_map import EntitySyncRouteRepositoryPort, GlobalEntityMapRepositoryPort
+from entity_sync import SyncableEntityRegistry
 from http_client import HttpClientPort, OAuth2TokenManagerPort, SoapClientPort
 from policies import PolicyRepositoryPort
 from secret_store import SecretProviderPort
@@ -75,6 +77,7 @@ class RuntimeContext:
     mtls_configured: bool = False
     clock: Callable[[], datetime] = utc_now
     entity_ingestors: EntityRecordIngestorRegistry | None = None
+    syncable_entities: SyncableEntityRegistry = field(default_factory=lambda: MappingProxyType({}))
     stream_audit_tap: StreamAuditTapPort | None = None
     workflow_index_repo: WorkflowIndexWritePort | None = None
 

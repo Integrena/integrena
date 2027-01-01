@@ -10,7 +10,7 @@ describe('WorkflowDefinitionPage', () => {
     const user = userEvent.setup();
     renderWithCockpit(
       <WorkflowDefinitionPage
-        workflowType="energy.ConnectionEntitySyncWorkflow"
+        workflowType="platform.ConnectionEntitySyncWorkflow"
         onNavigate={vi.fn()}
       />,
       {
@@ -51,7 +51,7 @@ describe('WorkflowDefinitionPage', () => {
     const onNavigate = vi.fn();
     renderWithCockpit(
       <WorkflowDefinitionPage
-        workflowType="energy.ConnectionEntitySyncWorkflow"
+        workflowType="platform.ConnectionEntitySyncWorkflow"
         connectionId="ig_con_local_sap_isu"
         entityId="ig_ent_local_meter_assets"
         onNavigate={onNavigate}

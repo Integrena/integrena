@@ -56,7 +56,7 @@ def test_workflow_detail_serializes_batch_records_total_with_traces() -> None:
             authz_runtime=StubAuthzRuntime({PlatformCapability.OPS_VIEWER}),
             platform_ops_store=StubOpsStore(pipeline_context=ctx),
             workflow_ops=StubWorkflowOps(
-                detail_workflow_type="energy.ConnectionEntitySyncWorkflow"
+                detail_workflow_type="platform.ConnectionEntitySyncWorkflow"
             ),
         ),
     )

@@ -231,6 +231,7 @@ def create_production_app(
             resolved=resolved,
             resolved_api_modules=resolved_api_modules,
             module_catalog=module_catalog,
+            resolved_manifests=resolved_manifests,
         ),
     )
     return _wire_app_shell(

@@ -19,7 +19,7 @@ from connections import (
     SyncStrategy,
     SyncTriggerType,
 )
-from energy.use_cases.master_data_sync.connection_sync_activities.run_lifecycle import (
+from entity_sync.connection_sync.run_lifecycle import (
     SyncRunLifecycle,
 )
 from seedwork import DomainError, Result

@@ -199,7 +199,7 @@ class StubWorkflowOps:
                     WorkflowExecutionSummary(
                         workflow_id="sync/sap/meter:001",
                         run_id="run-1",
-                        workflow_type="energy.ConnectionEntitySyncWorkflow",
+                        workflow_type="platform.ConnectionEntitySyncWorkflow",
                         status=WorkflowExecutionStatus.COMPLETED,
                         task_queue="default",
                         start_time_utc=now,
@@ -269,7 +269,7 @@ class StubWorkflowOps:
                 items=(
                     WorkflowScheduleSummary(
                         schedule_id="sched/meters/15m",
-                        workflow_type="energy.ConnectionEntitySyncWorkflow",
+                        workflow_type="platform.ConnectionEntitySyncWorkflow",
                         paused=False,
                         notes=None,
                         cadence_label="Every 15m",

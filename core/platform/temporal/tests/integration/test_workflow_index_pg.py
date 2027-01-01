@@ -81,26 +81,26 @@ async def test_r03_catalog_latest_executions_resolves_type_prefix_pg(
         _exec("pg-outage-new", "sample.EscalationWorkflow", WorkflowExecutionStatus.RUNNING, t2),
         _exec(
             "sync:conn_1:ent_a-run1",
-            "energy.ConnectionEntitySyncWorkflow",
+            "platform.ConnectionEntitySyncWorkflow",
             WorkflowExecutionStatus.COMPLETED,
             t1,
         ),
         _exec(
             "sync:conn_1:ent_a-run2",
-            "energy.ConnectionEntitySyncWorkflow",
+            "platform.ConnectionEntitySyncWorkflow",
             WorkflowExecutionStatus.FAILED,
             t3,
         ),
         # Underscore wildcard trap: connX1 MUST NOT match prefix "sync:conn_1:ent_a"
         _exec(
             "sync:connX1:ent_a-run9",
-            "energy.ConnectionEntitySyncWorkflow",
+            "platform.ConnectionEntitySyncWorkflow",
             WorkflowExecutionStatus.COMPLETED,
             t3 + timedelta(minutes=1),
         ),
         _exec(
             "sync:conn_2:ent_b-run1",
-            "energy.ConnectionEntitySyncWorkflow",
+            "platform.ConnectionEntitySyncWorkflow",
             WorkflowExecutionStatus.COMPLETED,
             t2,
         ),
@@ -112,12 +112,12 @@ async def test_r03_catalog_latest_executions_resolves_type_prefix_pg(
         CatalogLatestLookupSpec(key="static-missing", workflow_type="energy.NonExistentWorkflow"),
         CatalogLatestLookupSpec(
             key="sync-conn1-enta",
-            workflow_type="energy.ConnectionEntitySyncWorkflow",
+            workflow_type="platform.ConnectionEntitySyncWorkflow",
             workflow_id_prefix="sync:conn_1:ent_a",
         ),
         CatalogLatestLookupSpec(
             key="sync-conn2-entb",
-            workflow_type="energy.ConnectionEntitySyncWorkflow",
+            workflow_type="platform.ConnectionEntitySyncWorkflow",
             workflow_id_prefix="sync:conn_2:ent_b",
         ),
     )
@@ -237,9 +237,10 @@ async def test_r04_sync_schedules_snapshot_prunes_deleted_schedules_pg(
 ) -> None:
     repo = SqlAlchemyWorkflowIndexRepository(db_session)
     t0 = datetime(2026, 12, 28, 14, 0, 0, tzinfo=UTC)
+    assert (await repo.sync_schedules_snapshot((), synced_at_utc=t0)).is_ok
     sched_a = WorkflowScheduleSummary(
         schedule_id="pg-sched-a",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes=None,
         cadence_label="Every 15m",
@@ -295,7 +296,7 @@ async def test_catalog_snapshot_reads_unified_index_in_one_session_pg(
     t0 = datetime(2026, 12, 28, 15, 0, 0, tzinfo=UTC)
     sched = WorkflowScheduleSummary(
         schedule_id="pg-snap-sched",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes=None,
         cadence_label="Every 10m",
@@ -304,7 +305,7 @@ async def test_catalog_snapshot_reads_unified_index_in_one_session_pg(
     )
     exec_row = _exec(
         "sync:snap_conn:snap_ent-1",
-        "energy.ConnectionEntitySyncWorkflow",
+        "platform.ConnectionEntitySyncWorkflow",
         WorkflowExecutionStatus.COMPLETED,
         t0,
     )
@@ -314,7 +315,7 @@ async def test_catalog_snapshot_reads_unified_index_in_one_session_pg(
     specs = (
         CatalogLatestLookupSpec(
             key="snap-0",
-            workflow_type="energy.ConnectionEntitySyncWorkflow",
+            workflow_type="platform.ConnectionEntitySyncWorkflow",
             workflow_id_prefix="sync:snap_conn:snap_ent",
         ),
     )

@@ -26,11 +26,9 @@ from energy.data.repositories.meter_hes_binding_repository import (
     SqlAlchemyMeterHesBindingRepository,
 )
 from energy.data.repositories.premise_repository import SqlAlchemyPremiseRepository
+from energy.data.repositories.service_order_repository import SqlAlchemyServiceOrderRepository
 from energy.data.repositories.service_point_repository import SqlAlchemyServicePointRepository
-from energy.data.repositories.transactional_repositories import (
-    SqlAlchemyServiceOrderRepository,
-    SqlAlchemyWorkOrderRepository,
-)
+from energy.data.repositories.work_order_repository import SqlAlchemyWorkOrderRepository
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
@@ -95,9 +93,56 @@ class DatabaseProviderMeterAssetRepository(MeterAssetRepositoryPort):
             lambda s: SqlAlchemyMeterAssetRepository(s).get_effective_at(meter_serial, at_utc),
         )
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyMeterAssetRepository(s).get_by_connection_external(
+                connection_id=connection_id, external_entity_id=external_entity_id
+            ),
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]:
+        return await run_db_read(
+            self._db, lambda s: SqlAlchemyMeterAssetRepository(s).list_by_group(group_id)
+        )
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyMeterAssetRepository(s).list_primary_page(
+                after_id=after_id, limit=limit
+            ),
+        )
+
     async def upsert_scd2(self, asset: MeterAsset) -> Result[MeterAsset, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyMeterAssetRepository(s).upsert_scd2(asset)
+        )
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyMeterAssetRepository(s).tombstone_by_group(
+                group_id=group_id, updated_at_utc=updated_at_utc
+            ),
+        )
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyMeterAssetRepository(s).reassign_group(
+                from_group_id=from_group_id,
+                to_group_id=to_group_id,
+                updated_at_utc=updated_at_utc,
+            ),
         )
 
     async def list_vee_snapshots_by_serials(
@@ -321,9 +366,56 @@ class DatabaseProviderServiceOrderRepository(ServiceOrderRepositoryPort):
             lambda s: SqlAlchemyServiceOrderRepository(s).get_by_external_id(external_order_id),
         )
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> ServiceOrder | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyServiceOrderRepository(s).get_by_connection_external(
+                connection_id=connection_id, external_entity_id=external_entity_id
+            ),
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[ServiceOrder]:
+        return await run_db_read(
+            self._db, lambda s: SqlAlchemyServiceOrderRepository(s).list_by_group(group_id)
+        )
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[ServiceOrder]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyServiceOrderRepository(s).list_primary_page(
+                after_id=after_id, limit=limit
+            ),
+        )
+
     async def upsert(self, order: ServiceOrder) -> Result[ServiceOrder, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyServiceOrderRepository(s).upsert(order)
+        )
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyServiceOrderRepository(s).tombstone_by_group(
+                group_id=group_id, updated_at_utc=updated_at_utc
+            ),
+        )
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyServiceOrderRepository(s).reassign_group(
+                from_group_id=from_group_id,
+                to_group_id=to_group_id,
+                updated_at_utc=updated_at_utc,
+            ),
         )
 
 
@@ -344,9 +436,56 @@ class DatabaseProviderWorkOrderRepository(WorkOrderRepositoryPort):
             lambda s: SqlAlchemyWorkOrderRepository(s).get_by_external_id(external_work_order_id),
         )
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> WorkOrder | None:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyWorkOrderRepository(s).get_by_connection_external(
+                connection_id=connection_id, external_entity_id=external_entity_id
+            ),
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[WorkOrder]:
+        return await run_db_read(
+            self._db, lambda s: SqlAlchemyWorkOrderRepository(s).list_by_group(group_id)
+        )
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[WorkOrder]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyWorkOrderRepository(s).list_primary_page(
+                after_id=after_id, limit=limit
+            ),
+        )
+
     async def upsert(self, order: WorkOrder) -> Result[WorkOrder, DomainError]:
         return await run_db_write_result(
             self._db, lambda s: SqlAlchemyWorkOrderRepository(s).upsert(order)
+        )
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyWorkOrderRepository(s).tombstone_by_group(
+                group_id=group_id, updated_at_utc=updated_at_utc
+            ),
+        )
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyWorkOrderRepository(s).reassign_group(
+                from_group_id=from_group_id,
+                to_group_id=to_group_id,
+                updated_at_utc=updated_at_utc,
+            ),
         )
 
 
@@ -436,6 +575,18 @@ class DatabaseProviderConsumerRepository(ConsumerRepositoryPort):
             self._db,
             lambda s: SqlAlchemyConsumerRepository(s).tombstone_by_group(
                 group_id=group_id, updated_at_utc=updated_at_utc
+            ),
+        )
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyConsumerRepository(s).reassign_group(
+                from_group_id=from_group_id,
+                to_group_id=to_group_id,
+                updated_at_utc=updated_at_utc,
             ),
         )
 

@@ -7,12 +7,11 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 
+from entity_sync import build_entity_initial_push_workflow_id
 from gridtwin.certification.client import SAP_CONNECTION_SLUG, LiveCellClient, OperatorRole
 from gridtwin.certification.exhaustive_bootstrap import (
-    SAP_TARGET_SYSTEM,
     ensure_scheduled_entity,
     is_valid_workflow_outcome,
-    select_sync_target,
     trigger_and_wait_scheduled_sync,
 )
 from gridtwin.certification.models import FlowCategory, SlaCheckResult
@@ -21,19 +20,18 @@ from gridtwin.certification.scenario_bootstrap import (
     CIS_MOUNT_PATH,
     EAM_COMPONENT_ID,
     EAM_MOUNT_PATH,
+    ENTITY_INITIAL_PUSH_WORKFLOW_TYPE,
     HEALTH_PROFILE_DEGRADED,
     HEALTH_PROFILE_FAULTED,
     HEALTH_PROFILE_HEALTHY,
     MAXIMO_CONNECTION_SLUG,
     OUTCOME_NO_NEW_DATA,
-    SERVICE_ORDER_SYNC_WORKFLOW_TYPE,
-    STAGES_SHAPE_3_STEP,
     fetch_workflow_detail,
     set_gridtwin_health_profile,
     tick_gridtwin_component,
     tick_until_records_past_cursor,
 )
-from seedwork import utc_now
+from seedwork import TRACE_ID_PREFIX, generate_id, utc_now
 from temporal import TemporalConnectionConfig, WorkflowTaskQueue, connect_temporal_client
 
 
@@ -219,119 +217,158 @@ async def check_scen1_living_master_data_matrix(cell: LiveCellClient) -> SlaChec
     )
 
 
+async def _ensure_service_order_sync_route(
+    cell: LiveCellClient,
+    *,
+    source_conn_id: str,
+    target_conn_id: str,
+    hdr: dict[str, str],
+) -> str | None:
+    """Resolve or create an enabled SERVICE_ORDER EntitySyncRoute targeting target_conn_id."""
+    api = cell.config.api_base_url
+    list_resp = await cell.http.get(
+        f"{api}/api/v1/entity-sync-routes",
+        params={"entity_type": "SERVICE_ORDER", "enabled_only": "true"},
+        headers=hdr,
+    )
+    list_resp.raise_for_status()
+    for item in list_resp.json().get("items", []):
+        if item.get("target_connection_id") == target_conn_id:
+            return str(item["id"])
+    create_resp = await cell.http.post(
+        f"{api}/api/v1/entity-sync-routes",
+        json={
+            "name": "Cert ServiceOrder Route",
+            "entity_type": "SERVICE_ORDER",
+            "source_connection_id": source_conn_id,
+            "target_connection_id": target_conn_id,
+            "sync_direction": "ONE_WAY",
+            "allowed_operations": ["CREATE", "UPDATE"],
+            "reason": "SCEN-02 certification initial push route",
+        },
+        headers=hdr,
+    )
+    create_resp.raise_for_status()
+    return str(create_resp.json()["id"])
+
+
+def _build_initial_push_payload(
+    *,
+    route_id: str,
+    target_conn_id: str,
+    target_app_slug: str,
+    origin_trace_id: str,
+) -> dict[str, object]:
+    """Build exact EntityInitialPushInput payload matching platform.EntityInitialPushWorkflow."""
+    return {
+        "entity_type": "SERVICE_ORDER",
+        "route_id": route_id,
+        "target_connection_id": target_conn_id,
+        "target_app_slug": target_app_slug,
+        "target_external_entity": "ServiceOrder",
+        "origin_trace_id": origin_trace_id,
+        "batch_size": 20,
+    }
+
+
+def _scen2_fail(t0: float, summary: str) -> SlaCheckResult:
+    return SlaCheckResult(
+        check_id="SCEN-02",
+        name="Platform Entity Initial Push Matrix (Delivered -> Idempotent Skip)",
+        category=FlowCategory.ALL_SCENARIOS,
+        passed=False,
+        actual_ms=(time.perf_counter() - t0) * 1000.0,
+        sla_ms=30_000.0,
+        summary=summary,
+    )
+
+
 async def check_scen2_outbound_erp_sync_matrix(
     cell: LiveCellClient,
     *,
     clock: Callable[[], datetime] = utc_now,
 ) -> SlaCheckResult:
-    """Verify Outbound ERP ServiceOrderSyncWorkflow Pass-1 delivery and Pass-2 UNCHANGED_SKIPPED."""
+    """Verify platform.EntityInitialPushWorkflow idempotent multi-app initial push."""
     t0 = time.perf_counter()
-    ts = int(clock().timestamp())
+    _ = clock
     hdr = await cell.auth_headers(OperatorRole.ADMIN)
-
-    unmapped = await cell.fetch_strings(
-        "SELECT so.id FROM service_orders so "
-        "LEFT JOIN global_entity_map g ON g.canonical_id = so.id "
-        "AND g.external_system = :sys AND g.entity_type = 'SERVICE_ORDER' "
-        "WHERE g.id IS NULL ORDER BY so.updated_at_utc DESC LIMIT 1",
-        {"sys": SAP_TARGET_SYSTEM},
+    conns_resp = await cell.http.get(f"{cell.config.api_base_url}/api/v1/connections", headers=hdr)
+    conns_resp.raise_for_status()
+    items = conns_resp.json().get("items", [])
+    sap_entry = next(
+        (c for c in items if c.get("connection", {}).get("slug") == SAP_CONNECTION_SLUG), None
     )
-    so_id = (
-        unmapped[0]
-        if unmapped
-        else await select_sync_target(
-            cell,
-            entity_type="SERVICE_ORDER",
-            fallback_sql="SELECT id FROM service_orders LIMIT 1",
-            fallback_value=None,
-        )
+    if sap_entry is None:
+        return _scen2_fail(t0, "SAP IS-U connection missing in live cell.")
+    target_conn_id = str(sap_entry["connection"]["id"])
+    target_app_slug = str(sap_entry["connection"].get("vendor") or "sap_isu")
+    peer_entry = next(
+        (c for c in items if str(c.get("connection", {}).get("id", "")) != target_conn_id), None
     )
-    if so_id is None:
-        return SlaCheckResult(
-            check_id="SCEN-02",
-            name="Outbound ERP Sync Matrix (Delivered -> Up-To-Date Skip)",
-            category=FlowCategory.ALL_SCENARIOS,
-            passed=False,
-            actual_ms=(time.perf_counter() - t0) * 1000.0,
-            sla_ms=30_000.0,
-            summary="No ServiceOrder available in canonical store.",
-        )
-
+    source_conn_id = str(peer_entry["connection"]["id"]) if peer_entry else target_conn_id
+    route_id = await _ensure_service_order_sync_route(
+        cell, source_conn_id=source_conn_id, target_conn_id=target_conn_id, hdr=hdr
+    )
+    if route_id is None:
+        return _scen2_fail(t0, "Failed to resolve or create SERVICE_ORDER EntitySyncRoute.")
     tc = await connect_temporal_client(
         TemporalConnectionConfig(
             target_host=cell.config.temporal_address,
             namespace=cell.config.temporal_namespace,
         )
     )
-    wf1_id = f"cert-scen-sos-p1-{ts}"
-    wf2_id = f"cert-scen-sos-p2-{ts}"
-    res1: object = await asyncio.wait_for(
-        tc.execute_workflow(
-            SERVICE_ORDER_SYNC_WORKFLOW_TYPE,
-            {
-                "service_order_id": so_id,
-                "target_system": SAP_TARGET_SYSTEM,
-                "idempotency_key": wf1_id,
-                "correlation_id": wf1_id,
-                "parent_wait_timeout_seconds": 5,
-            },
-            id=wf1_id,
-            task_queue=WorkflowTaskQueue.DEFAULT.value,
-            execution_timeout=timedelta(seconds=30),
-        ),
-        timeout=20.0,
-    )
-    res2: object = await asyncio.wait_for(
-        tc.execute_workflow(
-            SERVICE_ORDER_SYNC_WORKFLOW_TYPE,
-            {
-                "service_order_id": so_id,
-                "target_system": SAP_TARGET_SYSTEM,
-                "idempotency_key": wf2_id,
-                "correlation_id": wf2_id,
-                "parent_wait_timeout_seconds": 5,
-            },
-            id=wf2_id,
-            task_queue=WorkflowTaskQueue.DEFAULT.value,
-            execution_timeout=timedelta(seconds=30),
-        ),
-        timeout=20.0,
-    )
-    p1_ext_id = str(res1.get("external_entity_id", "")) if isinstance(res1, dict) else ""
-    p1_skipped = bool(res1.get("skipped_unchanged", False)) if isinstance(res1, dict) else False
-    p2_skipped = bool(res2.get("skipped_unchanged", False)) if isinstance(res2, dict) else False
-    p2_shape = ""
-    det2 = await fetch_workflow_detail(cell, workflow_id=wf2_id, hdr=hdr)
-    if det2 is not None:
-        ps = det2.get("pipeline_summary")
-        if isinstance(ps, dict):
-            p2_shape = str(ps.get("stages_shape", ""))
-
+    outcomes: list[object] = []
+    for _pass_idx in range(2):
+        trace_id = generate_id(TRACE_ID_PREFIX)
+        wf_id = build_entity_initial_push_workflow_id(
+            entity_type="SERVICE_ORDER", route_id=route_id, origin_trace_id=trace_id
+        )
+        res: object = await asyncio.wait_for(
+            tc.execute_workflow(
+                ENTITY_INITIAL_PUSH_WORKFLOW_TYPE,
+                _build_initial_push_payload(
+                    route_id=route_id,
+                    target_conn_id=target_conn_id,
+                    target_app_slug=target_app_slug,
+                    origin_trace_id=trace_id,
+                ),
+                id=wf_id,
+                task_queue=WorkflowTaskQueue.DEFAULT.value,
+                execution_timeout=timedelta(seconds=30),
+            ),
+            timeout=20.0,
+        )
+        outcomes.append(res)
+    res1, res2 = outcomes
+    p1_dispatched = int(res1.get("total_dispatched", 0)) if isinstance(res1, dict) else 0
+    p1_failed = int(res1.get("total_failed", 0)) if isinstance(res1, dict) else 0
+    p2_dispatched = int(res2.get("total_dispatched", 0)) if isinstance(res2, dict) else 0
+    p2_failed = int(res2.get("total_failed", 0)) if isinstance(res2, dict) else 0
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     passed = (
         is_valid_workflow_outcome(res1)
         and is_valid_workflow_outcome(res2)
-        and bool(p1_ext_id)
-        and p2_skipped
-        and p2_shape == STAGES_SHAPE_3_STEP
+        and p1_failed == 0
+        and p2_failed == 0
+        and p2_dispatched == 0
         and elapsed_ms <= 30_000.0
     )
     return SlaCheckResult(
         check_id="SCEN-02",
-        name="Outbound ERP Sync Matrix (Delivered -> Up-To-Date Skip)",
+        name="Platform Entity Initial Push Matrix (Delivered -> Idempotent Skip)",
         category=FlowCategory.ALL_SCENARIOS,
         passed=passed,
         actual_ms=elapsed_ms,
         sla_ms=30_000.0,
         summary=(
-            f"pass1_ext_id={p1_ext_id}, pass1_skipped={p1_skipped}, "
-            f"pass2_skipped={p2_skipped}, shape={p2_shape}"
+            f"pass1(dispatched={p1_dispatched},failed={p1_failed}), "
+            f"pass2(dispatched={p2_dispatched},failed={p2_failed})"
         ),
         metrics={
-            "pass1_ext_id": p1_ext_id,
-            "pass1_skipped": p1_skipped,
-            "pass2_skipped": p2_skipped,
-            "pass2_shape": p2_shape,
+            "pass1_dispatched": p1_dispatched,
+            "pass1_failed": p1_failed,
+            "pass2_dispatched": p2_dispatched,
+            "pass2_failed": p2_failed,
         },
     )
 

@@ -14,9 +14,9 @@ from energy.data.tables import ConsumerRecord
 from energy.domain.models import (
     Consumer,
     ConsumerLifecycleStatus,
-    ConsumerRecordLifecycleState,
     ConsumerRepositoryPort,
     ConsumerType,
+    EntityRecordLifecycleState,
 )
 from seedwork import (
     DomainError,
@@ -44,7 +44,7 @@ def consumer_to_domain(record: ConsumerRecord) -> Consumer:
         group_id=record.group_id,
         external_entity_id=record.external_entity_id,
         is_primary=record.is_primary,
-        record_lifecycle_state=ConsumerRecordLifecycleState(record.record_lifecycle_state),
+        record_lifecycle_state=EntityRecordLifecycleState(record.record_lifecycle_state),
         vendor_attributes=dict(record.vendor_attributes_json or {}),
         source_connection_id=record.source_connection_id,
         source_event_id=record.source_event_id,
@@ -95,7 +95,7 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
             select(ConsumerRecord)
             .where(
                 ConsumerRecord.account_number == account_number.strip(),
-                ConsumerRecord.record_lifecycle_state == ConsumerRecordLifecycleState.ACTIVE.value,
+                ConsumerRecord.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE.value,
             )
             .order_by(ConsumerRecord.is_primary.desc(), ConsumerRecord.updated_at_utc.desc())
             .limit(1)
@@ -117,7 +117,7 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
                 .where(
                     ConsumerRecord.account_number.in_(chunk),
                     ConsumerRecord.record_lifecycle_state
-                    == ConsumerRecordLifecycleState.ACTIVE.value,
+                    == EntityRecordLifecycleState.ACTIVE.value,
                 )
                 .order_by(ConsumerRecord.is_primary.desc(), ConsumerRecord.updated_at_utc.desc())
             )
@@ -151,7 +151,7 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
         clamped = max(1, min(limit, 1000))
         stmt = select(ConsumerRecord).where(
             ConsumerRecord.is_primary.is_(True),
-            ConsumerRecord.record_lifecycle_state == ConsumerRecordLifecycleState.ACTIVE.value,
+            ConsumerRecord.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE.value,
         )
         if after_id and after_id.strip():
             stmt = stmt.where(ConsumerRecord.id > after_id.strip())
@@ -205,8 +205,29 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
             update(ConsumerRecord)
             .where(ConsumerRecord.group_id == group_id.strip())
             .values(
-                record_lifecycle_state=ConsumerRecordLifecycleState.DELETED.value,
+                record_lifecycle_state=EntityRecordLifecycleState.DELETED.value,
                 lifecycle_status=ConsumerLifecycleStatus.PERMANENT_DISCONNECTED.value,
+                updated_at_utc=utc_ts,
+            )
+            .returning(ConsumerRecord.id)
+        )
+        async with self._session.begin_nested(), intercept_db_errors():
+            updated_ids = (await self._session.scalars(stmt)).all()
+        return Result.ok(len(updated_ids))
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
+        if ts_err is not None:
+            return Result.fail(ts_err)
+        utc_ts = updated_at_utc.astimezone(UTC)
+        stmt = (
+            update(ConsumerRecord)
+            .where(ConsumerRecord.group_id == from_group_id.strip())
+            .values(
+                group_id=to_group_id.strip(),
+                is_primary=False,
                 updated_at_utc=utc_ts,
             )
             .returning(ConsumerRecord.id)

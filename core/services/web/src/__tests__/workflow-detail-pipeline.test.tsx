@@ -214,7 +214,7 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
         summary: {
           workflowId: 'sync:ig_con_sap:ig_ent_so:1',
           runId: 'run-so-empty',
-          workflowType: 'energy.ConnectionEntitySyncWorkflow',
+          workflowType: 'platform.ConnectionEntitySyncWorkflow',
           displayName: 'SAP IS-U → ServiceOrders',
           tags: ['connection-sync'],
           triggerLabel: 'Scheduled',

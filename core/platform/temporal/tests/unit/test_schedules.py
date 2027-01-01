@@ -136,7 +136,7 @@ async def test_temporal_schedule_manager_upsert_delete_trigger() -> None:
     res = await mgr.upsert_schedule(
         client_create,
         schedule_id="sched-1",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync-1",
         workflow_arg={"connection_id": "c1"},
         task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -149,7 +149,7 @@ async def test_temporal_schedule_manager_upsert_delete_trigger() -> None:
     res_upd = await mgr.upsert_schedule(
         client_exists,
         schedule_id="sched-2",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync-2",
         workflow_arg={"connection_id": "c1"},
         task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -162,7 +162,7 @@ async def test_temporal_schedule_manager_upsert_delete_trigger() -> None:
     res_err = await mgr.upsert_schedule(
         client_err,
         schedule_id="sched-3",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync-3",
         workflow_arg={},
         task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -178,7 +178,7 @@ async def test_temporal_schedule_manager_upsert_delete_trigger() -> None:
     res_upd_err = await mgr.upsert_schedule(
         client_upd_err,
         schedule_id="sched-4",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync-4",
         workflow_arg={},
         task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -190,7 +190,7 @@ async def test_temporal_schedule_manager_upsert_delete_trigger() -> None:
     bad_cadence = await mgr.upsert_schedule(
         client_create,
         schedule_id="sched-bad",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync-bad",
         workflow_arg={},
         task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -253,7 +253,7 @@ async def test_upsert_schedule_updates_when_sdk_raises_schedule_already_running(
     res = await mgr.upsert_schedule(
         client,
         schedule_id="sync-sched-existing",
-        workflow_name="energy.ConnectionEntitySyncWorkflow",
+        workflow_name="platform.ConnectionEntitySyncWorkflow",
         workflow_id_prefix="sync:c1:e1",
         workflow_arg={"connection_id": "c1"},
         task_queue=WorkflowTaskQueue.DEFAULT.value,

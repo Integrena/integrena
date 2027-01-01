@@ -8,9 +8,11 @@ from datetime import UTC, datetime
 import httpx
 import pytest
 
+from entity_sync import EntityInitialPushInput
 from gridtwin.certification.cli import run_check_safe
 from gridtwin.certification.client import SAP_CONNECTION_SLUG, CertificationConfig, LiveCellClient
 from gridtwin.certification.flows_scenarios_sync import (
+    _build_initial_push_payload,
     _find_connection_and_entity,
     check_scen1_living_master_data_matrix,
     check_scen2_outbound_erp_sync_matrix,
@@ -155,10 +157,12 @@ async def test_scen1_reports_clean_failure_when_required_entities_absent() -> No
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_scen2_reports_clean_failure_when_no_service_orders_exist() -> None:
+async def test_scen2_reports_clean_failure_when_sap_connection_absent() -> None:
     def _handle(req: httpx.Request) -> httpx.Response:
         if req.url.path == "/token":
             return httpx.Response(200, json={"access_token": "tok"})
+        if req.method == "GET" and req.url.path == "/api/v1/connections":
+            return httpx.Response(200, json={"items": []})
         return httpx.Response(404)
 
     cell = _InMemorySyncCell(httpx.MockTransport(_handle))
@@ -166,7 +170,7 @@ async def test_scen2_reports_clean_failure_when_no_service_orders_exist() -> Non
         res = await check_scen2_outbound_erp_sync_matrix(cell, clock=lambda: _FIXED_NOW)
         assert res.check_id == "SCEN-02"
         assert res.passed is False
-        assert "No ServiceOrder" in res.summary
+        assert "SAP IS-U connection missing" in res.summary
     finally:
         await cell.http.aclose()
 
@@ -285,3 +289,26 @@ async def test_scen1_executes_full_living_utility_matrix_via_mock_transport() ->
         assert res.metrics["recover_status"] == "HEALTHY"
     finally:
         await cell.http.aclose()
+
+
+@pytest.mark.unit
+def test_scen2_initial_push_payload_matches_platform_workflow_input_contract() -> None:
+    payload = _build_initial_push_payload(
+        route_id="ig_esr_cert_1",
+        target_conn_id="ig_con_sap",
+        target_app_slug="sap_isu",
+        origin_trace_id="ig_trc_cert_1",
+    )
+    typed = EntityInitialPushInput(
+        entity_type=str(payload["entity_type"]),
+        route_id=str(payload["route_id"]),
+        target_connection_id=str(payload["target_connection_id"]),
+        target_app_slug=str(payload["target_app_slug"]),
+        target_external_entity=str(payload["target_external_entity"]),
+        origin_trace_id=str(payload["origin_trace_id"]),
+        batch_size=int(str(payload["batch_size"])),
+    )
+    assert typed.entity_type == "SERVICE_ORDER"
+    assert typed.route_id == "ig_esr_cert_1"
+    assert typed.origin_trace_id == "ig_trc_cert_1"
+    assert typed.batch_size == 20

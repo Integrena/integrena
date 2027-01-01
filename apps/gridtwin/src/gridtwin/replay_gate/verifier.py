@@ -9,6 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from energy.manifest import build_module
+from entity_sync import (
+    ENTITY_SYNC_PASSTHROUGH_MODULES,
+    ConnectionEntitySyncWorkflow,
+    EntityInitialPushWorkflow,
+)
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
 from runtime.worker import resolve_worker_modules
@@ -34,9 +39,24 @@ from temporal import (
 _NOTIFICATION_CATALOG = discover_workflow_catalog(notification_workflows)
 _ENERGY_MANIFEST = build_module()
 _ENERGY_MODULE_SPECS = resolve_worker_modules((_ENERGY_MANIFEST,))
+_PLATFORM_SYNC_WORKFLOWS: tuple[type[object], ...] = tuple(
+    wf
+    for wf, enabled in (
+        (
+            ConnectionEntitySyncWorkflow,
+            any(spec.has_entity_ingestors for spec in _ENERGY_MODULE_SPECS),
+        ),
+        (
+            EntityInitialPushWorkflow,
+            any(spec.has_syncable_entities for spec in _ENERGY_MODULE_SPECS),
+        ),
+    )
+    if enabled
+)
 _ENERGY_WORKFLOW_CATALOG = WorkflowCatalog.from_workflows(
     (
         *_NOTIFICATION_CATALOG.all_workflows(),
+        *_PLATFORM_SYNC_WORKFLOWS,
         *(cls for spec in _ENERGY_MODULE_SPECS for cls in spec.workflow_classes),
     )
 )
@@ -44,6 +64,7 @@ ALL_ENERGY_WORKFLOWS: tuple[type[object], ...] = _ENERGY_WORKFLOW_CATALOG.all_wo
 ALL_REPLAY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     *_ENERGY_MANIFEST.passthrough_modules,
     *NOTIFICATION_PASSTHROUGH_MODULES,
+    *ENTITY_SYNC_PASSTHROUGH_MODULES,
 )
 
 

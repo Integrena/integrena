@@ -194,6 +194,74 @@ class InMemoryMeterAssetStore:
                 )
         return found
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None:
+        conn, ext = connection_id.strip(), external_entity_id.strip()
+        for versions in self._by_serial.values():
+            for asset in reversed(versions):
+                if (
+                    asset.is_current
+                    and asset.source_connection_id == conn
+                    and asset.external_entity_id == ext
+                ):
+                    return asset
+        return None
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]:
+        clean = group_id.strip()
+        return [
+            asset
+            for versions in self._by_serial.values()
+            for asset in versions
+            if asset.is_current and asset.group_id == clean
+        ]
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]:
+        rows = [
+            asset
+            for versions in self._by_serial.values()
+            for asset in versions
+            if asset.is_current
+            and asset.is_primary
+            and (after_id is None or asset.id > after_id.strip())
+        ]
+        rows.sort(key=lambda a: a.id)
+        return rows[: max(1, min(limit, 1000))]
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        clean = group_id.strip()
+        count = 0
+        for versions in self._by_serial.values():
+            for idx, existing in enumerate(versions):
+                if existing.is_current and existing.group_id == clean:
+                    versions[idx] = replace(
+                        existing, is_current=False, effective_to_utc=updated_at_utc
+                    )
+                    count += 1
+        return Result.ok(count)
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        _ = updated_at_utc
+        src, dst = from_group_id.strip(), to_group_id.strip()
+        count = 0
+        for versions in self._by_serial.values():
+            for idx, existing in enumerate(versions):
+                if existing.is_current and existing.group_id == src:
+                    versions[idx] = replace(existing, group_id=dst, is_primary=False)
+                    count += 1
+        return Result.ok(count)
+
 
 def _merge_event_details(
     existing: Mapping[str, ReadOnlyJsonValue] | None,

@@ -13,6 +13,7 @@ from temporalio.worker import Interceptor as WorkerInterceptor
 from config import RuntimeSettings
 from connections import EntityRecordIngestorRegistry
 from database import SessionProviderPort
+from runtime._entity_sync_composer import compose_syncable_entities
 from runtime._worker_context import RuntimeContext
 from runtime.loader import resolve_callable_ref
 from runtime.manifest import ModuleManifest, StreamTriggerSpec, TenancyManifest
@@ -45,6 +46,8 @@ class WorkerModuleSpec:
     name: str
     build_bundle: Callable[[RuntimeContext], WorkerModuleBundle]
     workflow_classes: tuple[type[object], ...] = ()
+    has_entity_ingestors: bool = False
+    has_syncable_entities: bool = False
     validate_startup_config: Callable[[RuntimeSettings, Mapping[str, str] | None], None] | None = (
         None
     )
@@ -126,6 +129,8 @@ def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModule
     return WorkerModuleSpec(
         name=manifest.name,
         workflow_classes=tuple(wf_classes),
+        has_entity_ingestors=manifest.entity_ingestors_factory is not None,
+        has_syncable_entities=bool(manifest.syncable_entity_factories),
         build_bundle=_build_bundle,
         validate_startup_config=_validate_all if validators else None,
     )
@@ -171,6 +176,8 @@ def resolve_worker_modules(manifests: Sequence[ModuleManifest]) -> tuple[WorkerM
             manifest.workflow_classes
             or manifest.activity_registrations
             or manifest.startup_validators
+            or manifest.entity_ingestors_factory is not None
+            or manifest.syncable_entity_factories
         ):
             resolved.append(_resolve_declarative_worker_module(manifest))
     return tuple(resolved)
@@ -284,6 +291,7 @@ __all__ = [
     "WorkerTenancyBundle",
     "WorkerTenancyContext",
     "compose_entity_ingestors",
+    "compose_syncable_entities",
     "resolve_worker_modules",
     "resolve_worker_tenancy_bundle",
     "validate_stream_triggers_against_catalog",

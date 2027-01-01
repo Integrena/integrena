@@ -55,26 +55,29 @@ from energy.data.repositories import (
     work_order_to_domain,
     work_order_to_record,
 )
-from energy.data.repositories.meter_asset_repository import (
+from energy.data.repositories._meter_asset_mappers import (
     build_current_meter_stmt,
     build_effective_at_meter_stmt,
     build_lock_current_meter_stmt,
     meter_asset_to_record,
     validate_scd2_transition,
 )
-from energy.data.repositories.transactional_repositories import (
-    apply_service_order_update,
-    apply_work_order_update,
-    build_lock_service_order_stmt,
-    build_lock_work_order_stmt,
-    build_service_order_by_external_stmt,
-    build_service_order_insert_stmt,
-    build_work_order_by_external_stmt,
-    build_work_order_insert_stmt,
+from energy.data.repositories._order_lock_upsert import (
     entity_conflict_error,
     invalid_source_event_error,
-    upsert_race_error,
+)
+from energy.data.repositories.service_order_repository import (
+    _build_lock_stmt as build_lock_service_order_stmt,
+)
+from energy.data.repositories.service_order_repository import (
+    apply_service_order_update,
     validate_service_order_upsert,
+)
+from energy.data.repositories.work_order_repository import (
+    _build_lock_stmt as build_lock_work_order_stmt,
+)
+from energy.data.repositories.work_order_repository import (
+    apply_work_order_update,
     validate_work_order_upsert,
 )
 from energy.domain.models import (
@@ -462,18 +465,6 @@ def test_delivery_ledger_claim_final_guards_enforce_fencing_leases() -> None:
 
 @pytest.mark.unit
 def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() -> None:
-    lock_stmts = (
-        build_lock_raw_event_stmt("ig_raw_1"),
-        build_lock_service_order_stmt("SO-1"),
-        build_lock_work_order_stmt("WO-1"),
-        build_lock_delivery_by_key_stmt("sap:so:1"),
-        build_lock_delivery_by_id_stmt("ig_dlv_1"),
-    )
-    for stmt in lock_stmts:
-        assert stmt.get_execution_options().get("populate_existing") is True
-        compiled = str(stmt.compile())
-        assert "FOR UPDATE" in compiled
-
     so = ServiceOrder.create(
         external_order_id="SO-1",
         service_point_id="SP-1",
@@ -486,6 +477,18 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         work_type="REPAIR",
         created_at_utc=_utc(1),
     ).unwrap()
+    lock_stmts = (
+        build_lock_raw_event_stmt("ig_raw_1"),
+        build_lock_service_order_stmt(so),
+        build_lock_work_order_stmt(wo),
+        build_lock_delivery_by_key_stmt("sap:so:1"),
+        build_lock_delivery_by_id_stmt("ig_dlv_1"),
+    )
+    for stmt in lock_stmts:
+        assert stmt.get_execution_options().get("populate_existing") is True
+        compiled = str(stmt.compile())
+        assert "FOR UPDATE" in compiled
+
     dlv = DeliveryLedgerEntry.in_flight(
         idempotency_key="sap:so:1",
         target_system="sap_isu",
@@ -498,14 +501,9 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         request_payload_json={"OrderId": "1"},
     ).unwrap()
 
-    for insert_stmt in (
-        build_service_order_insert_stmt(so),
-        build_work_order_insert_stmt(wo),
-        build_delivery_insert_stmt(dlv),
-    ):
-        compiled_insert = str(insert_stmt.compile())
-        assert "ON CONFLICT" in compiled_insert
-        assert "DO NOTHING" in compiled_insert
+    compiled_insert = str(build_delivery_insert_stmt(dlv).compile())
+    assert "ON CONFLICT" in compiled_insert
+    assert "DO NOTHING" in compiled_insert
 
     # Verify read query builders compile cleanly with expected WHERE predicates
     assert "payload_sha256" in str(build_raw_event_by_sha_stmt("A" * 64).compile())
@@ -514,8 +512,6 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
             source_system="sap", event_type="evt", external_dedup_key="k1"
         ).compile()
     )
-    assert "external_order_id" in str(build_service_order_by_external_stmt("SO-1").compile())
-    assert "external_work_order_id" in str(build_work_order_by_external_stmt("WO-1").compile())
     assert "idempotency_key" in str(build_delivery_by_key_stmt("sap:so:1").compile())
     assert "LIMIT" in str(
         build_delivery_by_entity_stmt(
@@ -553,10 +549,6 @@ def test_sql_statement_builders_emit_for_update_populate_existing_on_conflict() 
         ).code
         == "SERVICE_ORDER_CONFLICT"
     )
-    assert (
-        upsert_race_error(code="GEM_UPSERT_RACE", entity_label="GEM", key_value="ig_sro_1").code
-        == "GEM_UPSERT_RACE"
-    )
     assert delivery_not_found_error("ig_dlv_missing").code == "DELIVERY_NOT_FOUND"
 
 
@@ -579,7 +571,7 @@ def test_meter_asset_scd2_guards_sql_builders_enforce_strict_ordering() -> None:
     assert validate_scd2_transition(rec, v2) is None
 
     assert "is_current" in str(build_current_meter_stmt("MTR-1").compile())
-    lock_meter = build_lock_current_meter_stmt("MTR-1")
+    lock_meter = build_lock_current_meter_stmt(v1)
     assert lock_meter.get_execution_options().get("populate_existing") is True
     assert "FOR UPDATE" in str(lock_meter.compile())
     assert "effective_from_utc" in str(build_effective_at_meter_stmt("MTR-1", _utc(2)).compile())

@@ -82,15 +82,17 @@ from energy.data.repositories.profile_read_db_provider import (
 from energy.data.repositories.profile_read_repository import (
     SqlAlchemyProfileReadRepository,
 )
+from energy.data.repositories.service_order_repository import (
+    SqlAlchemyServiceOrderRepository,
+    service_order_to_domain,
+    service_order_to_record,
+)
 from energy.data.repositories.service_point_repository import (
     SqlAlchemyServicePointRepository,
     service_point_to_domain,
 )
-from energy.data.repositories.transactional_repositories import (
-    SqlAlchemyServiceOrderRepository,
+from energy.data.repositories.work_order_repository import (
     SqlAlchemyWorkOrderRepository,
-    service_order_to_domain,
-    service_order_to_record,
     work_order_to_domain,
     work_order_to_record,
 )

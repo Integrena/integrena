@@ -7,14 +7,17 @@ from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import IntEnum, StrEnum
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import (
     ConflictError,
     DomainError,
     JsonDict,
+    JsonValue,
     Result,
     ValidationError,
     generate_id,
+    optional_non_empty_str,
     require_aware_utc,
 )
 
@@ -101,6 +104,10 @@ class WorkOrder:
     correlation_id: str | None = None
     source_event_id: str | None = None
     source_connection_id: str | None = None
+    group_id: str | None = None
+    external_entity_id: str | None = None
+    is_primary: bool = True
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     completed_at_utc: datetime | None = None
     payload: JsonDict = field(default_factory=dict)
 
@@ -122,6 +129,10 @@ class WorkOrder:
         correlation_id: str | None = None,
         source_event_id: str | None = None,
         source_connection_id: str | None = None,
+        group_id: str | None = None,
+        external_entity_id: str | None = None,
+        is_primary: bool = True,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         completed_at_utc: datetime | None = None,
         payload: JsonDict | None = None,
         work_order_id: str | None = None,
@@ -219,25 +230,17 @@ class WorkOrder:
                 priority=typed_priority,
                 created_at_utc=utc_created,
                 updated_at_utc=utc_upd,
-                meter_serial=(
-                    meter_serial.strip() if meter_serial and meter_serial.strip() else None
-                ),
-                premise_id=premise_id.strip() if premise_id and premise_id.strip() else None,
-                assigned_crew=(
-                    assigned_crew.strip() if assigned_crew and assigned_crew.strip() else None
-                ),
-                trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
-                correlation_id=(
-                    correlation_id.strip() if correlation_id and correlation_id.strip() else None
-                ),
-                source_event_id=(
-                    source_event_id.strip() if source_event_id and source_event_id.strip() else None
-                ),
-                source_connection_id=(
-                    source_connection_id.strip()
-                    if source_connection_id and source_connection_id.strip()
-                    else None
-                ),
+                meter_serial=optional_non_empty_str(meter_serial),
+                premise_id=optional_non_empty_str(premise_id),
+                assigned_crew=optional_non_empty_str(assigned_crew),
+                trace_id=optional_non_empty_str(trace_id),
+                correlation_id=optional_non_empty_str(correlation_id),
+                source_event_id=optional_non_empty_str(source_event_id),
+                source_connection_id=optional_non_empty_str(source_connection_id),
+                group_id=optional_non_empty_str(group_id),
+                external_entity_id=optional_non_empty_str(external_entity_id),
+                is_primary=is_primary,
+                record_lifecycle_state=record_lifecycle_state,
                 completed_at_utc=utc_comp,
                 payload=dict(payload or {}),
             )
@@ -324,3 +327,19 @@ class WorkOrder:
 
     def mark_cancelled(self, *, updated_at_utc: datetime) -> Result[WorkOrder, DomainError]:
         return self._transition(target=WorkOrderStatus.CANCELLED, updated_at_utc=updated_at_utc)
+
+    def to_sync_field_map(self) -> dict[str, JsonValue]:
+        """Return normalized canonical fields used for route-projected hashing and 2-way diffing."""
+        return {
+            "external_work_order_id": self.external_work_order_id,
+            "service_point_id": self.service_point_id,
+            "work_type": self.work_type,
+            "status": self.status.value,
+            "priority": int(self.priority),
+            "meter_serial": self.meter_serial,
+            "premise_id": self.premise_id,
+            "assigned_crew": self.assigned_crew,
+            "completed_at_utc": (
+                self.completed_at_utc.isoformat() if self.completed_at_utc is not None else None
+            ),
+        }

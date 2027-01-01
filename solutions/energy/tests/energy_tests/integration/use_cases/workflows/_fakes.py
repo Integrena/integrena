@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncIterator, Mapping, Sequence
+from dataclasses import replace
 from datetime import UTC, datetime
 
 from connectors.runtime.outbound import (
@@ -157,6 +158,56 @@ class InMemoryMeterAssetRepo:
                 transformer_id=topo.transformer_id if topo else None,
             )
         return found
+
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None:
+        conn, ext = connection_id.strip(), external_entity_id.strip()
+        for asset in self._assets.values():
+            if asset.source_connection_id == conn and asset.external_entity_id == ext:
+                return asset
+        return None
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]:
+        clean = group_id.strip()
+        return [a for a in self._assets.values() if a.group_id == clean]
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]:
+        rows = [
+            a
+            for a in self._assets.values()
+            if a.is_primary and (after_id is None or a.id > after_id.strip())
+        ]
+        rows.sort(key=lambda a: a.id)
+        return rows[: max(1, min(limit, 1000))]
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        _ = updated_at_utc
+        clean = group_id.strip()
+        keys = [k for k, a in self._assets.items() if a.group_id == clean]
+        for key in keys:
+            del self._assets[key]
+        return Result.ok(len(keys))
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        _ = updated_at_utc
+        src, dst = from_group_id.strip(), to_group_id.strip()
+        count = 0
+        for key, asset in list(self._assets.items()):
+            if asset.group_id == src:
+                self._assets[key] = replace(asset, group_id=dst, is_primary=False)
+                count += 1
+        return Result.ok(count)
 
 
 class InMemoryMeterHesBindingRepo:
@@ -831,6 +882,61 @@ class InMemoryServiceOrderRepo:
         self._orders[order.id] = order
         return Result.ok(order)
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> ServiceOrder | None:
+        conn, ext = connection_id.strip(), external_entity_id.strip()
+        return next(
+            (
+                o
+                for o in self._orders.values()
+                if o.source_connection_id == conn and o.external_entity_id == ext
+            ),
+            None,
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[ServiceOrder]:
+        clean = group_id.strip()
+        return [o for o in self._orders.values() if o.group_id == clean]
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[ServiceOrder]:
+        rows = [
+            o
+            for o in self._orders.values()
+            if o.is_primary and (after_id is None or o.id > after_id.strip())
+        ]
+        rows.sort(key=lambda o: o.id)
+        return rows[: max(1, min(limit, 1000))]
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        _ = updated_at_utc
+        clean = group_id.strip()
+        keys = [k for k, o in self._orders.items() if o.group_id == clean]
+        for key in keys:
+            del self._orders[key]
+        return Result.ok(len(keys))
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        src, dst = from_group_id.strip(), to_group_id.strip()
+        count = 0
+        for key, order in list(self._orders.items()):
+            if order.group_id == src:
+                self._orders[key] = replace(
+                    order, group_id=dst, is_primary=False, updated_at_utc=updated_at_utc
+                )
+                count += 1
+        return Result.ok(count)
+
 
 class InMemoryWorkOrderRepo:
     def __init__(self, orders: Sequence[WorkOrder] = ()) -> None:
@@ -852,6 +958,61 @@ class InMemoryWorkOrderRepo:
     async def upsert(self, order: WorkOrder) -> Result[WorkOrder, DomainError]:
         self._orders[order.id] = order
         return Result.ok(order)
+
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> WorkOrder | None:
+        conn, ext = connection_id.strip(), external_entity_id.strip()
+        return next(
+            (
+                o
+                for o in self._orders.values()
+                if o.source_connection_id == conn and o.external_entity_id == ext
+            ),
+            None,
+        )
+
+    async def list_by_group(self, group_id: str) -> Sequence[WorkOrder]:
+        clean = group_id.strip()
+        return [o for o in self._orders.values() if o.group_id == clean]
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[WorkOrder]:
+        rows = [
+            o
+            for o in self._orders.values()
+            if o.is_primary and (after_id is None or o.id > after_id.strip())
+        ]
+        rows.sort(key=lambda o: o.id)
+        return rows[: max(1, min(limit, 1000))]
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        _ = updated_at_utc
+        clean = group_id.strip()
+        keys = [k for k, o in self._orders.items() if o.group_id == clean]
+        for key in keys:
+            del self._orders[key]
+        return Result.ok(len(keys))
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        src, dst = from_group_id.strip(), to_group_id.strip()
+        count = 0
+        for key, order in list(self._orders.items()):
+            if order.group_id == src:
+                self._orders[key] = replace(
+                    order, group_id=dst, is_primary=False, updated_at_utc=updated_at_utc
+                )
+                count += 1
+        return Result.ok(count)
 
 
 class FakeErpConnector:

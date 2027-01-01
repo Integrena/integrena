@@ -248,6 +248,24 @@ def create_oms_core_simulator_app(
         base_path="/api/v1/customers",
         id_prefix="OMS-CUST",
     )
+    app.state.meter_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oms",
+        base_path="/api/v1/meters",
+        id_prefix="OMS-MTR",
+    )
+    app.state.service_order_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oms",
+        base_path="/api/v1/service-orders",
+        id_prefix="OMS-SO",
+    )
+    app.state.work_order_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oms",
+        base_path="/api/v1/work-orders",
+        id_prefix="OMS-WO",
+    )
 
     return app, state
 

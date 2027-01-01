@@ -19,8 +19,8 @@ from energy.data.repositories import SqlAlchemyConsumerRepository
 from energy.domain.models import (
     Consumer,
     ConsumerLifecycleStatus,
-    ConsumerRecordLifecycleState,
     EnergyEntity,
+    EntityRecordLifecycleState,
 )
 from entity_map import (
     ConflictPolicy,
@@ -156,7 +156,7 @@ async def test_pg16_per_app_consumers_share_ca_number_with_single_active_primary
     assert tomb_res.is_ok
     assert tomb_res.unwrap() == 3
     tombstoned = await repo.list_by_group(group_id)
-    assert all(r.record_lifecycle_state is ConsumerRecordLifecycleState.DELETED for r in tombstoned)
+    assert all(r.record_lifecycle_state is EntityRecordLifecycleState.DELETED for r in tombstoned)
     assert all(
         r.lifecycle_status is ConsumerLifecycleStatus.PERMANENT_DISCONNECTED for r in tombstoned
     )

@@ -1,0 +1,301 @@
+{
+  "events": [
+    {
+      "eventId": "1",
+      "eventTime": "2027-01-01T06:11:25.308Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_STARTED",
+      "workflowExecutionStartedEventAttributes": {
+        "workflowType": {
+          "name": "platform.EntityInitialPushWorkflow"
+        },
+        "taskQueue": {
+          "name": "default"
+        },
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJhZnRlcl9yZWNvcmRfaWQiOm51bGwsImJhdGNoX3NpemUiOjIsImVudGl0eV90eXBlIjoiQ09OU1VNRVIiLCJvcmlnaW5fdHJhY2VfaWQiOiJpZ190cmNfZ29sZGVuXzAxIiwicm91dGVfaWQiOiJpZ19lc3JfZ29sZGVuXzAxIiwidGFyZ2V0X2FwcF9zbHVnIjoib3JhY2xlX21kbSIsInRhcmdldF9jb25uZWN0aW9uX2lkIjoiaWdfY29ubl9vcmFjbGVfbWRtIiwidGFyZ2V0X2V4dGVybmFsX2VudGl0eSI6IkFjY291bnQiLCJ0b3RhbF9kaXNwYXRjaGVkX3NvX2ZhciI6MCwidG90YWxfZmFpbGVkX3NvX2ZhciI6MH0="
+            }
+          ]
+        },
+        "workflowExecutionTimeout": "315360000s",
+        "workflowRunTimeout": "315360000s",
+        "workflowTaskTimeout": "10s",
+        "originalExecutionRunId": "f3b812a4-099b-4062-b8e9-68540c18697e",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "firstExecutionRunId": "f3b812a4-099b-4062-b8e9-68540c18697e",
+        "attempt": 1,
+        "firstWorkflowTaskBackoff": "0s",
+        "priority": {}
+      }
+    },
+    {
+      "eventId": "2",
+      "eventTime": "2027-01-01T06:11:25.308Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "default"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "3",
+      "eventTime": "2027-01-01T06:11:25.309Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "2",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "historySizeBytes": "571"
+      }
+    },
+    {
+      "eventId": "4",
+      "eventTime": "2027-01-01T06:11:25.329Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "2",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "binaryChecksum": "24c1c4c392cea9c4c0636a2ba3563305",
+        "sdkMetadata": {
+          "coreUsedFlags": [
+            4,
+            1,
+            2,
+            3
+          ],
+          "sdkName": "temporal-python",
+          "sdkVersion": "1.38.0"
+        },
+        "meteringMetadata": {}
+      }
+    },
+    {
+      "eventId": "5",
+      "eventTime": "2027-01-01T06:11:25.329Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "activityTaskScheduledEventAttributes": {
+        "activityId": "1",
+        "activityType": {
+          "name": "platform.entity_sync.push_entity_page"
+        },
+        "taskQueue": {
+          "name": "default",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header": {},
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJhZnRlcl9yZWNvcmRfaWQiOm51bGwsImJhdGNoX3NpemUiOjIsImVudGl0eV90eXBlIjoiQ09OU1VNRVIiLCJvcmlnaW5fdHJhY2VfaWQiOiJpZ190cmNfZ29sZGVuXzAxIiwicm91dGVfaWQiOiJpZ19lc3JfZ29sZGVuXzAxIiwidGFyZ2V0X2FwcF9zbHVnIjoib3JhY2xlX21kbSIsInRhcmdldF9jb25uZWN0aW9uX2lkIjoiaWdfY29ubl9vcmFjbGVfbWRtIiwidGFyZ2V0X2V4dGVybmFsX2VudGl0eSI6IkFjY291bnQiLCJ0b3RhbF9kaXNwYXRjaGVkX3NvX2ZhciI6MCwidG90YWxfZmFpbGVkX3NvX2ZhciI6MH0="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout": "315360000s",
+        "scheduleToStartTimeout": "315360000s",
+        "startToCloseTimeout": "300s",
+        "heartbeatTimeout": "0s",
+        "workflowTaskCompletedEventId": "3",
+        "retryPolicy": {
+          "initialInterval": "2s",
+          "backoffCoefficient": 2.0,
+          "maximumInterval": "200s",
+          "maximumAttempts": 3
+        },
+        "priority": {}
+      }
+    },
+    {
+      "eventId": "6",
+      "eventTime": "2027-01-01T06:11:25.330Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "activityTaskStartedEventAttributes": {
+        "scheduledEventId": "5",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "7",
+      "eventTime": "2027-01-01T06:11:25.332Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "activityTaskCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJkaXNwYXRjaGVkX2NvdW50IjoyLCJmYWlsZWRfY291bnQiOjAsImhhc19tb3JlIjp0cnVlLCJuZXh0X2N1cnNvcl9pZCI6ImlnX3JlY18wMDAyIn0="
+            }
+          ]
+        },
+        "scheduledEventId": "5",
+        "startedEventId": "6",
+        "identity": "63509@apples-MacBook-Pro.local"
+      }
+    },
+    {
+      "eventId": "8",
+      "eventTime": "2027-01-01T06:11:25.332Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "default"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "9",
+      "eventTime": "2027-01-01T06:11:25.332Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "8",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "historySizeBytes": "1474"
+      }
+    },
+    {
+      "eventId": "10",
+      "eventTime": "2027-01-01T06:11:25.335Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "8",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "binaryChecksum": "24c1c4c392cea9c4c0636a2ba3563305",
+        "sdkMetadata": {},
+        "meteringMetadata": {}
+      }
+    },
+    {
+      "eventId": "11",
+      "eventTime": "2027-01-01T06:11:25.335Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_SCHEDULED",
+      "activityTaskScheduledEventAttributes": {
+        "activityId": "2",
+        "activityType": {
+          "name": "platform.entity_sync.push_entity_page"
+        },
+        "taskQueue": {
+          "name": "default",
+          "kind": "TASK_QUEUE_KIND_NORMAL"
+        },
+        "header": {},
+        "input": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJhZnRlcl9yZWNvcmRfaWQiOiJpZ19yZWNfMDAwMiIsImJhdGNoX3NpemUiOjIsImVudGl0eV90eXBlIjoiQ09OU1VNRVIiLCJvcmlnaW5fdHJhY2VfaWQiOiJpZ190cmNfZ29sZGVuXzAxIiwicm91dGVfaWQiOiJpZ19lc3JfZ29sZGVuXzAxIiwidGFyZ2V0X2FwcF9zbHVnIjoib3JhY2xlX21kbSIsInRhcmdldF9jb25uZWN0aW9uX2lkIjoiaWdfY29ubl9vcmFjbGVfbWRtIiwidGFyZ2V0X2V4dGVybmFsX2VudGl0eSI6IkFjY291bnQiLCJ0b3RhbF9kaXNwYXRjaGVkX3NvX2ZhciI6MiwidG90YWxfZmFpbGVkX3NvX2ZhciI6MH0="
+            }
+          ]
+        },
+        "scheduleToCloseTimeout": "315360000s",
+        "scheduleToStartTimeout": "315360000s",
+        "startToCloseTimeout": "300s",
+        "heartbeatTimeout": "0s",
+        "workflowTaskCompletedEventId": "9",
+        "retryPolicy": {
+          "initialInterval": "2s",
+          "backoffCoefficient": 2.0,
+          "maximumInterval": "200s",
+          "maximumAttempts": 3
+        },
+        "priority": {}
+      }
+    },
+    {
+      "eventId": "12",
+      "eventTime": "2027-01-01T06:11:25.336Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_STARTED",
+      "activityTaskStartedEventAttributes": {
+        "scheduledEventId": "11",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "13",
+      "eventTime": "2027-01-01T06:11:25.337Z",
+      "eventType": "EVENT_TYPE_ACTIVITY_TASK_COMPLETED",
+      "activityTaskCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJkaXNwYXRjaGVkX2NvdW50IjoxLCJmYWlsZWRfY291bnQiOjAsImhhc19tb3JlIjpmYWxzZSwibmV4dF9jdXJzb3JfaWQiOm51bGx9"
+            }
+          ]
+        },
+        "scheduledEventId": "11",
+        "startedEventId": "12",
+        "identity": "63509@apples-MacBook-Pro.local"
+      }
+    },
+    {
+      "eventId": "14",
+      "eventTime": "2027-01-01T06:11:25.337Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_SCHEDULED",
+      "workflowTaskScheduledEventAttributes": {
+        "taskQueue": {
+          "name": "default"
+        },
+        "startToCloseTimeout": "10s",
+        "attempt": 1
+      }
+    },
+    {
+      "eventId": "15",
+      "eventTime": "2027-01-01T06:11:25.337Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_STARTED",
+      "workflowTaskStartedEventAttributes": {
+        "scheduledEventId": "14",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "historySizeBytes": "2347"
+      }
+    },
+    {
+      "eventId": "16",
+      "eventTime": "2027-01-01T06:11:25.339Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_TASK_COMPLETED",
+      "workflowTaskCompletedEventAttributes": {
+        "scheduledEventId": "14",
+        "identity": "63509@apples-MacBook-Pro.local",
+        "binaryChecksum": "24c1c4c392cea9c4c0636a2ba3563305",
+        "sdkMetadata": {},
+        "meteringMetadata": {}
+      }
+    },
+    {
+      "eventId": "17",
+      "eventTime": "2027-01-01T06:11:25.339Z",
+      "eventType": "EVENT_TYPE_WORKFLOW_EXECUTION_COMPLETED",
+      "workflowExecutionCompletedEventAttributes": {
+        "result": {
+          "payloads": [
+            {
+              "metadata": {
+                "encoding": "anNvbi9wbGFpbg=="
+              },
+              "data": "eyJlbnRpdHlfdHlwZSI6IkNPTlNVTUVSIiwicm91dGVfaWQiOiJpZ19lc3JfZ29sZGVuXzAxIiwidGFyZ2V0X2Nvbm5lY3Rpb25faWQiOiJpZ19jb25uX29yYWNsZV9tZG0iLCJ0b3RhbF9kaXNwYXRjaGVkIjozLCJ0b3RhbF9mYWlsZWQiOjB9"
+            }
+          ]
+        },
+        "workflowTaskCompletedEventId": "15"
+      }
+    }
+  ]
+}

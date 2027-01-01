@@ -5,6 +5,11 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from types import MappingProxyType
 
+from entity_sync import (
+    ENTITY_SYNC_PASSTHROUGH_MODULES,
+    ConnectionEntitySyncWorkflow,
+    EntityInitialPushWorkflow,
+)
 from notification import NOTIFICATION_PASSTHROUGH_MODULES
 from notification.temporal import workflows as notification_workflows
 from runtime import ModuleManifest, StreamTriggerSpec, load_module_manifests
@@ -18,6 +23,7 @@ from worker.audit_archiver import (
     PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME,
     build_platform_audit_archiver_trigger,
 )
+from worker.entity_sync_runtime import build_platform_entity_sync_triggers
 from worker.webhook_stream import (
     PLATFORM_WEBHOOK_DATA_TRIGGER_NAME,
     build_platform_webhook_data_trigger,
@@ -27,8 +33,18 @@ from worker.webhook_stream import (
 def build_cell_workflow_catalog(worker_modules: Sequence[WorkerModuleSpec]) -> WorkflowCatalog:
     """Discover all ``@workflow_tier`` workflows across platform + enabled worker modules."""
     explicit_classes: list[type[object]] = []
+    has_entity_ingestors = False
+    has_syncable_entities = False
     for mod_spec in worker_modules:
         explicit_classes.extend(mod_spec.workflow_classes)
+        if mod_spec.has_entity_ingestors:
+            has_entity_ingestors = True
+        if mod_spec.has_syncable_entities:
+            has_syncable_entities = True
+    if has_entity_ingestors:
+        explicit_classes.append(ConnectionEntitySyncWorkflow)
+    if has_syncable_entities:
+        explicit_classes.append(EntityInitialPushWorkflow)
     discovered = discover_workflow_catalog(notification_workflows)
     if not explicit_classes:
         return discovered
@@ -39,8 +55,16 @@ def build_cell_passthrough_modules(manifests: Sequence[ModuleManifest]) -> tuple
     """Return deduplicated Temporal sandbox passthrough modules for platform + manifests."""
     ordered: list[str] = []
     seen: set[str] = set()
+    has_platform_entity_sync = any(
+        m.syncable_entity_factories or m.entity_ingestors_factory is not None for m in manifests
+    )
+    platform_passthrough = (
+        (*NOTIFICATION_PASSTHROUGH_MODULES, *ENTITY_SYNC_PASSTHROUGH_MODULES)
+        if has_platform_entity_sync
+        else NOTIFICATION_PASSTHROUGH_MODULES
+    )
     for mod_name in (
-        *NOTIFICATION_PASSTHROUGH_MODULES,
+        *platform_passthrough,
         *(m for manifest in manifests for m in manifest.passthrough_modules),
     ):
         clean = mod_name.strip()
@@ -56,13 +80,18 @@ def build_cell_stream_triggers(
     *,
     app_slug: str | None = None,
 ) -> Mapping[str, StreamTriggerSpec]:
-    """Validate and index declarative stream triggers plus built-in platform DATA webhook trigger."""
+    """Validate and index declarative stream triggers plus built-in platform DATA & sync triggers."""
     validated = dict(validate_stream_triggers_against_catalog(manifests, workflow_catalog))
     has_entity_ingestors = any(m.entity_ingestors_factory is not None for m in manifests)
     if has_entity_ingestors and PLATFORM_WEBHOOK_DATA_TRIGGER_NAME not in validated:
         validated[PLATFORM_WEBHOOK_DATA_TRIGGER_NAME] = build_platform_webhook_data_trigger(
             app_slug=app_slug
         )
+    has_syncable_entities = any(m.syncable_entity_factories for m in manifests)
+    if has_syncable_entities:
+        for sync_trigger in build_platform_entity_sync_triggers(app_slug=app_slug):
+            if sync_trigger.trigger_name not in validated:
+                validated[sync_trigger.trigger_name] = sync_trigger
     if validated and PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME not in validated:
         validated[PLATFORM_AUDIT_ARCHIVER_TRIGGER_NAME] = build_platform_audit_archiver_trigger(
             app_slug=app_slug

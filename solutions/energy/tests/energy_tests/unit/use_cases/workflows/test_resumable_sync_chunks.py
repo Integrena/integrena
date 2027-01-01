@@ -30,13 +30,13 @@ from energy.mappers.ingestors import (
     EntityRecordIngestorRegistry,
     IngestedRecordRef,
 )
-from energy.use_cases.master_data_sync.connection_sync_activities import (
+from entity_sync.connection_sync.activities import (
     ConnectionEntitySyncActivities,
 )
-from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
+from entity_sync.connection_sync.contracts import (
     ConnectionEntitySyncInput,
 )
-from energy.use_cases.master_data_sync.workflows.connection_entity_sync import (
+from entity_sync.connection_sync.workflow import (
     _resolve_sync_task_queue,
 )
 from seedwork import DomainError, JsonDict, Result

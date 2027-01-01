@@ -60,7 +60,7 @@ def test_energy_module_manifest_composes_full_api_catalog() -> None:
     assert catalog.discovery_catalog.normalize_canonical_entity_type("meter_asset") == "METER_ASSET"
     assert len(catalog.pipeline_specs) == 3
     assert catalog.default_replay_workflow_name == "energy.ReplayWorkflow"
-    assert catalog.default_connection_sync_workflow_name == "energy.ConnectionEntitySyncWorkflow"
+    assert catalog.default_connection_sync_workflow_name == "platform.ConnectionEntitySyncWorkflow"
     assert catalog.api_title == "Integrena Energy Operations Cockpit API"
     assert {"HES", "MDM", "OMS", "GENERIC"} <= catalog.allowed_connection_categories
     assert "METER_ASSET" in catalog.supported_canonical_entity_types

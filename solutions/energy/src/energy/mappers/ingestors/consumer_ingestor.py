@@ -8,10 +8,10 @@ from decimal import Decimal, InvalidOperation
 from energy.domain.models import (
     Consumer,
     ConsumerLifecycleStatus,
-    ConsumerRecordLifecycleState,
     ConsumerRepositoryPort,
     ConsumerType,
     EnergyEntity,
+    EntityRecordLifecycleState,
 )
 from energy.mappers.ingestors.base import (
     EntityRecordIngestorPort,
@@ -118,8 +118,8 @@ class ConsumerRecordIngestor(EntityRecordIngestorPort):
             return Result.fail(load_res.unwrap_err())
         record_state_res = parse_strenum_result(
             record.get("record_lifecycle_state"),
-            ConsumerRecordLifecycleState,
-            ConsumerRecordLifecycleState.ACTIVE,
+            EntityRecordLifecycleState,
+            EntityRecordLifecycleState.ACTIVE,
             field_name="record_lifecycle_state",
         )
         if record_state_res.is_err:

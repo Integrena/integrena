@@ -187,7 +187,10 @@ def test_energy_parent_inits_remain_empty_for_container_isolation() -> None:
         energy_src / "use_cases" / "outage_detection" / "__init__.py",
         energy_src / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_src / "use_cases" / "bulk_ami_extract" / "__init__.py",
-        energy_src / "use_cases" / "master_data_sync" / "__init__.py",
+        energy_src / "use_cases" / "consumer_sync" / "__init__.py",
+        energy_src / "use_cases" / "meter_asset_sync" / "__init__.py",
+        energy_src / "use_cases" / "service_order_sync" / "__init__.py",
+        energy_src / "use_cases" / "work_order_sync" / "__init__.py",
         energy_src / "use_cases" / "profile_read" / "__init__.py",
         energy_src / "use_cases" / "replay" / "__init__.py",
     )

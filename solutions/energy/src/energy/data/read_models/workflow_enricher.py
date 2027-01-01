@@ -15,7 +15,6 @@ from energy.data.read_models._enricher_commands_outages import (
     enrich_outage_escalation_workflow,
     enrich_remote_disconnect_workflow,
 )
-from energy.data.read_models._enricher_erp_sync import enrich_outbound_entity_sync_workflow
 from energy.data.read_models._enricher_profile_read import enrich_profile_read_workflow
 from energy.data.read_models._enricher_profile_read_async import (
     enrich_profile_read_expiry_sweep_workflow,
@@ -88,17 +87,6 @@ async def _handle_outage_escalation(
     )
 
 
-async def _handle_erp_sync(
-    session: AsyncSession, workflow_id: str, wf_type: str, fallback_corr: str
-) -> WorkflowPipelineContext | None:
-    return await enrich_outbound_entity_sync_workflow(
-        session=session,
-        workflow_id=workflow_id,
-        workflow_type=wf_type,
-        fallback_corr_id=fallback_corr,
-    )
-
-
 ENERGY_WORKFLOW_ENRICHER_REGISTRY: Mapping[str, _TypedWorkflowEnricherFn] = MappingProxyType(
     {
         EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_READ.value: _handle_profile_read,
@@ -122,9 +110,6 @@ ENERGY_WORKFLOW_ENRICHER_REGISTRY: Mapping[str, _TypedWorkflowEnricherFn] = Mapp
         EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value: _handle_bulk_extract,
         EnergyWorkflowType.REMOTE_DISCONNECT_BATCH.value: _handle_remote_disconnect,
         EnergyWorkflowType.OUTAGE_ESCALATION_SWEEP.value: _handle_outage_escalation,
-        EnergyWorkflowType.METER_ASSET_SYNC.value: _handle_erp_sync,
-        EnergyWorkflowType.SERVICE_ORDER_SYNC.value: _handle_erp_sync,
-        EnergyWorkflowType.WORK_ORDER_SYNC.value: _handle_erp_sync,
     }
 )
 

@@ -78,13 +78,15 @@ def test_workflow_catalog_projects_system_workflows() -> None:
         if item["connection_entity_id"] is None
     }
 
-    sync = static_by_type["energy.ConnectionEntitySyncWorkflow"]
+    sync = static_by_type["platform.ConnectionEntitySyncWorkflow"]
     assert sync["entity_keys"] == [
         "consumers",
         "premises",
         "service_points",
         "meter_assets",
         "grid_topology",
+        "service_orders",
+        "work_orders",
     ]
     assert sync["bulk_view"] == "INGEST_BATCHES"
     assert sync["is_system"] is True
@@ -154,7 +156,7 @@ async def test_workflow_catalog_matches_hyphenated_scheduled_sync_runs() -> None
                 WorkflowExecutionSummary(
                     workflow_id=scheduled_wf_id,
                     run_id="run-sched-1",
-                    workflow_type="energy.ConnectionEntitySyncWorkflow",
+                    workflow_type="platform.ConnectionEntitySyncWorkflow",
                     status=WorkflowExecutionStatus.COMPLETED,
                     task_queue="default",
                     start_time_utc=now,
@@ -179,7 +181,7 @@ async def test_workflow_catalog_matches_hyphenated_scheduled_sync_runs() -> None
                     items=(
                         WorkflowScheduleSummary(
                             schedule_id=tenant_sched_id,
-                            workflow_type="energy.ConnectionEntitySyncWorkflow",
+                            workflow_type="platform.ConnectionEntitySyncWorkflow",
                             paused=False,
                             notes=None,
                             cadence_label="Every 15m",
@@ -194,7 +196,7 @@ async def test_workflow_catalog_matches_hyphenated_scheduled_sync_runs() -> None
     ops = _TenantSyncOps()
     use_case = ListWorkflowCatalogUseCase(
         workflow_ops=ops,
-        default_connection_sync_workflow_name="energy.ConnectionEntitySyncWorkflow",
+        default_connection_sync_workflow_name="platform.ConnectionEntitySyncWorkflow",
         connections=(conn,),
         entities=(ent,),
     )

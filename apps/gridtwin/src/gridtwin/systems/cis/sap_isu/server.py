@@ -604,6 +604,24 @@ def create_sap_isu_simulator_app(
         base_path="/api/v1/consumers",
         id_prefix="SAP-BP",
     )
+    app.state.meter_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="sap_isu",
+        base_path="/api/v1/meters",
+        id_prefix="SAP-MTR",
+    )
+    app.state.service_order_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="sap_isu",
+        base_path="/api/v1/service-orders",
+        id_prefix="SAP-SO",
+    )
+    app.state.work_order_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="sap_isu",
+        base_path="/api/v1/work-orders",
+        id_prefix="SAP-WO",
+    )
 
     return app, state
 

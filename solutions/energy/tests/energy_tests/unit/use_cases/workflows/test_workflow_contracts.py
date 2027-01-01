@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from energy.manifest import build_module
+from entity_sync import ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow
 from runtime.api import compose_api_module_catalog
 from seedwork import resolve_callable_ref
 from temporal import resolve_workflow_type_name
@@ -18,7 +19,10 @@ from temporal.testing_contracts import (
 _REPO_ROOT = Path(__file__).resolve().parents[7]
 _GOLDEN_HISTORY_DIR = _REPO_ROOT / "apps" / "gridtwin" / "tests" / "fixtures" / "temporal_histories"
 _EXEMPT_INTERNAL_CHILD_WORKFLOWS: frozenset[str] = frozenset(
-    {"energy.HesVendorExtractChildWorkflow"}
+    {
+        "energy.HesVendorExtractChildWorkflow",
+        "platform.EntityInitialPushWorkflow",
+    }
 )
 
 
@@ -27,7 +31,7 @@ def _load_energy_workflow_classes() -> tuple[type[object], ...]:
     refs = list(manifest.workflow_classes)
     for ucs in manifest.use_case_slices:
         refs.extend(ucs.workflow_classes)
-    classes: list[type[object]] = []
+    classes: list[type[object]] = [ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow]
     for ref in refs:
         resolved = resolve_callable_ref(ref).unwrap()
         assert isinstance(resolved, type), f"Expected workflow class for {ref}"

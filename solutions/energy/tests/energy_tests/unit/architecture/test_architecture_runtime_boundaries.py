@@ -75,11 +75,9 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
     assert passthrough_values == [
         "energy.domain.models",
         "energy.domain.rules",
-        "temporal.parent_wait",
         "energy.use_cases.outage_detection.contracts",
         "energy.use_cases.remote_disconnection.contracts",
         "energy.use_cases.bulk_ami_extract.contracts",
-        "energy.use_cases.master_data_sync.contracts",
         "energy.use_cases.replay.contracts",
     ]
 
@@ -120,11 +118,9 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
                 "energy.use_cases.remote_disconnection.workflow, "
                 "energy.use_cases.bulk_ami_extract.workflow, "
                 "energy.use_cases.bulk_ami_extract.child_workflow, "
-                "energy.use_cases.master_data_sync.workflows.connection_entity_sync, "
-                "energy.use_cases.master_data_sync.workflows.meter_asset_sync, "
-                "energy.use_cases.master_data_sync.workflows.service_order_sync, "
-                "energy.use_cases.master_data_sync.workflows.work_order_sync, "
-                "energy.use_cases.replay.workflow; "
+                "energy.use_cases.replay.workflow, "
+                "entity_sync.connection_sync.workflow, "
+                "entity_sync.initial_push_workflow; "
                 "forbidden = ('sqlalchemy', 'asyncpg', 'httpx', 'http_client', 'database', "
                 "'obstore', 'duckdb', 'pyiceberg', 'connections.adapters', 'connections.models'); "
                 "loaded = [m for m in forbidden if m in sys.modules]; "

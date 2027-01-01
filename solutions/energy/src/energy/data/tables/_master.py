@@ -34,8 +34,11 @@ class MeterAssetRecord(Base):
             name="ck_meter_assets_lifecycle",
         ),
         CheckConstraint(
-            "(is_current = true AND effective_to_utc IS NULL) "
-            "OR (is_current = false AND effective_to_utc IS NOT NULL)",
+            "record_lifecycle_state IN ('ACTIVE', 'DELETED', 'ARCHIVED')",
+            name="ck_meter_assets_record_lifecycle_state",
+        ),
+        CheckConstraint(
+            "(is_current = true AND effective_to_utc IS NULL) OR (is_current = false AND effective_to_utc IS NOT NULL)",
             name="ck_meter_assets_scd2_current",
         ),
         CheckConstraint(
@@ -99,6 +102,9 @@ class MeterAssetRecord(Base):
     )
     lifecycle_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="ENERGIZED", server_default="ENERGIZED", index=True
+    )
+    record_lifecycle_state: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
     )
     effective_from_utc: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     effective_to_utc: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

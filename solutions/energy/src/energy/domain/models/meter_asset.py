@@ -8,8 +8,9 @@ from decimal import Decimal
 from enum import StrEnum
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
-from seedwork import DomainError, Result, ValidationError, generate_id
+from seedwork import DomainError, JsonValue, Result, ValidationError, generate_id
 
 
 class MeterLifecycleStatus(StrEnum):
@@ -45,6 +46,10 @@ class MeterAsset:
     is_solar_bidirectional: bool = False
     has_disconnect_relay: bool = True
     lifecycle_status: MeterLifecycleStatus = MeterLifecycleStatus.ENERGIZED
+    group_id: str | None = None
+    external_entity_id: str | None = None
+    is_primary: bool = True
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     source_connection_id: str | None = None
     source_event_id: str | None = None
     updated_at_utc: datetime | None = None
@@ -64,6 +69,10 @@ class MeterAsset:
         is_solar_bidirectional: bool = False,
         has_disconnect_relay: bool = True,
         lifecycle_status: MeterLifecycleStatus = MeterLifecycleStatus.ENERGIZED,
+        group_id: str | None = None,
+        external_entity_id: str | None = None,
+        is_primary: bool = True,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
         updated_at_utc: datetime | None = None,
@@ -155,6 +164,14 @@ class MeterAsset:
                 is_solar_bidirectional=is_solar_bidirectional,
                 has_disconnect_relay=has_disconnect_relay,
                 lifecycle_status=lifecycle_status,
+                group_id=group_id.strip() if group_id and group_id.strip() else None,
+                external_entity_id=(
+                    external_entity_id.strip()
+                    if external_entity_id and external_entity_id.strip()
+                    else None
+                ),
+                is_primary=is_primary,
+                record_lifecycle_state=record_lifecycle_state,
                 source_connection_id=(
                     source_connection_id.strip()
                     if source_connection_id and source_connection_id.strip()
@@ -180,7 +197,23 @@ class MeterAsset:
             and self.is_solar_bidirectional == other.is_solar_bidirectional
             and self.has_disconnect_relay == other.has_disconnect_relay
             and self.lifecycle_status is other.lifecycle_status
+            and self.record_lifecycle_state is other.record_lifecycle_state
         )
+
+    def to_sync_field_map(self) -> dict[str, JsonValue]:
+        """Return normalized canonical fields used for route-projected hashing and 2-way diffing."""
+        return {
+            "meter_serial": self.meter_serial,
+            "service_point_code": self.service_point_code,
+            "manufacturer": self.manufacturer,
+            "model_code": self.model_code,
+            "iana_timezone": self.iana_timezone,
+            "multiplier": str(self.multiplier),
+            "register_digits": self.register_digits,
+            "is_solar_bidirectional": self.is_solar_bidirectional,
+            "has_disconnect_relay": self.has_disconnect_relay,
+            "lifecycle_status": self.lifecycle_status.value,
+        }
 
     def is_effective_at(self, timestamp_utc: datetime) -> bool:
         """Return True when timestamp_utc falls within [effective_from_utc, effective_to_utc)."""

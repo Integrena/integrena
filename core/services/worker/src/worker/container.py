@@ -27,6 +27,7 @@ from delivery_ledger import (
     TwoPhaseDeliveryExecutor,
 )
 from entity_map import DatabaseProviderGlobalEntityMapRepository
+from entity_sync import ConnectionEntitySyncActivities, EntityInitialPushActivities
 from http_client import DistributedOAuth2TokenManager, ResilientHttpClient, SoapMtlsClient
 from notification import NotificationActivities, NotificationRetentionService
 from pubsub import ConnectionBrokerPool
@@ -151,6 +152,8 @@ class WorkerDependencies:
     db_closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()
     temporal_client_interceptors: tuple[ClientInterceptor, ...] = ()
     temporal_worker_interceptors: tuple[WorkerInterceptor, ...] = ()
+    entity_sync_activities: EntityInitialPushActivities | None = None
+    connection_sync_activities: ConnectionEntitySyncActivities | None = None
 
     async def _collect_egress_slugs_in_active_scope(self, slugs: set[str]) -> None:
         slugs.update(await discover_manifest_egress_slugs(self.manifests, self.connection_repo))
@@ -174,6 +177,10 @@ class WorkerDependencies:
     def all_activity_handlers(self) -> tuple[object, ...]:
         """Return all platform + module activity handlers for declarative tier collection."""
         handlers: list[object] = [self.notification_activities]
+        if self.connection_sync_activities is not None:
+            handlers.append(self.connection_sync_activities)
+        if self.entity_sync_activities is not None:
+            handlers.append(self.entity_sync_activities)
         for bundle in self.module_bundles:
             handlers.extend(bundle.activity_handlers)
         return tuple(handlers)

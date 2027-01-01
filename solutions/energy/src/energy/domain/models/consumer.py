@@ -8,6 +8,7 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
 from seedwork import (
     DomainError,
@@ -40,14 +41,6 @@ class ConsumerLifecycleStatus(StrEnum):
     CLOSED = "CLOSED"
 
 
-class ConsumerRecordLifecycleState(StrEnum):
-    """CRUD tombstone state for a per-app Consumer canonical row."""
-
-    ACTIVE = "ACTIVE"
-    DELETED = "DELETED"
-    ARCHIVED = "ARCHIVED"
-
-
 def _clean_opt(val: str | None) -> str | None:
     return val.strip() if val and val.strip() else None
 
@@ -72,7 +65,7 @@ class Consumer:
     group_id: str | None = None
     external_entity_id: str | None = None
     is_primary: bool = True
-    record_lifecycle_state: ConsumerRecordLifecycleState = ConsumerRecordLifecycleState.ACTIVE
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     vendor_attributes: JsonDict = field(default_factory=dict)
     source_connection_id: str | None = None
     source_event_id: str | None = None
@@ -97,7 +90,7 @@ class Consumer:
         group_id: str | None = None,
         external_entity_id: str | None = None,
         is_primary: bool = True,
-        record_lifecycle_state: ConsumerRecordLifecycleState = ConsumerRecordLifecycleState.ACTIVE,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         vendor_attributes: Mapping[str, JsonValue] | None = None,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
@@ -205,6 +198,5 @@ class Consumer:
 __all__ = [
     "Consumer",
     "ConsumerLifecycleStatus",
-    "ConsumerRecordLifecycleState",
     "ConsumerType",
 ]

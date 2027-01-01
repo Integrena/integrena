@@ -43,10 +43,10 @@ from ._worker_test_fakes import (
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_29_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_26_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 29
+    assert len(catalog.all_workflows()) == 26
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
@@ -60,16 +60,13 @@ def test_default_cell_workflow_catalog_discovers_all_29_tiered_workflows() -> No
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == (
         profile_workflows
         | {
-            "energy.ConnectionEntitySyncWorkflow",
-            "energy.ConsumerInitialPushWorkflow",
             "energy.HesVendorExtractChildWorkflow",
             "energy.MdmHesExtractWorkflow",
-            "energy.MeterAssetSyncWorkflow",
             "energy.ProfileReadExpirySweepWorkflow",
             "energy.RemoteDisconnectBatchWorkflow",
             "energy.ReplayWorkflow",
-            "energy.ServiceOrderSyncWorkflow",
-            "energy.WorkOrderSyncWorkflow",
+            "platform.ConnectionEntitySyncWorkflow",
+            "platform.EntityInitialPushWorkflow",
             "platform.NotificationDispatchWorkflow",
         }
     )
@@ -230,11 +227,8 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             combined_critical,
         )
         assert default_names == [
-            "energy.check_parent_gem_link",
             "energy.dispatch_hes_command_chunk",
-            "energy.entity_sync.push_consumer_page",
             "energy.evaluate_disconnect_window",
-            "energy.execute_connection_entity_sync",
             "energy.execute_replay",
             "energy.finalize_disconnect_batch",
             "energy.finalize_extraction_job",
@@ -249,11 +243,10 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             "energy.profile_read.publish_expired_outcomes",
             "energy.profile_read.sweep_expired_links",
             "energy.resolve_and_plan_hes_slices",
-            "energy.sync_meter_asset",
-            "energy.sync_service_order",
-            "energy.sync_work_order",
             "platform.compile_notification",
             "platform.deliver_notification_channel",
+            "platform.entity_sync.push_entity_page",
+            "platform.execute_connection_entity_sync",
         ]
         assert batch_names == [
             "energy.deliver_consolidated_batches_to_mdm",
@@ -262,8 +255,8 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
         assert egress_names == [
             "energy.dispatch_hes_command_chunk",
             "energy.dispatch_hes_extract_slice",
-            "energy.execute_connection_entity_sync",
             "energy.profile_read.execute_profile_chunk",
+            "platform.execute_connection_entity_sync",
         ]
     finally:
         await deps.aclose()

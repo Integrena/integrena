@@ -18,7 +18,6 @@ from gridtwin.certification.exhaustive_bootstrap import (
     ensure_active_disconnect_policy,
     ensure_zonos_bound_meter,
     is_valid_workflow_outcome,
-    select_sync_target,
 )
 from gridtwin.certification.models import FlowCategory, SlaCheckResult
 from gridtwin.certification.scenario_bootstrap import dispatch_signed_remote_disconnect_ingress
@@ -138,24 +137,6 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
     ts = int(time.time())
     now = utc_now()
     meter_serial = await ensure_zonos_bound_meter(cell)
-    sync_meter = await select_sync_target(
-        cell,
-        entity_type="METER_ASSET",
-        fallback_sql="SELECT meter_serial FROM meter_assets LIMIT 1",
-        fallback_value=meter_serial,
-    )
-    so_id = await select_sync_target(
-        cell,
-        entity_type="SERVICE_ORDER",
-        fallback_sql="SELECT id FROM service_orders LIMIT 1",
-        fallback_value=None,
-    )
-    wo_id = await select_sync_target(
-        cell,
-        entity_type="WORK_ORDER",
-        fallback_sql="SELECT id FROM work_orders LIMIT 1",
-        fallback_value=None,
-    )
     policy_key = await ensure_active_disconnect_policy(cell)
     store = build_local_object_store()
     tc = await connect_temporal_client(
@@ -202,44 +183,30 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
         if is_valid_workflow_outcome(disc_res):
             completed.append("energy.RemoteDisconnectBatchWorkflow")
 
+    conn_rows = await cell.fetch_strings(
+        "SELECT id FROM connections WHERE slug = :slug LIMIT 1",
+        {"slug": SAP_TARGET_SYSTEM},
+    )
+    target_conn_id = conn_rows[0] if conn_rows else SAP_TARGET_SYSTEM
     sync_specs: list[tuple[str, dict[str, object]]] = [
         (
-            "energy.MeterAssetSyncWorkflow",
+            "platform.EntityInitialPushWorkflow",
             {
-                "meter_serial": sync_meter or meter_serial,
-                "target_system": SAP_TARGET_SYSTEM,
-                "idempotency_key": f"cert-exh-mas-{ts}",
-                "correlation_id": f"cert-exh-mas-{ts}",
-                "parent_wait_timeout_seconds": 5,
+                "entity_type": entity_type,
+                "route_id": f"cert-exh-route-{entity_type.lower()}",
+                "target_connection_id": target_conn_id,
+                "target_app_slug": "sap_isu",
+                "target_external_entity": ext_entity,
+                "origin_trace_id": f"cert-exh-{entity_type.lower()}-{ts}",
+                "batch_size": 25,
             },
-        ),
+        )
+        for entity_type, ext_entity in (
+            ("METER_ASSET", "Meter"),
+            ("SERVICE_ORDER", "ServiceOrder"),
+            ("WORK_ORDER", "WorkOrder"),
+        )
     ]
-    if so_id is not None:
-        sync_specs.append(
-            (
-                "energy.ServiceOrderSyncWorkflow",
-                {
-                    "service_order_id": so_id,
-                    "target_system": SAP_TARGET_SYSTEM,
-                    "idempotency_key": f"cert-exh-sos-{ts}",
-                    "correlation_id": f"cert-exh-sos-{ts}",
-                    "parent_wait_timeout_seconds": 5,
-                },
-            )
-        )
-    if wo_id is not None:
-        sync_specs.append(
-            (
-                "energy.WorkOrderSyncWorkflow",
-                {
-                    "work_order_id": wo_id,
-                    "target_system": SAP_TARGET_SYSTEM,
-                    "idempotency_key": f"cert-exh-wos-{ts}",
-                    "correlation_id": f"cert-exh-wos-{ts}",
-                    "parent_wait_timeout_seconds": 5,
-                },
-            )
-        )
 
     for idx, (wf_type, payload) in enumerate(sync_specs):
         sync_res: object = await asyncio.wait_for(
@@ -253,7 +220,7 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
             timeout=20.0,
         )
         if is_valid_workflow_outcome(sync_res):
-            completed.append(wf_type)
+            completed.append(f"{wf_type}:{payload['entity_type']}")
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     passed = len(completed) == 7 and elapsed_ms <= 45_000.0

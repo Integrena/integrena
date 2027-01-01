@@ -29,7 +29,7 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
         summary: {
           workflow_id: 'sync/sap/meter:001',
           run_id: 'run-1',
-          workflow_type: 'energy.ConnectionEntitySyncWorkflow',
+          workflow_type: 'platform.ConnectionEntitySyncWorkflow',
           status: 'COMPLETED',
           task_queue: 'default',
           start_time_utc: '2026-12-11T10:00:00Z',
@@ -153,7 +153,7 @@ describe('HttpOpsCockpitRepository Workflows & Schedules', () => {
         summary: {
           workflow_id: 'sync:sap:service-orders:1',
           run_id: 'run-so-1',
-          workflow_type: 'energy.ConnectionEntitySyncWorkflow',
+          workflow_type: 'platform.ConnectionEntitySyncWorkflow',
           display_name: 'SAP IS-U → ServiceOrders',
           status: 'COMPLETED',
           task_queue: 'default',

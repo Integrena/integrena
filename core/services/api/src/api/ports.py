@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
+from types import MappingProxyType
 from typing import Protocol
 
 from audit import RawEventAuditQueryPort, RawEventAuditRepositoryPort
@@ -20,6 +21,8 @@ from connections import (
     SyncRunRepositoryPort,
     TopicInspectionPort,
 )
+from entity_map import EntitySyncRouteRepositoryPort, GlobalEntityMapRepositoryPort
+from entity_sync import SyncableEntityRegistry
 from http_api import (
     ApiHostServices,
     AuthenticatedOperator,
@@ -210,6 +213,9 @@ class ApiRuntime(ApiHostServices):
     pipeline_catalog: PipelineCatalogPort | None = None
     connection_health: ConnectionHealthPort | None = None
     connection_repo: ConnectionRepositoryPort | None = None
+    gem_repo: GlobalEntityMapRepositoryPort | None = None
+    sync_route_repo: EntitySyncRouteRepositoryPort | None = None
+    syncable_entities: SyncableEntityRegistry = field(default_factory=lambda: MappingProxyType({}))
     sync_run_repo: SyncRunRepositoryPort | None = None
     raw_event_repo: RawEventAuditRepositoryPort | None = None
     raw_event_query: RawEventAuditQueryPort | None = None
