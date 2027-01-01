@@ -264,6 +264,16 @@ class BatchInitializer:
                 cmd=persisted_cmd,
                 now_utc=now_utc,
             )
+        trace_id = (
+            raw_event.trace_id
+            if raw_event is not None and raw_event.trace_id
+            else req.correlation_id or req.workflow_id
+        )
+        await self._support.record_command_trace_links(
+            trace_id=trace_id,
+            commands=persisted_cmds,
+            now_utc=now_utc,
+        )
 
         logger.info(
             "disconnect_batch_initialized",

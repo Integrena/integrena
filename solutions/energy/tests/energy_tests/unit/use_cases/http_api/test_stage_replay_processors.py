@@ -8,7 +8,8 @@ from typing import cast
 import pytest
 
 from audit import RawEventAudit, RawEventAuditQueryPort, RawEventStatus
-from energy.data.read_models import EnergyTemporalOpsAdapter
+from energy.domain.models import BatchManifestRepositoryPort, ExtractionJobRepositoryPort
+from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsAdapter
 from energy.use_cases.replay.processors import (
     EgressReplayProcessor,
     IngressReplayProcessor,
@@ -111,7 +112,8 @@ async def test_universal_replay_processors_preview_all_three_checkpoints() -> No
     )
     coordinator = UniversalReplayCoordinator(InMemoryReplayLedger())
     for processor in build_energy_stage_processors(
-        energy_ops_store=energy_store,
+        batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_store),
+        extraction_job_repo=cast(ExtractionJobRepositoryPort, energy_store),
         platform_ops_store=platform_store,
         object_storage=storage,
         temporal_ops=temporal,
@@ -169,7 +171,8 @@ async def test_universal_replay_processors_forward_trace_id_on_every_checkpoint(
     )
     coordinator = UniversalReplayCoordinator(InMemoryReplayLedger())
     for processor in build_energy_stage_processors(
-        energy_ops_store=energy_store,
+        batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_store),
+        extraction_job_repo=cast(ExtractionJobRepositoryPort, energy_store),
         platform_ops_store=platform_store,
         object_storage=storage,
         temporal_ops=temporal,
@@ -230,7 +233,8 @@ async def test_universal_replay_processors_enforce_guardrails() -> None:
     fake_temporal = FakeEnergyTemporalOps()
 
     ingress = IngressReplayProcessor(
-        energy_ops_store=energy_store,
+        batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_store),
+        extraction_job_repo=cast(ExtractionJobRepositoryPort, energy_store),
         platform_ops_store=platform_store,
         object_storage=storage,
         temporal_ops=fake_temporal,
@@ -245,7 +249,8 @@ async def test_universal_replay_processors_enforce_guardrails() -> None:
     assert missing_bronze.unwrap_err().code == "BRONZE_ARTIFACT_MISSING"
 
     quarantine = QuarantineReplayProcessor(
-        energy_ops_store=energy_store,
+        batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_store),
+        extraction_job_repo=cast(ExtractionJobRepositoryPort, energy_store),
         platform_ops_store=platform_store,
         object_storage=storage,
         temporal_ops=fake_temporal,
@@ -256,7 +261,8 @@ async def test_universal_replay_processors_enforce_guardrails() -> None:
     assert missing_q.unwrap_err().code == "REPLAY_TARGET_NOT_FOUND"
 
     egress = EgressReplayProcessor(
-        energy_ops_store=energy_store,
+        batch_manifest_repo=cast(BatchManifestRepositoryPort, energy_store),
+        extraction_job_repo=cast(ExtractionJobRepositoryPort, energy_store),
         platform_ops_store=platform_store,
         object_storage=storage,
         temporal_ops=fake_temporal,

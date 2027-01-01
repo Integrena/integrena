@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from datetime import datetime
 
+import structlog
 from temporalio import activity
 
 from connectors.runtime.outbound import (
@@ -45,8 +46,11 @@ from energy.use_cases.bulk_ami_extract.contracts import (
 )
 from seedwork import ConflictError, utc_now
 from storage import ObjectStoragePort
+from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
 from temporal import ActivityQueueTarget, activity_tier, raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
+
+logger = structlog.get_logger(__name__)
 
 
 class MdmExtractActivities:
@@ -62,6 +66,7 @@ class MdmExtractActivities:
         mdm_registry: MdmEgressRegistry,
         allowed_mdm_systems: Sequence[str] | None = None,
         max_decoded_table_bytes: int = MAX_UNCOMPRESSED_TABLE_BYTES,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         if max_decoded_table_bytes <= 0:
@@ -71,6 +76,7 @@ class MdmExtractActivities:
         self._hes_registry = hes_registry
         self._object_storage = object_storage
         self._mdm_registry = mdm_registry
+        self._trace_record_link_repo = trace_record_link_repo
         self._max_decoded_table_bytes = max_decoded_table_bytes
         self._allowed_mdm_systems: frozenset[str] | None = None
         if allowed_mdm_systems is not None:
@@ -167,6 +173,29 @@ class MdmExtractActivities:
             if not isinstance(err, ConflictError):
                 raise_temporal_for_domain_error(err)
 
+        if self._trace_record_link_repo is not None and req.correlation_id.strip():
+            link_res = await self._trace_record_link_repo.bulk_upsert(
+                (
+                    TraceRecordLink.create(
+                        trace_id=req.correlation_id,
+                        entity_key=EnergyEntity.INTERVAL_READINGS.explorer_key,
+                        record_id=req.slice.slice_id,
+                        display_key=f"{req.slice.hes_vendor}:{req.slice.hes_endpoint_key}",
+                        secondary_key=req.slice.job_id,
+                        summary=f"{req.slice.meter_count} meters dispatched",
+                        status=ExtractionSliceStatus.DISPATCHED.value,
+                        created_at_utc=self._clock(),
+                    ),
+                )
+            )
+            if link_res.is_err:
+                logger.error(
+                    "bulk_ami_trace_record_links_upsert_failed",
+                    trace_id=req.correlation_id,
+                    slice_id=req.slice.slice_id,
+                    error_code=link_res.unwrap_err().code,
+                )
+
         return DispatchSliceResultDto(
             slice_id=req.slice.slice_id,
             hes_vendor=req.slice.hes_vendor,
@@ -179,7 +208,7 @@ class MdmExtractActivities:
     async def deliver_silver_slice_to_mdm(
         self, req: SliceDeliverRequestDto
     ) -> SliceDeliverResultDto:
-        return await deliver_silver_slice(
+        result = await deliver_silver_slice(
             req,
             mdm_registry=self._mdm_registry,
             object_storage=self._object_storage,
@@ -187,6 +216,31 @@ class MdmExtractActivities:
             max_decoded_table_bytes=self._max_decoded_table_bytes,
             clock=self._clock,
         )
+        if self._trace_record_link_repo is not None and req.correlation_id.strip():
+            link_res = await self._trace_record_link_repo.bulk_upsert(
+                (
+                    TraceRecordLink.create(
+                        trace_id=req.correlation_id,
+                        entity_key=EnergyEntity.INTERVAL_READINGS.explorer_key,
+                        record_id=req.batch_id,
+                        display_key=req.slice_id,
+                        secondary_key=req.hes_vendor,
+                        summary=f"{req.record_count} readings delivered to {req.requested_by_system}",
+                        status=ExtractionSliceStatus.DELIVERED.value,
+                        delivery_status=ExtractionSliceStatus.DELIVERED.value,
+                        created_at_utc=self._clock(),
+                    ),
+                )
+            )
+            if link_res.is_err:
+                logger.error(
+                    "bulk_ami_trace_record_links_upsert_failed",
+                    trace_id=req.correlation_id,
+                    slice_id=req.slice_id,
+                    batch_id=req.batch_id,
+                    error_code=link_res.unwrap_err().code,
+                )
+        return result
 
     @activity_tier(ActivityQueueTarget.BATCH)
     @activity.defn(name="energy.deliver_consolidated_batches_to_mdm")

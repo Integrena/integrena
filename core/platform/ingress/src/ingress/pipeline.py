@@ -24,6 +24,7 @@ from ingress.observability import persist_inbound_observability
 from ingress.payload_loader import hydrate_inbound_message
 from seedwork import DomainError, Result, utc_now
 from storage.ports import ObjectStoragePort
+from strace import TraceRecordLinkRepositoryPort
 from temporal.index.ports import WorkflowIndexWritePort
 
 
@@ -47,6 +48,7 @@ class InboundPipelineRunner:
         workflow_link_repo: WorkflowLinkRepositoryPort | None,
         workflow_index_repo: WorkflowIndexWritePort | None = None,
         stream_audit_tap: StreamAuditTapPort | None = None,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._raw_event_repo = raw_event_repo
@@ -54,6 +56,7 @@ class InboundPipelineRunner:
         self._workflow_link_repo = workflow_link_repo
         self._workflow_index_repo = workflow_index_repo
         self._stream_audit_tap = stream_audit_tap
+        self._trace_record_link_repo = trace_record_link_repo
         self._clock = clock
 
     async def run_batch(
@@ -126,6 +129,7 @@ class InboundPipelineRunner:
             workflow_link_repo=self._workflow_link_repo,
             workflow_index_repo=self._workflow_index_repo,
             stream_audit_tap=self._stream_audit_tap,
+            trace_record_link_repo=self._trace_record_link_repo,
             now_utc=now_utc,
             record_raw_audits=record_raw_audits,
             index_task_queue=index_task_queue,
@@ -189,6 +193,7 @@ async def run_single_inbound_claim_check(
     workflow_link_repo: WorkflowLinkRepositoryPort | None,
     workflow_index_repo: WorkflowIndexWritePort | None = None,
     stream_audit_tap: StreamAuditTapPort | None = None,
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     clock: Callable[[], datetime] = utc_now,
     index_task_queue: str = "default",
     child_workflow_id_override: str | None = None,
@@ -211,6 +216,7 @@ async def run_single_inbound_claim_check(
         workflow_link_repo=workflow_link_repo,
         workflow_index_repo=workflow_index_repo,
         stream_audit_tap=stream_audit_tap,
+        trace_record_link_repo=trace_record_link_repo,
         clock=clock,
     )
     run_res = await pipeline.run_batch(

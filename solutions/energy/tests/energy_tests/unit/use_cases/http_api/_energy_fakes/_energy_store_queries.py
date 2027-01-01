@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus
+from delivery_ledger import DeliveryLedgerEntry
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
@@ -16,7 +16,6 @@ from energy.domain.models import (
     MeterEventCategory,
     MeterEventSeverity,
     MeterEventStatus,
-    OpsHealthMetricsSnapshot,
 )
 from http_api import OpsPage
 
@@ -28,50 +27,6 @@ class _EnergyStoreQueriesMixin:
     deliveries: dict[str, DeliveryLedgerEntry]
     meter_events: dict[str, MeterEvent]
     device_command_batches: dict[str, DeviceCommandBatch]
-
-    async def get_24h_health_metrics(self, *, since_utc: datetime) -> OpsHealthMetricsSnapshot:
-        recent_batches = [b for b in self.batches.values() if b.received_at_utc >= since_utc]
-        return OpsHealthMetricsSnapshot(
-            raw_rows_24h=sum(b.raw_row_count for b in recent_batches),
-            valid_rows_24h=sum(b.valid_row_count for b in recent_batches),
-            quarantined_rows_24h=sum(b.quarantined_row_count for b in recent_batches),
-            duplicate_rows_24h=sum(b.duplicate_row_count for b in recent_batches),
-            active_extraction_jobs=sum(
-                1 for j in self.jobs.values() if j.status is ExtractionJobStatus.RUNNING
-            ),
-            open_meter_events=sum(
-                1
-                for ev in self.meter_events.values()
-                if ev.status in (MeterEventStatus.OPEN, MeterEventStatus.ESCALATING)
-            ),
-            escalated_meter_events=sum(
-                1 for ev in self.meter_events.values() if ev.status is MeterEventStatus.ESCALATED
-            ),
-            failed_deliveries_24h=sum(
-                1
-                for d in self.deliveries.values()
-                if d.status is DeliveryStatus.FAILED and d.created_at_utc >= since_utc
-            ),
-            open_outage_events=sum(
-                1
-                for ev in self.meter_events.values()
-                if ev.event_category is MeterEventCategory.OUTAGE
-                and ev.status in (MeterEventStatus.OPEN, MeterEventStatus.ESCALATING)
-            ),
-            escalated_outage_events_24h=sum(
-                1
-                for ev in self.meter_events.values()
-                if ev.event_category is MeterEventCategory.OUTAGE
-                and ev.escalated_at_utc is not None
-                and ev.escalated_at_utc >= since_utc
-            ),
-            outage_events_24h=sum(
-                1
-                for ev in self.meter_events.values()
-                if ev.event_category is MeterEventCategory.OUTAGE
-                and ev.detected_at_utc >= since_utc
-            ),
-        )
 
     async def list_batches(
         self,
@@ -97,6 +52,9 @@ class _EnergyStoreQueriesMixin:
         if to_utc is not None:
             items = [b for b in items if b.received_at_utc <= to_utc]
         return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def get_by_id(self, batch_id: str) -> BatchManifest | None:
+        return self.batches.get(batch_id)
 
     async def get_batch_by_id(self, batch_id: str) -> BatchManifest | None:
         return self.batches.get(batch_id)
@@ -152,6 +110,38 @@ class _EnergyStoreQueriesMixin:
         if to_utc is not None:
             items = [j for j in items if j.created_at_utc <= to_utc]
         return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]:
+        return await self.list_extraction_jobs(
+            status=status,
+            requested_by_system=requested_by_system,
+            hes_vendor=hes_vendor,
+            from_utc=from_utc,
+            to_utc=to_utc,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_job_by_id(self, job_id: str) -> ExtractionJob | None:
+        return self.jobs.get(job_id)
+
+    async def get_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None:
+        return await self.get_extraction_job_with_slices(job_id)
+
+    async def get_slice_by_id(self, slice_id: str) -> ExtractionSlice | None:
+        return self.slices.get(slice_id)
 
     async def get_extraction_job_by_id(self, job_id: str) -> ExtractionJob | None:
         return self.jobs.get(job_id)
@@ -237,6 +227,15 @@ class _EnergyStoreQueriesMixin:
             items = [ev for ev in items if ev.detected_at_utc <= to_utc]
         items.sort(key=lambda ev: (ev.detected_at_utc, ev.id), reverse=True)
         return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        return await self.list_device_command_batches(status=status, limit=limit, offset=offset)
 
     async def list_device_command_batches(
         self,

@@ -180,9 +180,9 @@ async def get_workflow_detail(
     ctx_use_case = (
         GetWorkflowPipelineContextUseCase(
             platform_ops_store=runtime.platform_ops_store,
-            enricher=runtime.module_extensions.workflow_pipeline_enricher,
+            workflow_enricher=runtime.workflow_enricher,
         )
-        if runtime.platform_ops_store is not None
+        if (runtime.workflow_enricher is not None or runtime.platform_ops_store is not None)
         else None
     )
 

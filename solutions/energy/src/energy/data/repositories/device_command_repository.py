@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, desc, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DatabaseError, DuplicateEntityError, ForeignKeyViolationError
@@ -28,6 +28,7 @@ from seedwork import (
     ConnectionProtocol,
     DomainError,
     NotFoundError,
+    OpsPage,
     Result,
     ValidationError,
 )
@@ -679,3 +680,39 @@ class SqlAlchemyDeviceCommandRepository(DeviceCommandRepositoryPort):
         )
         rows = (await self._session.execute(stmt)).scalars().all()
         return tuple(device_command_to_domain(r) for r in rows)
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        preds: list[ColumnElement[bool]] = []
+        if status and status.strip():
+            preds.append(DeviceCommandBatchRecord.status == status.strip().upper())
+        safe_limit = max(1, min(limit, 200))
+        safe_offset = max(0, offset)
+        total = int(
+            (
+                await self._session.execute(
+                    select(func.count(DeviceCommandBatchRecord.id)).where(*preds)
+                )
+            ).scalar_one()
+            or 0
+        )
+        stmt = (
+            select(DeviceCommandBatchRecord)
+            .where(*preds)
+            .order_by(
+                desc(DeviceCommandBatchRecord.created_at_utc),
+                desc(DeviceCommandBatchRecord.id),
+            )
+            .offset(safe_offset)
+            .limit(safe_limit)
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return OpsPage(
+            items=tuple(device_command_batch_to_domain(r) for r in rows),
+            total_count=total,
+        )

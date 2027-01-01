@@ -33,6 +33,11 @@ class WorkflowExecutionIndexRecord(Base):
             "synced_at_utc",
             postgresql_where=text("status <> 'RUNNING'"),
         ),
+        Index(
+            "ix_wf_exec_idx_status_start",
+            "status",
+            "start_time_utc",
+        ),
     )
 
     workflow_id: Mapped[str] = mapped_column(String(256), primary_key=True)

@@ -2,15 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Protocol
 
 from audit import RawEventAudit
-from connections import ConnectionRepositoryPort, PipelineGraphSpec
+from connections import ConnectionRepositoryPort
 from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry
 from policies.ports import PolicyRepositoryPort
@@ -72,14 +71,6 @@ class PipelineStageStatusDto:
     lag_count: int = 0
 
 
-class PipelineMetricsProviderPort(Protocol):
-    """Vertical IoC seam computing 24h stage metrics for declarative pipeline graphs."""
-
-    async def compute_stage_metrics(
-        self, specs: Sequence[PipelineGraphSpec], *, since_utc: datetime
-    ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]: ...
-
-
 @dataclass(frozen=True)
 class WorkflowPipelineBatchRecord:
     """Normalized record summary processed inside one batch or workflow execution."""
@@ -108,47 +99,10 @@ class WorkflowPipelineContext:
     pipeline_summary: WorkflowRunPipelineSummaryDto | None = None
 
 
-class WorkflowPipelineEnricherPort(Protocol):
-    """Vertical IoC seam enriching workflow pipeline context with solution-specific records."""
-
-    async def resolve_workflow_context(
-        self,
-        *,
-        workflow_id: str,
-        workflow_type: str,
-        correlation_id: str | None,
-    ) -> WorkflowPipelineContext | None: ...
-
-    def extract_batch_records(
-        self,
-        *,
-        deliveries: Sequence[DeliveryLedgerEntry],
-        raw_event: RawEventAudit | None,
-        workflow_type: str,
-    ) -> tuple[WorkflowPipelineBatchRecord, ...]: ...
-
-
 class DeliveryWorkflowIdResolverPort(Protocol):
     """Vertical IoC seam deriving originating workflow IDs for vertical delivery ledger entries."""
 
     def derive_workflow_id(self, entry: DeliveryLedgerEntry) -> str | None: ...
-
-
-class HealthOverviewProviderPort(Protocol):
-    """Vertical IoC seam serving the 24-hour operational integration health overview."""
-
-    async def get_health_overview(
-        self,
-        *,
-        instance_id: str,
-        env: str,
-    ) -> Result[JsonDict, DomainError]: ...
-
-
-class LineageSearchProviderPort(Protocol):
-    """Vertical IoC seam serving global <2s support search and 4-stage lineage projection."""
-
-    async def search_lineage(self, *, query: str) -> Result[JsonDict, DomainError]: ...
 
 
 class CustomEntityReaderPort(Protocol):
@@ -165,21 +119,6 @@ class CustomEntityReaderPort(Protocol):
         offset: int,
         visibility_mode: PiiVisibilityMode,
     ) -> Result[OpsPage[JsonDict], DomainError]: ...
-
-
-class RecordLineageResolverPort(Protocol):
-    """Optional vertical hook enriching a single canonical record with cross-entity lineage."""
-
-    async def resolve_record_lineage(
-        self,
-        *,
-        entity_key: str,
-        record_id: str,
-        raw_row: Mapping[str, object],
-        pii_masked: bool,
-        non_pii_lineage_payload: bool,
-        pii_protected: bool,
-    ) -> JsonDict: ...
 
 
 class TemporalWorkflowQueryPort(Protocol):
@@ -251,16 +190,11 @@ class ModuleProviderContext:
 
 @dataclass(frozen=True)
 class ModuleReadModelProviders:
-    """FastAPI-free vertical read-model hooks returned by ``ModuleManifest.api_providers_factory``."""
+    """FastAPI-free vertical custom storage readers & module state returned by ``api_providers_factory``."""
 
-    health_overview_provider: HealthOverviewProviderPort | None = None
-    lineage_search_provider: LineageSearchProviderPort | None = None
-    pipeline_metrics_provider: PipelineMetricsProviderPort | None = None
-    workflow_pipeline_enricher: WorkflowPipelineEnricherPort | None = None
     custom_entity_readers: Mapping[str, CustomEntityReaderPort] = field(
         default_factory=lambda: _EMPTY_CUSTOM_READERS
     )
-    record_lineage_resolver: RecordLineageResolverPort | None = None
     module_state: Mapping[str, object] = field(default_factory=lambda: _EMPTY_STATE)
     closers: tuple[tuple[str, Callable[[], Awaitable[None]]], ...] = ()
 
@@ -271,22 +205,17 @@ __all__ = [
     "WORKFLOW_PREFIX_SYNC",
     "CustomEntityReaderPort",
     "DeliveryWorkflowIdResolverPort",
-    "HealthOverviewProviderPort",
     "IngressTemporalDispatcherPort",
-    "LineageSearchProviderPort",
     "ModuleProviderContext",
     "ModuleReadModelProviders",
-    "PipelineMetricsProviderPort",
     "PipelineStageId",
     "PipelineStageOutcomeKind",
     "PipelineStageStatusDto",
     "RecordContextItemDto",
-    "RecordLineageResolverPort",
     "ReplayWorkflowDispatcherPort",
     "TemporalWorkflowQueryPort",
     "WorkflowPipelineBatchRecord",
     "WorkflowPipelineContext",
-    "WorkflowPipelineEnricherPort",
     "WorkflowPipelineStages",
     "WorkflowRecordDeliveryStatus",
     "WorkflowRunPipelineSummaryDto",

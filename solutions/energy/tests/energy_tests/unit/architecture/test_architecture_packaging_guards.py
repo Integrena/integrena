@@ -204,7 +204,7 @@ def test_dockerfiles_enforce_runtime_container_isolation() -> None:
         "'http_api'",
         "'api'",
         "'duckdb'",
-        "'energy.data.read_models.providers'",
+        "'energy.data.api_state'",
         "/app/core/services/api",
         "/app/core/platform/http_api",
         "/app/core/ui",

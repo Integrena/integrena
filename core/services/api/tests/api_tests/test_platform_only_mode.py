@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
 from api import ApiRuntime, create_app
+from api.adapters.pipeline_catalog import DeclarativePipelineCatalogAdapter
 from api.application import (
     CreateWebhookEventRouteCommand,
     CreateWebhookEventRouteUseCase,
@@ -23,11 +24,14 @@ from connections import (
     ConnectionAuthType,
     ConnectionProtocol,
     ConnectionSpec,
+    PipelineGraphSpec,
     PlatformConnectionCategory,
 )
 from delivery_ledger import DeliveryLedgerEntry, DeliveryTransport
+from http_api import PipelineStageStatusDto
 from runtime.api import compose_api_module_catalog
-from seedwork import DomainError, Result
+from runtime.entity_specs import PiiVisibilityMode
+from seedwork import DomainError, JsonDict, Result
 from temporal import WorkflowExecutionPage, WorkflowExecutionStatus
 from webhooks import (
     PayloadSemantic,
@@ -295,3 +299,96 @@ def test_workflow_detail_platform_only_masks_pipeline_payload() -> None:
     assert resp.status_code == 200
     assert len(resp.json()["deliveries"]) == 1
     assert resp.json()["deliveries"][0]["request_payload_json"] is None
+
+
+@pytest.mark.unit
+def test_platform_only_mode_serves_observability_routes_with_zero_solutions() -> None:
+    """Platform-only mode (manifests=()) serves Root-1 health, pipelines, and lineage (200)."""
+
+    class _StubHealthService:
+        async def get_health_overview(
+            self, *, instance_id: str, env: str
+        ) -> Result[JsonDict, DomainError]:
+            return Result.ok(
+                {
+                    "instance_id": instance_id,
+                    "env": env,
+                    "computed_at_utc": "2027-01-01T00:00:00+00:00",
+                    "inbound_events_24h": 0,
+                    "quarantined_events_24h": 0,
+                    "deliveries_succeeded_24h": 0,
+                    "deliveries_failed_24h": 0,
+                    "delivery_success_rate_pct": None,
+                    "active_workflows": 0,
+                    "failed_workflows_24h": 0,
+                    "active_connections": 0,
+                    "unhealthy_connections": 0,
+                    "waiting_correlations": 0,
+                    "expired_correlations_24h": 0,
+                    "extra_kpis": [],
+                }
+            )
+
+    class _StubPipelineMetrics:
+        async def compute_stage_metrics(
+            self, specs: Sequence[PipelineGraphSpec], *, since_utc: datetime
+        ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]:
+            _ = (specs, since_utc)
+            return {}
+
+    class _StubLineageService:
+        async def search_lineage(
+            self,
+            *,
+            query: str,
+            visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
+        ) -> Result[JsonDict, DomainError]:
+            return Result.ok(
+                {
+                    "query": query,
+                    "pii_masked": visibility_mode is not PiiVisibilityMode.UNMASKED,
+                    "matched_records": [],
+                    "related_records": [],
+                    "raw_events": [],
+                    "traces": [],
+                    "deliveries": [],
+                    "gem_entries": [],
+                    "workflow_links": [],
+                    "diagnosis": {
+                        "severity": "INFO",
+                        "has_failures": False,
+                        "headline": "No matches.",
+                        "remediation_hint": "Check identifier.",
+                    },
+                }
+            )
+
+    harness = OidcTestHarness()
+    app = create_app(
+        settings=RuntimeSettings.from_env({"INTEGRENA_ENV": "local"}),
+        runtime=ApiRuntime(
+            authz_runtime=harness.authz_runtime,
+            platform_ops_store=InMemoryPlatformOpsStore(),
+            health_overview_service=_StubHealthService(),
+            pipeline_catalog=DeclarativePipelineCatalogAdapter(
+                specs=(), metrics_service=_StubPipelineMetrics()
+            ),
+            lineage_search_service=_StubLineageService(),
+        ),
+        manifests=(),
+    )
+    client = TestClient(app)
+    hdrs = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+
+    health_resp = client.get("/api/v1/health/overview", headers=hdrs)
+    assert health_resp.status_code == 200
+    assert health_resp.json()["extra_kpis"] == []
+
+    pipe_resp = client.get("/api/v1/pipelines", headers=hdrs)
+    assert pipe_resp.status_code == 200
+    assert pipe_resp.json()["items"] == []
+
+    lin_resp = client.get("/api/v1/lineage/search?q=ig_trc_1", headers=hdrs)
+    assert lin_resp.status_code == 200
+    assert lin_resp.json()["pii_masked"] is True
+    assert lin_resp.json()["matched_records"] == []

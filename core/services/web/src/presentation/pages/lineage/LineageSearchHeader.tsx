@@ -49,7 +49,7 @@ export function LineageSearchControls({
           <Input
             aria-label="Search lineage identifier"
             className="border-0 bg-transparent pl-9 font-mono text-sm shadow-none focus-visible:ring-0"
-            placeholder="Enter Meter Serial (M-100), Batch ID (ig_bat_...), Correlation ID, or Event ID…"
+            placeholder="Enter Trace ID, Correlation ID, External ID, or Business Key…"
             value={inputValue}
             onChange={(event) => onInputChange(event.target.value)}
           />
@@ -68,7 +68,7 @@ export function LineageSearchControls({
               <FileSearch aria-hidden="true" className="h-5 w-5" />
             </div>
             <p className="max-w-lg text-sm text-muted-foreground">
-              Enter a utility identifier above (or press{' '}
+              Enter a record identifier, trace ID, or correlation ID above (or press{' '}
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground">
                 Cmd+K
               </kbd>

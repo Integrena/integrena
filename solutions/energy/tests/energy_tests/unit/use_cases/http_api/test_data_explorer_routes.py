@@ -56,7 +56,7 @@ async def test_data_explorer_lists_records_for_all_entities() -> None:
 
 
 @pytest.mark.unit
-async def test_data_explorer_detail_joins_cim_lineage() -> None:
+async def test_data_explorer_detail_returns_record_fields_without_db() -> None:
     harness, _energy_store, _platform_store, client = build_explorer_app()
     headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
     async with client:
@@ -66,21 +66,15 @@ async def test_data_explorer_detail_joins_cim_lineage() -> None:
         )
         assert meter_detail.status_code == 200
         m_body = meter_detail.json()
-        m_ctx = {item["key"]: item for item in m_body["lineage"]["context_items"]}
-        assert "meter_serial" not in m_ctx
-        assert m_ctx["service_point_code"]["value"] == "SP-100"
-        assert m_ctx["service_point_code"]["target_entity_key"] == "service_points"
-        assert m_ctx["hes_binding"]["value"] == "landis_gyr (lg-west-01)"
-        assert m_ctx["feeder_id"]["value"] == "FDR-10"
-        assert m_ctx["feeder_id"]["search_entity_key"] == "meter_events"
-        assert m_ctx["transformer_id"]["value"] == "TX-10"
+        assert m_body["data"]["meter_serial"] == "LG-100001"
+        assert m_body["data"]["service_point_code"] == "SP-100"
 
         so_detail = await client.get(
             "/api/v1/data/entities/service_orders/records/CIS-SO-EXP-1",
             headers=headers,
         )
         assert so_detail.status_code == 200
-        assert so_detail.json()["lineage"]["deliveries"][0]["status"] == "FAILED"
+        assert so_detail.json()["data"]["external_order_id"] == "CIS-SO-EXP-1"
 
 
 @pytest.mark.unit
@@ -124,7 +118,7 @@ async def test_data_explorer_reports_orphan_quality_checks() -> None:
 
 
 @pytest.mark.unit
-async def test_data_explorer_meter_event_record_detail_links_topology_oms_delivery() -> None:
+async def test_data_explorer_meter_event_record_detail_exposes_details_json() -> None:
     harness, _energy_store, _platform_store, client = build_explorer_app()
     headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
     async with client:
@@ -142,23 +136,6 @@ async def test_data_explorer_meter_event_record_detail_links_topology_oms_delive
             "phases": ["A", "B"],
             "meta": {"code": "3.26.0.85"},
         }
-        ev_ctx = {item["key"]: item for item in body["lineage"]["context_items"]}
-        assert ev_ctx["meter_serial"]["value"] == "LG-100001"
-        assert ev_ctx["meter_serial"]["target_entity_key"] == "meter_assets"
-        assert ev_ctx["feeder_id"]["value"] == "FDR-10"
-        assert ev_ctx["service_point_code"]["value"] == "SP-100"
-        assert len(body["lineage"]["deliveries"]) == 1
-        assert body["lineage"]["deliveries"][0]["id"] == "ig_dlv_exp_oms"
-        assert body["lineage"]["deliveries"][0]["target_system"] == "oms"
-        assert body["lineage"]["deliveries"][0]["external_ack_id"] == "oms-ack-000001"
-        assert body["lineage"]["deliveries"][0]["attempt_count"] == 2
-        assert body["lineage"]["deliveries"][0]["request_payload_json"]["clusterRefId"] == "FDR-10"
-        assert (
-            body["lineage"]["deliveries"][0]["response_payload_json"]["ackId"] == "oms-ack-000001"
-        )
-        assert body["lineage"]["raw_event"]["correlation_id"] == "batch-out-1"
-        assert body["lineage"]["raw_event"]["request_payload_json"]["batchId"] == "batch-out-1"
-        assert body["lineage"]["workflow_id"] is None
 
 
 @pytest.mark.unit

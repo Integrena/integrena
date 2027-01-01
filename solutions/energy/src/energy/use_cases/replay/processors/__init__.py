@@ -3,11 +3,17 @@
 from __future__ import annotations
 
 from audit import RawEventAuditQueryPort
-from energy.data.read_models import (
-    EnergyOpsStorePort,
+from energy.data.repositories import (
+    DatabaseProviderBatchManifestRepository,
+    DatabaseProviderExtractionJobRepository,
+)
+from energy.domain.models import (
+    BatchManifestRepositoryPort,
+    ExtractionJobRepositoryPort,
+)
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
     EnergyTemporalOpsAdapter,
     EnergyTemporalOpsPort,
-    SqlAlchemyEnergyOpsStore,
 )
 from energy.use_cases.replay.processors.processors import (
     EgressReplayProcessor,
@@ -25,7 +31,8 @@ from storage import ObjectStoragePort
 
 def build_energy_stage_processors(
     *,
-    energy_ops_store: EnergyOpsStorePort,
+    batch_manifest_repo: BatchManifestRepositoryPort,
+    extraction_job_repo: ExtractionJobRepositoryPort,
     platform_ops_store: PlatformOpsStorePort,
     object_storage: ObjectStoragePort,
     temporal_ops: EnergyTemporalOpsPort | None,
@@ -36,7 +43,8 @@ def build_energy_stage_processors(
     """Assemble all 3 universal Energy replay checkpoint processors (INGRESS, QUARANTINE, EGRESS)."""
     return (
         IngressReplayProcessor(
-            energy_ops_store=energy_ops_store,
+            batch_manifest_repo=batch_manifest_repo,
+            extraction_job_repo=extraction_job_repo,
             platform_ops_store=platform_ops_store,
             object_storage=object_storage,
             temporal_ops=temporal_ops,
@@ -45,7 +53,8 @@ def build_energy_stage_processors(
             raw_event_replayer=raw_event_replayer,
         ),
         QuarantineReplayProcessor(
-            energy_ops_store=energy_ops_store,
+            batch_manifest_repo=batch_manifest_repo,
+            extraction_job_repo=extraction_job_repo,
             platform_ops_store=platform_ops_store,
             object_storage=object_storage,
             temporal_ops=temporal_ops,
@@ -54,7 +63,8 @@ def build_energy_stage_processors(
             raw_event_replayer=raw_event_replayer,
         ),
         EgressReplayProcessor(
-            energy_ops_store=energy_ops_store,
+            batch_manifest_repo=batch_manifest_repo,
+            extraction_job_repo=extraction_job_repo,
             platform_ops_store=platform_ops_store,
             object_storage=object_storage,
             temporal_ops=temporal_ops,
@@ -82,7 +92,8 @@ def build_energy_replay_processors_from_host(
             replay_dispatcher=ctx.replay_dispatcher,
         )
     return build_energy_stage_processors(
-        energy_ops_store=SqlAlchemyEnergyOpsStore(db_provider=ctx.db_provider),
+        batch_manifest_repo=DatabaseProviderBatchManifestRepository(ctx.db_provider),
+        extraction_job_repo=DatabaseProviderExtractionJobRepository(ctx.db_provider),
         platform_ops_store=ctx.platform_ops_store,
         object_storage=ctx.object_storage,
         temporal_ops=resolved_temporal_ops,

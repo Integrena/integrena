@@ -13,11 +13,12 @@ from http_api._entity_engine_helpers import (
     to_entity_descriptor,
 )
 from http_api.entity_ports import EntityRecordDetailResultDto
+from http_api.observability.ports import RecordLineageServicePort
 from http_api.pii_masking import serialize_entity_row
 from http_api.ports import AuthenticatedOperator, PlatformOpsStorePort
 from http_api.sqlalchemy_entity_store import GenericEntityStorePort
 from runtime.entity_specs import EntityTableSpec, PiiVisibilityMode
-from runtime.read_model_contracts import RecordLineageResolverPort, empty_record_lineage_dict
+from runtime.read_model_contracts import empty_record_lineage_dict
 from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
 
 
@@ -31,7 +32,7 @@ async def fetch_entity_record_detail(
     operator: AuthenticatedOperator | None,
     entity_store: GenericEntityStorePort | None,
     audit_store: PlatformOpsStorePort | None,
-    lineage_resolver: RecordLineageResolverPort | None,
+    lineage_service: RecordLineageServicePort | None,
     clock: Callable[[], datetime],
 ) -> Result[EntityRecordDetailResultDto, DomainError]:
     """Fetch, verify ownership, mask, audit, and resolve cross-entity lineage for one record."""
@@ -109,7 +110,7 @@ async def fetch_entity_record_detail(
             return Result.fail(audit_err)
 
     lineage: JsonDict = (
-        await lineage_resolver.resolve_record_lineage(
+        await lineage_service.resolve_record_lineage(
             entity_key=spec.entity_key,
             record_id=resolved_id,
             raw_row=raw_row,
@@ -117,7 +118,7 @@ async def fetch_entity_record_detail(
             non_pii_lineage_payload=spec.non_pii_lineage_payload,
             pii_protected=spec.pii_protected,
         )
-        if lineage_resolver is not None
+        if lineage_service is not None
         else empty_record_lineage_dict()
     )
     desc = to_entity_descriptor(spec)

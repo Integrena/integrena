@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from datetime import datetime
 
@@ -11,6 +11,7 @@ import structlog
 
 from audit import RawEventAudit, RawEventAuditRepositoryPort, RawEventStatus
 from correlation import CorrelationRepositoryPort, WorkflowCorrelation
+from delivery_ledger import DeliveryStatus
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
     CommandResponseMode,
@@ -19,6 +20,7 @@ from energy.domain.models import (
     DeviceCommandRepositoryPort,
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
+    EnergyEntity,
 )
 from energy.use_cases.remote_disconnection.activities._common import (
     BATCH_PAGE_SIZE,
@@ -33,6 +35,7 @@ from energy.use_cases.remote_disconnection.contracts import (
 from energy.use_cases.remote_disconnection.ports import MdmCommandCallbackPort
 from seedwork import DomainError, JsonDict, NotFoundError, Result, ValidationError
 from storage.ports import ObjectStoragePort
+from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
 from temporal import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -54,6 +57,7 @@ class RemoteDisconnectSupport:
         object_storage: ObjectStoragePort,
         mdm_callback_port: MdmCommandCallbackPort,
         correlation_repo: CorrelationRepositoryPort | None = None,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
     ) -> None:
         self._policy_repo = policy_repo
         self._command_repo = command_repo
@@ -61,6 +65,7 @@ class RemoteDisconnectSupport:
         self._object_storage = object_storage
         self._mdm_callback_port = mdm_callback_port
         self._correlation_repo = correlation_repo
+        self._trace_record_link_repo = trace_record_link_repo
 
     async def load_batch_or_raise(
         self,
@@ -295,3 +300,40 @@ class RemoteDisconnectSupport:
         )
         if term_res.is_err:
             raise_temporal_for_domain_error(term_res.unwrap_err())
+
+    async def record_command_trace_links(
+        self,
+        *,
+        trace_id: str | None,
+        commands: Sequence[DeviceCommand],
+        now_utc: datetime,
+    ) -> None:
+        """Persist idempotent TraceRecordLinks associating disconnect commands with a workflow trace."""
+        if self._trace_record_link_repo is None or not trace_id or not trace_id.strip():
+            return
+        if not commands:
+            return
+        links = tuple(
+            TraceRecordLink.create(
+                trace_id=trace_id,
+                entity_key=EnergyEntity.DEVICE_COMMAND.explorer_key,
+                record_id=cmd.id,
+                display_key=cmd.external_command_id,
+                secondary_key=cmd.meter_serial,
+                summary=cmd.outcome_reason_code.value if cmd.outcome_reason_code else None,
+                status=cmd.status.value,
+                delivery_status=(
+                    DeliveryStatus.DELIVERED.value if cmd.mdm_callback_delivery_id else None
+                ),
+                created_at_utc=now_utc,
+            )
+            for cmd in commands
+        )
+        res = await self._trace_record_link_repo.bulk_upsert(links)
+        if res.is_err:
+            logger.error(
+                "disconnect_trace_record_links_upsert_failed",
+                trace_id=trace_id,
+                count=len(links),
+                error_code=res.unwrap_err().code,
+            )

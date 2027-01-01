@@ -24,20 +24,20 @@ async def get_health_overview(
         Depends(RequireCapability(PlatformCapability.OPS_VIEWER, resource_type="health_overview")),
     ],
 ) -> JsonDict:
-    """Return 24-hour operational health KPIs supplied by the enabled vertical module."""
+    """Return 24-hour platform-owned operational health KPIs (works in platform-only mode)."""
     host = get_api_host(request)
-    provider = host.module_extensions.health_overview_provider
-    if provider is None:
+    service = host.health_overview_service
+    if service is None:
         raise HTTPException(
             status_code=503,
             detail={
                 "code": "OPS_STORE_UNAVAILABLE",
-                "message": "Health overview provider is not configured on this API instance.",
-                "remediation_hint": "Enable a module providing HealthOverviewProviderPort.",
+                "message": "Platform health overview service is not initialized on this API instance.",
+                "remediation_hint": "Verify PostgreSQL connectivity and API lifespan initialization.",
             },
         )
     settings = get_runtime_settings(request)
-    res = await provider.get_health_overview(
+    res = await service.get_health_overview(
         instance_id=settings.instance_id,
         env=settings.env.value,
     )

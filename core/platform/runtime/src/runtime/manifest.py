@@ -28,6 +28,7 @@ from runtime._overlay_manifests import (
 from runtime.entity_specs import (
     DeliveryWorkflowIdRule,
     EntityTableSpec,
+    HealthKpiSpec,
     OrphanCheckRule,
     WorkflowPrefixPresentationRule,
 )
@@ -105,6 +106,7 @@ class ModuleManifest:
     replay_processors_factory: CallableRef | None = None
     entity_table_specs: tuple[EntityTableSpec, ...] = ()
     orphan_check_rules: tuple[OrphanCheckRule, ...] = ()
+    health_kpi_specs: tuple[HealthKpiSpec, ...] = ()
     delivery_workflow_id_rules: tuple[DeliveryWorkflowIdRule, ...] = ()
     workflow_presentation_rules: tuple[WorkflowPrefixPresentationRule, ...] = ()
     group_signal_names: frozenset[str] = frozenset()
@@ -170,6 +172,19 @@ class ModuleManifest:
                     f"Module '{clean_name}' declared duplicate entity_table_spec '{spec.entity_key}'."
                 )
             seen_spec_keys.add(spec.entity_key)
+
+        seen_kpi_keys: set[str] = set()
+        for kpi in self.health_kpi_specs:
+            if kpi.key in seen_kpi_keys:
+                raise ValueError(
+                    f"Module '{clean_name}' declared duplicate health_kpi_spec '{kpi.key}'."
+                )
+            if kpi.entity_key not in seen_spec_keys:
+                raise ValueError(
+                    f"Module '{clean_name}' health_kpi_spec '{kpi.key}' references "
+                    f"unknown entity_key '{kpi.entity_key}'."
+                )
+            seen_kpi_keys.add(kpi.key)
 
         seen_wf_types: set[str] = set()
         for wf in self.workflows:

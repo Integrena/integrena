@@ -4,28 +4,39 @@ import {
   BatchStatusSchema,
   ExtractionJobStatusSchema,
   ExtractionSliceStatusSchema,
-  LineageBatchSummaryWireSchema,
   LineageDeliverySummaryWireSchema,
   LineageTraceItemWireSchema,
+  RecordRawEventLineageWireSchema,
   ReplayStageSchema,
   ReplayStatusSchema,
   ReplayTargetTypeSchema,
 } from './common';
 import { WorkflowLinkNodeWireSchema } from './workflows';
 
+export const HealthKpiCardWireSchema = z.object({
+  key: z.string(),
+  label: z.string(),
+  entity_key: z.string(),
+  value: z.number(),
+  severity_exceeded: z.boolean().default(false),
+});
+
 export const HealthOverviewWireSchema = z.object({
-  utility_id: z.string(),
+  instance_id: z.string(),
   env: z.string(),
-  interval_completeness_pct: z.number().nullable(),
-  raw_rows_24h: z.number(),
-  valid_rows_24h: z.number(),
-  quarantined_rows_24h: z.number(),
-  duplicate_rows_24h: z.number(),
-  active_extraction_jobs: z.number(),
-  open_meter_events: z.number(),
-  escalated_meter_events: z.number(),
-  failed_deliveries_24h: z.number(),
   computed_at_utc: z.string(),
+  inbound_events_24h: z.number(),
+  quarantined_events_24h: z.number(),
+  deliveries_succeeded_24h: z.number(),
+  deliveries_failed_24h: z.number(),
+  delivery_success_rate_pct: z.number().nullable(),
+  active_workflows: z.number(),
+  failed_workflows_24h: z.number(),
+  active_connections: z.number(),
+  unhealthy_connections: z.number(),
+  waiting_correlations: z.number(),
+  expired_correlations_24h: z.number(),
+  extra_kpis: z.array(HealthKpiCardWireSchema).default([]),
 });
 
 export const PipelineStageNodeWireSchema = z.object({
@@ -186,33 +197,56 @@ export const DiagnosisCardWireSchema = z.object({
     DiagnosisSeverity.INFO,
     DiagnosisSeverity.HEALTHY,
   ]),
+  has_failures: z.boolean().optional(),
   headline: z.string(),
-  remediation_hint: z.string(),
+  remediation_hint: z.string().nullable().default(''),
 });
 
-export const MeterAssetSummaryWireSchema = z.object({
+export const LineageMatchedRecordWireSchema = z.object({
+  entity_key: z.string(),
+  label: z.string(),
+  record_id: z.string(),
+  display_key: z.string(),
+  pii_protected: z.boolean().default(false),
+  data: z.record(z.string(), z.unknown()),
+});
+
+export const LineageRelatedRecordWireSchema = z.object({
+  entity_key: z.string(),
+  label: z.string(),
+  relationship_label: z.string(),
+  direction: z.string(),
+  record_id: z.string(),
+  display_key: z.string(),
+  data: z.record(z.string(), z.unknown()),
+});
+
+export const LineageGemEntryWireSchema = z.object({
   id: z.string(),
-  meter_serial: z.string(),
-  hes_vendor: z.string().nullable(),
-  hes_endpoint_key: z.string().nullable(),
-  service_point_id: z.string().nullable(),
-  transformer_id: z.string().nullable(),
-  feeder_id: z.string().nullable(),
-  status: z.string(),
+  group_id: z.string(),
+  connection_id: z.string(),
+  external_system: z.string(),
+  external_entity: z.string(),
+  external_id: z.string(),
+  entity_type: z.string(),
+  lifecycle_state: z.string(),
+  last_operation: z.string(),
+  sync_status: z.string(),
+  last_trace_id: z.string().nullable(),
+  last_error_code: z.string().nullable(),
+  last_error_summary: z.string().nullable(),
 });
 
 export const LineageSearchWireSchema = z.object({
   query: z.string(),
+  pii_masked: z.boolean().default(true),
   diagnosis: DiagnosisCardWireSchema,
-  meter_asset: MeterAssetSummaryWireSchema.nullable(),
-  batches: z.array(LineageBatchSummaryWireSchema),
-  extraction_job_id: z.string().nullable(),
-  extraction_job_status: ExtractionJobStatusSchema.nullable(),
-  deliveries: z.array(LineageDeliverySummaryWireSchema),
-  meter_event_ids: z.array(z.string()),
-  service_order_id: z.string().nullable(),
-  work_order_id: z.string().nullable(),
-  traces: z.array(LineageTraceItemWireSchema),
+  matched_records: z.array(LineageMatchedRecordWireSchema).default([]),
+  related_records: z.array(LineageRelatedRecordWireSchema).default([]),
+  raw_events: z.array(RecordRawEventLineageWireSchema).default([]),
+  traces: z.array(LineageTraceItemWireSchema).default([]),
+  deliveries: z.array(LineageDeliverySummaryWireSchema).default([]),
+  gem_entries: z.array(LineageGemEntryWireSchema).default([]),
   workflow_links: z.array(WorkflowLinkNodeWireSchema).default([]),
 });
 

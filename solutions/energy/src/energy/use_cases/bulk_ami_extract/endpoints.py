@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.models import ExtractionJob, ExtractionJobStatus, ExtractionSlice
 from energy.use_cases.bulk_ami_extract.queries import (
     GetExtractionDetailQuery,
@@ -65,11 +65,14 @@ def _slice_to_dict(slc: ExtractionSlice) -> JsonDict:
 
 
 async def list_extractions(req: ApiEndpointRequest) -> ApiEndpointResult:
-    if not isinstance(req.module_state, EnergyApiState) or req.module_state.ops_store is None:
+    if (
+        not isinstance(req.module_state, EnergyApiState)
+        or req.module_state.extraction_job_repo is None
+    ):
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Extraction job repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -84,7 +87,9 @@ async def list_extractions(req: ApiEndpointRequest) -> ApiEndpointResult:
     for chk in (status_res, sys_res, vendor_res, from_res, to_res, limit_res, offset_res):
         if chk.is_err:
             return Result.fail(chk.unwrap_err())
-    page = await ListExtractionJobsUseCase(ops_store=req.module_state.ops_store).execute(
+    page = await ListExtractionJobsUseCase(
+        extraction_job_repo=req.module_state.extraction_job_repo
+    ).execute(
         ListExtractionJobsQuery(
             status=status_res.unwrap(),
             requested_by_system=sys_res.unwrap(),
@@ -105,17 +110,17 @@ async def list_extractions(req: ApiEndpointRequest) -> ApiEndpointResult:
 
 async def get_extraction_detail(req: ApiEndpointRequest) -> ApiEndpointResult:
     state = req.module_state
-    if not isinstance(state, EnergyApiState) or state.ops_store is None:
+    if not isinstance(state, EnergyApiState) or state.extraction_job_repo is None:
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Extraction job repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
     job_id = req.path_params.get("job_id", "")
     res = await GetExtractionDetailUseCase(
-        ops_store=state.ops_store,
+        extraction_job_repo=state.extraction_job_repo,
         temporal_ops=state.temporal_ops,
     ).execute(GetExtractionDetailQuery(job_id=job_id))
     if res.is_err:
@@ -148,11 +153,11 @@ async def get_extraction_detail(req: ApiEndpointRequest) -> ApiEndpointResult:
 
 async def replay_extraction_slice(req: ApiEndpointRequest) -> ApiEndpointResult:
     state = req.module_state
-    if not isinstance(state, EnergyApiState) or state.ops_store is None:
+    if not isinstance(state, EnergyApiState) or state.extraction_job_repo is None:
         return Result.fail(
             TransientError(
                 code="OPS_STORE_UNAVAILABLE",
-                message="Energy operational PostgreSQL store is not configured.",
+                message="Extraction job repository is not configured.",
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
@@ -168,7 +173,7 @@ async def replay_extraction_slice(req: ApiEndpointRequest) -> ApiEndpointResult:
     if reason_res.is_err:
         return Result.fail(reason_res.unwrap_err())
     res = await ReplayExtractionSliceUseCase(
-        ops_store=state.ops_store,
+        extraction_job_repo=state.extraction_job_repo,
         platform_ops_store=cast(PlatformOpsStorePort, req.platform_ops_store),
         temporal_ops=state.temporal_ops,
     ).execute(

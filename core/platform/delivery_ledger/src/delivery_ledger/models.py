@@ -104,6 +104,11 @@ class DeliveryLedgerRecord(Base):
             "payload_hot_ref",
             postgresql_where=text("payload_hot_ref IS NOT NULL AND outbound_payload_uri IS NULL"),
         ),
+        Index(
+            "ix_delivery_ledger_status_created",
+            "status",
+            "created_at_utc",
+        ),
         UniqueConstraint("idempotency_key", name="uq_delivery_ledger_idempotency_key"),
     )
 

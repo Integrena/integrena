@@ -5,6 +5,8 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 
+import structlog
+
 from entity_map import (
     EntityMapIdPrefix,
     EntitySyncRoute,
@@ -32,6 +34,9 @@ from entity_sync.ports import (
     SyncableEntityRegistry,
 )
 from seedwork import DomainError, Result, ValidationError, generate_id, utc_now
+from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
+
+logger = structlog.get_logger(__name__)
 
 
 class EntityInboundSyncProcessor:
@@ -45,6 +50,7 @@ class EntityInboundSyncProcessor:
         route_repo: EntitySyncRouteRepositoryPort,
         intent_publisher: EntitySyncEventPublisherPort,
         app_slug_by_connection_id: Mapping[str, str] | None = None,
+        trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._registry = registry
@@ -52,6 +58,7 @@ class EntityInboundSyncProcessor:
         self._routes = route_repo
         self._publisher = intent_publisher
         self._app_slugs = dict(app_slug_by_connection_id or {})
+        self._trace_record_link_repo = trace_record_link_repo
         self._clock = clock
 
     async def _resolve_group_id(
@@ -234,6 +241,31 @@ class EntityInboundSyncProcessor:
         if gem_save_res.is_err:
             return Result.fail(gem_save_res.unwrap_err())
         saved_gem = gem_save_res.unwrap()
+
+        if self._trace_record_link_repo is not None and cmd.trace_id and cmd.trace_id.strip():
+            entity_key = adapter.entity_type.strip().lower()
+            link_res = await self._trace_record_link_repo.bulk_upsert(
+                (
+                    TraceRecordLink.create(
+                        trace_id=cmd.trace_id,
+                        entity_key=entity_key,
+                        record_id=saved_record.id,
+                        display_key=cmd.natural_key,
+                        secondary_key=cmd.external_id,
+                        summary=f"{cmd.app_slug} {cmd.operation.value}",
+                        status=initial_sync_status.value,
+                        created_at_utc=now_utc,
+                    ),
+                )
+            )
+            if link_res.is_err:
+                logger.error(
+                    "entity_sync_trace_record_links_upsert_failed",
+                    trace_id=cmd.trace_id,
+                    entity_key=entity_key,
+                    record_id=saved_record.id,
+                    error_code=link_res.unwrap_err().code,
+                )
 
         if cmd.operation is GemOperation.DELETE:
             tomb_gem = await self._gem.tombstone_group(

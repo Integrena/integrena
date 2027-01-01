@@ -10,14 +10,13 @@ from enum import StrEnum
 import structlog
 
 from audit import RawEventAudit, RawEventAuditQueryPort, RawEventStatus
-from energy.data.read_models import (
-    EnergyOpsStorePort,
-    EnergyTemporalOpsPort,
-)
 from energy.domain.models import (
     BatchManifest,
+    BatchManifestRepositoryPort,
+    ExtractionJobRepositoryPort,
     ExtractionSlice,
 )
+from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsPort
 from http_api import PlatformOpsStorePort, ReplayWorkflowDispatcherPort
 from replay import (
     RawEventReplayDispatcherPort,
@@ -83,7 +82,8 @@ class _BaseStageReplayProcessor(ABC):
     def __init__(
         self,
         *,
-        energy_ops_store: EnergyOpsStorePort,
+        batch_manifest_repo: BatchManifestRepositoryPort,
+        extraction_job_repo: ExtractionJobRepositoryPort,
         platform_ops_store: PlatformOpsStorePort,
         object_storage: ObjectStoragePort,
         temporal_ops: EnergyTemporalOpsPort | None,
@@ -91,7 +91,8 @@ class _BaseStageReplayProcessor(ABC):
         raw_event_query: RawEventAuditQueryPort | None = None,
         raw_event_replayer: RawEventReplayDispatcherPort | None = None,
     ) -> None:
-        self._energy_ops = energy_ops_store
+        self._batch_manifest_repo = batch_manifest_repo
+        self._extraction_job_repo = extraction_job_repo
         self._platform_ops = platform_ops_store
         self._object_storage = object_storage
         self._temporal_ops = temporal_ops
@@ -102,12 +103,12 @@ class _BaseStageReplayProcessor(ABC):
     async def _resolve_batch_for_target(
         self, target_id: str
     ) -> tuple[BatchManifest, ExtractionSlice | None] | None:
-        direct_batch = await self._energy_ops.get_batch_by_id(target_id)
+        direct_batch = await self._batch_manifest_repo.get_by_id(target_id)
         if direct_batch is not None:
             return (direct_batch, None)
-        slc = await self._energy_ops.get_extraction_slice_by_id(target_id)
+        slc = await self._extraction_job_repo.get_slice_by_id(target_id)
         if slc is not None and slc.batch_manifest_id is not None:
-            linked_batch = await self._energy_ops.get_batch_by_id(slc.batch_manifest_id)
+            linked_batch = await self._batch_manifest_repo.get_by_id(slc.batch_manifest_id)
             if linked_batch is not None:
                 return (linked_batch, slc)
         return None

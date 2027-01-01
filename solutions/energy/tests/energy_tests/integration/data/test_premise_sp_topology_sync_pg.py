@@ -18,7 +18,6 @@ from connections import (
 from energy.data.repositories import (
     SqlAlchemyGridTopologyRepository,
     SqlAlchemyMeterAssetRepository,
-    SqlAlchemyOpsReadRepository,
     SqlAlchemyPremiseRepository,
     SqlAlchemyServicePointRepository,
 )
@@ -220,13 +219,12 @@ async def test_pg16_per_app_service_point_grid_topology_sync(db_session: AsyncSe
 @pytest.mark.integration
 @pytest.mark.asyncio
 async def test_pg16_multi_app_joins_prevent_cartesian_fanout(db_session: AsyncSession) -> None:
-    """Verify VEE snapshots, outage topology join, and ops_read pick single ACTIVE primary row."""
+    """Verify VEE snapshots and outage topology join pick single ACTIVE primary row."""
     suffix = uuid4().hex[:8]
     sap, oms = await _seed_two_connections(db_session, suffix)
     sp_repo = SqlAlchemyServicePointRepository(db_session)
     topo_repo = SqlAlchemyGridTopologyRepository(db_session)
     meter_repo = SqlAlchemyMeterAssetRepository(db_session)
-    ops_repo = SqlAlchemyOpsReadRepository(db_session)
 
     sp_code = f"SP-JOIN-{suffix}"
     serial = f"MTR-JOIN-{suffix}"
@@ -322,11 +320,3 @@ async def test_pg16_multi_app_joins_prevent_cartesian_fanout(db_session: AsyncSe
     # Outage topology join must return the ACTIVE primary GIS feeder
     topo_map = await meter_repo.get_current_topology_by_serials((serial,))
     assert topo_map[serial].feeder_id == "FDR-PRIMARY"
-
-    # ops_read point and batch lookups must deterministically return ACTIVE primary row
-    ops_sp = await ops_repo.get_service_point_by_id_or_code(sp_code)
-    assert ops_sp is not None and ops_sp.premise_code == f"PRM-PRIMARY-{suffix}"
-    ops_topo = await ops_repo.get_grid_topology_by_id_or_sp_code(sp_code)
-    assert ops_topo is not None and ops_topo.feeder_id == "FDR-PRIMARY"
-    ops_batch = await ops_repo.get_grid_topology_by_sp_codes((sp_code,))
-    assert ops_batch[sp_code].feeder_id == "FDR-PRIMARY"

@@ -1,5 +1,6 @@
 import type { FacetedFilterOption } from '@integrena/ui';
 import {
+  isRawEventFailureStatus,
   type LineageBatchSummary,
   ReplayStage,
   ReplayTargetType,
@@ -113,8 +114,7 @@ export function resolveDefaultWorkflowReplaySeed(
     };
   }
   if (detail.rawEvent) {
-    const isQuarantined =
-      detail.rawEvent.status === 'QUARANTINED' || detail.rawEvent.status === 'FAILED';
+    const isQuarantined = isRawEventFailureStatus(detail.rawEvent.status);
     return {
       targetId: detail.rawEvent.id,
       targetType: ReplayTargetType.RAW_EVENT,

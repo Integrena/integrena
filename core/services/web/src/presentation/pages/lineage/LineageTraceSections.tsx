@@ -9,11 +9,12 @@ import {
   type TraceEventTimelineItem,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { Package, Send } from 'lucide-react';
+import { Globe2, Inbox, Send } from 'lucide-react';
 import React from 'react';
 import type {
-  LineageBatchSummary,
+  DataRecordRawEventLineage,
   LineageDeliverySummary,
+  LineageGemEntry,
   LineageSearchResult,
 } from '../../../domain';
 
@@ -21,7 +22,8 @@ export interface LineageTraceSectionsProps {
   readonly result: LineageSearchResult;
   readonly submittedQuery: string;
   readonly primaryTraceId: string | null;
-  readonly batchColumns: readonly ColumnDef<LineageBatchSummary, unknown>[];
+  readonly rawEventColumns: readonly ColumnDef<DataRecordRawEventLineage, unknown>[];
+  readonly gemColumns: readonly ColumnDef<LineageGemEntry, unknown>[];
   readonly deliveryColumns: readonly ColumnDef<LineageDeliverySummary, unknown>[];
   readonly replayTreeNodes: readonly LineageTreeNode[];
   readonly traceTimelineItems: readonly TraceEventTimelineItem[];
@@ -32,7 +34,8 @@ export function LineageTraceSections({
   result,
   submittedQuery,
   primaryTraceId,
-  batchColumns,
+  rawEventColumns,
+  gemColumns,
   deliveryColumns,
   replayTreeNodes,
   traceTimelineItems,
@@ -40,18 +43,33 @@ export function LineageTraceSections({
 }: LineageTraceSectionsProps): React.JSX.Element {
   return (
     <>
-      <FormSection title={`Linked Batches (${result.batches.length})`}>
+      <FormSection title={`Stage 1 — Inbound Raw Events (${result.rawEvents.length})`}>
         <DataTable
           variant="grid"
           maxHeight="none"
-          columns={batchColumns}
-          data={result.batches}
-          getRowId={(b) => b.id}
-          ariaLabel="Lineage linked AMI batches"
-          emptyIcon={<Package aria-hidden="true" className="h-5 w-5" />}
-          emptyTitle="No linked AMI batches found"
+          columns={rawEventColumns}
+          data={result.rawEvents}
+          getRowId={(ev) => ev.id}
+          ariaLabel="Lineage inbound raw events"
+          emptyIcon={<Inbox aria-hidden="true" className="h-5 w-5" />}
+          emptyTitle="No inbound raw events linked yet"
         />
       </FormSection>
+
+      {result.gemEntries.length > 0 ? (
+        <FormSection title={`Cross-App Entity Map (${result.gemEntries.length})`}>
+          <DataTable
+            variant="grid"
+            maxHeight="none"
+            columns={gemColumns}
+            data={result.gemEntries}
+            getRowId={(g) => g.id}
+            ariaLabel="Lineage global entity map entries"
+            emptyIcon={<Globe2 aria-hidden="true" className="h-5 w-5" />}
+            emptyTitle="No cross-app mappings found"
+          />
+        </FormSection>
+      ) : null}
 
       <FormSection title={`Stage 3 — Outbound Deliveries (${result.deliveries.length})`}>
         <DataTable

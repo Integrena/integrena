@@ -5,7 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from audit import OperatorAuditEntry
-from energy.data.read_models import EnergyOpsStorePort
 from energy.domain.models import (
     DeviceCommandBatch,
     DeviceCommandRepositoryPort,
@@ -44,13 +43,13 @@ class CancelDisconnectBatchResultDTO:
 class ListDeviceCommandBatchesUseCase:
     """List remote device command batches for operational monitoring."""
 
-    def __init__(self, *, ops_store: EnergyOpsStorePort) -> None:
-        self._ops = ops_store
+    def __init__(self, *, command_repo: DeviceCommandRepositoryPort) -> None:
+        self._command_repo = command_repo
 
     async def execute(
         self, query: ListDeviceCommandBatchesQuery
     ) -> Result[OpsPage[DeviceCommandBatch], DomainError]:
-        page = await self._ops.list_device_command_batches(
+        page = await self._command_repo.list_command_batches(
             status=query.status,
             limit=query.limit,
             offset=query.offset,

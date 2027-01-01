@@ -75,8 +75,10 @@ class FakeProfileRuntimeContext:
         object_storage: object | None = None,
         connection_repo: object | None = None,
         delivery_ledger_repo: object | None = None,
+        trace_record_link_repo: object | None = None,
     ) -> None:
         self.clock = clock
+        self.trace_record_link_repo = trace_record_link_repo
         self._hes_conn = hes_conn or ConnectionSpec(
             id="ig_con_hes1",
             slug="zonos-primary",

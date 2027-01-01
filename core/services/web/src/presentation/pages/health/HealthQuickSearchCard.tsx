@@ -35,7 +35,7 @@ export function HealthQuickSearchCard({
             <Input
               aria-label="Global lineage search"
               className="pl-9 font-mono text-xs"
-              placeholder="Search by Meter Serial, Batch ID, Correlation ID, or External ACK..."
+              placeholder="Search by Trace ID, Correlation ID, External ID, or Business Key..."
               value={quickSearch}
               onChange={(event) => setQuickSearch(event.target.value)}
             />

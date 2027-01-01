@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
+from typing import Protocol
 
 import pyarrow as pa
 import structlog
 
-from energy.data.read_models import (
-    QuarantinePageResultDto,
-    QuarantineQueryPort,
-    QuarantineRowDto,
-)
 from energy.domain.models import QuarantineReasonCode
 from seedwork import DomainError, Result, UpstreamFailureError, ValidationError
 from storage import ObjectStoragePort
@@ -24,6 +21,45 @@ from storage.parquet_reader import (
 )
 
 logger = structlog.get_logger(__name__)
+
+
+@dataclass(frozen=True)
+class QuarantineRowDto:
+    """Single quarantined interval row enriched with canonical plain-English remediation hint."""
+
+    meter_serial: str
+    reason_code: str
+    remediation_hint: str
+    interval_start_utc: str | None = None
+    obis_code: str | None = None
+    raw_value: str | None = None
+    detail: str | None = None
+    raw_byte_offset: int | None = None
+    raw_byte_length: int | None = None
+
+
+@dataclass(frozen=True)
+class QuarantinePageResultDto:
+    """Paginated Quarantine Workbench response."""
+
+    batch_id: str
+    total_count: int
+    rows: tuple[QuarantineRowDto, ...]
+
+
+class QuarantineQueryPort(Protocol):
+    """Read-only port reading Quarantine Parquet rows with bounded pagination."""
+
+    async def query_quarantine_rows(
+        self,
+        *,
+        batch_id: str,
+        quarantine_uri: str,
+        reason_code: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> Result[QuarantinePageResultDto, DomainError]: ...
+
 
 MAX_UNCOMPRESSED_QUARANTINE_BYTES = DEFAULT_MAX_UNCOMPRESSED_PARQUET_BYTES
 _ITER_BATCH_ROWS = DEFAULT_PARQUET_BATCH_ROWS

@@ -79,7 +79,6 @@ from energy.data.repositories.obis_catalog_repository import (
     obis_definition_to_domain,
     obis_definition_to_record,
 )
-from energy.data.repositories.ops_read import SqlAlchemyOpsReadRepository
 from energy.data.repositories.premise_repository import (
     SqlAlchemyPremiseRepository,
     premise_to_domain,
@@ -133,7 +132,6 @@ __all__ = [
     "SqlAlchemyMeterEventRepository",
     "SqlAlchemyMeterHesBindingRepository",
     "SqlAlchemyObisCatalogRepository",
-    "SqlAlchemyOpsReadRepository",
     "SqlAlchemyPremiseRepository",
     "SqlAlchemyProfileReadRepository",
     "SqlAlchemyServiceOrderRepository",

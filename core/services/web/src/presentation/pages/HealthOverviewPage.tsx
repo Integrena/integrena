@@ -1,17 +1,24 @@
 import { Button, PageHeader, Skeleton, StatCard } from '@integrena/ui';
-import { Activity, AlertTriangle, ArrowRight, Layers, RefreshCw, Zap } from 'lucide-react';
+import {
+  Activity,
+  AlertTriangle,
+  ArrowRight,
+  Gauge,
+  Link2,
+  RefreshCw,
+  Workflow,
+} from 'lucide-react';
 import React from 'react';
-import { useDataEntities, useHealthOverview, useWorkflows } from '../../application';
+import { useHealthOverview, useWorkflows } from '../../application';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
-  findEntityKeyByPrimaryKey,
   formatInteger,
   formatPercentage,
 } from '../shared';
 import { HealthQuickSearchCard } from './health/HealthQuickSearchCard';
+import { PlatformTrafficCard } from './health/PlatformTrafficCard';
 import { RecentActivitySection } from './health/RecentActivitySection';
-import { RowReconciliationCard } from './health/RowReconciliationCard';
 
 export interface HealthOverviewPageProps {
   readonly onNavigate: CockpitNavigateFn;
@@ -20,8 +27,6 @@ export interface HealthOverviewPageProps {
 export function HealthOverviewPage({ onNavigate }: HealthOverviewPageProps): React.JSX.Element {
   const healthQuery = useHealthOverview();
   const workflowsQuery = useWorkflows({ pageSize: 8 });
-  const entitiesQuery = useDataEntities();
-  const eventEntityKey = findEntityKeyByPrimaryKey(entitiesQuery.data, 'external_event_id');
   const overview = healthQuery.data;
   const isRefreshing = healthQuery.isFetching || workflowsQuery.isFetching;
 
@@ -84,60 +89,72 @@ export function HealthOverviewPage({ onNavigate }: HealthOverviewPageProps): Rea
             <h2 className="text-base font-semibold tracking-tight text-foreground">Summary</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <StatCard
-                title="Interval Completeness (24h)"
-                value={formatPercentage(overview.intervalCompletenessPct)}
-                subtitle={`${formatInteger(overview.validRows24h)} validated / ${formatInteger(overview.rawRows24h)} received`}
+                title="Delivery Success (24h)"
+                value={formatPercentage(overview.deliverySuccessRatePct)}
+                subtitle={`${formatInteger(overview.deliveriesSucceeded24h)} delivered / ${formatInteger(overview.deliveriesFailed24h)} failed`}
                 tone={
-                  overview.intervalCompletenessPct !== null &&
-                  overview.intervalCompletenessPct >= 99
+                  overview.deliverySuccessRatePct !== null &&
+                  overview.deliverySuccessRatePct >= 99
                     ? 'healthy'
-                    : overview.intervalCompletenessPct !== null &&
-                        overview.intervalCompletenessPct < 95
+                    : overview.deliverySuccessRatePct !== null &&
+                        overview.deliverySuccessRatePct < 95
                       ? 'warning'
                       : 'default'
                 }
                 icon={<Activity aria-hidden="true" />}
-                onClick={() => onNavigate({ to: '/quarantine' })}
+                onClick={() => onNavigate({ to: '/workflows' })}
               />
               <StatCard
-                title="Active Extractions"
-                value={formatInteger(overview.activeExtractionJobs)}
-                subtitle="Running data pulls"
-                icon={<Layers aria-hidden="true" />}
-                onClick={() => onNavigate({ to: '/extractions' })}
+                title="Active Workflows"
+                value={formatInteger(overview.activeWorkflows)}
+                subtitle={`${formatInteger(overview.failedWorkflows24h)} failed (24h)`}
+                tone={overview.failedWorkflows24h > 0 ? 'warning' : 'healthy'}
+                icon={<Workflow aria-hidden="true" />}
+                onClick={() => onNavigate({ to: '/workflows' })}
               />
               <StatCard
-                title="Quarantined Records (24h)"
-                value={formatInteger(overview.quarantinedRows24h)}
-                subtitle={`${formatInteger(overview.duplicateRows24h)} duplicates filtered`}
-                tone={overview.quarantinedRows24h > 0 ? 'warning' : 'healthy'}
+                title="Quarantined Events (24h)"
+                value={formatInteger(overview.quarantinedEvents24h)}
+                subtitle={`${formatInteger(overview.inboundEvents24h)} inbound total`}
+                tone={overview.quarantinedEvents24h > 0 ? 'warning' : 'healthy'}
                 icon={<AlertTriangle aria-hidden="true" />}
                 onClick={() => onNavigate({ to: '/quarantine' })}
               />
               <StatCard
-                title="Open / Escalated Meter Events"
-                value={`${formatInteger(overview.openMeterEvents)} / ${formatInteger(overview.escalatedMeterEvents)}`}
-                subtitle="Active device & grid alerts"
-                tone={
-                  overview.escalatedMeterEvents > 0
-                    ? 'critical'
-                    : overview.openMeterEvents > 0
-                      ? 'warning'
-                      : 'healthy'
-                }
-                icon={<Zap aria-hidden="true" />}
-                onClick={() =>
-                  onNavigate(
-                    eventEntityKey
-                      ? { to: '/explorer', entityKey: eventEntityKey }
-                      : { to: '/explorer' },
-                  )
-                }
+                title="Active Connections"
+                value={formatInteger(overview.activeConnections)}
+                subtitle={`${formatInteger(overview.unhealthyConnections)} unhealthy · ${formatInteger(overview.waitingCorrelations)} waiting`}
+                tone={overview.unhealthyConnections > 0 ? 'critical' : 'healthy'}
+                icon={<Link2 aria-hidden="true" />}
+                onClick={() => onNavigate({ to: '/connections' })}
               />
             </div>
           </section>
 
-          <RowReconciliationCard overview={overview} />
+          {overview.extraKpis.length > 0 ? (
+            <section aria-label="Solution KPIs" className="space-y-3">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">
+                Solution KPIs
+              </h2>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {overview.extraKpis.map((card) => (
+                  <StatCard
+                    key={card.key}
+                    title={card.label}
+                    value={formatInteger(card.value)}
+                    subtitle={`Entity: ${card.entityKey}`}
+                    tone={card.severityExceeded ? 'warning' : 'healthy'}
+                    icon={<Gauge aria-hidden="true" />}
+                    onClick={() =>
+                      onNavigate({ to: '/explorer', entityKey: card.entityKey })
+                    }
+                  />
+                ))}
+              </div>
+            </section>
+          ) : null}
+
+          <PlatformTrafficCard overview={overview} />
         </>
       ) : null}
 

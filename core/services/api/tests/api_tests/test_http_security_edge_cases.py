@@ -157,7 +157,7 @@ async def test_declarative_pipeline_catalog_skips_metrics_provider_when_specs_em
 
     catalog = DeclarativePipelineCatalogAdapter(
         specs=(),
-        metrics_provider=_FailingMetricsProvider(),
+        metrics_service=_FailingMetricsProvider(),
     )
     assert await catalog.list_pipelines() == ()
 
@@ -190,7 +190,7 @@ async def test_declarative_pipeline_catalog_merges_live_stage_metrics() -> None:
 
     catalog = DeclarativePipelineCatalogAdapter(
         specs=(spec,),
-        metrics_provider=_StubMetricsProvider(),
+        metrics_service=_StubMetricsProvider(),
         clock=lambda: datetime(2026, 6, 2, 0, 0, tzinfo=UTC),
     )
     pipelines = await catalog.list_pipelines()

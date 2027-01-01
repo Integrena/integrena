@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
-from energy.data.read_models import EnergyTemporalOpsPort, LiveExtractionProgressDto
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
@@ -17,6 +16,10 @@ from energy.domain.models import (
     ExtractionJobStatus,
     ExtractionSlice,
     ExtractionSliceStatus,
+)
+from energy.use_cases.bulk_ami_extract.temporal_ops import (
+    EnergyTemporalOpsPort,
+    LiveExtractionProgressDto,
 )
 from http_api import (
     ReplayWorkflowDispatcherPort,

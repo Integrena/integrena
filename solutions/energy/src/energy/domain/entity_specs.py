@@ -16,11 +16,13 @@ from runtime.entity_specs import (
     EntityColumnSpec,
     EntityExtraFieldSpec,
     EntityFilterColumnSpec,
+    EntityRelationshipSpec,
     EntitySortKeySpec,
     EntityStorageTier,
     EntityTableSpec,
     FilterNormalization,
     PiiMaskStrategy,
+    RelationshipDirection,
 )
 
 CONSUMERS_SPEC = EntityTableSpec(
@@ -34,6 +36,15 @@ CONSUMERS_SPEC = EntityTableSpec(
     connection_id_column="source_connection_id",
     status_column="lifecycle_status",
     search_columns=("id", "account_number", "billing_cycle", "consumer_type"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="account_number",
+            target_column="account_number",
+            direction=RelationshipDirection.CHILD,
+            label="Service Points",
+        ),
+    ),
     order_by=(
         EntitySortKeySpec("updated_at_utc", descending=True),
         EntitySortKeySpec("account_number", descending=False),
@@ -75,6 +86,15 @@ PREMISES_SPEC = EntityTableSpec(
     pii_protected=True,
     connection_id_column="source_connection_id",
     search_columns=("id", "premise_code", "city", "state_region", "postal_code"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="premise_code",
+            target_column="premise_code",
+            direction=RelationshipDirection.CHILD,
+            label="Service Points",
+        ),
+    ),
     order_by=(
         EntitySortKeySpec("updated_at_utc", descending=True),
         EntitySortKeySpec("premise_code", descending=False),
@@ -128,6 +148,36 @@ SERVICE_POINTS_SPEC = EntityTableSpec(
     connection_id_column="source_connection_id",
     status_column="lifecycle_status",
     search_columns=("id", "service_point_code", "premise_code", "account_number"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.PREMISE.explorer_key,
+            source_column="premise_code",
+            target_column="premise_code",
+            direction=RelationshipDirection.PARENT,
+            label="Premise",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.CONSUMER.explorer_key,
+            source_column="account_number",
+            target_column="account_number",
+            direction=RelationshipDirection.PARENT,
+            label="Consumer",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="service_point_code",
+            target_column="service_point_code",
+            direction=RelationshipDirection.CHILD,
+            label="Meter Assets",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.GRID_TOPOLOGY.explorer_key,
+            source_column="service_point_code",
+            target_column="service_point_code",
+            direction=RelationshipDirection.CHILD,
+            label="Grid Topology",
+        ),
+    ),
     order_by=(
         EntitySortKeySpec("updated_at_utc", descending=True),
         EntitySortKeySpec("service_point_code", descending=False),
@@ -163,6 +213,36 @@ METER_ASSETS_SPEC = EntityTableSpec(
     status_column="lifecycle_status",
     default_filters=(("is_current", True),),
     search_columns=("id", "meter_serial", "service_point_code"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_code",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_HES_BINDING.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.CHILD,
+            label="HES Binding",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_EVENT.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.CHILD,
+            label="Meter Events",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.DEVICE_COMMAND.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.CHILD,
+            label="Device Commands",
+        ),
+    ),
     extra_filters=(
         EntityFilterColumnSpec(
             param_name=EnergyFilterParam.HES_VENDOR.value,
@@ -212,6 +292,15 @@ METER_HES_BINDINGS_SPEC = EntityTableSpec(
     non_pii_lineage_payload=True,
     connection_id_column="source_connection_id",
     search_columns=("id", "meter_serial", "hes_vendor", "hes_endpoint_key", "hes_device_id"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="meter_serial",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
+    ),
     extra_filters=(
         EntityFilterColumnSpec(
             param_name=EnergyFilterParam.HES_VENDOR.value,
@@ -249,6 +338,15 @@ GRID_TOPOLOGY_SPEC = EntityTableSpec(
     non_pii_lineage_payload=True,
     connection_id_column="source_connection_id",
     search_columns=("id", "service_point_code", "substation_id", "feeder_id", "transformer_id"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+            source_column="service_point_code",
+            target_column="service_point_code",
+            direction=RelationshipDirection.PARENT,
+            label="Service Point",
+        ),
+    ),
     order_by=(
         EntitySortKeySpec("updated_at_utc", descending=True),
         EntitySortKeySpec("service_point_code", descending=False),

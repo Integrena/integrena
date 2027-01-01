@@ -16,7 +16,7 @@ from energy.domain.models import (
     DisconnectPolicy,
     MeterHesBinding,
 )
-from seedwork import DomainError, JsonDict, Result
+from seedwork import DomainError, JsonDict, OpsPage, Result
 
 from ....in_memory_cim_repos import InMemoryServicePointRepo as InMemoryServicePointRepo
 from ....in_memory_consumer_repo import InMemoryConsumerRepo as InMemoryConsumerRepo
@@ -217,6 +217,18 @@ class InMemoryDeviceCommandRepo:
             for c in self.commands.values()
             if c.account_number == account_number and not c.is_terminal
         )
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        items = list(self.batches.values())
+        if status and status.strip():
+            items = [b for b in items if b.status.value == status.strip().upper()]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
 
 class InMemoryRawEventRepo:

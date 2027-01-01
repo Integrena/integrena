@@ -15,6 +15,7 @@ from energy.domain.models import (
     MeterAssetVeeSnapshot,
     MeterEvent,
     MeterEventCategory,
+    MeterEventSeverity,
     MeterEventStatus,
     MeterLifecycleStatus,
     MeterTopologySnapshot,
@@ -24,7 +25,7 @@ from energy.manifest import build_module
 from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
 from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from pubsub import InMemoryBatchConsumer, InMemoryEventBus, InMemoryMessagePublisher, PubSubEnvelope
-from seedwork import DomainError, NotFoundError, Result
+from seedwork import DomainError, NotFoundError, OpsPage, Result
 from temporal import StreamDispatchMode
 
 
@@ -111,6 +112,37 @@ class _MinimalMeterEventRepo:
 
     async def get_by_external_id(self, external_event_id: str) -> MeterEvent | None:
         return self.records.get(external_event_id)
+
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | None = None,
+        severity: MeterEventSeverity | None = None,
+        status: MeterEventStatus | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]:
+        _ = (
+            query,
+            event_category,
+            severity,
+            status,
+            hes_vendor,
+            feeder_id,
+            transformer_id,
+            meter_serial,
+            from_utc,
+            to_utc,
+        )
+        items = list(self.records.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def list_open_event_meter_serials(
         self,

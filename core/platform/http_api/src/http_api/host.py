@@ -11,6 +11,11 @@ from authz import AuthzReasonCode
 from config import RuntimeSettings
 from correlation import WorkflowLinkRepositoryPort
 from http_api.module_extensions import ApiModuleExtensions
+from http_api.observability.ports import (
+    HealthOverviewServicePort,
+    LineageSearchServicePort,
+    WorkflowEnricherServicePort,
+)
 from http_api.ports import (
     AuthzRuntimePort,
     PlatformOpsStorePort,
@@ -36,6 +41,9 @@ class ApiHostServices:
     readiness_probe: ReadinessProbePort | None = None
     tenant_context_binder: TenantContextBinderFn | None = None
     workflow_link_repo: WorkflowLinkRepositoryPort | None = None
+    health_overview_service: HealthOverviewServicePort | None = None
+    lineage_search_service: LineageSearchServicePort | None = None
+    workflow_enricher: WorkflowEnricherServicePort | None = None
 
     def resolved_module_catalog(self) -> ApiModuleCatalog:
         """Return active ApiModuleCatalog or a fail-closed platform-only catalog."""

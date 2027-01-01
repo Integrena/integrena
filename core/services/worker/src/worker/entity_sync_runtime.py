@@ -101,6 +101,7 @@ def build_platform_entity_sync_inbound_handler(ctx: RuntimeContext) -> BatchMess
         gem_repo=ctx.gem_repo,
         route_repo=_resolve_route_repo(ctx),
         intent_publisher=KafkaEntitySyncIntentPublisher(publisher=ctx.message_publisher),
+        trace_record_link_repo=ctx.trace_record_link_repo,
         clock=ctx.clock,
     )
     return EntitySyncInboundStreamHandler(

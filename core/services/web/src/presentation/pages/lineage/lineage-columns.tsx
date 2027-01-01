@@ -6,19 +6,19 @@ import {
   StatusBadge,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { ArrowUpRight, FileCode2, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import {
-  type LineageBatchSummary,
+  type DataRecordRawEventLineage,
+  isRawEventFailureStatus,
   type LineageDeliverySummary,
+  type LineageGemEntry,
   PlatformCapability,
   ReplayStage,
   ReplayTargetType,
 } from '../../../domain';
 import {
-  type CockpitNavigateFn,
   formatInteger,
   mapOpsStatusTone,
-  type RawSnippetTarget,
   type ReplaySeed,
 } from '../../shared';
 
@@ -26,29 +26,32 @@ interface LineageColumnContext {
   readonly canOperate: boolean;
   readonly verifiedCorrelationId: string | null;
   readonly primaryTraceId: string | null;
-  readonly onInspectSnippet: (target: RawSnippetTarget) => void;
   readonly onReplaySeed: (seed: ReplaySeed) => void;
-  readonly onNavigate?: CockpitNavigateFn;
 }
 
-export function buildLineageBatchColumns({
+export function buildLineageRawEventColumns({
   canOperate,
   verifiedCorrelationId,
   primaryTraceId,
-  onInspectSnippet,
   onReplaySeed,
-  onNavigate,
-}: LineageColumnContext): ColumnDef<LineageBatchSummary>[] {
+}: LineageColumnContext): ColumnDef<DataRecordRawEventLineage>[] {
   return [
     {
       accessorKey: 'id',
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Batch ID" />,
+      header: ({ column }) => <DataTableColumnHeader column={column} title="Event ID" />,
       cell: ({ row }) => <CopyableIdPill value={row.original.id} truncateLength={22} />,
     },
     {
-      accessorKey: 'hesVendor',
-      header: 'HES Vendor',
-      cell: ({ row }) => <span className="font-mono text-xs">{row.original.hesVendor}</span>,
+      accessorKey: 'sourceSystem',
+      header: 'Source / Event Type',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-xs font-medium">{row.original.sourceSystem}</span>
+          <Badge variant="outline" className="font-mono text-xs">
+            {row.original.eventType}
+          </Badge>
+        </div>
+      ),
     },
     {
       accessorKey: 'status',
@@ -58,90 +61,94 @@ export function buildLineageBatchColumns({
       ),
     },
     {
-      id: 'counts',
-      header: 'Raw / Valid / Quarantined',
+      accessorKey: 'payloadBytes',
+      header: 'Payload',
       meta: { cellClassName: 'font-mono text-xs tabular-nums' },
-      cell: ({ row }) => (
-        <span>
-          {formatInteger(row.original.rawRowCount)} / {formatInteger(row.original.validRowCount)} /{' '}
-          <strong
-            className={
-              row.original.quarantinedRowCount > 0 ? 'text-status-warning-fg' : 'text-foreground'
-            }
-          >
-            {formatInteger(row.original.quarantinedRowCount)}
-          </strong>
-        </span>
-      ),
+      cell: ({ row }) => <span>{formatInteger(row.original.payloadBytes)} B</span>,
     },
     {
-      accessorKey: 'bronzeSha256',
+      accessorKey: 'payloadSha256',
       header: 'Payload SHA-256',
-      cell: ({ row }) => <CopyableIdPill value={row.original.bronzeSha256} truncateLength={14} />,
+      cell: ({ row }) => <CopyableIdPill value={row.original.payloadSha256} truncateLength={14} />,
     },
     {
       id: 'actions',
       header: () => <span className="sr-only">Actions</span>,
       meta: { stopRowClick: true, cellClassName: 'text-right' },
       cell: ({ row }) => {
-        const batch = row.original;
+        const ev = row.original;
+        const isQuarantined = isRawEventFailureStatus(ev.status);
         return (
-          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-            {onNavigate && batch.quarantinedRowCount > 0 ? (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={() => onNavigate({ to: '/quarantine', batchId: batch.id })}
-                className="gap-1"
-              >
-                <span>Quarantine</span>
-                <ArrowUpRight aria-hidden="true" className="h-3 w-3" />
-              </Button>
-            ) : null}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() =>
-                onInspectSnippet({
-                  batchId: batch.id,
-                  label: `Raw payload for ${batch.id}`,
-                })
-              }
-              className="gap-1"
-            >
-              <FileCode2 aria-hidden="true" className="h-3 w-3" />
-              <span>Raw Snippet</span>
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              disabled={!canOperate}
-              title={
-                !canOperate ? `Requires ${PlatformCapability.OPS_OPERATOR} capability` : undefined
-              }
-              onClick={() =>
-                onReplaySeed({
-                  targetId: batch.id,
-                  targetType: ReplayTargetType.BATCH,
-                  targetStage:
-                    batch.quarantinedRowCount > 0
-                      ? ReplayStage.QUARANTINE
-                      : ReplayStage.INGRESS,
-                  correlationId: verifiedCorrelationId,
-                  originalTraceId: primaryTraceId,
-                })
-              }
-              className="gap-1"
-            >
-              <RotateCcw aria-hidden="true" className="h-3 w-3" />
-              <span>Surgical Replay</span>
-            </Button>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            disabled={!canOperate}
+            title={
+              !canOperate ? `Requires ${PlatformCapability.OPS_OPERATOR} capability` : undefined
+            }
+            onClick={() =>
+              onReplaySeed({
+                targetId: ev.id,
+                targetType: ReplayTargetType.RAW_EVENT,
+                targetStage: isQuarantined ? ReplayStage.QUARANTINE : ReplayStage.INGRESS,
+                correlationId: ev.correlationId ?? verifiedCorrelationId,
+                originalTraceId: ev.traceId ?? primaryTraceId,
+              })
+            }
+            className="gap-1"
+          >
+            <RotateCcw aria-hidden="true" className="h-3 w-3" />
+            <span>Surgical Replay</span>
+          </Button>
         );
       },
+    },
+  ];
+}
+
+export function buildLineageGemColumns(): ColumnDef<LineageGemEntry>[] {
+  return [
+    {
+      accessorKey: 'externalSystem',
+      header: 'External System / Entity',
+      cell: ({ row }) => (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="font-mono text-xs font-medium">{row.original.externalSystem}</span>
+          <Badge variant="outline" className="font-mono text-xs">
+            {row.original.externalEntity}
+          </Badge>
+        </div>
+      ),
+    },
+    {
+      accessorKey: 'externalId',
+      header: 'External ID',
+      cell: ({ row }) => <CopyableIdPill value={row.original.externalId} truncateLength={22} />,
+    },
+    {
+      accessorKey: 'entityType',
+      header: 'Canonical Type',
+      cell: ({ row }) => <span className="font-mono text-xs">{row.original.entityType}</span>,
+    },
+    {
+      accessorKey: 'syncStatus',
+      header: 'Sync Status',
+      cell: ({ row }) => (
+        <StatusBadge
+          label={row.original.syncStatus}
+          tone={mapOpsStatusTone(row.original.syncStatus)}
+        />
+      ),
+    },
+    {
+      accessorKey: 'lifecycleState',
+      header: 'State',
+      cell: ({ row }) => (
+        <Badge variant="secondary" className="font-mono text-xs">
+          {row.original.lifecycleState}
+        </Badge>
+      ),
     },
   ];
 }
@@ -151,7 +158,7 @@ export function buildLineageDeliveryColumns({
   verifiedCorrelationId,
   primaryTraceId,
   onReplaySeed,
-}: Omit<LineageColumnContext, 'onInspectSnippet' | 'onNavigate'>): ColumnDef<LineageDeliverySummary>[] {
+}: LineageColumnContext): ColumnDef<LineageDeliverySummary>[] {
   return [
     {
       accessorKey: 'id',

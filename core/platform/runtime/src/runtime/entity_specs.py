@@ -55,6 +55,20 @@ class FilterNormalization(StrEnum):
     LOWER = "lower"
 
 
+class RelationshipDirection(StrEnum):
+    """Semantic traversal direction for a declarative entity relationship edge."""
+
+    PARENT = "PARENT"
+    CHILD = "CHILD"
+
+
+class KpiAggregation(StrEnum):
+    """Declarative aggregation mode executed by PlatformHealthOverviewService."""
+
+    COUNT = "COUNT"
+    RATIO_PCT = "RATIO_PCT"
+
+
 def to_json_scalar(val: object) -> JsonValue:
     """Convert Python/Arrow/SQLAlchemy values into deterministic JSON-compatible scalars."""
     if val is None or isinstance(val, (str, int, float, bool)):
@@ -124,6 +138,32 @@ class EntitySortKeySpec:
 
 
 @dataclass(frozen=True)
+class EntityRelationshipSpec:
+    """Declarative whitelisted foreign-key relationship edge between two canonical entities."""
+
+    target_entity_key: str
+    source_column: str
+    target_column: str
+    direction: RelationshipDirection
+    label: str
+
+
+@dataclass(frozen=True)
+class HealthKpiSpec:
+    """Declarative optional industry KPI card executed generically by Root 1."""
+
+    key: str
+    label: str
+    entity_key: str
+    aggregation: KpiAggregation = KpiAggregation.COUNT
+    filter_column: str | None = None
+    filter_values: tuple[str, ...] = ()
+    timestamp_column: str | None = None
+    window_hours: int | None = None
+    severity_threshold: int | None = None
+
+
+@dataclass(frozen=True)
 class EntityTableSpec:
     """Declarative schema, filtering, sorting, and PII specification for one canonical entity."""
 
@@ -138,6 +178,7 @@ class EntityTableSpec:
     columns: tuple[EntityColumnSpec, ...] = ()
     extra_serialized_fields: tuple[EntityExtraFieldSpec, ...] = ()
     search_columns: tuple[str, ...] = ()
+    relationships: tuple[EntityRelationshipSpec, ...] = ()
     status_column: str | None = None
     status_normalize: FilterNormalization = FilterNormalization.UPPER
     connection_id_column: str | None = None
@@ -208,14 +249,18 @@ __all__ = [
     "EntityColumnSpec",
     "EntityExtraFieldSpec",
     "EntityFilterColumnSpec",
+    "EntityRelationshipSpec",
     "EntitySortKeySpec",
     "EntityStorageTier",
     "EntityTableSpec",
     "FilterNormalization",
+    "HealthKpiSpec",
+    "KpiAggregation",
     "OrphanCheckRule",
     "OrphanFilterPredicate",
     "PiiMaskStrategy",
     "PiiVisibilityMode",
+    "RelationshipDirection",
     "WorkflowPrefixPresentationRule",
     "to_json_scalar",
 ]

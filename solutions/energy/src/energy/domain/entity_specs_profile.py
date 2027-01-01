@@ -11,10 +11,12 @@ from runtime.entity_specs import (
     EntityColumnSpec,
     EntityExtraFieldSpec,
     EntityFilterColumnSpec,
+    EntityRelationshipSpec,
     EntitySortKeySpec,
     EntityStorageTier,
     EntityTableSpec,
     FilterNormalization,
+    RelationshipDirection,
 )
 
 
@@ -45,6 +47,15 @@ PROFILE_READ_BATCHES_SPEC = EntityTableSpec(
         "profile_name",
         "profile_obis",
         "temporal_workflow_id",
+    ),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+            source_column="id",
+            target_column="batch_id",
+            direction=RelationshipDirection.CHILD,
+            label="Profile Read Commands",
+        ),
     ),
     extra_filters=(
         EntityFilterColumnSpec(
@@ -105,6 +116,22 @@ PROFILE_READ_COMMANDS_SPEC = EntityTableSpec(
     non_pii_lineage_payload=True,
     status_column="status",
     search_columns=("id", "batch_id", "device_id", "tracking_id", "hes_vendor", "error_code"),
+    relationships=(
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.PROFILE_READ_BATCH.explorer_key,
+            source_column="batch_id",
+            target_column="id",
+            direction=RelationshipDirection.PARENT,
+            label="Profile Read Batch",
+        ),
+        EntityRelationshipSpec(
+            target_entity_key=EnergyEntity.METER_ASSET.explorer_key,
+            source_column="device_id",
+            target_column="meter_serial",
+            direction=RelationshipDirection.PARENT,
+            label="Meter Asset",
+        ),
+    ),
     extra_filters=(
         EntityFilterColumnSpec(
             param_name=EnergyFilterParam.BATCH_ID.value,

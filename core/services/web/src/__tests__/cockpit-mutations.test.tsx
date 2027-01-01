@@ -55,7 +55,7 @@ describe('Energy Operations Cockpit audited mutations', () => {
 
   it('previews surgical replay blast radius and executes audited replay from LineageSearchPage', async () => {
     const repo = new InMemoryOpsCockpitRepository();
-    renderWithCockpit(<LineageSearchPage initialQuery="M-100" onOpenJob={vi.fn()} />, {
+    renderWithCockpit(<LineageSearchPage initialQuery="M-100" />, {
       repository: repo,
     });
 

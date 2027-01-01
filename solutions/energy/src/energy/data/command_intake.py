@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from audit import RawEventAuditRepositoryPort
-from energy.data.read_models.api_state import EnergyApiState
+from energy.data.api_state import EnergyApiState
 from energy.domain.catalog import resolve_profile_read_workflow_name
 from energy.domain.models import (
     DEFAULT_PROFILE_READ_POLICY_KEY,

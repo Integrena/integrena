@@ -22,6 +22,7 @@ from delivery_ledger import (
 from energy.domain.models import (
     EnergyIdPrefix,
     ExtractionJob,
+    ExtractionJobStatus,
     ExtractionSlice,
     ExtractionSliceStatus,
     GridTopology,
@@ -43,6 +44,7 @@ from seedwork import (
     DomainError,
     JsonDict,
     NotFoundError,
+    OpsPage,
     Result,
     TransientError,
     ValidationError,
@@ -262,6 +264,29 @@ class InMemoryExtractionJobRepo:
 
     async def get_job_by_id(self, job_id: str) -> ExtractionJob | None:
         return self.jobs.get(job_id)
+
+    async def get_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None:
+        job = self.jobs.get(job_id)
+        if job is None:
+            return None
+        return (job, tuple(s for s in self.slices.values() if s.job_id == job_id))
+
+    async def list_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]:
+        _ = (status, requested_by_system, hes_vendor, from_utc, to_utc)
+        items = list(self.jobs.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def get_job_by_correlation_id(self, correlation_id: str) -> ExtractionJob | None:
         return next((j for j in self.jobs.values() if j.correlation_id == correlation_id), None)
@@ -538,6 +563,37 @@ class InMemoryMeterEventRepo:
 
     async def get_by_external_id(self, external_event_id: str) -> MeterEvent | None:
         return self.records.get(external_event_id)
+
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | None = None,
+        severity: MeterEventSeverity | None = None,
+        status: MeterEventStatus | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]:
+        _ = (
+            query,
+            event_category,
+            severity,
+            status,
+            hes_vendor,
+            feeder_id,
+            transformer_id,
+            meter_serial,
+            from_utc,
+            to_utc,
+        )
+        items = list(self.records.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
 
     async def list_open_event_meter_serials(
         self,

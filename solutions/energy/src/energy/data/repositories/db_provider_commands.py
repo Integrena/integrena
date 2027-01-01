@@ -19,7 +19,7 @@ from energy.domain.models import (
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
 )
-from seedwork import DomainError, Result
+from seedwork import DomainError, OpsPage, Result
 
 
 class DatabaseProviderDisconnectPolicyRepository(DisconnectPolicyRepositoryPort):
@@ -194,6 +194,20 @@ class DatabaseProviderDeviceCommandRepository(DeviceCommandRepositoryPort):
                 account_number
             ),
         )
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        async with self._db.read_only_snapshot_session() as session:
+            return await SqlAlchemyDeviceCommandRepository(session).list_command_batches(
+                status=status,
+                limit=limit,
+                offset=offset,
+            )
 
 
 __all__ = [

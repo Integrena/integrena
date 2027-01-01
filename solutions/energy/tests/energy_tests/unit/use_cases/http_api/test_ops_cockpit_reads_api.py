@@ -13,17 +13,6 @@ def cockpit_env() -> EnergyCockpitEnv:
 
 
 @pytest.mark.unit
-def test_health_overview_returns_24h_completeness_backlog(cockpit_env: EnergyCockpitEnv) -> None:
-    client, harness, _energy_store, _platform_store, _temporal = cockpit_env
-    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
-    overview = client.get("/api/v1/health/overview", headers=headers)
-    assert overview.status_code == 200
-    assert overview.json()["interval_completeness_pct"] == 98.18
-    assert overview.json()["open_meter_events"] == 1
-    assert overview.json()["failed_deliveries_24h"] == 1
-
-
-@pytest.mark.unit
 def test_extractions_endpoints_return_filtered_list_live_progress(
     cockpit_env: EnergyCockpitEnv,
 ) -> None:

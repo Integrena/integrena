@@ -19,7 +19,6 @@ from correlation import (
     WorkflowLinkStatus,
 )
 from http_api import ApiModuleExtensions
-from http_api.routers import lineage as lineage_router_module
 from runtime.catalog import empty_api_module_catalog
 from temporal import WorkflowCatalogEntryDto, WorkflowTriggerKind
 
@@ -71,10 +70,10 @@ def _build_client(
         workflow_ops=StubWorkflowOps(),
         workflow_link_repo=link_repo,
         module_catalog=catalog,
-        module_extensions=ApiModuleExtensions(lineage_search_provider=StubLineageProvider()),
+        module_extensions=ApiModuleExtensions(),
+        lineage_search_service=StubLineageProvider(),
     )
     app = create_app(runtime=runtime)
-    app.include_router(lineage_router_module.router)
     return TestClient(app)
 
 

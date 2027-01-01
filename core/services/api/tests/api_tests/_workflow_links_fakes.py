@@ -17,6 +17,7 @@ from correlation import (
     WorkflowLinkStatusCounts,
     WorkflowRunLinkTree,
 )
+from runtime.entity_specs import PiiVisibilityMode
 from seedwork import AuthenticationError, DomainError, JsonDict, Result
 
 from ._workflow_test_fakes import StubAuthzRuntime
@@ -203,8 +204,31 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
 
 
 class StubLineageProvider:
-    async def search_lineage(self, *, query: str) -> Result[JsonDict, DomainError]:
-        return Result.ok({"query": query, "batches": [], "deliveries": [], "traces": []})
+    async def search_lineage(
+        self,
+        *,
+        query: str,
+        visibility_mode: PiiVisibilityMode = PiiVisibilityMode.MASKED,
+    ) -> Result[JsonDict, DomainError]:
+        return Result.ok(
+            {
+                "query": query,
+                "pii_masked": visibility_mode is not PiiVisibilityMode.UNMASKED,
+                "matched_records": [],
+                "related_records": [],
+                "raw_events": [],
+                "traces": [],
+                "deliveries": [],
+                "gem_entries": [],
+                "workflow_links": [],
+                "diagnosis": {
+                    "severity": "INFO",
+                    "has_failures": False,
+                    "headline": "Stub",
+                    "remediation_hint": "",
+                },
+            }
+        )
 
 
 class BearerAuthzRuntime(StubAuthzRuntime):

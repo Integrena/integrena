@@ -1,10 +1,6 @@
 """Pure IEC 62056-61 (OBIS) & IEC 61968-9 (CIM) Energy vertical domain package."""
 
-from energy.domain.models.audit import (
-    EnergyAuditAction,
-    EnergyHealthMetricsSnapshot,
-    OpsHealthMetricsSnapshot,
-)
+from energy.domain.models.audit import EnergyAuditAction
 from energy.domain.models.batch_manifest import BatchManifest, BatchStatus
 from energy.domain.models.calendar_event import (
     HappyHourBlackout,
@@ -248,7 +244,6 @@ __all__ = [
     "EnergyAuditAction",
     "EnergyConnectionCategory",
     "EnergyEntity",
-    "EnergyHealthMetricsSnapshot",
     "EnergyIdPrefix",
     "EntityRecordLifecycleState",
     "ExtractionJob",
@@ -291,7 +286,6 @@ __all__ = [
     "ObisMapping",
     "ObisMappingRegistry",
     "ObisResolutionSource",
-    "OpsHealthMetricsSnapshot",
     "PhaseConfiguration",
     "Premise",
     "PremiseRepositoryPort",

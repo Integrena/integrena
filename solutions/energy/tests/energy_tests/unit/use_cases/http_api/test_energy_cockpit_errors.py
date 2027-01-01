@@ -15,8 +15,8 @@ from energy.domain.models import (
     DeliveryMode,
     ExtractionJob,
     ExtractionJobStatus,
-    OpsHealthMetricsSnapshot,
 )
+from http_api import OpsPage
 
 from ._energy_fakes import (
     FakeEnergyTemporalOps,
@@ -127,24 +127,6 @@ def test_batches_returns_422_invalid_status_404_missing_503_unconfigured_storage
 
 
 @pytest.mark.unit
-def test_lineage_search_classifies_error_info_healthy_states() -> None:
-    client, harness, _down_temporal = _build_error_env()
-    viewer_hdr = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
-
-    fail_lin = client.get("/api/v1/lineage/search?q=corr-fail", headers=viewer_hdr)
-    assert fail_lin.status_code == 200
-    assert fail_lin.json()["diagnosis"]["severity"] == "ERROR"
-
-    miss_lin = client.get("/api/v1/lineage/search?q=does-not-exist", headers=viewer_hdr)
-    assert miss_lin.status_code == 200
-    assert miss_lin.json()["diagnosis"]["severity"] == "INFO"
-
-    ok_lin = client.get("/api/v1/lineage/search?q=ig_bat_clean", headers=viewer_hdr)
-    assert ok_lin.status_code == 200
-    assert ok_lin.json()["diagnosis"]["severity"] == "HEALTHY"
-
-
-@pytest.mark.unit
 @pytest.mark.parametrize("path", ["/api/v1/batches", "/api/v1/extractions", "/api/v1/meter-events"])
 def test_energy_list_endpoints_reject_naive_from_utc_with_422(path: str) -> None:
     harness = OidcTestHarness()
@@ -162,10 +144,20 @@ def test_energy_list_endpoints_reject_naive_from_utc_with_422(path: str) -> None
 
 
 @pytest.mark.unit
-def test_health_overview_sqlalchemy_error_returns_structured_503() -> None:
+def test_batches_sqlalchemy_error_returns_structured_503() -> None:
     class _BrokenEnergyOpsStore(InMemoryEnergyOpsStore):
-        async def get_24h_health_metrics(self, *, since_utc: datetime) -> OpsHealthMetricsSnapshot:
-            _ = since_utc
+        async def list_batches(
+            self,
+            *,
+            status: BatchStatus | str | None = None,
+            hes_vendor: str | None = None,
+            correlation_id: str | None = None,
+            from_utc: datetime | None = None,
+            to_utc: datetime | None = None,
+            limit: int = 50,
+            offset: int = 0,
+        ) -> OpsPage[BatchManifest]:
+            _ = (status, hes_vendor, correlation_id, from_utc, to_utc, limit, offset)
             raise OperationalError("SELECT 1", {}, Exception("connection refused"))
 
     harness = OidcTestHarness()
@@ -176,7 +168,7 @@ def test_health_overview_sqlalchemy_error_returns_structured_503() -> None:
     )
     client = TestClient(app, raise_server_exceptions=False)
     resp = client.get(
-        "/api/v1/health/overview",
+        "/api/v1/batches",
         headers={"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"},
     )
     assert resp.status_code == 503

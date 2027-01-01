@@ -9,6 +9,8 @@ from types import MappingProxyType
 from connections import (
     PipelineEdge,
     PipelineGraphSpec,
+    PipelineStageMetricKind,
+    PipelineStageMetricSpec,
     PipelineStageNode,
 )
 from energy.domain.entity_specs_ops import EnergyFilterParam
@@ -524,13 +526,40 @@ def default_energy_pipeline_specs() -> tuple[PipelineGraphSpec, ...]:
             pipeline_id="ami_interval_ingest",
             name="AMI Interval Ingest & Pre-VEE",
             stages=(
-                PipelineStageNode(stage_id="bronze", label="Bronze Raw Landing", kind="INGEST"),
                 PipelineStageNode(
-                    stage_id="pre_vee", label="Pre-VEE & OBIS Normalize", kind="TRANSFORM"
+                    stage_id="bronze",
+                    label="Bronze Raw Landing",
+                    kind="INGEST",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.RAW_EVENT_AUDIT,
+                    ),
                 ),
-                PipelineStageNode(stage_id="silver", label="Silver Iceberg & Parquet", kind="SINK"),
                 PipelineStageNode(
-                    stage_id="egress", label="MDM / SAP Delivery Ledger", kind="EGRESS"
+                    stage_id="pre_vee",
+                    label="Pre-VEE & OBIS Normalize",
+                    kind="TRANSFORM",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.STRACE_EVENT,
+                        event_types=("PRE_VEE_COMPLETED", "BATCH_PROCESSED", "PROFILE_READ_PARSED"),
+                        failed_event_types=("PRE_VEE_FAILED", "BATCH_QUARANTINED"),
+                    ),
+                ),
+                PipelineStageNode(
+                    stage_id="silver",
+                    label="Silver Iceberg & Parquet",
+                    kind="SINK",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.STRACE_EVENT,
+                        event_types=("SILVER_WRITTEN", "BATCH_PROCESSED"),
+                    ),
+                ),
+                PipelineStageNode(
+                    stage_id="egress",
+                    label="MDM / SAP Delivery Ledger",
+                    kind="EGRESS",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.DELIVERY_LEDGER,
+                    ),
                 ),
             ),
             edges=(
@@ -544,13 +573,34 @@ def default_energy_pipeline_specs() -> tuple[PipelineGraphSpec, ...]:
             name="MDM Scheduled Multi-HES Extraction",
             stages=(
                 PipelineStageNode(
-                    stage_id="extract_cmd", label="MDM Extract Command", kind="TRIGGER"
+                    stage_id="extract_cmd",
+                    label="MDM Extract Command",
+                    kind="TRIGGER",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.WORKFLOW_ACTIVE,
+                        workflow_types=(EnergyWorkflowType.MDM_HES_EXTRACT.value,),
+                    ),
                 ),
                 PipelineStageNode(
-                    stage_id="hes_slices", label="Parallel HES Slices", kind="WORKFLOW"
+                    stage_id="hes_slices",
+                    label="Parallel HES Slices",
+                    kind="WORKFLOW",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.WORKFLOW_ACTIVE,
+                        workflow_types=(
+                            EnergyWorkflowType.MDM_HES_EXTRACT.value,
+                            EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value,
+                        ),
+                        count_as_lag=True,
+                    ),
                 ),
                 PipelineStageNode(
-                    stage_id="mdm_deliver", label="MDM Two-Phase Delivery", kind="EGRESS"
+                    stage_id="mdm_deliver",
+                    label="MDM Two-Phase Delivery",
+                    kind="EGRESS",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.DELIVERY_LEDGER,
+                    ),
                 ),
             ),
             edges=(
@@ -563,13 +613,40 @@ def default_energy_pipeline_specs() -> tuple[PipelineGraphSpec, ...]:
             name="Outage Feeder Escalation",
             stages=(
                 PipelineStageNode(
-                    stage_id="last_gasp", label="HES Last-Gasp Events", kind="INGEST"
+                    stage_id="last_gasp",
+                    label="HES Last-Gasp Events",
+                    kind="INGEST",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.ENTITY_COUNT,
+                        entity_key=EnergyEntity.METER_EVENT.explorer_key,
+                        filter_column="event_category",
+                        filter_values=(MeterEventCategory.OUTAGE.value,),
+                        timestamp_column="detected_at_utc",
+                    ),
                 ),
                 PipelineStageNode(
-                    stage_id="feeder_group", label="Feeder / Transformer Lease", kind="WORKFLOW"
+                    stage_id="feeder_group",
+                    label="Feeder / Transformer Lease",
+                    kind="WORKFLOW",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.ENTITY_COUNT,
+                        entity_key=EnergyEntity.METER_EVENT.explorer_key,
+                        filter_column="status",
+                        filter_values=("OPEN",),
+                        count_as_lag=True,
+                    ),
                 ),
                 PipelineStageNode(
-                    stage_id="oms_publish", label="OMS Outage Publication", kind="EGRESS"
+                    stage_id="oms_publish",
+                    label="OMS Outage Publication",
+                    kind="EGRESS",
+                    metric_spec=PipelineStageMetricSpec(
+                        kind=PipelineStageMetricKind.DELIVERY_LEDGER,
+                        entity_types=(
+                            EnergyEntity.METER_EVENT.value,
+                            EnergyEntity.METER_EVENT_CLUSTER.value,
+                        ),
+                    ),
                 ),
             ),
             edges=(

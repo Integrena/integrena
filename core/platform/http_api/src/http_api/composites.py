@@ -2,26 +2,16 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from datetime import datetime
-from types import MappingProxyType
 
-from audit import RawEventAudit
-from connections import PipelineGraphSpec
 from delivery_ledger import DeliveryLedgerEntry
 from http_api.extension_ports import (
     CommandCorrelationResolverPort,
     CommandSignalTarget,
     DeliveryWorkflowIdResolverPort,
-    PipelineMetricsProviderPort,
-    WorkflowPipelineEnricherPort,
     WorkflowRunPresentation,
     WorkflowRunPresentationResolverPort,
-)
-from http_api.ports import (
-    PipelineStageStatusDto,
-    WorkflowPipelineBatchRecord,
-    WorkflowPipelineContext,
 )
 from seedwork import DomainError, JsonDict, Result
 from temporal import WorkflowExecutionSummary
@@ -97,31 +87,6 @@ class CompositeCommandCorrelationResolver(CommandCorrelationResolverPort):
         return Result.ok(False)
 
 
-class CompositePipelineMetricsProvider(PipelineMetricsProviderPort):
-    """Merges pipeline stage metrics across plugins with fail-closed pipeline_id conflict checks."""
-
-    def __init__(self, providers: Sequence[PipelineMetricsProviderPort]) -> None:
-        self._providers = tuple(providers)
-
-    async def compute_stage_metrics(
-        self,
-        specs: Sequence[PipelineGraphSpec],
-        *,
-        since_utc: datetime,
-    ) -> Mapping[str, tuple[PipelineStageStatusDto, ...]]:
-        merged: dict[str, tuple[PipelineStageStatusDto, ...]] = {}
-        for provider in self._providers:
-            partial = await provider.compute_stage_metrics(specs, since_utc=since_utc)
-            for pipeline_id, stage_metrics in partial.items():
-                if pipeline_id in merged:
-                    raise ValueError(
-                        f"Multiple pipeline metrics providers emitted metrics for "
-                        f"pipeline_id '{pipeline_id}'."
-                    )
-                merged[pipeline_id] = tuple(stage_metrics)
-        return MappingProxyType(merged)
-
-
 class CompositeDeliveryWorkflowIdResolver(DeliveryWorkflowIdResolverPort):
     """Delegates delivery workflow ID derivation across plugins with fail-closed conflict checks."""
 
@@ -141,48 +106,6 @@ class CompositeDeliveryWorkflowIdResolver(DeliveryWorkflowIdResolverPort):
                 f"Conflicting workflow IDs derived for delivery '{entry.id}': {matches}."
             )
         return matches[0] if matches else None
-
-
-class CompositeWorkflowPipelineEnricher(WorkflowPipelineEnricherPort):
-    """Delegates workflow pipeline enrichment across enabled solution plugins."""
-
-    def __init__(self, enrichers: Sequence[WorkflowPipelineEnricherPort]) -> None:
-        self._enrichers = tuple(enrichers)
-
-    async def resolve_workflow_context(
-        self,
-        *,
-        workflow_id: str,
-        workflow_type: str,
-        correlation_id: str | None,
-    ) -> WorkflowPipelineContext | None:
-        for enricher in self._enrichers:
-            ctx = await enricher.resolve_workflow_context(
-                workflow_id=workflow_id,
-                workflow_type=workflow_type,
-                correlation_id=correlation_id,
-            )
-            if ctx is not None:
-                return ctx
-        return None
-
-    def extract_batch_records(
-        self,
-        *,
-        deliveries: Sequence[DeliveryLedgerEntry],
-        raw_event: RawEventAudit | None,
-        workflow_type: str,
-    ) -> tuple[WorkflowPipelineBatchRecord, ...]:
-        records: list[WorkflowPipelineBatchRecord] = []
-        for enricher in self._enrichers:
-            records.extend(
-                enricher.extract_batch_records(
-                    deliveries=deliveries,
-                    raw_event=raw_event,
-                    workflow_type=workflow_type,
-                )
-            )
-        return tuple(records)
 
 
 class CompositeWorkflowRunPresentationResolver(WorkflowRunPresentationResolverPort):

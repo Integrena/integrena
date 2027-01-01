@@ -8,12 +8,6 @@ from types import MappingProxyType
 from typing import Protocol
 
 from http_api.ports import AuthenticatedOperator, PiiVisibilityMode
-from runtime.read_model_contracts import (
-    HealthOverviewProviderPort as HealthOverviewProviderPort,
-)
-from runtime.read_model_contracts import (
-    LineageSearchProviderPort as LineageSearchProviderPort,
-)
 from seedwork import DomainError, JsonDict, Result
 
 _EMPTY_FILTERS: Mapping[str, str] = MappingProxyType({})
@@ -189,8 +183,6 @@ __all__ = [
     "EntityRecordDetailResultDto",
     "EntityRecordsFilterDto",
     "EntityRecordsPageResultDto",
-    "HealthOverviewProviderPort",
-    "LineageSearchProviderPort",
     "OrphanCheckItemDto",
     "OrphanQualityReportResultDto",
 ]

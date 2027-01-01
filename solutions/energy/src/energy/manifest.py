@@ -31,6 +31,8 @@ from energy.domain.entity_specs_profile import (
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
     EnergyConnectionCategory,
+    EnergyEntity,
+    MeterEventStatus,
     UtilityTopic,
 )
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
@@ -59,6 +61,7 @@ from runtime import (
     ModuleManifest,
     StreamTriggerSpec,
 )
+from runtime.entity_specs import HealthKpiSpec, KpiAggregation
 from temporal.contracts import StreamDispatchMode, WorkflowTaskQueue
 
 ENERGY_API_TITLE = "Integrena Energy Operations Cockpit API"
@@ -358,9 +361,7 @@ def build_module() -> ModuleManifest:
         default_replay_workflow_name=ENERGY_REPLAY_WORKFLOW_NAME,
         default_connection_sync_workflow_name=ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
         api_endpoints=ENERGY_API_ENDPOINTS,
-        api_providers_factory=CallableRef(
-            "energy.data.read_models.providers", "build_energy_api_providers"
-        ),
+        api_providers_factory=CallableRef("energy.data.api_state", "build_energy_api_providers"),
         replay_processors_factory=CallableRef(
             "energy.use_cases.replay.processors", "build_energy_replay_processors_from_host"
         ),
@@ -371,6 +372,26 @@ def build_module() -> ModuleManifest:
             PROFILE_READ_COMMANDS_SPEC,
         ),
         orphan_check_rules=ENERGY_ORPHAN_CHECK_RULES,
+        health_kpi_specs=(
+            HealthKpiSpec(
+                key="open_meter_events",
+                label="Open Meter Events",
+                entity_key=EnergyEntity.METER_EVENT.explorer_key,
+                aggregation=KpiAggregation.COUNT,
+                filter_column="status",
+                filter_values=(MeterEventStatus.OPEN.value,),
+                severity_threshold=1,
+            ),
+            HealthKpiSpec(
+                key="escalated_meter_events",
+                label="Escalated Outages",
+                entity_key=EnergyEntity.METER_EVENT.explorer_key,
+                aggregation=KpiAggregation.COUNT,
+                filter_column="status",
+                filter_values=(MeterEventStatus.ESCALATED.value,),
+                severity_threshold=1,
+            ),
+        ),
         delivery_workflow_id_rules=ENERGY_DELIVERY_WORKFLOW_ID_RULES,
         workflow_presentation_rules=ENERGY_WORKFLOW_PRESENTATION_RULES,
         group_signal_names=ENERGY_GROUP_SIGNAL_NAMES,

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from typing import cast
 
 import pyarrow as pa
 import pytest
@@ -12,6 +13,7 @@ from energy.data.lakehouse.interval_reader import IntervalReadingEntityReader
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
 from energy.domain.models import (
     BatchManifest,
+    BatchManifestRepositoryPort,
     EnergyConnectionCategory,
 )
 from energy.domain.vee.ports import (
@@ -88,7 +90,7 @@ def _make_service(
         specs=ENERGY_ENTITY_TABLE_SPECS,
         custom_readers={
             "interval_readings": IntervalReadingEntityReader(
-                ops_store=ops_store,
+                batch_manifest_repo=cast(BatchManifestRepositoryPort, ops_store),
                 silver_query=silver_query,
                 connection_repo=connection_repo,
             )

@@ -1,8 +1,7 @@
-"""Energy Operations Cockpit read snapshots and Energy-specific audit actions."""
+"""Energy-specific operator audit action identifiers recorded in platform audit_log."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from enum import StrEnum
 
 
@@ -16,36 +15,3 @@ class EnergyAuditAction(StrEnum):
     OBIS_CODE_UPDATE = "OBIS_CODE_UPDATE"
     OBIS_CODE_DELETE = "OBIS_CODE_DELETE"
     OBIS_CODE_IMPORT = "OBIS_CODE_IMPORT"
-
-
-@dataclass(frozen=True)
-class EnergyHealthMetricsSnapshot:
-    """Aggregated 24-hour Energy-only health counters composed with platform delivery counts at API."""
-
-    raw_rows_24h: int
-    valid_rows_24h: int
-    quarantined_rows_24h: int
-    active_extraction_jobs: int
-    open_meter_events: int
-    escalated_meter_events: int
-    duplicate_rows_24h: int = 0
-    open_outage_events: int = 0
-    escalated_outage_events_24h: int = 0
-    outage_events_24h: int = 0
-
-
-@dataclass(frozen=True)
-class OpsHealthMetricsSnapshot:
-    """Aggregated 24-hour operational health counters for the Energy Operations Cockpit."""
-
-    raw_rows_24h: int
-    valid_rows_24h: int
-    quarantined_rows_24h: int
-    active_extraction_jobs: int
-    open_meter_events: int
-    escalated_meter_events: int
-    failed_deliveries_24h: int
-    duplicate_rows_24h: int = 0
-    open_outage_events: int = 0
-    escalated_outage_events_24h: int = 0
-    outage_events_24h: int = 0

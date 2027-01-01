@@ -18,6 +18,7 @@ class TraceEventRecord(Base):
     __tablename__ = "trace_events"
     __table_args__ = (
         Index("ix_trace_events_id", "id"),
+        Index("ix_trace_events_event_type_created", "event_type", "created_at_utc"),
         {"postgresql_partition_by": "RANGE (created_at_utc)"},
     )
 
