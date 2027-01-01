@@ -15,10 +15,10 @@ from energy.domain.models import (
     DeviceCommandStatus,
     DisconnectPolicy,
     MeterHesBinding,
-    ServicePoint,
 )
 from seedwork import DomainError, JsonDict, Result
 
+from ....in_memory_cim_repos import InMemoryServicePointRepo as InMemoryServicePointRepo
 from ....in_memory_consumer_repo import InMemoryConsumerRepo as InMemoryConsumerRepo
 
 
@@ -298,22 +298,3 @@ class InMemoryHesBindingRepo:
     async def upsert(self, binding: MeterHesBinding) -> Result[MeterHesBinding, DomainError]:
         self._by_serial[binding.meter_serial] = binding
         return Result.ok(binding)
-
-
-class InMemoryServicePointRepo:
-    def __init__(self, sps: Sequence[ServicePoint] = ()) -> None:
-        self._by_code: dict[str, ServicePoint] = {sp.service_point_code: sp for sp in sps}
-
-    async def get_by_id(self, service_point_id: str) -> ServicePoint | None:
-        _ = service_point_id
-        return None
-
-    async def get_by_code(self, service_point_code: str) -> ServicePoint | None:
-        return self._by_code.get(service_point_code)
-
-    async def get_by_codes(self, service_point_codes: Sequence[str]) -> Mapping[str, ServicePoint]:
-        return {c: self._by_code[c] for c in service_point_codes if c in self._by_code}
-
-    async def upsert(self, service_point: ServicePoint) -> Result[ServicePoint, DomainError]:
-        self._by_code[service_point.service_point_code] = service_point
-        return Result.ok(service_point)

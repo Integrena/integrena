@@ -1,4 +1,4 @@
-"""Pure GridTopology domain model separating GIS electrical network from pure MeterAsset data."""
+"""Pure GridTopology domain model separating GIS electrical network from MeterAsset data."""
 
 from __future__ import annotations
 
@@ -6,8 +6,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
-from seedwork import DomainError, Result, ValidationError, generate_id
+from seedwork import (
+    DomainError,
+    JsonValue,
+    Result,
+    ValidationError,
+    generate_id,
+    optional_non_empty_str,
+)
 from seedwork.validation import normalize_optional_utc
 
 
@@ -23,13 +31,9 @@ class PhaseConfiguration(StrEnum):
     ABC = "ABC"
 
 
-def _clean(value: str | None) -> str | None:
-    return value.strip() if value and value.strip() else None
-
-
 @dataclass(frozen=True)
 class GridTopology:
-    """GIS electrical connectivity (Substation -> Feeder -> Transformer) keyed by ServicePoint code."""
+    """Standardized per-app GIS electrical connectivity linked across apps by ``group_id``."""
 
     id: str
     service_point_code: str
@@ -37,6 +41,10 @@ class GridTopology:
     feeder_id: str | None = None
     transformer_id: str | None = None
     phase_configuration: PhaseConfiguration | None = None
+    group_id: str | None = None
+    external_entity_id: str | None = None
+    is_primary: bool = True
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     source_connection_id: str | None = None
     source_event_id: str | None = None
     updated_at_utc: datetime | None = None
@@ -50,6 +58,10 @@ class GridTopology:
         feeder_id: str | None = None,
         transformer_id: str | None = None,
         phase_configuration: PhaseConfiguration | None = None,
+        group_id: str | None = None,
+        external_entity_id: str | None = None,
+        is_primary: bool = True,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
         updated_at_utc: datetime | None = None,
@@ -69,14 +81,35 @@ class GridTopology:
             return Result.fail(upd_res.unwrap_err())
         return Result.ok(
             cls(
-                id=_clean(topology_id) or generate_id(EnergyIdPrefix.GRID_TOPOLOGY),
+                id=(
+                    optional_non_empty_str(topology_id) or generate_id(EnergyIdPrefix.GRID_TOPOLOGY)
+                ),
                 service_point_code=clean_sp,
-                substation_id=_clean(substation_id),
-                feeder_id=_clean(feeder_id),
-                transformer_id=_clean(transformer_id),
+                substation_id=optional_non_empty_str(substation_id),
+                feeder_id=optional_non_empty_str(feeder_id),
+                transformer_id=optional_non_empty_str(transformer_id),
                 phase_configuration=phase_configuration,
-                source_connection_id=_clean(source_connection_id),
-                source_event_id=_clean(source_event_id),
+                group_id=optional_non_empty_str(group_id),
+                external_entity_id=optional_non_empty_str(external_entity_id),
+                is_primary=is_primary,
+                record_lifecycle_state=record_lifecycle_state,
+                source_connection_id=optional_non_empty_str(source_connection_id),
+                source_event_id=optional_non_empty_str(source_event_id),
                 updated_at_utc=upd_res.unwrap(),
             )
         )
+
+    def to_sync_field_map(self) -> dict[str, JsonValue]:
+        """Return normalized canonical fields for route-projected hashing and 2-way diffing."""
+        return {
+            "service_point_code": self.service_point_code,
+            "substation_id": self.substation_id,
+            "feeder_id": self.feeder_id,
+            "transformer_id": self.transformer_id,
+            "phase_configuration": (
+                self.phase_configuration.value if self.phase_configuration is not None else None
+            ),
+        }
+
+
+__all__ = ["GridTopology", "PhaseConfiguration"]

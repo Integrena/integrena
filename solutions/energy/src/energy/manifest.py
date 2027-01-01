@@ -24,12 +24,14 @@ from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.policies.remote_disconnect import build_remote_disconnect_policy_descriptor
 from energy.mappers.registry import ENERGY_SOURCE_ENTITY_MAPPINGS
 from energy.use_cases.consumer_sync.slice import CONSUMER_SYNC_SLICE
+from energy.use_cases.grid_topology_sync.slice import GRID_TOPOLOGY_SYNC_SLICE
 from energy.use_cases.meter_asset_sync.slice import METER_ASSET_SYNC_SLICE
 from energy.use_cases.obis_catalog.slice import OBIS_CATALOG_SLICE
 from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
+from energy.use_cases.premise_sync.slice import PREMISE_SYNC_SLICE
 from energy.use_cases.profile_read.slice import PROFILE_READ_SLICE
 from energy.use_cases.remote_disconnection.contracts import (
     DEFAULT_HES_RESPONSES_CONSUMER_GROUP,
@@ -40,6 +42,7 @@ from energy.use_cases.remote_disconnection.contracts import (
     SIGNAL_HES_COMMAND_RESULT,
 )
 from energy.use_cases.service_order_sync.slice import SERVICE_ORDER_SYNC_SLICE
+from energy.use_cases.service_point_sync.slice import SERVICE_POINT_SYNC_SLICE
 from energy.use_cases.work_order_sync.slice import WORK_ORDER_SYNC_SLICE
 from runtime import (
     ActivityRegistrationSpec,
@@ -210,6 +213,57 @@ ENERGY_TENANT_OVERLAY_SPECS: tuple[TenantTableOverlaySpec, ...] = (
             ),
         ),
     ),
+    TenantTableOverlaySpec(
+        table_name="premises",
+        partial_unique_indexes=(
+            ScopedPartialIndexOverlaySpec(
+                table="premises",
+                index_name="uq_premises_connection_external",
+                columns=("source_connection_id", "external_entity_id"),
+                where_sql="source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL",
+            ),
+            ScopedPartialIndexOverlaySpec(
+                table="premises",
+                index_name="uq_premises_primary_code",
+                columns=("premise_code",),
+                where_sql="is_primary = true AND record_lifecycle_state = 'ACTIVE'",
+            ),
+        ),
+    ),
+    TenantTableOverlaySpec(
+        table_name="service_points",
+        partial_unique_indexes=(
+            ScopedPartialIndexOverlaySpec(
+                table="service_points",
+                index_name="uq_service_points_connection_external",
+                columns=("source_connection_id", "external_entity_id"),
+                where_sql="source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL",
+            ),
+            ScopedPartialIndexOverlaySpec(
+                table="service_points",
+                index_name="uq_service_points_primary_code",
+                columns=("service_point_code",),
+                where_sql="is_primary = true AND record_lifecycle_state = 'ACTIVE'",
+            ),
+        ),
+    ),
+    TenantTableOverlaySpec(
+        table_name="grid_topology",
+        partial_unique_indexes=(
+            ScopedPartialIndexOverlaySpec(
+                table="grid_topology",
+                index_name="uq_grid_topology_connection_external",
+                columns=("source_connection_id", "external_entity_id"),
+                where_sql="source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL",
+            ),
+            ScopedPartialIndexOverlaySpec(
+                table="grid_topology",
+                index_name="uq_grid_topology_primary_sp_code",
+                columns=("service_point_code",),
+                where_sql="is_primary = true AND record_lifecycle_state = 'ACTIVE'",
+            ),
+        ),
+    ),
 )
 
 
@@ -250,7 +304,10 @@ def build_module() -> ModuleManifest:
             OBIS_CATALOG_SLICE,
             PROFILE_READ_SLICE,
             CONSUMER_SYNC_SLICE,
+            PREMISE_SYNC_SLICE,
+            SERVICE_POINT_SYNC_SLICE,
             METER_ASSET_SYNC_SLICE,
+            GRID_TOPOLOGY_SYNC_SLICE,
             SERVICE_ORDER_SYNC_SLICE,
             WORK_ORDER_SYNC_SLICE,
         ),

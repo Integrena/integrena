@@ -1,4 +1,4 @@
-"""Pure IEC 61968 CIM Premise (Physical Location) domain model."""
+"""Pure IEC 61968 CIM Premise (Physical Location) domain model (per-app canonical)."""
 
 from __future__ import annotations
 
@@ -7,8 +7,16 @@ from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
 
+from energy.domain.models.entities import EntityRecordLifecycleState
 from energy.domain.models.ids import EnergyIdPrefix
-from seedwork import DomainError, Result, ValidationError, generate_id
+from seedwork import (
+    DomainError,
+    JsonValue,
+    Result,
+    ValidationError,
+    generate_id,
+    optional_non_empty_str,
+)
 from seedwork.validation import normalize_optional_utc
 
 
@@ -27,13 +35,9 @@ _MIN_LON = Decimal("-180")
 _MAX_LON = Decimal("180")
 
 
-def _clean(value: str | None) -> str | None:
-    return value.strip() if value and value.strip() else None
-
-
 @dataclass(frozen=True)
 class Premise:
-    """Authoritative physical utility premise / service location keyed by ``premise_code``."""
+    """Standardized per-app utility Premise record linked across apps by ``group_id``."""
 
     id: str
     premise_code: str
@@ -45,6 +49,10 @@ class Premise:
     premise_type: PremiseType | None = None
     latitude: Decimal | None = None
     longitude: Decimal | None = None
+    group_id: str | None = None
+    external_entity_id: str | None = None
+    is_primary: bool = True
+    record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE
     source_connection_id: str | None = None
     source_event_id: str | None = None
     updated_at_utc: datetime | None = None
@@ -62,6 +70,10 @@ class Premise:
         premise_type: PremiseType | None = None,
         latitude: Decimal | None = None,
         longitude: Decimal | None = None,
+        group_id: str | None = None,
+        external_entity_id: str | None = None,
+        is_primary: bool = True,
+        record_lifecycle_state: EntityRecordLifecycleState = EntityRecordLifecycleState.ACTIVE,
         source_connection_id: str | None = None,
         source_event_id: str | None = None,
         updated_at_utc: datetime | None = None,
@@ -110,18 +122,39 @@ class Premise:
             return Result.fail(upd_res.unwrap_err())
         return Result.ok(
             cls(
-                id=_clean(premise_id) or generate_id(EnergyIdPrefix.PREMISE),
+                id=optional_non_empty_str(premise_id) or generate_id(EnergyIdPrefix.PREMISE),
                 premise_code=clean_code,
-                street_address=_clean(street_address),
-                city=_clean(city),
-                state_region=_clean(state_region),
-                postal_code=_clean(postal_code),
+                street_address=optional_non_empty_str(street_address),
+                city=optional_non_empty_str(city),
+                state_region=optional_non_empty_str(state_region),
+                postal_code=optional_non_empty_str(postal_code),
                 country_code=clean_country,
                 premise_type=premise_type,
                 latitude=latitude,
                 longitude=longitude,
-                source_connection_id=_clean(source_connection_id),
-                source_event_id=_clean(source_event_id),
+                group_id=optional_non_empty_str(group_id),
+                external_entity_id=optional_non_empty_str(external_entity_id),
+                is_primary=is_primary,
+                record_lifecycle_state=record_lifecycle_state,
+                source_connection_id=optional_non_empty_str(source_connection_id),
+                source_event_id=optional_non_empty_str(source_event_id),
                 updated_at_utc=upd_res.unwrap(),
             )
         )
+
+    def to_sync_field_map(self) -> dict[str, JsonValue]:
+        """Return normalized canonical fields for route-projected hashing and 2-way diffing."""
+        return {
+            "premise_code": self.premise_code,
+            "street_address": self.street_address,
+            "city": self.city,
+            "state_region": self.state_region,
+            "postal_code": self.postal_code,
+            "country_code": self.country_code,
+            "premise_type": self.premise_type.value if self.premise_type is not None else None,
+            "latitude": str(self.latitude) if self.latitude is not None else None,
+            "longitude": str(self.longitude) if self.longitude is not None else None,
+        }
+
+
+__all__ = ["Premise", "PremiseType"]

@@ -106,7 +106,10 @@ integrena/
 │               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
 │               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
 │               ├── consumer_sync/                   #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for Consumer)
+│               ├── premise_sync/                    #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for Premise)
+│               ├── service_point_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for ServicePoint)
 │               ├── meter_asset_sync/                #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for MeterAsset)
+│               ├── grid_topology_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for GridTopology)
 │               ├── service_order_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for ServiceOrder)
 │               ├── work_order_sync/                 #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for WorkOrder)
 │               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py

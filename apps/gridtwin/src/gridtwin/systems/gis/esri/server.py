@@ -26,6 +26,7 @@ from gridtwin.systems.common.discovery_routes import (
     attach_component_health_route,
     attach_entity_discovery_routes,
 )
+from gridtwin.systems.common.entity_crud_routes import mount_entity_crud_routes
 from gridtwin.systems.common.ports import WebhookTransportPort
 from gridtwin.systems.common.webhook_dispatcher import SignedWebhookDispatcher
 from gridtwin.world import UtilityAssetRegistry, WorldRuntime
@@ -99,6 +100,15 @@ class EsriGisComponent:
             is_degraded_fn=lambda: self._profile.health_profile is HealthProfile.DEGRADED,
             oauth_state=self._oauth,
             on_request_served=self._record_discovery_served,
+        )
+        self._app.state.premise_crud_store = mount_entity_crud_routes(
+            self._app, app_slug="esri", base_path="/api/v1/premises", id_prefix="GIS-PRM"
+        )
+        self._app.state.service_point_crud_store = mount_entity_crud_routes(
+            self._app, app_slug="esri", base_path="/api/v1/service-points", id_prefix="GIS-SP"
+        )
+        self._app.state.grid_topology_crud_store = mount_entity_crud_routes(
+            self._app, app_slug="esri", base_path="/api/v1/grid-topology", id_prefix="GIS-TOPO"
         )
 
         @self._app.get("/twin/stats")

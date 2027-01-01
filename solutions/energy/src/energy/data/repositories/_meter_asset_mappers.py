@@ -2,11 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import Select, and_, or_, select
 
-from energy.data.tables import MeterAssetRecord
+from energy.data.tables import (
+    GridTopologyRecord,
+    MeterAssetRecord,
+    ServicePointRecord,
+)
 from energy.domain.models import (
     EntityRecordLifecycleState,
     MeterAsset,
@@ -138,10 +143,81 @@ def validate_scd2_transition(
     return None
 
 
+def build_vee_snapshots_stmt(
+    chunk: Sequence[str],
+) -> Select[MeterAssetRecord, str | None, str | None, str | None]:
+    """Join SCD-2 meter versions strictly to ACTIVE primary ServicePoint & GridTopology rows."""
+    active = EntityRecordLifecycleState.ACTIVE.value
+    return (
+        select(
+            MeterAssetRecord,
+            ServicePointRecord.premise_code,
+            GridTopologyRecord.feeder_id,
+            GridTopologyRecord.transformer_id,
+        )
+        .outerjoin(
+            ServicePointRecord,
+            and_(
+                ServicePointRecord.service_point_code == MeterAssetRecord.service_point_code,
+                ServicePointRecord.is_primary.is_(True),
+                ServicePointRecord.record_lifecycle_state == active,
+            ),
+        )
+        .outerjoin(
+            GridTopologyRecord,
+            and_(
+                GridTopologyRecord.service_point_code == MeterAssetRecord.service_point_code,
+                GridTopologyRecord.is_primary.is_(True),
+                GridTopologyRecord.record_lifecycle_state == active,
+            ),
+        )
+        .where(
+            MeterAssetRecord.meter_serial.in_(chunk),
+            MeterAssetRecord.is_primary.is_(True),
+            MeterAssetRecord.record_lifecycle_state == active,
+        )
+        .order_by(MeterAssetRecord.meter_serial, MeterAssetRecord.effective_from_utc)
+    )
+
+
+def build_current_topology_stmt(
+    chunk: Sequence[str],
+) -> Select[str, str | None, str | None, str | None]:
+    """Join current meter rows strictly to ACTIVE primary GridTopology rows (no Cartesian fans)."""
+    active = EntityRecordLifecycleState.ACTIVE.value
+    return (
+        select(
+            MeterAssetRecord.meter_serial,
+            MeterAssetRecord.service_point_code,
+            GridTopologyRecord.feeder_id,
+            GridTopologyRecord.transformer_id,
+        )
+        .outerjoin(
+            GridTopologyRecord,
+            and_(
+                GridTopologyRecord.service_point_code == MeterAssetRecord.service_point_code,
+                GridTopologyRecord.is_primary.is_(True),
+                GridTopologyRecord.record_lifecycle_state == active,
+            ),
+        )
+        .where(
+            MeterAssetRecord.meter_serial.in_(chunk),
+            MeterAssetRecord.is_current.is_(True),
+            MeterAssetRecord.record_lifecycle_state == active,
+        )
+        .order_by(
+            MeterAssetRecord.is_primary.desc(),
+            MeterAssetRecord.effective_from_utc.desc(),
+        )
+    )
+
+
 __all__ = [
     "build_current_meter_stmt",
+    "build_current_topology_stmt",
     "build_effective_at_meter_stmt",
     "build_lock_current_meter_stmt",
+    "build_vee_snapshots_stmt",
     "meter_asset_to_domain",
     "meter_asset_to_record",
     "validate_scd2_transition",

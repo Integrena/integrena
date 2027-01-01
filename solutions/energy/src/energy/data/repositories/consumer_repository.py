@@ -3,13 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import datetime
 
-from sqlalchemy import select, update
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from database.interceptors import intercept_db_errors
-from energy.data.repositories._master_upsert import SERIAL_CHUNK_SIZE, upsert_by_business_key
+from energy.data.repositories._master_upsert import (
+    SERIAL_CHUNK_SIZE,
+    get_by_connection_external_row,
+    list_group_rows,
+    list_primary_active_page,
+    reassign_group_rows,
+    tombstone_group_rows,
+    upsert_by_business_key,
+)
 from energy.data.tables import ConsumerRecord
 from energy.domain.models import (
     Consumer,
@@ -18,11 +25,7 @@ from energy.domain.models import (
     ConsumerType,
     EntityRecordLifecycleState,
 )
-from seedwork import (
-    DomainError,
-    Result,
-    require_aware_utc,
-)
+from seedwork import DomainError, Result
 
 
 def consumer_to_domain(record: ConsumerRecord) -> Consumer:
@@ -129,35 +132,29 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
     async def get_by_connection_external(
         self, *, connection_id: str, external_entity_id: str
     ) -> Consumer | None:
-        stmt = select(ConsumerRecord).where(
-            ConsumerRecord.source_connection_id == connection_id.strip(),
-            ConsumerRecord.external_entity_id == external_entity_id.strip(),
+        return await get_by_connection_external_row(
+            self._session,
+            ConsumerRecord,
+            connection_id=connection_id,
+            external_entity_id=external_entity_id,
+            to_domain=consumer_to_domain,
         )
-        record = (await self._session.execute(stmt)).scalar_one_or_none()
-        return None if record is None else consumer_to_domain(record)
 
     async def list_by_group(self, group_id: str) -> Sequence[Consumer]:
-        stmt = (
-            select(ConsumerRecord)
-            .where(ConsumerRecord.group_id == group_id.strip())
-            .order_by(ConsumerRecord.is_primary.desc(), ConsumerRecord.source_connection_id.asc())
+        return await list_group_rows(
+            self._session, ConsumerRecord, group_id=group_id, to_domain=consumer_to_domain
         )
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return [consumer_to_domain(row) for row in rows]
 
     async def list_primary_page(
         self, *, after_id: str | None = None, limit: int = 200
     ) -> Sequence[Consumer]:
-        clamped = max(1, min(limit, 1000))
-        stmt = select(ConsumerRecord).where(
-            ConsumerRecord.is_primary.is_(True),
-            ConsumerRecord.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE.value,
+        return await list_primary_active_page(
+            self._session,
+            ConsumerRecord,
+            after_id=after_id,
+            limit=limit,
+            to_domain=consumer_to_domain,
         )
-        if after_id and after_id.strip():
-            stmt = stmt.where(ConsumerRecord.id > after_id.strip())
-        stmt = stmt.order_by(ConsumerRecord.id.asc()).limit(clamped)
-        rows = (await self._session.execute(stmt)).scalars().all()
-        return [consumer_to_domain(row) for row in rows]
 
     async def upsert(self, consumer: Consumer) -> Result[Consumer, DomainError]:
         if consumer.source_connection_id and consumer.external_entity_id:
@@ -177,6 +174,8 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
                 .where(
                     ConsumerRecord.account_number == consumer.account_number,
                     ConsumerRecord.is_primary.is_(True),
+                    ConsumerRecord.record_lifecycle_state
+                    == EntityRecordLifecycleState.ACTIVE.value,
                 )
                 .with_for_update()
                 .execution_options(populate_existing=True)
@@ -197,41 +196,21 @@ class SqlAlchemyConsumerRepository(ConsumerRepositoryPort):
     async def tombstone_by_group(
         self, *, group_id: str, updated_at_utc: datetime
     ) -> Result[int, DomainError]:
-        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
-        if ts_err is not None:
-            return Result.fail(ts_err)
-        utc_ts = updated_at_utc.astimezone(UTC)
-        stmt = (
-            update(ConsumerRecord)
-            .where(ConsumerRecord.group_id == group_id.strip())
-            .values(
-                record_lifecycle_state=EntityRecordLifecycleState.DELETED.value,
-                lifecycle_status=ConsumerLifecycleStatus.PERMANENT_DISCONNECTED.value,
-                updated_at_utc=utc_ts,
-            )
-            .returning(ConsumerRecord.id)
+        return await tombstone_group_rows(
+            self._session,
+            ConsumerRecord,
+            group_id=group_id,
+            updated_at_utc=updated_at_utc,
+            extra_values={"lifecycle_status": ConsumerLifecycleStatus.PERMANENT_DISCONNECTED.value},
         )
-        async with self._session.begin_nested(), intercept_db_errors():
-            updated_ids = (await self._session.scalars(stmt)).all()
-        return Result.ok(len(updated_ids))
 
     async def reassign_group(
         self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
     ) -> Result[int, DomainError]:
-        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
-        if ts_err is not None:
-            return Result.fail(ts_err)
-        utc_ts = updated_at_utc.astimezone(UTC)
-        stmt = (
-            update(ConsumerRecord)
-            .where(ConsumerRecord.group_id == from_group_id.strip())
-            .values(
-                group_id=to_group_id.strip(),
-                is_primary=False,
-                updated_at_utc=utc_ts,
-            )
-            .returning(ConsumerRecord.id)
+        return await reassign_group_rows(
+            self._session,
+            ConsumerRecord,
+            from_group_id=from_group_id,
+            to_group_id=to_group_id,
+            updated_at_utc=updated_at_utc,
         )
-        async with self._session.begin_nested(), intercept_db_errors():
-            updated_ids = (await self._session.scalars(stmt)).all()
-        return Result.ok(len(updated_ids))

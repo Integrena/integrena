@@ -4,12 +4,12 @@ from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 
-from sqlalchemy import or_, select
+from sqlalchemy import case, or_, select
 
 from energy.data.repositories.grid_topology_repository import grid_topology_to_domain
 from energy.data.repositories.ops_read._common import SERIAL_CHUNK_SIZE, _OpsReadBase
 from energy.data.tables import GridTopologyRecord
-from energy.domain.models import GridTopology
+from energy.domain.models import EntityRecordLifecycleState, GridTopology
 
 
 class _OpsGridTopologyMixin(_OpsReadBase):
@@ -27,6 +27,19 @@ class _OpsGridTopologyMixin(_OpsReadBase):
                     GridTopologyRecord.service_point_code == clean,
                 )
             )
+            .order_by(
+                case((GridTopologyRecord.id == clean, 1), else_=0).desc(),
+                case(
+                    (
+                        GridTopologyRecord.record_lifecycle_state
+                        == EntityRecordLifecycleState.ACTIVE.value,
+                        1,
+                    ),
+                    else_=0,
+                ).desc(),
+                GridTopologyRecord.is_primary.desc(),
+                GridTopologyRecord.updated_at_utc.desc(),
+            )
             .limit(1)
         )
         row = (await self._session.execute(stmt)).scalar_one_or_none()
@@ -39,9 +52,19 @@ class _OpsGridTopologyMixin(_OpsReadBase):
         found: dict[str, GridTopology] = {}
         for idx in range(0, len(clean), SERIAL_CHUNK_SIZE):
             chunk = clean[idx : idx + SERIAL_CHUNK_SIZE]
-            stmt = select(GridTopologyRecord).where(
-                GridTopologyRecord.service_point_code.in_(chunk)
+            stmt = (
+                select(GridTopologyRecord)
+                .where(
+                    GridTopologyRecord.service_point_code.in_(chunk),
+                    GridTopologyRecord.record_lifecycle_state
+                    == EntityRecordLifecycleState.ACTIVE.value,
+                )
+                .order_by(
+                    GridTopologyRecord.is_primary.desc(),
+                    GridTopologyRecord.updated_at_utc.desc(),
+                )
             )
             for row in (await self._session.execute(stmt)).scalars().all():
-                found[row.service_point_code] = grid_topology_to_domain(row)
+                if row.service_point_code not in found:
+                    found[row.service_point_code] = grid_topology_to_domain(row)
         return found

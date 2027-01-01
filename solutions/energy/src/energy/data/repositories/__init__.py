@@ -9,19 +9,27 @@ from energy.data.repositories.consumer_repository import (
     SqlAlchemyConsumerRepository,
     consumer_to_domain,
 )
-from energy.data.repositories.db_provider import (
-    DatabaseProviderBatchManifestRepository,
-    DatabaseProviderConsumerRepository,
-    DatabaseProviderDeviceCommandRepository,
-    DatabaseProviderDisconnectPolicyRepository,
-    DatabaseProviderExtractionJobRepository,
+from energy.data.repositories.db_provider_assets import (
     DatabaseProviderGridTopologyRepository,
     DatabaseProviderMeterAssetRepository,
-    DatabaseProviderMeterEventRepository,
     DatabaseProviderMeterHesBindingRepository,
+)
+from energy.data.repositories.db_provider_commands import (
+    DatabaseProviderDeviceCommandRepository,
+    DatabaseProviderDisconnectPolicyRepository,
+)
+from energy.data.repositories.db_provider_locations import (
+    DatabaseProviderConsumerRepository,
     DatabaseProviderPremiseRepository,
-    DatabaseProviderServiceOrderRepository,
     DatabaseProviderServicePointRepository,
+)
+from energy.data.repositories.db_provider_ops import (
+    DatabaseProviderExtractionJobRepository,
+    DatabaseProviderMeterEventRepository,
+)
+from energy.data.repositories.db_provider_orders import (
+    DatabaseProviderBatchManifestRepository,
+    DatabaseProviderServiceOrderRepository,
     DatabaseProviderWorkOrderRepository,
 )
 from energy.data.repositories.device_command_repository import (

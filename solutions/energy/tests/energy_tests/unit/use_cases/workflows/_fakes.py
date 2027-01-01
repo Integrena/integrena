@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncIterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import replace
 from datetime import UTC, datetime
 
@@ -34,9 +34,7 @@ from energy.domain.models import (
     MeterHesBinding,
     MeterLifecycleStatus,
     MeterTopologySnapshot,
-    Premise,
     ServiceOrder,
-    ServicePoint,
     WorkOrder,
 )
 from entity_map.testing import InMemoryGlobalEntityMapRepository
@@ -56,6 +54,15 @@ from storage import (
     StoredObjectMeta,
 )
 
+from ....in_memory_cim_repos import (
+    InMemoryGridTopologyRepo as InMemoryGridTopologyRepo,
+)
+from ....in_memory_cim_repos import (
+    InMemoryPremiseRepo as InMemoryPremiseRepo,
+)
+from ....in_memory_cim_repos import (
+    InMemoryServicePointRepo as InMemoryServicePointRepo,
+)
 from ....in_memory_consumer_repo import InMemoryConsumerRepo as InMemoryConsumerRepo
 
 
@@ -241,59 +248,6 @@ class InMemoryMeterHesBindingRepo:
     async def upsert(self, binding: MeterHesBinding) -> Result[MeterHesBinding, DomainError]:
         self._by_serial[binding.meter_serial] = binding
         return Result.ok(binding)
-
-
-class InMemoryPremiseRepo:
-    def __init__(self, premises: Sequence[Premise] = ()) -> None:
-        self._by_id: dict[str, Premise] = {p.id: p for p in premises}
-        self._by_code: dict[str, Premise] = {p.premise_code: p for p in premises}
-
-    async def get_by_id(self, premise_id: str) -> Premise | None:
-        return self._by_id.get(premise_id)
-
-    async def get_by_code(self, premise_code: str) -> Premise | None:
-        return self._by_code.get(premise_code.strip())
-
-    async def upsert(self, premise: Premise) -> Result[Premise, DomainError]:
-        self._by_id[premise.id] = premise
-        self._by_code[premise.premise_code] = premise
-        return Result.ok(premise)
-
-
-class InMemoryServicePointRepo:
-    def __init__(self, service_points: Sequence[ServicePoint] = ()) -> None:
-        self._by_id: dict[str, ServicePoint] = {s.id: s for s in service_points}
-        self._by_code: dict[str, ServicePoint] = {s.service_point_code: s for s in service_points}
-
-    async def get_by_id(self, service_point_id: str) -> ServicePoint | None:
-        return self._by_id.get(service_point_id)
-
-    async def get_by_code(self, service_point_code: str) -> ServicePoint | None:
-        return self._by_code.get(service_point_code.strip())
-
-    async def get_by_codes(self, service_point_codes: Sequence[str]) -> Mapping[str, ServicePoint]:
-        return {
-            c.strip(): self._by_code[c.strip()]
-            for c in service_point_codes
-            if c.strip() in self._by_code
-        }
-
-    async def upsert(self, service_point: ServicePoint) -> Result[ServicePoint, DomainError]:
-        self._by_id[service_point.id] = service_point
-        self._by_code[service_point.service_point_code] = service_point
-        return Result.ok(service_point)
-
-
-class InMemoryGridTopologyRepo:
-    def __init__(self, topologies: Sequence[GridTopology] = ()) -> None:
-        self._by_sp: dict[str, GridTopology] = {t.service_point_code: t for t in topologies}
-
-    async def get_by_service_point_code(self, service_point_code: str) -> GridTopology | None:
-        return self._by_sp.get(service_point_code.strip())
-
-    async def upsert(self, topology: GridTopology) -> Result[GridTopology, DomainError]:
-        self._by_sp[topology.service_point_code] = topology
-        return Result.ok(topology)
 
 
 class InMemoryExtractionJobRepo:
