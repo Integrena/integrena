@@ -1,4 +1,4 @@
-"""Outbound ports & DTOs for the remote_disconnection vertical slice."""
+"""Outbound domain ports for Remote Meter Disconnection (HES, MDM callback, live CIS)."""
 
 from __future__ import annotations
 
@@ -83,19 +83,8 @@ class HesDeviceCommandPort(Protocol):
     ) -> Result[HesCommandCancelResult, DomainError]: ...
 
 
-class CisBillingPort(Protocol):
-    """Live CIS / Billing status check port (SAP IS-U / Oracle CC&B) — fail-closed."""
-
-    async def fetch_billing_status(
-        self,
-        account_numbers: tuple[str, ...],
-        *,
-        correlation_id: str,
-    ) -> Result[dict[str, MeterBillingStatusSnapshot], DomainError]: ...
-
-
 class MdmCommandCallbackPort(Protocol):
-    """Idempotent outbound MDM command callback publisher (REST Webhook or Kafka)."""
+    """Idempotent outbound MDM command outcome publisher (REST or Kafka)."""
 
     async def deliver_command_callback(
         self,
@@ -106,6 +95,17 @@ class MdmCommandCallbackPort(Protocol):
         idempotency_key: str,
         correlation_id: str,
     ) -> Result[DeliveryReceipt, DomainError]: ...
+
+
+class CisBillingPort(Protocol):
+    """Live CIS / Billing status check port (SAP IS-U / Oracle CC&B) — fail-closed."""
+
+    async def fetch_billing_status(
+        self,
+        account_numbers: tuple[str, ...],
+        *,
+        correlation_id: str,
+    ) -> Result[dict[str, MeterBillingStatusSnapshot], DomainError]: ...
 
 
 __all__ = [

@@ -85,10 +85,10 @@ def test_energy_api_subpackage_excludes_host_worker_heavy_imports() -> None:
         }
     )
     energy_src = _REPO_ROOT / "solutions" / "energy" / "src" / "energy"
-    use_cases_root = energy_src / "use_cases"
+    http_adapters_root = energy_src / "adapters" / "http"
     api_files = [
         energy_src / "data" / "read_models" / "providers.py",
-        *[p for p in sorted(use_cases_root.rglob("*routes.py")) if "__pycache__" not in p.parts],
+        *[p for p in sorted(http_adapters_root.rglob("*.py")) if "__pycache__" not in p.parts],
     ]
     assert api_files
     for py_file in api_files:
@@ -101,6 +101,7 @@ def test_energy_api_subpackage_excludes_host_worker_heavy_imports() -> None:
             if m.startswith("energy.mappers")
             or m.startswith("runtime.worker")
             or m.startswith("connectors.runtime")
+            or m == "energy.composition"
             or m.endswith((".wiring", ".activities", ".workflow"))
         )
         assert not bad_sub, (
@@ -166,7 +167,7 @@ def test_energy_solution_core_excludes_api_imports() -> None:
     for py_file in _iter_python_files(energy_src / "use_cases"):
         rel_parts = py_file.relative_to(energy_src / "use_cases").parts
         if rel_parts[:2] == ("replay", "processors") or py_file.name.endswith(
-            ("routes.py", "queries.py", "commands.py")
+            ("routes.py", "endpoints.py", "queries.py", "commands.py")
         ):
             continue
         bad = sorted(_top_level_imports(py_file) & forbidden)
@@ -187,10 +188,7 @@ def test_energy_parent_inits_remain_empty_for_container_isolation() -> None:
         energy_src / "use_cases" / "outage_detection" / "__init__.py",
         energy_src / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_src / "use_cases" / "bulk_ami_extract" / "__init__.py",
-        energy_src / "use_cases" / "consumer_sync" / "__init__.py",
-        energy_src / "use_cases" / "meter_asset_sync" / "__init__.py",
-        energy_src / "use_cases" / "service_order_sync" / "__init__.py",
-        energy_src / "use_cases" / "work_order_sync" / "__init__.py",
+        energy_src / "use_cases" / "entity_sync" / "__init__.py",
         energy_src / "use_cases" / "profile_read" / "__init__.py",
         energy_src / "use_cases" / "replay" / "__init__.py",
     )
@@ -292,7 +290,9 @@ def test_energy_enabled_boot_exposes_100_openapi_operations() -> None:
                     tuple(operation.get("tags", ())),
                     operation.get("operationId"),
                 )
-    assert len(op_signatures) == 110
+    assert len(op_signatures) == 108
+    assert ("get", "/api/v1/profile-reads") not in op_signatures
+    assert ("get", "/api/v1/profile-reads/{batch_id}") not in op_signatures
     expected_vertical_routes: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
         (
             "get",

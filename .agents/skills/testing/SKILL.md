@@ -33,7 +33,7 @@ All global laws in `.agents/AGENTS.md` apply automatically. Tests are first-clas
   - `solutions/energy/tests/energy_tests/integration/{data,use_cases/workflows}`
   Never introduce legacy `entities/`, `gateways/`, `api/`, `worker/`, `workflows/`, `models/`, or `vee/` top-level test directories.
 - **Red-Green-Refactor:** Write failing tests first, implement cleanly to pass, then refactor.
-- **Anti-GOD-Test File Discipline:** Keep every test file focused on **1 domain, module, or router** and target `<= 350` LOC. Never bundle unrelated domains into one test file.
+- **Anti-GOD-Test File Discipline:** Keep every test file focused on **1 domain, module, or router** (cap by **Single Responsibility**, not arbitrary line counts). Never bundle unrelated domains into one test file.
 - **SRP Test Function Naming (Review-Enforced):** Each test function verifies **one focused behavioral invariant**. Never write conjoined `_and_` test function names — split multi-invariant tests into separate functions.
 - **Zero Mocks & Zero Monkeypatching:** Never use `MagicMock`, `AsyncMock`, `unittest.mock.patch`, or `monkeypatch` to reach inside module internals or bypass types. Test pure domain/helpers directly, inject **typed in-memory Port Fakes** implementing the real `Protocol` via Constructor DI (plus `httpx.MockTransport` for outbound HTTP and `RuntimeSettings.from_env({...})` for config), and test repositories/workflows against real local PostgreSQL (`SAVEPOINT` rollbacks) and Temporal.
 - **Deterministic Clocks (Zero Wall-Clock Flakes):** Inject deterministic `clock: Callable[[], datetime]` fixtures and Temporal time-skipping — never use `time.sleep` or wall-clock waits in unit tests.

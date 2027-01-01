@@ -122,15 +122,15 @@ def test_api_plugin_has_zero_worker_or_workflow_imports() -> None:
         "energy.domain.vee.pipeline",
         "connectors.runtime",
     )
-    use_cases_root = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
-    api_files = [
-        *sorted((use_cases_root / "cockpit").rglob("*.py")),
-        *sorted(use_cases_root.rglob("routes.py")),
+    energy_src = _REPO_ROOT / "solutions" / "energy" / "src" / "energy"
+    use_cases_root = energy_src / "use_cases"
+    endpoint_files = [
+        p
+        for p in sorted(use_cases_root.rglob("*.py"))
+        if "__pycache__" not in p.parts and p.name in {"endpoints.py", "batch_endpoints.py"}
     ]
-    assert api_files, "Expected Energy HTTP route & cockpit files under use_cases/"
-    for py_file in api_files:
-        if "__pycache__" in py_file.parts:
-            continue
+    assert endpoint_files, "Expected declarative endpoint modules under energy/use_cases/"
+    for py_file in endpoint_files:
         bad_top = sorted(_extract_top_level_imports(py_file) & forbidden_top)
         assert not bad_top, (
             f"{py_file.relative_to(_REPO_ROOT)} imports forbidden modules: {bad_top}"
@@ -140,10 +140,26 @@ def test_api_plugin_has_zero_worker_or_workflow_imports() -> None:
             m
             for m in full_imports
             if any(m == pref or m.startswith(f"{pref}.") for pref in forbidden_prefixes)
+            or m == "energy.composition"
             or m.endswith((".wiring", ".activities", ".workflow"))
         )
         assert not bad_sub, (
             f"{py_file.relative_to(_REPO_ROOT)} imports worker-only modules: {bad_sub}"
+        )
+
+    for py_file in sorted(energy_src.rglob("*.py")):
+        if "__pycache__" in py_file.parts:
+            continue
+        assert "fastapi" not in _extract_top_level_imports(py_file), (
+            f"HTTP framework leakage: '{py_file.relative_to(_REPO_ROOT)}' imports fastapi; "
+            "declare pure-Python ApiEndpointSpec handlers mounted by core/services/api/."
+        )
+    for uc_file in sorted(use_cases_root.rglob("*.py")):
+        if "__pycache__" in uc_file.parts:
+            continue
+        assert uc_file.name != "wiring.py", (
+            f"Per-use-case DI file '{uc_file.relative_to(_REPO_ROOT)}' is forbidden; "
+            "wire all Energy use cases in solutions/energy/src/energy/composition.py."
         )
 
 

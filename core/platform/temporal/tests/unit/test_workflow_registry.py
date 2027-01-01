@@ -23,6 +23,7 @@ from temporal import (
     get_activity_tiers,
     get_workflow_required_activities,
     get_workflow_tier,
+    is_workflow_module_name,
     resolve_activity_name,
     resolve_workflow_type_name,
     workflow_tier,
@@ -517,3 +518,53 @@ def test_workflow_catalog_resolves_tier_for_workflow_type() -> None:
         catalog.tier_for_workflow_type("test.CriticalAlertWorkflow") is WorkflowTaskQueue.CRITICAL
     )
     assert catalog.tier_for_workflow_type("test.UnknownWorkflow") is None
+
+
+@pytest.mark.unit
+def test_is_workflow_module_name_matches_workflow_conventions() -> None:
+    assert is_workflow_module_name("pkg.use_cases.profile_read.workflow") is True
+    assert is_workflow_module_name("pkg.use_cases.profile_read.billing.meter_workflow") is True
+    assert is_workflow_module_name("pkg.use_cases.profile_read.activities") is False
+    assert is_workflow_module_name("pkg.use_cases.profile_read._internal_workflow") is False
+    assert is_workflow_module_name("pkg.use_cases.profile_read.contracts") is False
+
+
+@pytest.mark.unit
+def test_discover_workflow_catalog_module_filter_skips_non_workflow_files(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pkg_root = tmp_path / "filtered_wf_pkg"
+    sub = pkg_root / "billing"
+    sub.mkdir(parents=True)
+    (pkg_root / "__init__.py").write_text("", encoding="utf-8")
+    (sub / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_root / "activities.py").write_text(
+        "raise RuntimeError('activities.py must never be imported during workflow discovery')\n",
+        encoding="utf-8",
+    )
+    (sub / "meter_workflow.py").write_text(
+        "from temporalio import workflow\n"
+        "from temporal.contracts import WorkflowTaskQueue\n"
+        "from temporal.registry import workflow_tier\n\n"
+        "@workflow_tier(WorkflowTaskQueue.DEFAULT)\n"
+        "@workflow.defn(name='filtered.MeterWorkflow')\n"
+        "class MeterWorkflow:\n"
+        "    @workflow.run\n"
+        "    async def run(self) -> str:\n"
+        "        return 'ok'\n",
+        encoding="utf-8",
+    )
+
+    monkeypatch.syspath_prepend(str(tmp_path))
+    try:
+        pkg = importlib.import_module("filtered_wf_pkg")
+        catalog = discover_workflow_catalog(pkg, module_name_filter=is_workflow_module_name)
+        assert [
+            catalog.workflow_type_names()[wf]
+            for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)
+        ] == ["filtered.MeterWorkflow"]
+    finally:
+        for mod_name in list(sys.modules):
+            if mod_name == "filtered_wf_pkg" or mod_name.startswith("filtered_wf_pkg."):
+                sys.modules.pop(mod_name, None)

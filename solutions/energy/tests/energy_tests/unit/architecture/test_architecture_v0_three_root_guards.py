@@ -15,13 +15,34 @@ from ._arch_guard_helpers import (
 )
 
 _FORBIDDEN_SOLUTION_FILENAMES: frozenset[str] = frozenset(
-    {"worker.py", "correlation.py", "manifest_loader.py"}
+    {"worker.py", "correlation.py", "manifest_loader.py", "slice.py"}
 )
 _FORBIDDEN_SOLUTION_DIRNAMES: frozenset[str] = frozenset(
-    {"gateways", "api", "cockpit", "_shared", "data_explorer", "support_diagnostics", "extensions"}
+    {
+        "adapters",
+        "api",
+        "cockpit",
+        "data_explorer",
+        "erp",
+        "extensions",
+        "gateways",
+        "routes",
+        "support_diagnostics",
+        "_shared",
+    }
 )
 _FORBIDDEN_SOLUTION_TOP_LEVEL_DIRS: frozenset[str] = frozenset(
-    {"api", "contracts", "entities", "logic", "normalizers", "workflows"}
+    {
+        "adapters",
+        "api",
+        "contracts",
+        "entities",
+        "erp",
+        "logic",
+        "normalizers",
+        "routes",
+        "workflows",
+    }
 )
 _FORBIDDEN_SOLUTION_PLUMBING_SYMBOLS: frozenset[str] = frozenset(
     {
@@ -32,12 +53,15 @@ _FORBIDDEN_SOLUTION_PLUMBING_SYMBOLS: frozenset[str] = frozenset(
         "api_module_factory",
     }
 )
-_FORBIDDEN_SOLUTION_TRANSPORT_TOPS: frozenset[str] = frozenset({"confluent_kafka", "httpx"})
+_FORBIDDEN_SOLUTION_TRANSPORT_TOPS: frozenset[str] = frozenset(
+    {"confluent_kafka", "fastapi", "httpx"}
+)
 _ALLOWED_ENERGY_TOP_LEVEL: frozenset[str] = frozenset(
     {
         "__init__.py",
         "py.typed",
         "manifest.py",
+        "composition.py",
         "domain",
         "mappers",
         "data",
@@ -147,7 +171,7 @@ def test_energy_top_level_layout_matches_four_folder_whitelist() -> None:
 
 
 @pytest.mark.unit
-def test_energy_use_case_slices_keep_empty_inits() -> None:
+def test_energy_use_case_dirs_keep_empty_inits() -> None:
     use_cases_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
     slices = [p for p in sorted(use_cases_dir.iterdir()) if p.is_dir() and p.name != "__pycache__"]
     assert slices, "Expected vertical slice directories under energy/use_cases/"
@@ -313,4 +337,40 @@ def test_solutions_forbid_global_domain_enums_god_file() -> None:
     assert not violations, (
         "Global domain/models/enums.py GOD files are forbidden in solutions/; "
         "co-locate enums with their owning entity or use-case:\n" + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_profile_read_enforces_two_file_four_subdir_layout() -> None:
+    pr_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "profile_read"
+    actual_subdirs = {p.name for p in pr_dir.iterdir() if p.is_dir() and p.name != "__pycache__"}
+    expected_subdirs = {"instantaneous", "daily_load", "delta_load", "billing"}
+    assert actual_subdirs == expected_subdirs, (
+        f"profile_read/ must contain ONLY {sorted(expected_subdirs)} (zero common/ folder); "
+        f"found: {sorted(actual_subdirs)}"
+    )
+    actual_files = {p.name for p in pr_dir.iterdir() if p.is_file()}
+    expected_files = {"__init__.py", "workflow.py", "activities.py"}
+    assert actual_files == expected_files, (
+        f"profile_read/ must follow the 2-file use-case standard {sorted(expected_files)} "
+        f"(zero slice.py/contracts.py/endpoints.py/commands.py/intake.py); "
+        f"found: {sorted(actual_files)}"
+    )
+
+
+@pytest.mark.unit
+def test_platform_command_dispatch_is_temporal_free_industry_agnostic() -> None:
+    cd_src = _REPO_ROOT / "core" / "platform" / "command_dispatch" / "src" / "command_dispatch"
+    solution_pkgs = _discover_solution_packages()
+    forbidden = solution_pkgs | {"temporalio", "temporal", "connectors", "api", "worker", "fastapi"}
+    violations: list[str] = []
+    for py_file in sorted(cd_src.rglob("*.py")):
+        if "__pycache__" in py_file.parts:
+            continue
+        bad = sorted(_extract_top_level_imports(py_file) & forbidden)
+        if bad:
+            violations.append(f"{py_file.relative_to(_REPO_ROOT)}: imports forbidden {bad}")
+    assert not violations, (
+        "core/platform/command_dispatch must stay 100% Temporal-free & industry-agnostic:\n"
+        + "\n".join(violations)
     )

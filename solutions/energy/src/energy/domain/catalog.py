@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from enum import StrEnum
+from types import MappingProxyType
 
 from connections import (
     PipelineEdge,
@@ -10,8 +12,15 @@ from connections import (
     PipelineStageNode,
 )
 from energy.domain.entity_specs_ops import EnergyFilterParam
-from energy.domain.models import EnergyEntity, MeterEventCategory
-from entity_sync import WORKFLOW_CONNECTION_ENTITY_SYNC
+from energy.domain.entity_specs_profile import ProfileReadBatchFilterParam
+from energy.domain.models import (
+    PROFILE_READ_WORKFLOW_ID_PREFIX,
+    EnergyEntity,
+    MeterEventCategory,
+    ProfileCommandDestination,
+    ProfileReadName,
+)
+from entity_sync import WORKFLOW_CONNECTION_ENTITY_SYNC, build_entity_sync_workflow_entry
 from runtime.entity_specs import DeliveryWorkflowIdRule, WorkflowPrefixPresentationRule
 from temporal.contracts import (
     WorkflowBulkViewKind,
@@ -45,14 +54,300 @@ class EnergyWorkflowType(StrEnum):
     BILLING_HESDB_PROFILE_RESPONSE = "energy.BillingHesdbProfileResponseWorkflow"
     BILLING_METER_PROFILE_READ = "energy.BillingMeterProfileReadWorkflow"
     BILLING_METER_PROFILE_RESPONSE = "energy.BillingMeterProfileResponseWorkflow"
-    PROFILE_READ_EXPIRY_SWEEP = "energy.ProfileReadExpirySweepWorkflow"
     MDM_HES_EXTRACT = "energy.MdmHesExtractWorkflow"
     HES_VENDOR_EXTRACT_CHILD = "energy.HesVendorExtractChildWorkflow"
     REMOTE_DISCONNECT_BATCH = "energy.RemoteDisconnectBatchWorkflow"
     OUTAGE_ESCALATION_SWEEP = "energy.OutageEscalationSweepWorkflow"
+    CONSUMER_SYNC = "energy.ConsumerSyncWorkflow"
+    PREMISE_SYNC = "energy.PremiseSyncWorkflow"
+    SERVICE_POINT_SYNC = "energy.ServicePointSyncWorkflow"
+    METER_ASSET_SYNC = "energy.MeterAssetSyncWorkflow"
+    GRID_TOPOLOGY_SYNC = "energy.GridTopologySyncWorkflow"
+    SERVICE_ORDER_SYNC = "energy.ServiceOrderSyncWorkflow"
+    WORK_ORDER_SYNC = "energy.WorkOrderSyncWorkflow"
+
+
+PROFILE_READ_INBOUND_HANDLER_KEY = "energy.profile_read.response"
+PROFILE_READ_INBOUND_EVENT_TYPE = "energy.profile_read.response"
+PROFILE_READ_STREAM_TRIGGER_NAME = "energy_profile_read_responses"
+PROFILE_READ_STREAM_DEFAULT_TOPIC = "hes.profile_read.responses"
+PROFILE_READ_STREAM_CONSUMER_GROUP = "integrena.energy.profile_read.responses"
+PROFILE_READ_STREAM_MAX_BATCH_SIZE = 2_000
+PROFILE_READ_STREAM_MAX_BATCH_BYTES = 4 * 1024 * 1024
+PROFILE_READ_STREAM_MAX_BATCH_WAIT_MS = 100
+
+PROFILE_READ_WORKFLOW_BY_USE_CASE: Mapping[
+    tuple[ProfileReadName, ProfileCommandDestination], str
+] = MappingProxyType(
+    {
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_READ.value,
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.INSTANTANEOUS_METER_PROFILE_READ.value,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.DAILY_LOAD_HESDB_PROFILE_READ.value,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.DAILY_LOAD_METER_PROFILE_READ.value,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.DELTA_LOAD_HESDB_PROFILE_READ.value,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.DELTA_LOAD_METER_PROFILE_READ.value,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.BILLING_HESDB_PROFILE_READ.value,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.BILLING_METER_PROFILE_READ.value,
+    }
+)
+
+PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE: Mapping[
+    tuple[ProfileReadName, ProfileCommandDestination], str
+] = MappingProxyType(
+    {
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.INSTANTANEOUS_HESDB_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.INSTANTANEOUS_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.INSTANTANEOUS_METER_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.DAILY_LOAD_HESDB_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.DAILY_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.DAILY_LOAD_METER_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.DELTA_LOAD_HESDB_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.DELTA_LOAD_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.DELTA_LOAD_METER_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.HESDB,
+        ): EnergyWorkflowType.BILLING_HESDB_PROFILE_RESPONSE.value,
+        (
+            ProfileReadName.BILLING_PROFILE,
+            ProfileCommandDestination.METER,
+        ): EnergyWorkflowType.BILLING_METER_PROFILE_RESPONSE.value,
+    }
+)
+
+PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS: frozenset[str] = frozenset(
+    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values()
+)
+
+
+def resolve_profile_read_workflow_name(
+    profile_name: ProfileReadName, destination: ProfileCommandDestination
+) -> str:
+    """Resolve the Temporal send workflow name for a (profile_name, destination) pair."""
+    return PROFILE_READ_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
+
+
+def resolve_profile_read_response_workflow_name(
+    profile_name: ProfileReadName, destination: ProfileCommandDestination
+) -> str:
+    """Resolve the Temporal inbound response workflow name for a (profile_name, destination)."""
+    return PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
+
+
+_PROFILE_ENTITY_KEYS = (
+    EnergyEntity.PROFILE_READ_BATCH.explorer_key,
+    EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
+)
+_PROFILE_INBOUND_TRIGGER_KINDS = (
+    WorkflowTriggerKind.WEBHOOK,
+    WorkflowTriggerKind.STREAM,
+    WorkflowTriggerKind.API,
+)
+_PROFILE_FLOW_GROUPS: tuple[tuple[str, str, ProfileReadName, ProfileCommandDestination], ...] = (
+    (
+        "profile-read-instantaneous-hesdb",
+        "Instantaneous Profile Read (HESDB)",
+        ProfileReadName.INSTANTANEOUS_PROFILE,
+        ProfileCommandDestination.HESDB,
+    ),
+    (
+        "profile-read-instantaneous-meter",
+        "Instantaneous Profile Read (Meter)",
+        ProfileReadName.INSTANTANEOUS_PROFILE,
+        ProfileCommandDestination.METER,
+    ),
+    (
+        "profile-read-daily-load-hesdb",
+        "Daily Load Profile Read (HESDB)",
+        ProfileReadName.DAILY_LOAD_PROFILE,
+        ProfileCommandDestination.HESDB,
+    ),
+    (
+        "profile-read-daily-load-meter",
+        "Daily Load Profile Read (Meter)",
+        ProfileReadName.DAILY_LOAD_PROFILE,
+        ProfileCommandDestination.METER,
+    ),
+    (
+        "profile-read-delta-load-hesdb",
+        "Delta Load Profile Read (HESDB)",
+        ProfileReadName.DELTA_LOAD_PROFILE,
+        ProfileCommandDestination.HESDB,
+    ),
+    (
+        "profile-read-delta-load-meter",
+        "Delta Load Profile Read (Meter)",
+        ProfileReadName.DELTA_LOAD_PROFILE,
+        ProfileCommandDestination.METER,
+    ),
+    (
+        "profile-read-billing-hesdb",
+        "Billing Profile Read (HESDB)",
+        ProfileReadName.BILLING_PROFILE,
+        ProfileCommandDestination.HESDB,
+    ),
+    (
+        "profile-read-billing-meter",
+        "Billing Profile Read (Meter)",
+        ProfileReadName.BILLING_PROFILE,
+        ProfileCommandDestination.METER,
+    ),
+)
+
+
+def _build_profile_read_catalog_entries() -> tuple[WorkflowCatalogEntryDto, ...]:
+    entries: list[WorkflowCatalogEntryDto] = []
+    for gkey, glabel, pname, dest in _PROFILE_FLOW_GROUPS:
+        disp_wf = resolve_profile_read_workflow_name(pname, dest)
+        resp_wf = resolve_profile_read_response_workflow_name(pname, dest)
+        filters = tuple(
+            WorkflowEntityFilterDto(entity_key=ek, param=param, value=val)
+            for ek in _PROFILE_ENTITY_KEYS
+            for param, val in (
+                (ProfileReadBatchFilterParam.PROFILE_NAME.value, pname.value),
+                (ProfileReadBatchFilterParam.COMMAND_TO.value, dest.value),
+            )
+        )
+        entries.extend(
+            (
+                WorkflowCatalogEntryDto(
+                    workflow_type=disp_wf,
+                    display_name=f"{glabel} · Send to HES",
+                    tags=("ami",),
+                    entity_keys=_PROFILE_ENTITY_KEYS,
+                    entity_filters=filters,
+                    trigger_kind=WorkflowTriggerKind.API,
+                    task_queue=WorkflowTaskQueue.DEFAULT.value,
+                    description=(
+                        f"Dispatches {glabel} commands to HES, archives Sync ACK to Bronze, "
+                        "and registers outbound correlation links."
+                    ),
+                    contains_pii=False,
+                    flow_group_key=gkey,
+                    flow_group_label=glabel,
+                    step_order=1,
+                ),
+                WorkflowCatalogEntryDto(
+                    workflow_type=resp_wf,
+                    display_name=f"{glabel} · Receive from HES",
+                    tags=("ami",),
+                    entity_keys=_PROFILE_ENTITY_KEYS,
+                    entity_filters=filters,
+                    trigger_kind=WorkflowTriggerKind.WEBHOOK,
+                    trigger_kinds=_PROFILE_INBOUND_TRIGGER_KINDS,
+                    task_queue=WorkflowTaskQueue.DEFAULT.value,
+                    description=(
+                        f"Processes inbound {glabel} payloads from HES (Webhook, Kafka, or API), "
+                        "normalizes OBIS registers, and publishes canonical readings to MDM."
+                    ),
+                    contains_pii=False,
+                    flow_group_key=gkey,
+                    flow_group_label=glabel,
+                    parent_workflow_type=disp_wf,
+                    step_order=2,
+                ),
+            )
+        )
+    return tuple(entries)
+
+
+PROFILE_READ_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
+    _build_profile_read_catalog_entries()
+)
+
+ENTITY_SYNC_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.CONSUMER_SYNC.value,
+        display_name="Consumer Sync",
+        entity_key=EnergyEntity.CONSUMER.explorer_key,
+        description="Syncs Consumer records across connected utility applications.",
+        contains_pii=True,
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.PREMISE_SYNC.value,
+        display_name="Premise Sync",
+        entity_key=EnergyEntity.PREMISE.explorer_key,
+        description="Syncs physical Premise location records across connected utility applications.",
+        contains_pii=True,
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.SERVICE_POINT_SYNC.value,
+        display_name="Service Point Sync",
+        entity_key=EnergyEntity.SERVICE_POINT.explorer_key,
+        description="Syncs Service Point delivery records across connected utility applications.",
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.METER_ASSET_SYNC.value,
+        display_name="Meter Asset Sync",
+        entity_key=EnergyEntity.METER_ASSET.explorer_key,
+        description="Syncs Meter Asset lifecycle records across connected utility applications.",
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.GRID_TOPOLOGY_SYNC.value,
+        display_name="Grid Topology Sync",
+        entity_key=EnergyEntity.GRID_TOPOLOGY.explorer_key,
+        description=(
+            "Syncs GIS electrical network topology (Substation, Feeder, Transformer) "
+            "across utility apps."
+        ),
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.SERVICE_ORDER_SYNC.value,
+        display_name="Service Order Sync",
+        entity_key=EnergyEntity.SERVICE_ORDER.explorer_key,
+        description="Syncs connect/disconnect Service Orders across connected utility applications.",
+    ),
+    build_entity_sync_workflow_entry(
+        workflow_type=EnergyWorkflowType.WORK_ORDER_SYNC.value,
+        display_name="Work Order Sync",
+        entity_key=EnergyEntity.WORK_ORDER.explorer_key,
+        description="Syncs field maintenance Work Orders across connected utility applications.",
+    ),
+)
 
 
 ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
+    *PROFILE_READ_WORKFLOW_CATALOG,
+    *ENTITY_SYNC_WORKFLOW_CATALOG,
     WorkflowCatalogEntryDto(
         workflow_type="energy.OutageEscalationSweepWorkflow",
         display_name="Overdue Outage Escalation",
@@ -142,6 +437,7 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
 ENERGY_WEBHOOK_COMMAND_WORKFLOWS: frozenset[str] = frozenset(
     {
         "energy.RemoteDisconnectBatchWorkflow",
+        *PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS,
     }
 )
 
@@ -176,6 +472,10 @@ ENERGY_DELIVERY_WORKFLOW_ID_RULES: tuple[DeliveryWorkflowIdRule, ...] = (
         direct_idempotency_prefixes=("oms:esc:",),
         fallback_correlation_prefix=None,
     ),
+    DeliveryWorkflowIdRule(
+        entity_types=frozenset({EnergyEntity.PROFILE_READ_COMMAND.value}),
+        direct_correlation_prefixes=(PROFILE_READ_WORKFLOW_ID_PREFIX, "cmd:"),
+    ),
 )
 
 ENERGY_WORKFLOW_PRESENTATION_RULES: tuple[WorkflowPrefixPresentationRule, ...] = (
@@ -207,6 +507,12 @@ ENERGY_WORKFLOW_PRESENTATION_RULES: tuple[WorkflowPrefixPresentationRule, ...] =
         tags=("replay",),
         trigger_label="Manual (Audited)",
         use_full_workflow_id=True,
+    ),
+    WorkflowPrefixPresentationRule(
+        prefix=PROFILE_READ_WORKFLOW_ID_PREFIX,
+        trigger_label="On-Demand",
+        target_template="Profile Read · {suffix}",
+        max_suffix_length=12,
     ),
 )
 

@@ -5,9 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
+from audit import RawEventAuditRepositoryPort
 from audit.stream_archive.archiver import StreamAuditArchiverHandler
 from audit.stream_archive.ports import PayloadReadSource
 from audit.stream_archive.reader import TieredAuditPayloadReader
@@ -17,16 +19,26 @@ from correlation import (
     WorkflowLinkBindOutcome,
     WorkflowLinkBindStatus,
     WorkflowLinkKind,
+    WorkflowLinkRepositoryPort,
     WorkflowLinkStatus,
 )
-from energy.domain.models import ProfileReadCommandStatus
-from energy.use_cases.profile_read.contracts import (
-    PROFILE_READ_STREAM_DIRECT_TASK_QUEUE,
-    WORKFLOW_INSTANTANEOUS_METER,
-    WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+from delivery_ledger import DeliveryLedgerRepositoryPort
+from energy.domain.models import (
+    MeterAssetRepositoryPort,
+    ProfileReadCommandStatus,
+    ProfileReadRepositoryPort,
 )
-from energy.use_cases.profile_read.stream_handler import ProfileReadKafkaCallbackHandler
-from energy.use_cases.profile_read.wiring import build_callback_mappers
+from energy.mappers.zonos.profile_reader import build_hes_profile_payload_mappers
+from energy.use_cases.profile_read.activities import ProfileReadActivities
+from energy.use_cases.profile_read.workflow import (
+    WORKFLOW_INSTANTANEOUS_METER,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+)
+from ingress import (
+    INGRESS_STREAM_DIRECT_TASK_QUEUE,
+    InboundPipelineRunner,
+    InboundStreamBatchAdapter,
+)
 from pubsub import (
     KAFKA_REPLAY_ID_HEADER,
     KAFKA_TRACE_ID_HEADER,
@@ -37,8 +49,10 @@ from pubsub import (
     InMemoryMessageSeekReader,
     ReceivedMessage,
 )
+from runtime.worker import RuntimeContext
 from seedwork import DomainError, Result
 from storage.adapters.filesystem import FileSystemObjectStorage
+from temporal.index.ports import WorkflowIndexWritePort
 
 from ._fakes_kafka_stream import (
     _NOW,
@@ -63,7 +77,7 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
         parent_workflow_id=batch.temporal_workflow_id,
         parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
         child_workflow_id="ig_trc_child_init",
-        child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+        child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
         link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
         status=WorkflowLinkStatus.EXPIRED,
         correlation_key="zonos:JOB-EXP-1",
@@ -111,12 +125,24 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
         workflow_index_repo=wf_index_repo,
     )
 
-    handler = ProfileReadKafkaCallbackHandler(
-        ctx=ctx,  # type: ignore[arg-type]
-        profile_repo=profile_repo,  # type: ignore[arg-type]
-        meter_asset_repo=_FakeAssetRepo(),  # type: ignore[arg-type]
+    activities = ProfileReadActivities(
+        ctx=cast(RuntimeContext, ctx),
+        profile_repo=cast(ProfileReadRepositoryPort, profile_repo),
+        meter_asset_repo=cast(MeterAssetRepositoryPort, _FakeAssetRepo()),
         obis_catalog_repo=None,
-        callback_mappers=build_callback_mappers(),
+        payload_mappers=build_hes_profile_payload_mappers(),
+    )
+    handler = InboundStreamBatchAdapter(
+        binding=activities.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=cast(RawEventAuditRepositoryPort, raw_repo),
+            delivery_ledger_repo=cast(DeliveryLedgerRepositoryPort, dlv_repo),
+            workflow_link_repo=cast(WorkflowLinkRepositoryPort, wf_link_repo),
+            workflow_index_repo=cast(WorkflowIndexWritePort, wf_index_repo),
+            stream_audit_tap=tap,
+            clock=lambda: _NOW,
+        ),
+        clock=lambda: _NOW,
     )
 
     valid_payload = json.dumps(
@@ -198,14 +224,14 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
     assert len(profile_repo.terminal_updates) == 1
     assert profile_repo.terminal_updates[0].status is ProfileReadCommandStatus.SUCCESS
     assert len(wf_index_repo.upserted) == 1
-    assert wf_index_repo.upserted[0].task_queue == PROFILE_READ_STREAM_DIRECT_TASK_QUEUE
-    assert wf_index_repo.upserted[0].workflow_type == WORKFLOW_INSTANTANEOUS_METER_KAFKA
+    assert wf_index_repo.upserted[0].task_queue == INGRESS_STREAM_DIRECT_TASK_QUEUE
+    assert wf_index_repo.upserted[0].workflow_type == WORKFLOW_INSTANTANEOUS_METER_RESPONSE
     assert len(wf_link_repo.late) == 1
 
     # Zero JSONB inline on Kafka hot path; hot_ref stored on BOTH raw_event_audit & delivery_ledger
     assert raw_repo.saved[0].request_payload_json is None
     assert raw_repo.saved[0].payload_hot_ref is not None
-    assert raw_repo.saved[1].quarantine_reason_code == "INVALID_CALLBACK_JSON"
+    assert raw_repo.saved[1].quarantine_reason_code == "INVALID_INBOUND_JSON"
     assert raw_repo.saved[1].remediation_hint is not None
     assert dlv_repo.recorded[0].payload_hot_ref == raw_repo.saved[0].payload_hot_ref
 
@@ -271,29 +297,45 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
 @pytest.mark.asyncio
 async def test_kafka_stream_nacks_entire_batch_when_outbound_mdm_kafka_down() -> None:
     batch, cmd, ok_link = _make_batch_and_cmd()
+    raw_repo2 = _FakeRawEventRepo()
+    dlv_repo2 = _FakeDeliveryRepo()
+    wf_link_repo2 = _FakeWorkflowLinkRepo(
+        {
+            "zonos:JOB-OK-1": WorkflowLinkBindOutcome(
+                status=WorkflowLinkBindStatus.BOUND, link=ok_link
+            )
+        }
+    )
+    wf_index_repo2 = _FakeWorkflowIndexRepo()
     ctx = SimpleNamespace(
         clock=lambda: _NOW,
         policy_repo=None,
         find_connection=lambda **_: _ok_none(),
         message_publisher=_FakePublisher(fail=True),
         stream_audit_tap=None,
-        raw_event_repo=_FakeRawEventRepo(),
-        delivery_ledger_repo=_FakeDeliveryRepo(),
-        workflow_link_repo=_FakeWorkflowLinkRepo(
-            {
-                "zonos:JOB-OK-1": WorkflowLinkBindOutcome(
-                    status=WorkflowLinkBindStatus.BOUND, link=ok_link
-                )
-            }
-        ),
-        workflow_index_repo=_FakeWorkflowIndexRepo(),
+        raw_event_repo=raw_repo2,
+        delivery_ledger_repo=dlv_repo2,
+        workflow_link_repo=wf_link_repo2,
+        workflow_index_repo=wf_index_repo2,
     )
-    handler = ProfileReadKafkaCallbackHandler(
-        ctx=ctx,  # type: ignore[arg-type]
-        profile_repo=_FakeProfileRepo(batch, cmd),  # type: ignore[arg-type]
-        meter_asset_repo=_FakeAssetRepo(),  # type: ignore[arg-type]
+    activities2 = ProfileReadActivities(
+        ctx=cast(RuntimeContext, ctx),
+        profile_repo=cast(ProfileReadRepositoryPort, _FakeProfileRepo(batch, cmd)),
+        meter_asset_repo=cast(MeterAssetRepositoryPort, _FakeAssetRepo()),
         obis_catalog_repo=None,
-        callback_mappers=build_callback_mappers(),
+        payload_mappers=build_hes_profile_payload_mappers(),
+    )
+    handler = InboundStreamBatchAdapter(
+        binding=activities2.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=cast(RawEventAuditRepositoryPort, raw_repo2),
+            delivery_ledger_repo=cast(DeliveryLedgerRepositoryPort, dlv_repo2),
+            workflow_link_repo=cast(WorkflowLinkRepositoryPort, wf_link_repo2),
+            workflow_index_repo=cast(WorkflowIndexWritePort, wf_index_repo2),
+            stream_audit_tap=None,
+            clock=lambda: _NOW,
+        ),
+        clock=lambda: _NOW,
     )
     msg = ReceivedMessage(
         topic="hes.profile_read.responses",

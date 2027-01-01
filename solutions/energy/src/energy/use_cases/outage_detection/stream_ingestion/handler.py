@@ -11,7 +11,7 @@ import structlog
 from audit import RawEventAudit, RawEventAuditRepositoryPort
 from energy.domain.models import MeterAssetRepositoryPort, MeterEvent, MeterEventRepositoryPort
 from energy.use_cases.outage_detection.contracts import OutageTelemetryBatchStats
-from energy.use_cases.outage_detection.ports import OmsPublisherPort
+from energy.use_cases.outage_detection.oms_gateway import OmsPublisherPort
 from energy.use_cases.outage_detection.stream_ingestion.bronze_audit import (
     finalize_batch_audit,
     persist_initial_batch_audit,

@@ -60,15 +60,17 @@ integrena/
 │   │   ├── replay/                                  # replay: 4-stage audited replay coordinator, ReplayLedgerRecord ORM & PostgreSQL repo
 │   │   ├── notification/                            # notification: 3-stage notification engine + simple business notify() facade
 │   │   ├── audit/                                   # audit: OperatorAuditEntry (audit_log) & RawEventAudit (raw_event_audit) domain/ORM/repos
+│   │   ├── command_dispatch/                        # command-dispatch: 100% Temporal-free vendor chunk planner, bounded async batch runner & audited outbound call facade
 │   │   ├── connections/                             # connections: ConnectionSpec, ConnectionEntityConfig, SyncRun, OAuth2 token store, PipelineGraphSpec
-│   │   ├── correlation/                             # correlation: Generic async callback correlation store (platform_workflow_correlations) & signal resolver
-│   │   ├── delivery_ledger/                         # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry & TwoPhaseDeliveryExecutor
+│   │   ├── correlation/                             # correlation: Generic async correlation store (platform_workflow_correlations, workflow_links), signal resolver, CorrelationExpirySweeper & platform.CorrelationExpirySweepWorkflow
+│   │   ├── delivery_ledger/                         # delivery-ledger: Two-phase crash-safe idempotent outbound DeliveryLedgerEntry, TwoPhaseDeliveryExecutor & generic audit_recorder
+│   │   ├── ingress/                                 # ingress: 100% Temporal-free transport-agnostic inbound pipeline (Webhook/Kafka/API/SFTP), command_ingress audit (>100 KiB Bronze spill), payload hydration, bulk correlation binding & observability
 │   │   ├── entity_map/                              # entity-map: Hub-and-Spoke GlobalEntityMapEntry (domain/), EntitySyncRoute policies & route-projected echo/conflict engine
-│   │   ├── entity_sync/                             # entity-sync: Industry-agnostic 2-Way CRUD Entity Sync engine, ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow, Match/Merge & Kafka stream processors
+│   │   ├── entity_sync/                             # entity-sync: Industry-agnostic 2-Way CRUD Entity Sync engine, generic RepositorySyncAdapter, build_entity_sync_workflow_entry, ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow, Match/Merge & Kafka stream processors
 │   │   ├── webhooks/                                # webhooks: WebhookEndpoint, WebhookEventRoute & discriminator resolution
 │   │   ├── policies/                                # policies: Industry-agnostic named Policy Registry & IoC PolicyTypeRegistry
 │   │   ├── calendars/                               # calendars: Industry-agnostic Operational Calendar (holidays, observances, moratoriums, blackouts)
-│   │   ├── runtime/                                 # runtime: Declarative ModuleManifest loader, auto-wiring api/worker resolvers & migrator CLI
+│   │   ├── runtime/                                 # runtime: Declarative ModuleManifest loader, workflow_packages auto-discovery, FastAPI-free ApiEndpointSpec + API-only declarative router mounter, ingress composer & migrator CLI
 │   │   ├── http_api/                                # http-api: Shared FastAPI host services, AuthZ dependencies, PlatformCommandCorrelationResolver
 │   │   ├── storage/                                 # storage: Pure ObjectStoragePort, PyArrow codecs, bomb-safe parquet_reader, ClaimCheckRouter & adapters
 │   │   ├── sftp/                                    # sftp: Hardened SftpTransferPort & atomic temp+rename SftpOutboundClient
@@ -86,35 +88,35 @@ integrena/
 │   └── src/connectors/
 │       ├── contracts/                               # Container-safe manifest, pagination, webhook & client protocol contracts
 │       ├── registry.py                              # Built-in 16-connector manifest catalog (API-safe, zero heavy SDK imports)
-│       ├── runtime/                                 # Worker-only transport helpers, outbound wire registries, XML/SOAP & manifest loader
+│       ├── runtime/                                 # Worker-only transports (http_delivery, erp_registry, mdm_delivery, hes_command_transport/router, outbound registries, manifest loader)
 │       ├── protocols/{generic_rest,kafka,sftp,webhook}/
 │       └── apps/{esri,ibm_maximo,itron,itron_ee,landis_gyr,oms,oracle_ccb,oracle_mdm,sap_isu,sensus,siemens,zonos}/
 │           ├── manifest.py                          #   API-safe connector metadata & entity catalog
-│           ├── client.py / parsers.py               #   Wire client & raw protocol parser (optional per app)
-│           └── entities/                            #   Reusable fetch/upsert entity operations (zero domain/business rules)
+│           ├── client.py / transport.py / parsers.py#   Wire client, HTTP/Kafka transport & raw protocol parser (optional per app)
+│           └── entities/                            #   Reusable fetch/upsert/status entity operations (zero vertical domain models)
 │
-├── solutions/                                       # LAYER 2B: VERTICAL BUSINESS SOLUTIONS (4-Folder Option A + manifest.py)
+├── solutions/                                       # LAYER 2B: VERTICAL BUSINESS SOLUTIONS (Pure 4-Folder Option A + manifest.py + composition.py; ZERO fastapi/adapters/api/routes/erp)
 │   └── energy/
-│       ├── pyproject.toml                           # PEP 621 entry point: integrena.modules energy = energy.manifest:build_module
+│       ├── pyproject.toml                           # PEP 621 entry point: integrena.modules energy = energy.manifest:build_module (zero fastapi dep)
 │       └── src/energy/
-│           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy CallableRefs ONLY)
-│           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, topics, policies, rules, VEE engine, catalog & entity_specs
-│           ├── mappers/                             # Source-to-canonical entity registry, parsers, SAP IS-U, ZONOS & MDMS Kafka mappers
-│           ├── data/                                # ALL persistence & storage adapters: tables/, repositories/, ingestors.py, read_models/, lakehouse/, erp/, migrations/ (zero http_api/fastapi)
-│           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero _shared/cockpit/data_explorer/extensions/sqlalchemy)
-│               ├── outage_detection/                #   escalation_workflow.py, stream_ingestion/, oms_publisher.py, routes.py, wiring.py
-│               ├── remote_disconnection/            #   workflow.py, activities/, dispatchers/, commands.py, routes.py, wiring.py
-│               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & routes, wiring.py
-│               ├── consumer_sync/                   #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for Consumer)
-│               ├── premise_sync/                    #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for Premise)
-│               ├── service_point_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for ServicePoint)
-│               ├── meter_asset_sync/                #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for MeterAsset)
-│               ├── grid_topology_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for GridTopology)
-│               ├── service_order_sync/              #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for ServiceOrder)
-│               ├── work_order_sync/                 #   adapter.py, _mapping.py, slice.py (SyncableEntityAdapterPort for WorkOrder)
-│               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py, wiring.py
-│               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, schemas.py, routes.py, slice.py
-│               └── profile_read/                    #   workflow.py, activities.py, _executor.py, _publisher.py, commands.py, routes.py, ports.py, wiring.py, slice.py
+│           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy ApiEndpointSpec & CallableRefs ONLY)
+│           ├── composition.py                       # Single Energy DI Composition Root wiring repositories, Root-2 connectors & use cases (zero per-use-case wiring.py)
+│           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, ports, topics, policies, rules, VEE engine, catalog & entity_specs
+│           ├── mappers/                             # Pure translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, cis, hes_commands, sap_isu, zonos, mdms_profile_kafka)
+│           ├── data/                                # ALL Energy persistence & storage adapters: tables/, repositories/, ingestors.py, read_models/, lakehouse/, migrations/ (zero erp/http_api/fastapi)
+│           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero wiring.py/routes.py/fastapi/_shared/sqlalchemy)
+│               ├── outage_detection/                #   escalation_workflow.py, escalation_activities.py, stream_ingestion/, oms_gateway.py, endpoints.py
+│               ├── remote_disconnection/            #   workflow.py, activities/, ports.py, gateways.py, commands.py, endpoints.py
+│               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & endpoints.py / batch_endpoints.py
+│               ├── entity_sync/                     #   Platform-driven Kafka/GEM 2-way CRUD entity sync specs (1 API-safe file/entity via Root-1 RepositorySyncAdapter; ZERO slice.py): consumer.py, premise.py, service_point.py, meter_asset.py, grid_topology.py, service_order.py, work_order.py
+│               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py
+│               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, _payloads.py, endpoints.py (ZERO slice.py)
+│   │   │       └── profile_read/                    #   2-file use-case standard (workflow.py + activities.py) + 4 business profile folders (ZERO slice.py/contracts.py/endpoints.py/common/)
+│   │   │           ├── instantaneous/{hesdb_workflow.py,meter_workflow.py}
+│   │   │           ├── daily_load/{hesdb_workflow.py,meter_workflow.py}
+│   │   │           ├── delta_load/{hesdb_workflow.py,meter_workflow.py}
+│   │   │           ├── billing/{hesdb_workflow.py,meter_workflow.py}
+│   │   │           └── {workflow.py,activities.py}
 │
 ├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism
@@ -224,7 +226,7 @@ utility-acme-power/
 ## 5. Strict Placement & Anti-Entropy Rules (Enforced in CI)
 
 1. **Zero Circular Imports (`tach.toml`):** `core/platform/*` (100% industry- & app-agnostic capabilities) → `connectors/*` (external app & protocol drivers, zero `solutions/*` imports) → `solutions/energy/{domain,mappers,data,use_cases}` → `{core/services/api, core/services/worker}`. Never import upward; `core/platform/*` and `core/services/{api,worker}` MUST NEVER import `solutions/*`, API routes MUST NEVER import worker/mappers/workflow modules, and `energy.domain.vee` MUST NEVER depend on `connectors.runtime` or `storage.adapters`.
-2. **Co-Located Vertical Slices & CQRS DTOs:** Every vertical business use case lives under `solutions/energy/src/energy/use_cases/<slice>/` with a 0-byte `__init__.py` (preserving API/Worker container isolation) and co-located `contracts.py`, `workflow.py`, `activities/`, `routes.py`, and `wiring.py` — zero sibling use-case cross-imports and zero platform plumbing files (`worker.py`, `correlation.py`, `manifest_loader.py`, `gateways/`).
+2. **Co-Located Vertical Slices & Single Composition Root:** Every vertical business use case lives under `solutions/energy/src/energy/use_cases/<slice>/` with a 0-byte `__init__.py` (preserving API/Worker container isolation) and co-located `contracts.py`, `workflow.py`, `activities.py`, `commands.py`, and FastAPI-free declarative `endpoints.py` (mounted by `core/services/api/` via `ApiEndpointSpec`). All DI wiring lives in `solutions/energy/src/energy/composition.py` — zero sibling use-case cross-imports, zero `fastapi`/`routes.py`/`wiring.py` inside `use_cases/`, zero `adapters/`/`erp/`/`api/` inside `solutions/energy/src/`, and zero platform plumbing files (`worker.py`, `correlation.py`, `manifest_loader.py`, `gateways/`).
 3. **Zero Utility-Specific Hardcoding in `integrena`:** Custom SAP Z-tables, customer-specific tariff schedules, and customer sample meter data belong **strictly** inside `utility-<customer>`, never in `integrena`.
 4. **Clean Branch-Head Alembic Migrations:** Platform tables live in repo-root `migrations/versions/` (`platform_0001`, `platform_0002`, ...) and solution tables live in `solutions/<vertical>/src/<vertical>/data/migrations/` (`energy_0001`, ...), composed automatically via `runtime.migrate` from `ModuleManifest.migrations_dir`.
 5. **Single Image per Utility, Multiple Entrypoints:** `utility-<customer>/Dockerfile` builds **one** immutable Cosign-signed OCI image per release, deployed as physically isolated Kubernetes Deployments via distinct command entrypoints (`outage_burst_worker`, `ami_bulk_worker`, `command_erp_worker`).

@@ -8,6 +8,10 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+from correlation import (
+    CORRELATION_EXPIRY_PASSTHROUGH_MODULES,
+    CorrelationExpirySweepWorkflow,
+)
 from energy.manifest import build_module
 from entity_sync import (
     ENTITY_SYNC_PASSTHROUGH_MODULES,
@@ -50,6 +54,10 @@ _PLATFORM_SYNC_WORKFLOWS: tuple[type[object], ...] = tuple(
             EntityInitialPushWorkflow,
             any(spec.has_syncable_entities for spec in _ENERGY_MODULE_SPECS),
         ),
+        (
+            CorrelationExpirySweepWorkflow,
+            bool(_ENERGY_MANIFEST.correlation_expiry_handlers),
+        ),
     )
     if enabled
 )
@@ -65,6 +73,7 @@ ALL_REPLAY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     *_ENERGY_MANIFEST.passthrough_modules,
     *NOTIFICATION_PASSTHROUGH_MODULES,
     *ENTITY_SYNC_PASSTHROUGH_MODULES,
+    *CORRELATION_EXPIRY_PASSTHROUGH_MODULES,
 )
 
 

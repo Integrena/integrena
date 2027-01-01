@@ -14,6 +14,7 @@ members = [
     "audit",
     "authz",
     "calendars",
+    "command-dispatch",
     "config",
     "connections",
     "connectors",
@@ -28,6 +29,7 @@ members = [
     "http-api",
     "http-client",
     "identity",
+    "ingress",
     "integrena",
     "notification",
     "observability",
@@ -114,6 +116,7 @@ dependencies = [
     { name = "fastapi" },
     { name = "http-api" },
     { name = "http-client" },
+    { name = "ingress" },
     { name = "notification" },
     { name = "observability" },
     { name = "policies" },
@@ -151,6 +154,7 @@ requires-dist = [
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "http-api", editable = "core/platform/http_api" },
     { name = "http-client", editable = "core/platform/http_client" },
+    { name = "ingress", editable = "core/platform/ingress" },
     { name = "notification", editable = "core/platform/notification" },
     { name = "observability", editable = "core/platform/observability" },
     { name = "policies", editable = "core/platform/policies" },
@@ -569,6 +573,29 @@ wheels = [
 ]
 
 [[package]]
+name = "command-dispatch"
+version = "0.1.0"
+source = { editable = "core/platform/command_dispatch" }
+dependencies = [
+    { name = "connections" },
+    { name = "delivery-ledger" },
+    { name = "security" },
+    { name = "seedwork" },
+    { name = "storage" },
+    { name = "structlog" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "connections", editable = "core/platform/connections" },
+    { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
+    { name = "security", editable = "core/platform/security" },
+    { name = "seedwork", editable = "core/platform/seedwork" },
+    { name = "storage", editable = "core/platform/storage" },
+    { name = "structlog", specifier = ">=25.1.0" },
+]
+
+[[package]]
 name = "config"
 version = "0.1.0"
 source = { editable = "core/platform/config" }
@@ -957,6 +984,7 @@ dependencies = [
     { name = "audit" },
     { name = "authz" },
     { name = "calendars" },
+    { name = "command-dispatch" },
     { name = "config" },
     { name = "connections" },
     { name = "correlation" },
@@ -964,6 +992,7 @@ dependencies = [
     { name = "delivery-ledger" },
     { name = "entity-map" },
     { name = "entity-sync" },
+    { name = "ingress" },
     { name = "policies" },
     { name = "runtime" },
     { name = "seedwork" },
@@ -974,7 +1003,6 @@ dependencies = [
 
 [package.optional-dependencies]
 api = [
-    { name = "fastapi" },
     { name = "http-api" },
     { name = "pyarrow" },
     { name = "pydantic" },
@@ -1003,6 +1031,7 @@ requires-dist = [
     { name = "audit", editable = "core/platform/audit" },
     { name = "authz", editable = "core/platform/authz" },
     { name = "calendars", editable = "core/platform/calendars" },
+    { name = "command-dispatch", editable = "core/platform/command_dispatch" },
     { name = "config", editable = "core/platform/config" },
     { name = "connections", editable = "core/platform/connections" },
     { name = "connectors", extras = ["clients", "parsers"], marker = "extra == 'worker'", editable = "connectors" },
@@ -1011,9 +1040,9 @@ requires-dist = [
     { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
     { name = "entity-map", editable = "core/platform/entity_map" },
     { name = "entity-sync", editable = "core/platform/entity_sync" },
-    { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115.0" },
     { name = "http-api", marker = "extra == 'api'", editable = "core/platform/http_api" },
     { name = "http-client", marker = "extra == 'worker'", editable = "core/platform/http_client" },
+    { name = "ingress", editable = "core/platform/ingress" },
     { name = "lxml", marker = "extra == 'worker'", specifier = ">=5.3.0" },
     { name = "notification", marker = "extra == 'worker'", editable = "core/platform/notification" },
     { name = "olap", marker = "extra == 'worker'", editable = "core/platform/olap" },
@@ -1647,6 +1676,37 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/7b/f2/49de8a3ad60ecb57466235a74f9446cf644604ae187b9d8bde736ba95a62/idna-3.21.tar.gz", hash = "sha256:13c8b14853c5c336eaab526f3390817e9c8fcd8fa175abdd1a7480a5c94f99cb", size = 225738, upload-time = "2026-12-04T01:41:56.416Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/1a/b2/3b613e8a32f9de30d202ae40031f4946248eb716797a3ecb4fc9d9610ef5/idna-3.21-py3-none-any.whl", hash = "sha256:387ab0bbea1ee7a196ea5b24eb007bad0242cc3127fe96713939942bc9e720d7", size = 69750, upload-time = "2026-12-04T01:41:55.252Z" },
+]
+
+[[package]]
+name = "ingress"
+version = "0.1.0"
+source = { editable = "core/platform/ingress" }
+dependencies = [
+    { name = "audit" },
+    { name = "connections" },
+    { name = "correlation" },
+    { name = "delivery-ledger" },
+    { name = "pubsub" },
+    { name = "security" },
+    { name = "seedwork" },
+    { name = "storage" },
+    { name = "structlog" },
+    { name = "temporal" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "audit", editable = "core/platform/audit" },
+    { name = "connections", editable = "core/platform/connections" },
+    { name = "correlation", editable = "core/platform/correlation" },
+    { name = "delivery-ledger", editable = "core/platform/delivery_ledger" },
+    { name = "pubsub", editable = "core/platform/pubsub" },
+    { name = "security", editable = "core/platform/security" },
+    { name = "seedwork", editable = "core/platform/seedwork" },
+    { name = "storage", editable = "core/platform/storage" },
+    { name = "structlog", specifier = ">=25.1.0" },
+    { name = "temporal", editable = "core/platform/temporal" },
 ]
 
 [[package]]
@@ -3121,6 +3181,7 @@ api = [
     { name = "entity-sync" },
     { name = "fastapi" },
     { name = "http-api" },
+    { name = "ingress" },
     { name = "replay" },
     { name = "storage" },
     { name = "structlog" },
@@ -3152,6 +3213,7 @@ worker = [
     { name = "entity-map" },
     { name = "entity-sync" },
     { name = "http-client" },
+    { name = "ingress" },
     { name = "secret-store" },
     { name = "sftp" },
     { name = "storage" },
@@ -3188,6 +3250,8 @@ requires-dist = [
     { name = "fastapi", marker = "extra == 'api'", specifier = ">=0.115.0" },
     { name = "http-api", marker = "extra == 'api'", editable = "core/platform/http_api" },
     { name = "http-client", marker = "extra == 'worker'", editable = "core/platform/http_client" },
+    { name = "ingress", marker = "extra == 'api'", editable = "core/platform/ingress" },
+    { name = "ingress", marker = "extra == 'worker'", editable = "core/platform/ingress" },
     { name = "notification", marker = "extra == 'migrations'", editable = "core/platform/notification" },
     { name = "policies", editable = "core/platform/policies" },
     { name = "policies", marker = "extra == 'migrations'", editable = "core/platform/policies" },
@@ -3826,6 +3890,7 @@ dependencies = [
     { name = "entity-sync" },
     { name = "http-client" },
     { name = "httpx" },
+    { name = "ingress" },
     { name = "notification" },
     { name = "observability" },
     { name = "policies" },
@@ -3860,6 +3925,7 @@ requires-dist = [
     { name = "entity-sync", editable = "core/platform/entity_sync" },
     { name = "http-client", editable = "core/platform/http_client" },
     { name = "httpx", specifier = ">=0.28.0" },
+    { name = "ingress", editable = "core/platform/ingress" },
     { name = "notification", editable = "core/platform/notification" },
     { name = "observability", editable = "core/platform/observability" },
     { name = "policies", editable = "core/platform/policies" },

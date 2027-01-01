@@ -157,39 +157,8 @@ def test_profile_routes_return_409_on_duplicate_request_id_conflict() -> None:
 
 
 @pytest.mark.unit
-def test_profile_routes_allow_viewer_to_list_batches() -> None:
+def test_profile_routes_retire_legacy_profile_reads_list_endpoint() -> None:
     client, harness, _, _ = _build_profile_client()
-    operator = harness.mint_token("usr_operator")
     viewer = harness.mint_token("usr_viewer")
-    assert (
-        client.post(
-            "/api/v1/cmd/bulk/profile/async",
-            json=sample_valid_request_body(),
-            headers={"Authorization": f"Bearer {operator}"},
-        ).status_code
-        == 202
-    )
     list_res = client.get("/api/v1/profile-reads", headers={"Authorization": f"Bearer {viewer}"})
-    assert list_res.status_code == 200
-    assert list_res.json()["total_count"] == 1
-
-
-@pytest.mark.unit
-def test_profile_routes_allow_viewer_to_fetch_batch_detail() -> None:
-    client, harness, repo, _ = _build_profile_client()
-    operator = harness.mint_token("usr_operator")
-    viewer = harness.mint_token("usr_viewer")
-    assert (
-        client.post(
-            "/api/v1/cmd/bulk/profile/async",
-            json=sample_valid_request_body(),
-            headers={"Authorization": f"Bearer {operator}"},
-        ).status_code
-        == 202
-    )
-    batch_id = next(iter(repo.batches))
-    detail_res = client.get(
-        f"/api/v1/profile-reads/{batch_id}", headers={"Authorization": f"Bearer {viewer}"}
-    )
-    assert detail_res.status_code == 200
-    assert detail_res.json()["request_id"] == "REQ-100"
+    assert list_res.status_code == 404

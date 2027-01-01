@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
+from correlation import CorrelationExpirySweepWorkflow
 from energy.manifest import build_module
 from entity_sync import ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow
 from runtime.api import compose_api_module_catalog
-from seedwork import resolve_callable_ref
+from runtime.worker import resolve_worker_modules
 from temporal import resolve_workflow_type_name
 from temporal.testing_contracts import (
     verify_golden_replay_coverage,
@@ -28,14 +29,14 @@ _EXEMPT_INTERNAL_CHILD_WORKFLOWS: frozenset[str] = frozenset(
 
 def _load_energy_workflow_classes() -> tuple[type[object], ...]:
     manifest = build_module()
-    refs = list(manifest.workflow_classes)
-    for ucs in manifest.use_case_slices:
-        refs.extend(ucs.workflow_classes)
-    classes: list[type[object]] = [ConnectionEntitySyncWorkflow, EntityInitialPushWorkflow]
-    for ref in refs:
-        resolved = resolve_callable_ref(ref).unwrap()
-        assert isinstance(resolved, type), f"Expected workflow class for {ref}"
-        classes.append(resolved)
+    worker_spec = resolve_worker_modules((manifest,))[0]
+    classes: list[type[object]] = [
+        ConnectionEntitySyncWorkflow,
+        EntityInitialPushWorkflow,
+        *worker_spec.workflow_classes,
+    ]
+    if manifest.correlation_expiry_handlers:
+        classes.append(CorrelationExpirySweepWorkflow)
     return tuple(classes)
 
 

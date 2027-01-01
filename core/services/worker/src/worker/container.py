@@ -20,7 +20,7 @@ from connections import (
     DatabaseProviderOAuth2TokenRepository,
     DatabaseProviderSyncRunRepository,
 )
-from correlation import CorrelationRepositoryPort
+from correlation import CorrelationExpiryActivities, CorrelationRepositoryPort
 from database import SessionProviderPort
 from delivery_ledger import (
     DatabaseProviderDeliveryLedgerRepository,
@@ -154,6 +154,7 @@ class WorkerDependencies:
     temporal_worker_interceptors: tuple[WorkerInterceptor, ...] = ()
     entity_sync_activities: EntityInitialPushActivities | None = None
     connection_sync_activities: ConnectionEntitySyncActivities | None = None
+    correlation_expiry_activities: CorrelationExpiryActivities | None = None
 
     async def _collect_egress_slugs_in_active_scope(self, slugs: set[str]) -> None:
         slugs.update(await discover_manifest_egress_slugs(self.manifests, self.connection_repo))
@@ -181,6 +182,8 @@ class WorkerDependencies:
             handlers.append(self.connection_sync_activities)
         if self.entity_sync_activities is not None:
             handlers.append(self.entity_sync_activities)
+        if self.correlation_expiry_activities is not None:
+            handlers.append(self.correlation_expiry_activities)
         for bundle in self.module_bundles:
             handlers.extend(bundle.activity_handlers)
         return tuple(handlers)

@@ -28,9 +28,9 @@ from energy.domain.models import (
     ProfileReadName,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read.contracts import (
+from energy.use_cases.profile_read.workflow import (
     WORKFLOW_INSTANTANEOUS_METER,
-    WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
 )
 from seedwork import DomainError, Result, TransientError
 from temporal import WorkflowExecutionSummary
@@ -275,7 +275,7 @@ def _make_batch_and_cmd() -> tuple[ProfileReadBatch, ProfileReadCommand, Workflo
         parent_workflow_id=batch.temporal_workflow_id,
         parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
         child_workflow_id="ig_trc_child_init",
-        child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+        child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
         link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
         status=WorkflowLinkStatus.RUNNING,
         correlation_key="zonos:JOB-OK-1",

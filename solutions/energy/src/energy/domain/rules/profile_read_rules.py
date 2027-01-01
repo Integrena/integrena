@@ -11,7 +11,7 @@ from energy.domain.models.profile_read_enums import (
     ProfileReadErrorCode,
     ProfileReadValidationErrorCode,
 )
-from seedwork import DomainError, Result, ValidationError
+from seedwork import DomainError, ErrorCategory, Result, ValidationError
 
 _LOCAL_WIRE_TS_FORMAT = "%Y-%m-%dT%H:%M:%S"
 
@@ -91,9 +91,29 @@ def compute_batch_terminal_status(
     return ProfileReadBatchStatus.FAILED
 
 
+def map_domain_error_to_profile_code(err: DomainError) -> ProfileReadErrorCode:
+    """Map a generic platform/connector ``DomainError`` to a canonical MDMS profile error code."""
+    try:
+        return ProfileReadErrorCode(err.code)
+    except ValueError:
+        pass
+    if err.category is ErrorCategory.NOT_FOUND:
+        return ProfileReadErrorCode.DEVICE_NOT_FOUND
+    if err.category in (ErrorCategory.AUTHENTICATION, ErrorCategory.AUTHORIZATION):
+        return ProfileReadErrorCode.AUTHENTICATION_FAILED
+    if err.code.endswith("_TIMEOUT"):
+        return ProfileReadErrorCode.METER_RESPONSE_TIMEOUT
+    if err.category is ErrorCategory.TRANSIENT:
+        return ProfileReadErrorCode.COMMUNICATION_FAILURE
+    if err.category is ErrorCategory.VALIDATION:
+        return ProfileReadErrorCode.PROFILE_NOT_SUPPORTED
+    return ProfileReadErrorCode.INTERNAL_ERROR
+
+
 __all__ = [
     "compute_batch_terminal_status",
     "format_local_wire_timestamp",
     "is_profile_read_error_retryable",
+    "map_domain_error_to_profile_code",
     "parse_local_wire_timestamp",
 ]

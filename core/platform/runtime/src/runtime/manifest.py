@@ -11,7 +11,13 @@ from types import MappingProxyType
 from authz import CapabilityDescriptor, RoleDefinitionDTO
 from connections import PipelineGraphSpec
 from policies import PolicyTypeDescriptor
-from runtime._manifest_specs import ActivityRegistrationSpec, StreamTriggerSpec
+from runtime._api_endpoint_contracts import ApiEndpointSpec
+from runtime._manifest_specs import (
+    ActivityRegistrationSpec,
+    CorrelationExpirySpec,
+    InboundHandlerSpec,
+    StreamTriggerSpec,
+)
 from runtime._overlay_manifests import (
     CompositeFkOverlaySpec,
     ControlMigrationsManifest,
@@ -19,7 +25,6 @@ from runtime._overlay_manifests import (
     ScopedUniqueOverlaySpec,
     TenantTableOverlaySpec,
 )
-from runtime._use_case_slice import UseCaseSlice
 from runtime.entity_specs import (
     DeliveryWorkflowIdRule,
     EntityTableSpec,
@@ -95,6 +100,7 @@ class ModuleManifest:
     default_replay_workflow_name: str | None = None
     default_connection_sync_workflow_name: str | None = None
     api_routers: tuple[CallableRef, ...] = ()
+    api_endpoints: tuple[ApiEndpointSpec, ...] = ()
     api_providers_factory: CallableRef | None = None
     replay_processors_factory: CallableRef | None = None
     entity_table_specs: tuple[EntityTableSpec, ...] = ()
@@ -103,68 +109,16 @@ class ModuleManifest:
     workflow_presentation_rules: tuple[WorkflowPrefixPresentationRule, ...] = ()
     group_signal_names: frozenset[str] = frozenset()
     workflow_classes: tuple[CallableRef, ...] = ()
+    workflow_packages: tuple[str, ...] = ()
     activity_registrations: tuple[ActivityRegistrationSpec, ...] = ()
     syncable_entity_factories: tuple[CallableRef, ...] = ()
+    inbound_handlers: tuple[InboundHandlerSpec, ...] = ()
+    correlation_expiry_handlers: tuple[CorrelationExpirySpec, ...] = ()
     entity_ingestors_factory: CallableRef | None = None
     startup_validators: tuple[CallableRef, ...] = ()
     tables_loader: CallableRef | None = None
     migrations_dir: Path | None = None
     tenant_overlay_specs: tuple[TenantTableOverlaySpec, ...] = ()
-    use_case_slices: tuple[UseCaseSlice, ...] = ()
-
-    def _merge_use_case_slices(self, clean_name: str) -> None:
-        if not self.use_case_slices:
-            return
-        seen_slices: set[str] = set()
-        workflows = list(self.workflows)
-        workflow_classes = list(self.workflow_classes)
-        activity_registrations = list(self.activity_registrations)
-        api_routers = list(self.api_routers)
-        passthrough = list(self.passthrough_modules)
-        seen_passthrough = set(passthrough)
-        stream_triggers = list(self.stream_triggers)
-        policy_descriptors = list(self.policy_type_descriptors)
-        entity_specs = list(self.entity_table_specs)
-        delivery_rules = list(self.delivery_workflow_id_rules)
-        presentation_rules = list(self.workflow_presentation_rules)
-        webhook_wfs = set(self.webhook_command_workflows)
-        group_signals = set(self.group_signal_names)
-        syncable_factories = list(self.syncable_entity_factories)
-        for slc in self.use_case_slices:
-            if slc.name in seen_slices:
-                raise ValueError(
-                    f"Module '{clean_name}' declared duplicate use_case_slice '{slc.name}'."
-                )
-            seen_slices.add(slc.name)
-            workflows.extend(slc.workflows)
-            workflow_classes.extend(slc.workflow_classes)
-            activity_registrations.extend(slc.activity_registrations)
-            api_routers.extend(slc.api_routers)
-            for mod in slc.passthrough_modules:
-                if mod not in seen_passthrough:
-                    seen_passthrough.add(mod)
-                    passthrough.append(mod)
-            stream_triggers.extend(slc.stream_triggers)
-            policy_descriptors.extend(slc.policy_type_descriptors)
-            entity_specs.extend(slc.entity_table_specs)
-            delivery_rules.extend(slc.delivery_workflow_id_rules)
-            presentation_rules.extend(slc.workflow_presentation_rules)
-            webhook_wfs.update(slc.webhook_command_workflows)
-            group_signals.update(slc.group_signal_names)
-            syncable_factories.extend(slc.syncable_entity_factories)
-        object.__setattr__(self, "workflows", tuple(workflows))
-        object.__setattr__(self, "workflow_classes", tuple(workflow_classes))
-        object.__setattr__(self, "activity_registrations", tuple(activity_registrations))
-        object.__setattr__(self, "api_routers", tuple(api_routers))
-        object.__setattr__(self, "passthrough_modules", tuple(passthrough))
-        object.__setattr__(self, "stream_triggers", tuple(stream_triggers))
-        object.__setattr__(self, "policy_type_descriptors", tuple(policy_descriptors))
-        object.__setattr__(self, "entity_table_specs", tuple(entity_specs))
-        object.__setattr__(self, "delivery_workflow_id_rules", tuple(delivery_rules))
-        object.__setattr__(self, "workflow_presentation_rules", tuple(presentation_rules))
-        object.__setattr__(self, "webhook_command_workflows", frozenset(webhook_wfs))
-        object.__setattr__(self, "group_signal_names", frozenset(group_signals))
-        object.__setattr__(self, "syncable_entity_factories", tuple(syncable_factories))
 
     def __post_init__(self) -> None:
         clean_name = self.name.strip().lower()
@@ -173,7 +127,6 @@ class ModuleManifest:
                 f"Invalid ModuleManifest.name '{self.name}': "
                 "expected lowercase identifier matching ^[a-z][a-z0-9_-]{0,63}$."
             )
-        self._merge_use_case_slices(clean_name)
         clean_title: str | None = None
         if self.display_title is not None:
             clean_title = self.display_title.strip()
@@ -309,14 +262,16 @@ class TenancyManifest:
 
 __all__ = [
     "ActivityRegistrationSpec",
+    "ApiEndpointSpec",
     "CompositeFkOverlaySpec",
     "ControlMigrationsManifest",
+    "CorrelationExpirySpec",
     "EntityDefinition",
+    "InboundHandlerSpec",
     "ModuleManifest",
     "ScopedPartialIndexOverlaySpec",
     "ScopedUniqueOverlaySpec",
     "StreamTriggerSpec",
     "TenancyManifest",
     "TenantTableOverlaySpec",
-    "UseCaseSlice",
 ]

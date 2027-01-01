@@ -27,7 +27,7 @@ _EXPECTED_ENRICHER_WORKFLOW_TYPES: frozenset[str] = frozenset(
         "energy.BillingHesdbProfileResponseWorkflow",
         "energy.BillingMeterProfileReadWorkflow",
         "energy.BillingMeterProfileResponseWorkflow",
-        "energy.ProfileReadExpirySweepWorkflow",
+        "platform.CorrelationExpirySweepWorkflow",
         "energy.MdmHesExtractWorkflow",
         "energy.HesVendorExtractChildWorkflow",
         "energy.RemoteDisconnectBatchWorkflow",

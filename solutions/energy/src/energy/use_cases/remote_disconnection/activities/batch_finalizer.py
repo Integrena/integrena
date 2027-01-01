@@ -31,7 +31,10 @@ from energy.use_cases.remote_disconnection.contracts import (
     FinalizeDisconnectBatchRequestDto,
     FinalizeDisconnectBatchResultDto,
 )
-from energy.use_cases.remote_disconnection.ports import HesDeviceCommandPort, MdmCommandCallbackPort
+from energy.use_cases.remote_disconnection.ports import (
+    HesDeviceCommandPort,
+    MdmCommandCallbackPort,
+)
 from temporal import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)

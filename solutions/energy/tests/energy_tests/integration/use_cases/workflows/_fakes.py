@@ -41,6 +41,7 @@ from entity_map.testing import InMemoryGlobalEntityMapRepository
 from seedwork import (
     ConflictError,
     DomainError,
+    JsonDict,
     NotFoundError,
     Result,
     TransientError,
@@ -1003,35 +1004,32 @@ class FakeErpConnector:
             )
         )
 
-    async def sync_service_order(
+    async def resolve_external_id(
         self,
-        order: ServiceOrder,
         *,
-        idempotency_key: str,
-        external_service_point_id: str | None = None,
-    ) -> Result[ErpSyncResult, DomainError]:
-        self.synced_calls.append(("SERVICE_ORDER", order.id, external_service_point_id))
-        return self._ok(idempotency_key, f"SAP-SO-{order.id}")
+        entity_type: str,
+        canonical_id: str | None,
+        override: str | None,
+    ) -> str | None:
+        _ = (entity_type, canonical_id)
+        return override
 
-    async def sync_work_order(
+    async def upsert_entity(
         self,
-        order: WorkOrder,
         *,
+        entity_type: str,
+        canonical_id: str,
+        endpoint_path: str,
+        payload: JsonDict,
         idempotency_key: str,
-        external_service_point_id: str | None = None,
+        correlation_id: str | None,
+        contains_pii: bool = True,
     ) -> Result[ErpSyncResult, DomainError]:
-        self.synced_calls.append(("WORK_ORDER", order.id, external_service_point_id))
-        return self._ok(idempotency_key, f"SAP-WO-{order.id}")
-
-    async def sync_meter_asset(
-        self,
-        asset: MeterAsset,
-        *,
-        idempotency_key: str,
-        external_service_point_id: str | None = None,
-        correlation_id: str | None = None,
-        hes_binding: MeterHesBinding | None = None,
-    ) -> Result[ErpSyncResult, DomainError]:
-        _ = (correlation_id, hes_binding)
-        self.synced_calls.append(("METER_ASSET", asset.meter_serial, external_service_point_id))
-        return self._ok(idempotency_key, f"SAP-MTR-{asset.meter_serial}")
+        _ = (endpoint_path, payload, correlation_id, contains_pii)
+        prefix = {
+            "SERVICE_ORDER": "SAP-SO",
+            "WORK_ORDER": "SAP-WO",
+            "METER_ASSET": "SAP-MTR",
+        }.get(entity_type, "SAP-ENT")
+        self.synced_calls.append((entity_type, canonical_id, None))
+        return self._ok(idempotency_key, f"{prefix}-{canonical_id}")

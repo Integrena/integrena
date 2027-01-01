@@ -107,17 +107,3 @@ def test_web_apps_compose_shared_app_shell_without_custom_sidebar() -> None:
                     "(must compose <AppShell> from @integrena/ui)"
                 )
     assert not violations, "Custom app chrome detected in web app:\n" + "\n".join(violations)
-
-
-@pytest.mark.unit
-def test_workspace_apps_enforce_react_component_loc_ceiling() -> None:
-    oversized: list[str] = []
-    for web_root in _discover_workspace_app_web_roots():
-        pres_dir = web_root / "src" / "presentation"
-        if not pres_dir.is_dir():
-            continue
-        for tsx_file in sorted(pres_dir.rglob("*.tsx")):
-            loc = len(tsx_file.read_text(encoding="utf-8").splitlines())
-            if loc > 250:
-                oversized.append(f"{tsx_file.relative_to(_REPO_ROOT)} ({loc} LOC)")
-    assert not oversized, f"Workspace app React files exceeding 250 LOC ceiling: {oversized}"

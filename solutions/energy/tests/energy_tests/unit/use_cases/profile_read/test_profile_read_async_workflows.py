@@ -8,21 +8,24 @@ from temporalio.converter import DataConverter
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import Worker
 
-from energy.use_cases.profile_read.contracts import (
-    ACTIVITY_PROCESS_PROFILE_READ_CALLBACK,
-    ACTIVITY_SWEEP_EXPIRED_PROFILE_LINKS,
-    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
-    ProcessProfileReadCallbackInput,
-    ProcessProfileReadCallbackOutcomeDto,
-    ProfileReadCallbackOutcome,
-    ProfileReadCallbackWorkflowInput,
-    ProfileReadExpirySweepInput,
-    ProfileReadExpirySweepOutcomeDto,
+from correlation import (
+    ACTIVITY_SWEEP_EXPIRED_CORRELATIONS,
+    CORRELATION_EXPIRY_PASSTHROUGH_MODULES,
+    WORKFLOW_CORRELATION_EXPIRY_SWEEP,
+    CorrelationExpirySweepInput,
+    CorrelationExpirySweepOutcome,
+    CorrelationExpirySweepWorkflow,
 )
-from energy.use_cases.profile_read.response_workflow import (
+from energy.use_cases.profile_read.instantaneous.meter_workflow import (
     InstantaneousMeterProfileResponseWorkflow,
-    ProfileReadExpirySweepWorkflow,
+)
+from energy.use_cases.profile_read.workflow import (
+    ACTIVITY_PROCESS_PROFILE_READ_RESPONSE,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+    ProcessProfileReadResponseInput,
+    ProcessProfileReadResponseOutcomeDto,
+    ProfileReadInboundOutcome,
+    ProfileReadResponseWorkflowInput,
 )
 from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
 from temporal.contracts import WorkflowTaskQueue
@@ -45,8 +48,8 @@ def test_webhook_command_workflow_inputs_deserialize_full_dispatch_payload() -> 
     }
     wire = converter.to_payloads([full_dispatch_payload])
 
-    cb_in = converter.from_payloads(wire, [ProfileReadCallbackWorkflowInput])[0]
-    assert isinstance(cb_in, ProfileReadCallbackWorkflowInput)
+    cb_in = converter.from_payloads(wire, [ProfileReadResponseWorkflowInput])[0]
+    assert isinstance(cb_in, ProfileReadResponseWorkflowInput)
     assert cb_in.raw_event_id == "ig_raw_01JTEST"
     assert cb_in.connection_id == "ig_con_zonos_1"
     assert cb_in.policy_key == "custom_policy"
@@ -61,15 +64,15 @@ def test_webhook_command_workflow_inputs_deserialize_full_dispatch_payload() -> 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_response_workflow_executes_callback_activity_in_temporal_sandbox() -> None:
-    seen: list[ProcessProfileReadCallbackInput] = []
+    seen: list[ProcessProfileReadResponseInput] = []
 
-    @activity.defn(name=ACTIVITY_PROCESS_PROFILE_READ_CALLBACK)
+    @activity.defn(name=ACTIVITY_PROCESS_PROFILE_READ_RESPONSE)
     async def _stub_callback(
-        payload: ProcessProfileReadCallbackInput,
-    ) -> ProcessProfileReadCallbackOutcomeDto:
+        payload: ProcessProfileReadResponseInput,
+    ) -> ProcessProfileReadResponseOutcomeDto:
         seen.append(payload)
-        return ProcessProfileReadCallbackOutcomeDto(
-            outcome=ProfileReadCallbackOutcome.SUCCESS.value,
+        return ProcessProfileReadResponseOutcomeDto(
+            outcome=ProfileReadInboundOutcome.SUCCESS.value,
             parent_workflow_id="profile-read:ig_prb_1",
             command_id="ig_prc_1",
             batch_id="ig_prb_1",
@@ -78,8 +81,8 @@ async def test_response_workflow_executes_callback_activity_in_temporal_sandbox(
 
     runner = build_sandbox_runner(
         passthrough_modules=(
+            "command_dispatch.chunk_planner",
             "energy.domain.models.profile_read_enums",
-            "energy.use_cases.profile_read.contracts",
         )
     )
     async with (
@@ -94,16 +97,16 @@ async def test_response_workflow_executes_callback_activity_in_temporal_sandbox(
     ):
         outcome = await env.client.execute_workflow(
             WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            ProfileReadCallbackWorkflowInput(
+            ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_cb1",
                 trace_id="ig_trc_cb1",
                 connection_id="ig_con_hes1",
             ),
             id="cmd:zonos-cb:sandbox-1",
             task_queue=WorkflowTaskQueue.DEFAULT.value,
-            result_type=ProcessProfileReadCallbackOutcomeDto,
+            result_type=ProcessProfileReadResponseOutcomeDto,
         )
-    assert outcome.outcome == ProfileReadCallbackOutcome.SUCCESS.value
+    assert outcome.outcome == ProfileReadInboundOutcome.SUCCESS.value
     assert outcome.records_published == 3
     assert len(seen) == 1
     assert seen[0].child_workflow_id == "cmd:zonos-cb:sandbox-1"
@@ -113,37 +116,32 @@ async def test_response_workflow_executes_callback_activity_in_temporal_sandbox(
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_expiry_sweep_workflow_executes_activity_in_temporal_sandbox() -> None:
-    @activity.defn(name=ACTIVITY_SWEEP_EXPIRED_PROFILE_LINKS)
+    @activity.defn(name=ACTIVITY_SWEEP_EXPIRED_CORRELATIONS)
     async def _stub_sweep(
-        payload: ProfileReadExpirySweepInput,
-    ) -> ProfileReadExpirySweepOutcomeDto:
-        return ProfileReadExpirySweepOutcomeDto(
+        payload: CorrelationExpirySweepInput,
+    ) -> CorrelationExpirySweepOutcome:
+        return CorrelationExpirySweepOutcome(
             claimed_count=payload.limit,
-            expired_published_count=2,
+            handled_count=2,
         )
 
-    runner = build_sandbox_runner(
-        passthrough_modules=(
-            "energy.domain.models.profile_read_enums",
-            "energy.use_cases.profile_read.contracts",
-        )
-    )
+    runner = build_sandbox_runner(passthrough_modules=CORRELATION_EXPIRY_PASSTHROUGH_MODULES)
     async with (
         await WorkflowEnvironment.start_time_skipping() as env,
         Worker(
             env.client,
             task_queue=WorkflowTaskQueue.DEFAULT.value,
-            workflows=[ProfileReadExpirySweepWorkflow],
+            workflows=[CorrelationExpirySweepWorkflow],
             activities=[_stub_sweep],
             workflow_runner=runner,
         ),
     ):
         outcome = await env.client.execute_workflow(
-            WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
-            ProfileReadExpirySweepInput(limit=50),
-            id="sys:profile-read-expiry-sweep:test-1",
+            WORKFLOW_CORRELATION_EXPIRY_SWEEP,
+            CorrelationExpirySweepInput(module_name="energy", limit=50),
+            id="sys:correlation-expiry-sweep:test-1",
             task_queue=WorkflowTaskQueue.DEFAULT.value,
-            result_type=ProfileReadExpirySweepOutcomeDto,
+            result_type=CorrelationExpirySweepOutcome,
         )
     assert outcome.claimed_count == 50
-    assert outcome.expired_published_count == 2
+    assert outcome.handled_count == 2

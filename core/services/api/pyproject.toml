@@ -21,6 +21,7 @@ dependencies = [
     "delivery-ledger",
     "entity-map",
     "entity-sync",
+    "ingress",
     "webhooks",
     "policies",
     "calendars",
@@ -52,6 +53,7 @@ correlation = { workspace = true }
 delivery-ledger = { workspace = true }
 entity-map = { workspace = true }
 entity-sync = { workspace = true }
+ingress = { workspace = true }
 webhooks = { workspace = true }
 policies = { workspace = true }
 calendars = { workspace = true }

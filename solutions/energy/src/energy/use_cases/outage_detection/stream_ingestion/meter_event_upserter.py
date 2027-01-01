@@ -20,7 +20,7 @@ from energy.domain.models import (
     MeterEventSeverity,
     MeterEventStatus,
 )
-from energy.use_cases.outage_detection.ports import OmsPublisherPort
+from energy.use_cases.outage_detection.oms_gateway import OmsPublisherPort
 from pubsub import ReceivedMessage
 from security import scrub_string_value
 from seedwork import DomainError, JsonDict, ReadOnlyJsonValue, TransientError, unfreeze_json_mapping

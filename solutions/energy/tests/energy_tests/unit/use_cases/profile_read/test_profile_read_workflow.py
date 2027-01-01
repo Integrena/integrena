@@ -1,4 +1,4 @@
-"""SRP unit tests for ProfileReadActivities, slice metadata, and workflow queue routing."""
+"""SRP unit tests for ProfileReadActivities, manifest discovery, and workflow queue routing."""
 
 from __future__ import annotations
 
@@ -7,8 +7,16 @@ from typing import cast
 
 import pytest
 
+from energy.domain.catalog import (
+    PROFILE_READ_INBOUND_HANDLER_KEY,
+    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE,
+    PROFILE_READ_STREAM_TRIGGER_NAME,
+    PROFILE_READ_WORKFLOW_BY_USE_CASE,
+    PROFILE_READ_WORKFLOW_CATALOG,
+)
 from energy.domain.models import (
     EnergyEntity,
+    HesProfileReadResult,
     MeterAssetRepositoryPort,
     MeterHesBinding,
     MeterHesBindingRepositoryPort,
@@ -20,22 +28,17 @@ from energy.domain.models import (
     ProfileReadName,
     ProfileReadPriority,
 )
+from energy.manifest import build_module
 from energy.use_cases.profile_read.activities import ProfileReadActivities
-from energy.use_cases.profile_read.contracts import (
+from energy.use_cases.profile_read.workflow import (
     ACTIVITY_EXECUTE_PROFILE_CHUNK,
-    PROFILE_READ_CALLBACK_TRIGGER_NAME,
-    PROFILE_READ_KAFKA_WORKFLOW_BY_USE_CASE,
-    PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE,
-    PROFILE_READ_WORKFLOW_BY_USE_CASE,
     UNBOUND_VENDOR_BUCKET,
-    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
     ExecuteProfileChunkInput,
     FinalizeProfileBatchInput,
     LoadDueProfileChunkInput,
+    egress_queue_for_vendor,
 )
-from energy.use_cases.profile_read.ports import HesProfileReadResult
-from energy.use_cases.profile_read.slice import PROFILE_READ_SLICE
-from energy.use_cases.profile_read.workflow import _egress_queue_for_vendor
+from runtime.worker import resolve_worker_modules
 from seedwork import ConnectionProtocol, Result
 from temporal.contracts import WorkflowTaskQueue
 from temporal.registry import ACTIVITY_TIERS_ATTR, ActivityQueueTarget
@@ -129,25 +132,21 @@ def _seed_batch(repo: InMemoryProfileReadRepo) -> tuple[ProfileReadBatch, tuple[
 
 
 @pytest.mark.unit
-def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
-    assert PROFILE_READ_SLICE.name == "profile_read"
-    assert len(PROFILE_READ_SLICE.workflows) == 25
-    assert len(PROFILE_READ_SLICE.workflow_classes) == 17
-    assert [t.trigger_name for t in PROFILE_READ_SLICE.stream_triggers] == [
-        PROFILE_READ_CALLBACK_TRIGGER_NAME
+def test_profile_read_manifest_auto_discovers_all_16_workflows() -> None:
+    manifest = build_module()
+    assert "energy.use_cases.profile_read" in manifest.workflow_packages
+    worker_spec = resolve_worker_modules((manifest,))[0]
+    discovered_names = {cls.__name__ for cls in worker_spec.workflow_classes}
+    assert len([n for n in discovered_names if "Profile" in n]) == 16
+    assert [(h.handler_key, h.stream_trigger_name) for h in manifest.inbound_handlers] == [
+        (PROFILE_READ_INBOUND_HANDLER_KEY, PROFILE_READ_STREAM_TRIGGER_NAME)
     ]
-    expected_types = (
-        set(PROFILE_READ_WORKFLOW_BY_USE_CASE.values())
-        | set(PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values())
-        | set(PROFILE_READ_KAFKA_WORKFLOW_BY_USE_CASE.values())
-        | {WORKFLOW_PROFILE_READ_EXPIRY_SWEEP}
+    expected_types = set(PROFILE_READ_WORKFLOW_BY_USE_CASE.values()) | set(
+        PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values()
     )
-    assert {w.workflow_type for w in PROFILE_READ_SLICE.workflows} == expected_types
-    operational = [w for w in PROFILE_READ_SLICE.workflows if not w.is_system]
-    system = [w for w in PROFILE_READ_SLICE.workflows if w.is_system]
-    assert len(operational) == 24
-    assert [w.workflow_type for w in system] == [WORKFLOW_PROFILE_READ_EXPIRY_SWEEP]
-    for wf in operational:
+    assert {w.workflow_type for w in PROFILE_READ_WORKFLOW_CATALOG} == expected_types
+    assert len(manifest.correlation_expiry_handlers) == 1
+    for wf in PROFILE_READ_WORKFLOW_CATALOG:
         assert wf.contains_pii is False
         assert wf.entity_keys == ("profile_read_batches", "profile_read_commands")
         filter_pairs = {(f.entity_key, f.param) for f in wf.entity_filters}
@@ -157,22 +156,32 @@ def test_profile_read_slice_declares_workflow_entity_policy_rules() -> None:
             ("profile_read_commands", "profile_name"),
             ("profile_read_commands", "command_to"),
         }
-    grouped = [w for w in operational if w.flow_group_key is not None]
-    assert len(grouped) == 24
-    assert tuple(spec.canonical_entity_type for spec in PROFILE_READ_SLICE.entity_table_specs) == (
+    grouped = [w for w in PROFILE_READ_WORKFLOW_CATALOG if w.flow_group_key is not None]
+    assert len(grouped) == 16
+    profile_specs = tuple(
+        spec.canonical_entity_type
+        for spec in manifest.entity_table_specs
+        if spec.canonical_entity_type
+        in {
+            EnergyEntity.PROFILE_READ_BATCH.value,
+            EnergyEntity.PROFILE_READ_COMMAND.value,
+        }
+    )
+    assert profile_specs == (
         EnergyEntity.PROFILE_READ_BATCH.value,
         EnergyEntity.PROFILE_READ_COMMAND.value,
     )
-    assert PROFILE_READ_SLICE.delivery_workflow_id_rules[0].entity_types == frozenset(
-        {EnergyEntity.PROFILE_READ_COMMAND.value}
+    assert any(
+        rule.entity_types == frozenset({EnergyEntity.PROFILE_READ_COMMAND.value})
+        for rule in manifest.delivery_workflow_id_rules
     )
 
 
 @pytest.mark.unit
 def test_egress_queue_routing_maps_unbound_to_default_vendor_to_egress() -> None:
-    assert _egress_queue_for_vendor(UNBOUND_VENDOR_BUCKET) == WorkflowTaskQueue.DEFAULT.value
-    assert _egress_queue_for_vendor("") == WorkflowTaskQueue.DEFAULT.value
-    assert _egress_queue_for_vendor("zonos") == "egress.zonos"
+    assert egress_queue_for_vendor(UNBOUND_VENDOR_BUCKET) == WorkflowTaskQueue.DEFAULT.value
+    assert egress_queue_for_vendor("") == WorkflowTaskQueue.DEFAULT.value
+    assert egress_queue_for_vendor("zonos") == "egress.zonos"
 
 
 @pytest.mark.unit

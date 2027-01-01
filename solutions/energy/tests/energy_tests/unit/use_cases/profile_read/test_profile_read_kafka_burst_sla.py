@@ -9,18 +9,22 @@ from typing import cast
 
 import pytest
 
+from audit import RawEventAuditRepositoryPort
 from audit.stream_archive.archiver import StreamAuditArchiverHandler
 from audit.stream_archive.ports import PayloadReadSource
 from audit.stream_archive.reader import TieredAuditPayloadReader
 from audit.stream_archive.tap import KafkaStreamAuditTap
 from connections import ConnectionProtocol, ConnectionSpec
+from correlation import WorkflowLinkRepositoryPort
+from delivery_ledger import DeliveryLedgerRepositoryPort
 from energy.domain.models import (
     EnergyConnectionCategory,
     MeterAssetRepositoryPort,
     ProfileReadRepositoryPort,
 )
-from energy.use_cases.profile_read.stream_handler import ProfileReadKafkaCallbackHandler
-from energy.use_cases.profile_read.wiring import build_callback_mappers
+from energy.mappers.zonos.profile_reader import build_hes_profile_payload_mappers
+from energy.use_cases.profile_read.activities import ProfileReadActivities
+from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import (
     ConsumerVerdict,
     InMemoryEventBus,
@@ -30,6 +34,7 @@ from pubsub import (
 from runtime.worker import RuntimeContext
 from storage.adapters.filesystem import FileSystemObjectStorage
 from storage.ports import ObjectStoragePort
+from temporal.index.ports import WorkflowIndexWritePort
 
 from ._fakes_kafka_burst import (
     _T0,
@@ -59,18 +64,31 @@ async def test_10k_callback_burst_scale_sla_rustfs_packing(tmp_path: Path) -> No
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="mdm-broker:9092",
     ).unwrap()
+    tap = KafkaStreamAuditTap(publisher=tap_pub, clock=lambda: _T0)
     ctx = _build_ctx(
         conn=mdm_conn,
         store=store,
         mdm_pub=mdm_pub,
-        tap=KafkaStreamAuditTap(publisher=tap_pub, clock=lambda: _T0),
+        tap=tap,
     )
-    handler = ProfileReadKafkaCallbackHandler(
+    activities = ProfileReadActivities(
         ctx=cast(RuntimeContext, ctx),
         profile_repo=cast(ProfileReadRepositoryPort, store),
         meter_asset_repo=cast(MeterAssetRepositoryPort, store),
         obis_catalog_repo=None,
-        callback_mappers=build_callback_mappers(),
+        payload_mappers=build_hes_profile_payload_mappers(),
+    )
+    handler = InboundStreamBatchAdapter(
+        binding=activities.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=cast(RawEventAuditRepositoryPort, store),
+            delivery_ledger_repo=cast(DeliveryLedgerRepositoryPort, store),
+            workflow_link_repo=cast(WorkflowLinkRepositoryPort, store),
+            workflow_index_repo=cast(WorkflowIndexWritePort, store),
+            stream_audit_tap=tap,
+            clock=lambda: _T0,
+        ),
+        clock=lambda: _T0,
     )
     msgs = [_make_kafka_msg(i) for i in range(total)]
     t0 = time.perf_counter()
@@ -132,18 +150,31 @@ async def test_chaos_rustfs_down_mdm_kafka_down_dual_topology(tmp_path: Path) ->
     mdm_pub = _ChaosMdmPublisher()
     storage = _FaultyStorageWrapper(FileSystemObjectStorage(tmp_path))
     seek = InMemoryMessageSeekReader(bus)
+    tap = KafkaStreamAuditTap(publisher=tap_pub, clock=lambda: _T0)
     ctx = _build_ctx(
         conn=None,
         store=store,
         mdm_pub=mdm_pub,
-        tap=KafkaStreamAuditTap(publisher=tap_pub, clock=lambda: _T0),
+        tap=tap,
     )
-    handler = ProfileReadKafkaCallbackHandler(
+    activities = ProfileReadActivities(
         ctx=cast(RuntimeContext, ctx),
         profile_repo=cast(ProfileReadRepositoryPort, store),
         meter_asset_repo=cast(MeterAssetRepositoryPort, store),
         obis_catalog_repo=None,
-        callback_mappers=build_callback_mappers(),
+        payload_mappers=build_hes_profile_payload_mappers(),
+    )
+    handler = InboundStreamBatchAdapter(
+        binding=activities.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=cast(RawEventAuditRepositoryPort, store),
+            delivery_ledger_repo=cast(DeliveryLedgerRepositoryPort, store),
+            workflow_link_repo=cast(WorkflowLinkRepositoryPort, store),
+            workflow_index_repo=cast(WorkflowIndexWritePort, store),
+            stream_audit_tap=tap,
+            clock=lambda: _T0,
+        ),
+        clock=lambda: _T0,
     )
     archiver = StreamAuditArchiverHandler(
         object_storage=cast(ObjectStoragePort, storage),

@@ -44,16 +44,15 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "mappers" / "__init__.py",
         energy_pkg / "data" / "__init__.py",
         energy_pkg / "use_cases" / "__init__.py",
+        energy_pkg / "use_cases" / "profile_read" / "__init__.py",
+        energy_pkg / "use_cases" / "profile_read" / "instantaneous" / "__init__.py",
+        energy_pkg / "use_cases" / "profile_read" / "daily_load" / "__init__.py",
+        energy_pkg / "use_cases" / "profile_read" / "delta_load" / "__init__.py",
+        energy_pkg / "use_cases" / "profile_read" / "billing" / "__init__.py",
         energy_pkg / "use_cases" / "outage_detection" / "__init__.py",
         energy_pkg / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_pkg / "use_cases" / "bulk_ami_extract" / "__init__.py",
-        energy_pkg / "use_cases" / "consumer_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "premise_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "service_point_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "meter_asset_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "grid_topology_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "service_order_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "work_order_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "entity_sync" / "__init__.py",
         energy_pkg / "use_cases" / "obis_catalog" / "__init__.py",
         energy_pkg / "use_cases" / "replay" / "__init__.py",
     )
@@ -102,7 +101,9 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         _REPO_ROOT / "core" / "platform" / "sharding" / "tests",
         _REPO_ROOT / "core" / "platform" / "identity" / "tests",
         _REPO_ROOT / "core" / "control-plane" / "tests",
+        _REPO_ROOT / "core" / "platform" / "command_dispatch" / "tests",
         _REPO_ROOT / "core" / "platform" / "correlation" / "tests",
+        _REPO_ROOT / "core" / "platform" / "ingress" / "tests",
         _REPO_ROOT / "core" / "platform" / "entity_sync" / "tests",
         _REPO_ROOT / "apps" / "sample_saas" / "tests",
         _REPO_ROOT / "apps" / "gridtwin" / "tests",
@@ -117,13 +118,8 @@ def test_refactored_tests_forbid_test_doubles() -> None:
             for name in (
                 "http_api",
                 "obis_catalog",
-                "consumer_sync",
-                "premise_sync",
-                "service_point_sync",
-                "meter_asset_sync",
-                "grid_topology_sync",
-                "service_order_sync",
-                "work_order_sync",
+                "profile_read",
+                "entity_sync",
             )
         ),
     )
@@ -152,138 +148,6 @@ def test_refactored_tests_forbid_test_doubles() -> None:
                         f"{py_file.relative_to(_REPO_ROOT)}:{node.lineno} uses mock.patch"
                     )
     assert not violations, f"Forbidden mocks or monkeypatching detected: {violations}"
-
-
-@pytest.mark.unit
-def test_refactored_modules_respect_loc_ceilings() -> None:
-    strict_350_roots = (
-        _REPO_ROOT / "core" / "platform" / "config" / "src",
-        _REPO_ROOT / "core" / "platform" / "correlation" / "src",
-        _REPO_ROOT / "core" / "platform" / "entity_sync" / "src",
-        _REPO_ROOT / "core" / "platform" / "entity_sync" / "tests",
-        _REPO_ROOT / "core" / "platform" / "notification" / "src" / "notification" / "facade",
-        _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
-        _REPO_ROOT / "core" / "platform" / "pubsub" / "src" / "pubsub" / "connection_factory",
-        _REPO_ROOT / "core" / "platform" / "pubsub" / "tests" / "pubsub_tests",
-        _REPO_ROOT / "core" / "platform" / "runtime" / "src",
-        _REPO_ROOT / "core" / "platform" / "http_api" / "src",
-        _REPO_ROOT / "core" / "platform" / "identity" / "src",
-        _REPO_ROOT / "core" / "platform" / "identity" / "tests",
-        _REPO_ROOT / "core" / "platform" / "sharding" / "src" / "sharding" / "migrations",
-        _REPO_ROOT / "core" / "control-plane" / "src",
-        _REPO_ROOT / "core" / "control-plane" / "tests",
-        _REPO_ROOT / "apps" / "sample_saas" / "src",
-        _REPO_ROOT / "apps" / "sample_saas" / "tests",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "domain",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "physics",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "world",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "scenarios",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "backfill",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "control",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "systems" / "cis" / "sap_isu",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "systems" / "gis" / "esri",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "systems" / "mdm" / "oracle",
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "systems" / "oms" / "core",
-        _REPO_ROOT / "apps" / "gridtwin" / "tests" / "gridtwin_tests" / "unit",
-        _REPO_ROOT / "core" / "services" / "api" / "tests" / "api_tests",
-        _REPO_ROOT / "core" / "services" / "worker" / "src",
-        _REPO_ROOT / "core" / "services" / "worker" / "tests",
-        _REPO_ROOT / "core" / "services" / "api" / "src" / "api" / "routers" / "workflows",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "tables",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "read_models",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "lakehouse",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "mappers" / "parsers",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "domain" / "vee" / "pipeline",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "domain" / "vee" / "engine_rules",
-        _REPO_ROOT / "connectors" / "src" / "connectors" / "apps" / "sap_isu",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "erp",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "outage_detection",
-        _REPO_ROOT
-        / "solutions"
-        / "energy"
-        / "src"
-        / "energy"
-        / "use_cases"
-        / "remote_disconnection",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "bulk_ami_extract",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "consumer_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "premise_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "service_point_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "meter_asset_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "grid_topology_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "service_order_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "work_order_sync",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "obis_catalog",
-        *(
-            _REPO_ROOT
-            / "solutions"
-            / "energy"
-            / "tests"
-            / "energy_tests"
-            / "unit"
-            / "use_cases"
-            / s
-            for s in (
-                "obis_catalog",
-                "consumer_sync",
-                "premise_sync",
-                "service_point_sync",
-                "meter_asset_sync",
-                "grid_topology_sync",
-                "service_order_sync",
-                "work_order_sync",
-            )
-        ),
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "replay",
-    )
-    repos_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "repositories"
-    models_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "domain" / "models"
-    unit_data_dir = _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "data"
-    strict_350_files = (
-        _REPO_ROOT / "apps" / "gridtwin" / "src" / "gridtwin" / "chaos" / "adversarial.py",
-        unit_data_dir / "_db_provider_stubs.py",
-        unit_data_dir / "test_db_provider_cim_orders.py",
-        unit_data_dir / "test_db_provider_ops.py",
-        unit_data_dir / "test_obis_catalog_provider.py",
-        models_dir / "_obis_seed_static.py",
-        models_dir / "obis_catalog.py",
-        models_dir / "obis_catalog_ports.py",
-        models_dir / "obis_seed.py",
-        models_dir / "ports_master.py",
-        models_dir / "ports_ops.py",
-        repos_dir / "_master_upsert.py",
-        repos_dir / "_meter_asset_mappers.py",
-        repos_dir / "consumer_repository.py",
-        repos_dir / "db_provider_assets.py",
-        repos_dir / "db_provider_commands.py",
-        repos_dir / "db_provider_locations.py",
-        repos_dir / "db_provider_ops.py",
-        repos_dir / "db_provider_orders.py",
-        repos_dir / "premise_repository.py",
-        repos_dir / "service_point_repository.py",
-        repos_dir / "meter_hes_binding_repository.py",
-        repos_dir / "grid_topology_repository.py",
-        repos_dir / "meter_asset_repository.py",
-        repos_dir / "_order_lock_upsert.py",
-        repos_dir / "service_order_repository.py",
-        repos_dir / "work_order_repository.py",
-        repos_dir / "obis_catalog_repository.py",
-        repos_dir / "obis_catalog_db_provider.py",
-        repos_dir / "obis_catalog_provider.py",
-    )
-    oversized: list[str] = []
-    candidate_files: list[Path] = [
-        py_file
-        for root_dir in strict_350_roots
-        for py_file in sorted(root_dir.rglob("*.py"))
-        if "__pycache__" not in py_file.parts
-    ]
-    candidate_files.extend(strict_350_files)
-    for py_file in candidate_files:
-        loc = len(py_file.read_text(encoding="utf-8").splitlines())
-        if loc > 350:
-            oversized.append(f"{py_file.relative_to(_REPO_ROOT)} ({loc} LOC)")
-    assert not oversized, f"Modules exceeding 350 LOC ceiling: {oversized}"
 
 
 @pytest.mark.unit

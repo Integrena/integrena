@@ -39,9 +39,9 @@ def test_energy_worker_module_loads_declaratively_via_entry_point() -> None:
     worker_mod = loaded_workers[0]
     assert isinstance(worker_mod, WorkerModuleSpec)
     assert worker_mod.name == "energy"
-    expected_workflow_count = len(ENERGY_WORKFLOW_CLASSES) + sum(
-        len(s.workflow_classes) for s in manifest.use_case_slices
-    )
+    # 5 explicit ENERGY_WORKFLOW_CLASSES + 16 auto-discovered via manifest.workflow_packages
+    assert manifest.workflow_packages == ("energy.use_cases.profile_read",)
+    expected_workflow_count = len(ENERGY_WORKFLOW_CLASSES) + 16
     assert len(worker_mod.workflow_classes) == expected_workflow_count
     assert len(manifest.passthrough_modules) >= 1
     catalog = WorkflowCatalog.from_workflows(worker_mod.workflow_classes)

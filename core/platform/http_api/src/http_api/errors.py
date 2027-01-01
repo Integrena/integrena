@@ -3,8 +3,6 @@
 from __future__ import annotations
 
 import math
-from collections.abc import Mapping
-from types import MappingProxyType
 from typing import NoReturn
 
 import structlog
@@ -12,36 +10,13 @@ from fastapi import HTTPException, Request
 
 from http_api.host import ApiHostServices, get_api_host
 from http_api.ports import PlatformOpsStorePort
+from runtime._api_endpoint_contracts import (
+    http_status_for_error_category as http_status_for_error_category,
+)
 from security import scrub_string_value
-from seedwork import DomainError, ErrorCategory, TransientError
+from seedwork import DomainError, TransientError
 
 logger = structlog.get_logger(__name__)
-
-_CATEGORY_TO_HTTP_STATUS: Mapping[ErrorCategory, int] = MappingProxyType(
-    {
-        ErrorCategory.VALIDATION: 422,
-        ErrorCategory.NOT_FOUND: 404,
-        ErrorCategory.CONFLICT: 409,
-        ErrorCategory.AUTHENTICATION: 401,
-        ErrorCategory.AUTHORIZATION: 403,
-        ErrorCategory.PAYLOAD_TOO_LARGE: 413,
-        ErrorCategory.RATE_LIMITED: 429,
-        ErrorCategory.TRANSIENT: 503,
-        ErrorCategory.UPSTREAM_FAILURE: 502,
-        ErrorCategory.INTERNAL: 500,
-    }
-)
-
-
-def http_status_for_error_category(
-    category: ErrorCategory,
-    *,
-    validation_status: int = 422,
-) -> int:
-    """Resolve the canonical HTTP status code for a ``DomainError.category``."""
-    if category is ErrorCategory.VALIDATION:
-        return validation_status
-    return _CATEGORY_TO_HTTP_STATUS[category]
 
 
 def raise_http_for_domain_error(err: DomainError) -> NoReturn:

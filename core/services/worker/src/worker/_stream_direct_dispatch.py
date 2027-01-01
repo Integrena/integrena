@@ -18,6 +18,7 @@ from temporal import (
     WorkflowTenantScopePort,
 )
 from worker.container import WorkerDependencies
+from worker.ingress_runtime import build_inbound_stream_handler
 from worker.stream_bridge import (
     TemporalStreamBridge,
     build_temporal_async_start_dispatcher,
@@ -34,28 +35,31 @@ def resolve_direct_stream_handler(
     bound_tenant_scope: Callable[[str], AbstractContextManager[None]] | None = None,
 ) -> BatchMessageHandler:
     """Resolve a declarative ``DIRECT_INGEST`` handler factory and apply tenant isolation."""
-    if spec.direct_handler_factory is None:
-        raise RuntimeError(
-            f"DIRECT_INGEST trigger '{spec.trigger_name}' is missing direct_handler_factory."
-        )
-    factory_res = resolve_callable_ref(spec.direct_handler_factory)
-    if factory_res.is_err:
-        err = factory_res.unwrap_err()
-        raise RuntimeError(
-            f"Failed to load direct stream handler '{spec.direct_handler_factory}' for "
-            f"trigger '{spec.trigger_name}': {err.message}"
-        )
-    factory_obj = factory_res.unwrap()
-    if not callable(factory_obj):
-        raise TypeError(
-            f"Direct stream handler factory '{spec.direct_handler_factory}' is not callable."
-        )
-    built = factory_obj(runtime_context)
-    if not callable(built):
-        raise TypeError(
-            f"Direct stream handler factory '{spec.direct_handler_factory}' must return a callable."
-        )
-    inner_handler = cast(BatchMessageHandler, built)
+    if spec.inbound_handler_key is not None:
+        inner_handler = build_inbound_stream_handler(spec.inbound_handler_key, ctx=runtime_context)
+    else:
+        if spec.direct_handler_factory is None:
+            raise RuntimeError(
+                f"DIRECT_INGEST trigger '{spec.trigger_name}' is missing direct_handler_factory."
+            )
+        factory_res = resolve_callable_ref(spec.direct_handler_factory)
+        if factory_res.is_err:
+            err = factory_res.unwrap_err()
+            raise RuntimeError(
+                f"Failed to load direct stream handler '{spec.direct_handler_factory}' for "
+                f"trigger '{spec.trigger_name}': {err.message}"
+            )
+        factory_obj = factory_res.unwrap()
+        if not callable(factory_obj):
+            raise TypeError(
+                f"Direct stream handler factory '{spec.direct_handler_factory}' is not callable."
+            )
+        built = factory_obj(runtime_context)
+        if not callable(built):
+            raise TypeError(
+                f"Direct stream handler factory '{spec.direct_handler_factory}' must return a callable."
+            )
+        inner_handler = cast(BatchMessageHandler, built)
     if bound_tenant_scope is None:
         return inner_handler
 

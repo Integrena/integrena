@@ -73,6 +73,7 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
                 if isinstance(elt, ast.Constant) and isinstance(elt.value, str)
             ]
     assert passthrough_values == [
+        "command_dispatch.chunk_planner",
         "energy.domain.models",
         "energy.domain.rules",
         "energy.use_cases.outage_detection.contracts",
@@ -144,8 +145,7 @@ def test_api_main_runtime_import_does_not_load_worker_only_sdks() -> None:
                 "import sys, api.main; "
                 "forbidden = ("
                 "'runtime.worker', 'duckdb', 'pyiceberg', 'olap', "
-                "'connectors.runtime', 'energy.use_cases.outage_detection.wiring', "
-                "'energy.use_cases.remote_disconnection.wiring', 'energy.mappers.parsers', "
+                "'connectors.runtime', 'energy.composition', 'energy.mappers.parsers', "
                 "'energy.domain.vee.sinks', 'polars'"
                 "); "
                 "loaded = [m for m in forbidden if m in sys.modules]; "

@@ -15,6 +15,10 @@ from connections import (
     ConnectionStatus,
     PlatformConnectionCategory,
 )
+from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
+from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
+from connectors.runtime.hes_command_transport import RestHesCommandTransport
+from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     CommandResponseMode,
@@ -27,10 +31,10 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.dispatchers import (
-    MdmCommandCallbackAdapter,
-    RestCisBillingAdapter,
-    RestHesDeviceCommandAdapter,
+from energy.use_cases.remote_disconnection.gateways import (
+    CisBillingGateway,
+    HesDeviceCommandGateway,
+    MdmCommandCallbackGateway,
 )
 from gridtwin.benchmarks import InMemoryDeliveryLedgerStore
 from gridtwin.systems.cis.sap_isu import (
@@ -174,9 +178,11 @@ async def test_cis_simulator_returns_live_billing_overrides() -> None:
     )
 
     async with AsgiHttpClientAdapter(sap_app) as http_client:
-        adapter = RestCisBillingAdapter(
-            connection_repo=_StaticConnectionRepo((cis_conn,)),
-            http_client=http_client,
+        adapter = CisBillingGateway(
+            client=CisBillingStatusClient(
+                connection_repo=_StaticConnectionRepo((cis_conn,)),
+                http_client=http_client,
+            )
         )
         res = await adapter.fetch_billing_status(
             ("ACCT-PAID", "ACCT-LIFE", "ACCT-UNPAID"),
@@ -239,16 +245,23 @@ async def test_hes_itron_simulator_executes_sync_terminal_disconnect() -> None:
     )
 
     async with AsgiHttpClientAdapter(itron_sim.app) as http_client:
-        adapter = RestHesDeviceCommandAdapter(
-            http_client=http_client,
-            delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+        adapter = HesDeviceCommandGateway(
+            transport=ConnectionRoutedHesCommandTransport(
+                connection_repo=_StaticConnectionRepo((hes_conn,)),
+                rest_transport=RestHesCommandTransport(
+                    http_client=http_client,
+                    delivery_executor=TwoPhaseDeliveryExecutor(
+                        ledger_repo=InMemoryDeliveryLedgerStore()
+                    ),
+                ),
+            )
         )
-        res = await adapter.dispatch_to_connection(
-            connection=hes_conn,
+        res = await adapter.dispatch_device_command(
             batch_id="dbat_001",
             command=_make_command(hes_vendor="itron"),
             hes_vendor="itron",
             hes_device_id="DEV-ITR-001",
+            hes_connection_id=hes_conn.id,
             command_type=DeviceCommandType.REMOTE_DISCONNECT,
             correlation_id="corr-itr-001",
             expires_at_utc=datetime(2026, 6, 1, 13, 0, tzinfo=UTC),
@@ -274,17 +287,24 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = RestHesDeviceCommandAdapter(
-            http_client=http_client,
-            delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+        adapter = HesDeviceCommandGateway(
+            transport=ConnectionRoutedHesCommandTransport(
+                connection_repo=_StaticConnectionRepo((hes_conn,)),
+                rest_transport=RestHesCommandTransport(
+                    http_client=http_client,
+                    delivery_executor=TwoPhaseDeliveryExecutor(
+                        ledger_repo=InMemoryDeliveryLedgerStore()
+                    ),
+                ),
+            )
         )
         async_cmd = _make_command(cmd_id="dcmd_async", meter_serial="MTR-ASYNC")
-        async_res = await adapter.dispatch_to_connection(
-            connection=hes_conn,
+        async_res = await adapter.dispatch_device_command(
             batch_id="dbat_002",
             command=async_cmd,
             hes_vendor="landis_gyr",
             hes_device_id="DEV-LG-001",
+            hes_connection_id=hes_conn.id,
             command_type=DeviceCommandType.REMOTE_DISCONNECT,
             correlation_id="corr-lg-001",
             expires_at_utc=datetime(2026, 6, 1, 12, 30, tzinfo=UTC),
@@ -301,12 +321,12 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
         assert cb_payload is not None
         assert cb_payload["command_id"] == "dcmd_async"
 
-        cancel_res = await adapter.cancel_on_connection(
-            connection=hes_conn,
+        cancel_res = await adapter.cancel_device_command(
             batch_id="dbat_002",
             command=_make_command(
                 cmd_id="dcmd_async",
                 meter_serial="MTR-ASYNC",
+                hes_vendor="landis_gyr",
                 hes_command_id=dispatched.hes_command_id,
             ),
             reason="TTL_EXPIRED",
@@ -331,16 +351,23 @@ async def test_hes_landis_simulator_reports_sync_relay_fault() -> None:
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = RestHesDeviceCommandAdapter(
-            http_client=http_client,
-            delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+        adapter = HesDeviceCommandGateway(
+            transport=ConnectionRoutedHesCommandTransport(
+                connection_repo=_StaticConnectionRepo((hes_conn,)),
+                rest_transport=RestHesCommandTransport(
+                    http_client=http_client,
+                    delivery_executor=TwoPhaseDeliveryExecutor(
+                        ledger_repo=InMemoryDeliveryLedgerStore()
+                    ),
+                ),
+            )
         )
-        fault_res = await adapter.dispatch_to_connection(
-            connection=hes_conn,
+        fault_res = await adapter.dispatch_device_command(
             batch_id="dbat_002",
             command=_make_command(cmd_id="dcmd_fault", meter_serial="MTR-FAULT"),
             hes_vendor="landis_gyr",
             hes_device_id="DEV-LG-002",
+            hes_connection_id=hes_conn.id,
             command_type=DeviceCommandType.REMOTE_DISCONNECT,
             correlation_id="corr-lg-002",
             expires_at_utc=datetime(2026, 6, 1, 12, 30, tzinfo=UTC),
@@ -384,10 +411,14 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
     cmd = _make_command(cmd_id="dcmd_cb001", batch_id="dbat_cb001")
 
     async with AsgiHttpClientAdapter(mdm_app) as http_client:
-        adapter = MdmCommandCallbackAdapter(
-            connection_repo=_StaticConnectionRepo((mdm_conn,)),
-            http_client=http_client,
-            delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+        adapter = MdmCommandCallbackGateway(
+            transport=MdmOutboundDeliveryTransport(
+                connection_repo=_StaticConnectionRepo((mdm_conn,)),
+                http_client=http_client,
+                delivery_executor=TwoPhaseDeliveryExecutor(
+                    ledger_repo=InMemoryDeliveryLedgerStore()
+                ),
+            )
         )
         first = await adapter.deliver_command_callback(
             batch=batch,

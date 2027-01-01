@@ -9,10 +9,16 @@ from pathlib import Path
 import pytest
 
 from connectors.apps.oracle_mdm.entities.batches import OracleMdmEgressAdapter
+from connectors.apps.sap_isu.entities.operations import (
+    SAP_DEVICES_PATH,
+    SAP_SERVICE_ORDERS_PATH,
+    SAP_WORK_ORDERS_PATH,
+    SapIsuODataEntityClient,
+)
 from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.data.erp import SapIsuErpConnector
 from energy.domain.models import (
+    EnergyEntity,
     InboundMeterEvent,
     MeterAsset,
     MeterEvent,
@@ -24,7 +30,12 @@ from energy.domain.models import (
     WorkOrder,
     WorkOrderStatus,
 )
-from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.mappers.sap_isu import (
+    build_meter_asset_payload,
+    build_service_order_payload,
+    build_work_order_payload,
+)
+from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
 from gridtwin.benchmarks import (
     InMemoryDeliveryLedgerStore,
     InMemoryGlobalEntityMapStore,
@@ -212,7 +223,7 @@ async def test_itron_ee_mdm_soap_simulator_enforces_idempotency() -> None:
 async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
     app, state = create_sap_isu_simulator_app()
     async with AsgiHttpClientAdapter(app) as http_client:
-        sap = SapIsuErpConnector(
+        sap = SapIsuODataEntityClient(
             base_url="http://simulator.local",
             http_client=http_client,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
@@ -227,12 +238,26 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             requested_at_utc=now,
         ).unwrap()
 
-        res1 = await sap.sync_service_order(so, idempotency_key="sap:so:1")
+        res1 = await sap.upsert_entity(
+            entity_type=EnergyEntity.SERVICE_ORDER.value,
+            canonical_id=so.id,
+            endpoint_path=SAP_SERVICE_ORDERS_PATH,
+            payload=build_service_order_payload(so, installation_id=None),
+            idempotency_key="sap:so:1",
+            correlation_id=so.correlation_id,
+        )
         assert res1.is_ok
         assert res1.unwrap().external_entity_id == "SAP-SO-000001"
         assert state.sap_requests_log[0].method == "POST"
 
-        res2 = await sap.sync_service_order(so, idempotency_key="sap:so:2")
+        res2 = await sap.upsert_entity(
+            entity_type=EnergyEntity.SERVICE_ORDER.value,
+            canonical_id=so.id,
+            endpoint_path=SAP_SERVICE_ORDERS_PATH,
+            payload=build_service_order_payload(so, installation_id=None),
+            idempotency_key="sap:so:2",
+            correlation_id=so.correlation_id,
+        )
         assert res2.is_ok
         assert res2.unwrap().skipped_unchanged is True
         assert len(state.sap_requests_log) == 1
@@ -247,7 +272,14 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             requested_at_utc=now,
             completed_at_utc=now,
         ).unwrap()
-        res3 = await sap.sync_service_order(so_updated, idempotency_key="sap:so:3")
+        res3 = await sap.upsert_entity(
+            entity_type=EnergyEntity.SERVICE_ORDER.value,
+            canonical_id=so_updated.id,
+            endpoint_path=SAP_SERVICE_ORDERS_PATH,
+            payload=build_service_order_payload(so_updated, installation_id=None),
+            idempotency_key="sap:so:3",
+            correlation_id=so_updated.correlation_id,
+        )
         assert res3.is_ok
         assert res3.unwrap().external_entity_id == "SAP-SO-000001"
         assert state.sap_requests_log[1].method == "PATCH"
@@ -259,7 +291,16 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             meter_serial="MTR-100",
             created_at_utc=now,
         ).unwrap()
-        assert (await sap.sync_work_order(wo, idempotency_key="sap:wo:1")).is_ok
+        assert (
+            await sap.upsert_entity(
+                entity_type=EnergyEntity.WORK_ORDER.value,
+                canonical_id=wo.id,
+                endpoint_path=SAP_WORK_ORDERS_PATH,
+                payload=build_work_order_payload(wo, installation_id=None),
+                idempotency_key="sap:wo:1",
+                correlation_id=wo.correlation_id,
+            )
+        ).is_ok
         wo2 = WorkOrder.create(
             work_order_id=wo.id,
             external_work_order_id="MAX-WO-1",
@@ -270,7 +311,16 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             created_at_utc=now,
             completed_at_utc=now,
         ).unwrap()
-        assert (await sap.sync_work_order(wo2, idempotency_key="sap:wo:2")).is_ok
+        assert (
+            await sap.upsert_entity(
+                entity_type=EnergyEntity.WORK_ORDER.value,
+                canonical_id=wo2.id,
+                endpoint_path=SAP_WORK_ORDERS_PATH,
+                payload=build_work_order_payload(wo2, installation_id=None),
+                idempotency_key="sap:wo:2",
+                correlation_id=wo2.correlation_id,
+            )
+        ).is_ok
 
         asset = MeterAsset.create(
             meter_serial="MTR-100",
@@ -279,7 +329,16 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             effective_from_utc=now,
             service_point_code="SP-100",
         ).unwrap()
-        assert (await sap.sync_meter_asset(asset, idempotency_key="sap:dev:1")).is_ok
+        assert (
+            await sap.upsert_entity(
+                entity_type=EnergyEntity.METER_ASSET.value,
+                canonical_id=asset.meter_serial,
+                endpoint_path=SAP_DEVICES_PATH,
+                payload=build_meter_asset_payload(asset, installation_id=None, hes_binding=None),
+                idempotency_key="sap:dev:1",
+                correlation_id=None,
+            )
+        ).is_ok
         asset2 = MeterAsset.create(
             asset_id=asset.id,
             meter_serial="MTR-100",
@@ -288,7 +347,16 @@ async def test_sap_isu_simulator_lifecycle_post_skip_unchanged_patch() -> None:
             effective_from_utc=now,
             service_point_code="SP-100",
         ).unwrap()
-        assert (await sap.sync_meter_asset(asset2, idempotency_key="sap:dev:2")).is_ok
+        assert (
+            await sap.upsert_entity(
+                entity_type=EnergyEntity.METER_ASSET.value,
+                canonical_id=asset2.meter_serial,
+                endpoint_path=SAP_DEVICES_PATH,
+                payload=build_meter_asset_payload(asset2, installation_id=None, hes_binding=None),
+                idempotency_key="sap:dev:2",
+                correlation_id=None,
+            )
+        ).is_ok
 
 
 @pytest.mark.integration

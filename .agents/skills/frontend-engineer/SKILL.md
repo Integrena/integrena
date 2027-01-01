@@ -30,12 +30,12 @@ All global laws in `.agents/AGENTS.md` apply automatically.
   - Keep navigation strictly inside the top-level section the user entered from (`/connections/...`, `/workflows/...`, `/explorer/...`) so the URL, sidebar active highlight, and Back button NEVER jump across sections or rely on `?from*=` query-param hacks.
   - Mount the **same shared detail components** (`WorkflowDetailPage`, `RecordDetailPage`, `RecordPipelinePanel`, `EntityRecordsGrid`) backed by common data under each section's nested routes (e.g., `/connections/$connectionId/entities/$entityId/runs/$workflowId` and `/workflows/$workflowId/records/$entityKey/$recordId`).
   - Keep shared tabs in the exact same order across sections (`Data`, `Runs`, `Pipeline`); place any section-specific extras (`Schema`, `Settings & Watermark`, `Quarantine`) in their own dedicated tabs rather than mutating shared tabs.
-- **Hard SRP, Functionality-Based Naming & Component-Size Ceilings (Never Grow God Pages):**
+- **Hard SRP & Functionality-Based Naming (Never Grow God Pages — Cap by Responsibility, Not Arbitrary LOC):**
   - Name every React page, component, route, sidebar label, and test file strictly by **user-visible business functionality** (e.g., `VerificationPage`, `UtilitySystemsPage`, `HistoricalBackfillPage`) — never internal ML/testing jargon (`GroundTruthLedgerPage`, `SystemsChaosPage`), phase numbers, or conjoined two-thing mashups (`TimeBackfillPage`).
-  - Keep every React page, tab, and dialog component `<= 250` LOC with localized form/modal state (so dialog typing never re-renders sibling tabs).
+  - Keep every React page, tab, and dialog focused on a **single responsibility** with localized form/modal state (so dialog typing never re-renders sibling tabs).
   - Split multi-tab pages into thin shells + feature folders (e.g., `pages/connections/`, `pages/workflows/`, `pages/notifications/`).
-  - Split mutation hooks (`application/mutations/`), Zod wire schemas (`adapters/http/schemas/`), HTTP repository sub-clients (`adapters/http/`), and in-memory test fakes (`testing/`) by cockpit domain rather than stacking 30+ hooks or 2,500+ LOC in one file.
-  - Keep frontend test files focused on **1 page/feature per file** (`<= 350` LOC) using accessible Testing Library queries (`getByRole`, `getByLabelText`).
+  - Split mutation hooks (`application/mutations/`), Zod wire schemas (`adapters/http/schemas/`), HTTP repository sub-clients (`adapters/http/`), and in-memory test fakes (`testing/`) by cockpit domain rather than stacking unrelated domains in one god file.
+  - Keep frontend test files focused on **1 page/feature per file** using accessible Testing Library queries (`getByRole`, `getByLabelText`).
 - **Resilience, Pure State & WCAG 2.1 AA Accessibility:**
   - Every data view MUST handle all 4 states: Loading skeleton, Empty state, Error banner (rendering `remediation_hint` + retry), and Data state.
   - Keep React render and `setState` updaters 100% pure (zero `localStorage` or network side effects inside updaters) and use TanStack Query exclusively (zero `useEffect` data-fetching waterfalls).

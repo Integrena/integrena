@@ -17,11 +17,11 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 ## Mandatory 10-Point Forensic Audit Checklist (Always Run Every Point)
 
 ### Criterion 1 — SOLID Principles, GOD Files & Open-Closed Discipline (CRITICAL / MAJOR)
-- **File-Size & SRP Gate (Inspect Full File, Not Just Diff!):**
-  - Flag any backend source module `> 350` LOC (mandatory **MAJOR** if `> 450` LOC, **CRITICAL** if `> 800` LOC) unless it is a justified cohesive single aggregate/engine.
+- **Strict SRP Gate (Inspect Full File, Not Just Diff — Cap by Responsibility, Not Arbitrary LOC):**
+  - Flag any backend source module mixing multiple unrelated responsibilities (e.g., outbound dispatch + inbound response + HTTP endpoints in one file, or multi-adapter god files) as **MAJOR/CRITICAL**. Do **not** demand artificial splits of a cohesive single-responsibility file just to hit a line count.
   - Flag any global kitchen-sink `domain/models/enums.py` in `solutions/`, any duplicated Layer-1 platform enum (`ConnectionProtocol`, `PlatformConnectionCategory`, `ReplayKind`) inside `solutions/`, any overlapping entity-code enums, or any closed vendor enum (`HesVendor`, `TargetSystem`) inside vertical `domain/models/` as **MAJOR** — require co-located ownership per entity/use-case and direct Layer-1 reuse.
-  - Flag any frontend React page/component `> 250` LOC, or any multi-domain hooks/schemas/HTTP repository god file, as **MAJOR/CRITICAL**.
-  - Flag any test file `> 350` LOC or mixing unrelated domains/routers in a single test file as **MAJOR**.
+  - Flag any multi-domain frontend React god page/component (e.g., stacking unrelated tabs, hooks, Zod schemas, or HTTP repositories in one file) as **MAJOR/CRITICAL**.
+  - Flag any test file mixing unrelated domains/routers in a single file as **MAJOR**.
 - **Open-Closed Dispatch:** Flag any `>= 4`-branch `if/elif` chain dispatching on entity type, vendor, protocol, or channel as **MAJOR** — require a typed `Protocol` + immutable `MappingProxyType` Registry or Strategy map.
 - **No Boolean Control Coupling:** Flag boolean mode-switching flags (`fail_fast=True`, `clear_schedule=True` in application/domain APIs) in favor of explicit `StrEnum` or polymorphic Strategy/Port.
 - **Determinism & DIP:** Require constructor-injected Ports and injectable `clock: Callable[[], datetime]` (never hardcode `datetime.now()` inside domain/use-case/adapter logic).
@@ -88,5 +88,5 @@ Audit every PR ruthlessly against `.agents/AGENTS.md` and Integrena's **Enterpri
 - Verify actionable `remediation_hint` on every domain/quarantine error and frontend 4-state resilience (Loading/Empty/Error/Data) + WCAG 2.1 AA accessibility.
 
 ### 5-Layer Hexagonal Testing Pyramid Rigor (MAJOR)
-- Reject mocked pure domain/helper logic, missing golden-file parser contracts, broken Temporal determinism / missing `Replayer` verification, live-DB tests lacking nested `SAVEPOINT` rollbacks or relying on global seed state, `MagicMock`/`AsyncMock`/`unittest.mock.patch`/`monkeypatch`, conjoined `_and_` test function names, hollow mock call-count assertions, production code branching on `env == "test"`, and god test files (`> 350` LOC or mixed concerns).
+- Reject mocked pure domain/helper logic, missing golden-file parser contracts, broken Temporal determinism / missing `Replayer` verification, live-DB tests lacking nested `SAVEPOINT` rollbacks or relying on global seed state, `MagicMock`/`AsyncMock`/`unittest.mock.patch`/`monkeypatch`, conjoined `_and_` test function names, hollow mock call-count assertions, production code branching on `env == "test"`, and god test files mixing unrelated domains/concerns.
 - Confirm all gates pass: `ruff format --check`, `ruff check`, `mypy core connectors solutions apps scripts migrations`, `tach check`, `uv lock --check --offline`, `scripts/ci/check_docs.py`, Temporal replay gate, `pytest -p no:tach -W error::ResourceWarning --cov`, `scripts/check_coverage.py`, and frontend `oxlint`/`tsc`/`vitest`/`build`.

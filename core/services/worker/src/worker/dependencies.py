@@ -74,6 +74,7 @@ from worker.declarative_wiring import (
     load_generic_manifest_egress,
 )
 from worker.entity_sync_runtime import wire_platform_sync_runtime
+from worker.ingress_runtime import wire_platform_ingress_runtime
 from worker.pubsub_auth import _DistributedOAuth2KafkaTokenProvider, build_kafka_security_config
 from worker.pubsub_publisher import ConnectionBackedCommandMessagePublisher
 
@@ -259,6 +260,9 @@ async def build_worker_dependencies(
         runtime_context, connection_sync_activities, entity_sync_activities = (
             wire_platform_sync_runtime(resolved_manifests, runtime_context)
         )
+        runtime_context, correlation_expiry_activities = wire_platform_ingress_runtime(
+            resolved_manifests, runtime_context
+        )
         assemble_module_bundles(
             resolved_modules=resolved_modules,
             runtime_context=runtime_context,
@@ -324,6 +328,7 @@ async def build_worker_dependencies(
         else (),
         entity_sync_activities=entity_sync_activities,
         connection_sync_activities=connection_sync_activities,
+        correlation_expiry_activities=correlation_expiry_activities,
     )
 
 

@@ -20,7 +20,7 @@ from connections import (
 )
 from energy.domain.models import EnergyConnectionCategory
 from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
-from energy.use_cases.outage_detection.oms_publisher import (
+from energy.use_cases.outage_detection.oms_gateway import (
     ConnectionBackedOmsPublisher,
     resolve_oms_outages_endpoint,
 )

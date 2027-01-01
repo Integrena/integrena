@@ -11,9 +11,9 @@ from temporalio import activity
 
 from audit import RawEventAuditRepositoryPort
 from connections import ConnectionRepositoryPort, ConnectionSecretLookupPort
+from connectors.runtime.erp_registry import ErpConnectorRegistry
 from connectors.runtime.outbound import HesConnectorRegistry, MdmEgressRegistry
 from delivery_ledger import DeliveryExecutorPort, DeliveryLedgerRepositoryPort
-from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     BatchManifestRepositoryPort,
     ExtractionJobRepositoryPort,

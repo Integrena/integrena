@@ -11,6 +11,8 @@ import pytest
 
 from correlation import WorkflowLink, WorkflowLinkKind, WorkflowLinkStatus
 from energy.domain.models import (
+    HesProfileReadOutcomeKind,
+    HesProfileReadResult,
     MeterAssetRepositoryPort,
     MeterHesBinding,
     ProfileCommandDestination,
@@ -22,16 +24,17 @@ from energy.domain.models import (
     ProfileReadPolicyConfig,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read._executor import execute_single_profile_command
-from energy.use_cases.profile_read.contracts import (
-    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-    ProcessProfileReadCallbackInput,
-    ProfileReadCallbackOutcome,
-    ProfileReadCallbackWorkflowInput,
+from energy.mappers.zonos.profile_reader import ZONOS_VENDOR_KEY, ZonosProfilePayloadMapper
+from energy.use_cases.profile_read.activities import (
+    ProfileReadActivities,
+    execute_single_profile_command,
 )
-from energy.use_cases.profile_read.ports import HesProfileReadOutcomeKind, HesProfileReadResult
-from energy.use_cases.profile_read.response_activities import ProfileReadCallbackActivities
-from energy.use_cases.profile_read.wiring import ZONOS_VENDOR_KEY, ZonosProfileCallbackMapper
+from energy.use_cases.profile_read.workflow import (
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+    ProcessProfileReadResponseInput,
+    ProfileReadInboundOutcome,
+    ProfileReadResponseWorkflowInput,
+)
 from seedwork import ConnectionProtocol, Result
 
 from ._fakes import (
@@ -179,7 +182,7 @@ async def test_async_202_dispatch_registers_waiting_link_then_callback_publishes
         kafka_conn=None,
         sentinel_canonical_codes=frozenset(),
     )
-    assert exec_res.is_ok and exec_res.unwrap().is_awaiting_callback
+    assert exec_res.is_ok and exec_res.unwrap().is_awaiting_response
     assert len(ctx.kafka_publishes) == 0
     assert repo.commands[cmd.id].status is ProfileReadCommandStatus.AWAITING_HES_DATA
     assert repo.commands[cmd.id].hes_job_id == "hes-job-99"
@@ -190,45 +193,45 @@ async def test_async_202_dispatch_registers_waiting_link_then_callback_publishes
     held = (await repo.finalize_batch(batch_id=batch.id, now_utc=T0_UTC)).unwrap()
     assert held.status is ProfileReadBatchStatus.AWAITING_HES_DATA
 
-    acts = ProfileReadCallbackActivities(
+    acts = ProfileReadActivities(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
         meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
         obis_catalog_repo=None,
-        callback_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfileCallbackMapper()}),
+        payload_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfilePayloadMapper()}),
     )
-    cb_out = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    cb_out = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:abc123",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(
+            request=ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_cb1",
                 trace_id="ig_trc_cb1",
                 connection_id="ig_con_hes1",
             ),
         )
     )
-    assert cb_out.outcome == ProfileReadCallbackOutcome.SUCCESS.value
+    assert cb_out.outcome == ProfileReadInboundOutcome.SUCCESS.value
     assert cb_out.parent_workflow_id == batch.temporal_workflow_id
     assert cb_out.records_published == 1
     assert len(ctx.kafka_publishes) == 1
-    assert ctx.kafka_publishes[0].correlation_id == "cmd:zonos-cb:abc123"
+    assert ctx.kafka_publishes[0].correlation_id == "ig_trc_cb1"
     assert link_repo.links[0].status == WorkflowLinkStatus.COMPLETED
     assert repo.batches[batch.id].status is ProfileReadBatchStatus.COMPLETED
 
     # Duplicate callback is idempotently ignored without re-publishing.
-    dup = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    dup = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:dup999",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(
+            request=ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_cb1",
                 trace_id="ig_trc_cb2",
                 connection_id="ig_con_hes1",
             ),
         )
     )
-    assert dup.outcome == ProfileReadCallbackOutcome.DUPLICATE_IGNORED.value
+    assert dup.outcome == ProfileReadInboundOutcome.DUPLICATE_IGNORED.value
     assert len(ctx.kafka_publishes) == 1
 
 
@@ -274,21 +277,21 @@ async def test_async_callback_marks_link_failed_when_command_record_missing() ->
             }
         ),
     )
-    acts = ProfileReadCallbackActivities(
+    acts = ProfileReadActivities(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
         meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
         obis_catalog_repo=None,
-        callback_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfileCallbackMapper()}),
+        payload_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfilePayloadMapper()}),
     )
-    res = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    res = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:ghost",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(
+            request=ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_ghost", trace_id="t-ghost", connection_id="ig_con_hes1"
             ),
         )
     )
-    assert res.outcome == ProfileReadCallbackOutcome.COMMAND_NOT_FOUND.value
+    assert res.outcome == ProfileReadInboundOutcome.COMMAND_NOT_FOUND.value
     assert link_repo.links[0].status is WorkflowLinkStatus.FAILED

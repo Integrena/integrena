@@ -23,6 +23,7 @@ from runtime._api_extensions_builder import (
     build_declarative_extensions_factory,
     has_declarative_api_extensions,
 )
+from runtime._declarative_router import build_declarative_endpoints_router
 from runtime._entity_sync_composer import compose_syncable_entities
 from runtime.catalog import (
     DEFAULT_API_TITLE,
@@ -71,6 +72,9 @@ def _resolve_declarative_api_module(manifest: ModuleManifest) -> ApiModuleSpec:
             )
         routers.append(router_obj)
 
+    if manifest.api_endpoints:
+        routers.append(build_declarative_endpoints_router(manifest.name, manifest.api_endpoints))
+
     ext_factory = build_declarative_extensions_factory(manifest)
 
     return ApiModuleSpec(
@@ -84,7 +88,11 @@ def resolve_api_modules(manifests: Sequence[ModuleManifest]) -> tuple[ApiModuleS
     """Lazily resolve declarative API registrations for each enabled ``ModuleManifest``."""
     resolved: list[ApiModuleSpec] = []
     for manifest in manifests:
-        if manifest.api_routers or has_declarative_api_extensions(manifest):
+        if (
+            manifest.api_routers
+            or manifest.api_endpoints
+            or has_declarative_api_extensions(manifest)
+        ):
             resolved.append(_resolve_declarative_api_module(manifest))
     return tuple(resolved)
 
