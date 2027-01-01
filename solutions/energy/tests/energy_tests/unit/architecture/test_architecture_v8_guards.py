@@ -47,7 +47,10 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "use_cases" / "outage_detection" / "__init__.py",
         energy_pkg / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_pkg / "use_cases" / "bulk_ami_extract" / "__init__.py",
-        energy_pkg / "use_cases" / "master_data_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "consumer_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "meter_asset_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "service_order_sync" / "__init__.py",
+        energy_pkg / "use_cases" / "work_order_sync" / "__init__.py",
         energy_pkg / "use_cases" / "obis_catalog" / "__init__.py",
         energy_pkg / "use_cases" / "replay" / "__init__.py",
     )
@@ -85,6 +88,9 @@ def test_solutions_contain_zero_tenancy_columns() -> None:
 
 @pytest.mark.unit
 def test_refactored_tests_forbid_test_doubles() -> None:
+    energy_uc_tests = (
+        _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "use_cases"
+    )
     guarded_test_roots = (
         _REPO_ROOT / "core" / "platform" / "config" / "tests",
         _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
@@ -94,6 +100,7 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         _REPO_ROOT / "core" / "platform" / "identity" / "tests",
         _REPO_ROOT / "core" / "control-plane" / "tests",
         _REPO_ROOT / "core" / "platform" / "correlation" / "tests",
+        _REPO_ROOT / "core" / "platform" / "entity_sync" / "tests",
         _REPO_ROOT / "apps" / "sample_saas" / "tests",
         _REPO_ROOT / "apps" / "gridtwin" / "tests",
         _REPO_ROOT / "connectors" / "tests",
@@ -102,22 +109,17 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "architecture",
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "domain",
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "mappers",
-        _REPO_ROOT
-        / "solutions"
-        / "energy"
-        / "tests"
-        / "energy_tests"
-        / "unit"
-        / "use_cases"
-        / "http_api",
-        _REPO_ROOT
-        / "solutions"
-        / "energy"
-        / "tests"
-        / "energy_tests"
-        / "unit"
-        / "use_cases"
-        / "obis_catalog",
+        *(
+            energy_uc_tests / name
+            for name in (
+                "http_api",
+                "obis_catalog",
+                "consumer_sync",
+                "meter_asset_sync",
+                "service_order_sync",
+                "work_order_sync",
+            )
+        ),
     )
     violations: list[str] = []
     for root_dir in guarded_test_roots:
@@ -151,6 +153,8 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
     strict_350_roots = (
         _REPO_ROOT / "core" / "platform" / "config" / "src",
         _REPO_ROOT / "core" / "platform" / "correlation" / "src",
+        _REPO_ROOT / "core" / "platform" / "entity_sync" / "src",
+        _REPO_ROOT / "core" / "platform" / "entity_sync" / "tests",
         _REPO_ROOT / "core" / "platform" / "notification" / "src" / "notification" / "facade",
         _REPO_ROOT / "core" / "platform" / "notification" / "tests" / "notification_tests",
         _REPO_ROOT / "core" / "platform" / "pubsub" / "src" / "pubsub" / "connection_factory",
@@ -192,16 +196,28 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         / "use_cases"
         / "remote_disconnection",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "bulk_ami_extract",
-        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "master_data_sync",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "consumer_sync",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "meter_asset_sync",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "service_order_sync",
+        _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "work_order_sync",
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "obis_catalog",
-        _REPO_ROOT
-        / "solutions"
-        / "energy"
-        / "tests"
-        / "energy_tests"
-        / "unit"
-        / "use_cases"
-        / "obis_catalog",
+        *(
+            _REPO_ROOT
+            / "solutions"
+            / "energy"
+            / "tests"
+            / "energy_tests"
+            / "unit"
+            / "use_cases"
+            / s
+            for s in (
+                "obis_catalog",
+                "consumer_sync",
+                "meter_asset_sync",
+                "service_order_sync",
+                "work_order_sync",
+            )
+        ),
         _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "replay",
     )
     repos_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "data" / "repositories"
@@ -221,6 +237,9 @@ def test_refactored_modules_respect_loc_ceilings() -> None:
         repos_dir / "meter_hes_binding_repository.py",
         repos_dir / "grid_topology_repository.py",
         repos_dir / "meter_asset_repository.py",
+        repos_dir / "_order_lock_upsert.py",
+        repos_dir / "service_order_repository.py",
+        repos_dir / "work_order_repository.py",
         repos_dir / "obis_catalog_repository.py",
         repos_dir / "obis_catalog_db_provider.py",
         repos_dir / "obis_catalog_provider.py",

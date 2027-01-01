@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 
 from seedwork.errors import DomainError, ValidationError
 from seedwork.result import Result
+from seedwork.types import JsonValue
 
 
 def utc_now() -> datetime:
@@ -76,3 +77,25 @@ def validate_http_status_code(http_status_code: int | None) -> DomainError | Non
             remediation_hint="Record a valid RFC 9110 HTTP status code or leave None.",
         )
     return None
+
+
+def optional_non_empty_str(value: JsonValue) -> str | None:
+    """Return stripped non-empty string if ``value`` is a non-blank str, else None."""
+    if isinstance(value, str):
+        cleaned = value.strip()
+        return cleaned if cleaned else None
+    return None
+
+
+def parse_optional_iso_utc(value: JsonValue) -> datetime | None:
+    """Parse an optional ISO-8601 timestamp string into timezone-aware UTC (None on blank/invalid)."""
+    raw = optional_non_empty_str(value)
+    if raw is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return parsed.replace(tzinfo=UTC)
+    return parsed.astimezone(UTC)

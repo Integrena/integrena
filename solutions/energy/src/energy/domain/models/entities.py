@@ -71,6 +71,14 @@ SYNCABLE_ENERGY_ENTITIES: frozenset[EnergyEntity] = frozenset(
 )
 
 
+class EntityRecordLifecycleState(StrEnum):
+    """CRUD tombstone state for per-app standardized Energy canonical rows."""
+
+    ACTIVE = "ACTIVE"
+    DELETED = "DELETED"
+    ARCHIVED = "ARCHIVED"
+
+
 class EnergyConnectionCategory(StrEnum):
     """Energy-vertical external system categories (complements Layer-1 PlatformConnectionCategory)."""
 
@@ -85,4 +93,5 @@ __all__ = [
     "SYNCABLE_ENERGY_ENTITIES",
     "EnergyConnectionCategory",
     "EnergyEntity",
+    "EntityRecordLifecycleState",
 ]

@@ -57,33 +57,33 @@ describe('parseCockpitDeepLink', () => {
     });
     expect(
       parseCockpitDeepLink(
-        '/workflows/definitions/energy.ConnectionEntitySyncWorkflow?connectionId=ig_con_1&entityId=ig_ent_1',
+        '/workflows/definitions/platform.ConnectionEntitySyncWorkflow?connectionId=ig_con_1&entityId=ig_ent_1',
       ),
     ).toEqual({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      workflowType: 'platform.ConnectionEntitySyncWorkflow',
       connectionId: 'ig_con_1',
       entityId: 'ig_ent_1',
     });
     expect(
       buildWorkflowDefinitionTarget(
-        'energy.ConnectionEntitySyncWorkflow',
+        'platform.ConnectionEntitySyncWorkflow',
         'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
       ),
     ).toEqual({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      workflowType: 'platform.ConnectionEntitySyncWorkflow',
       connectionId: 'ig_con_local_sap_isu',
       entityId: 'ig_ent_local_meter_assets',
     });
     expect(
       buildWorkflowDefinitionTarget(
-        'energy.ConnectionEntitySyncWorkflow',
+        'platform.ConnectionEntitySyncWorkflow',
         'tenant-a:sync:ig_con_local_sap_isu:ig_ent_local_meter_assets-2026-12-26T10:00:00Z',
       ),
     ).toEqual({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      workflowType: 'platform.ConnectionEntitySyncWorkflow',
       connectionId: 'ig_con_local_sap_isu',
       entityId: 'ig_ent_local_meter_assets',
     });
@@ -167,7 +167,7 @@ describe('WorkflowsPage', () => {
     await user.click(screen.getByText('SAP IS-U → Meter Assets'));
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/definitions/$workflowType',
-      workflowType: 'energy.ConnectionEntitySyncWorkflow',
+      workflowType: 'platform.ConnectionEntitySyncWorkflow',
       connectionId: 'ig_con_local_sap_isu',
       entityId: 'ig_ent_local_meter_assets',
     });

@@ -13,6 +13,7 @@ from api.routers import (
     webhooks,
     workflows,
 )
+from api.routers.entity_sync import ENTITY_SYNC_ROUTERS
 
 ALL_ROUTERS = (
     health.router,
@@ -26,6 +27,7 @@ ALL_ROUTERS = (
     workflows.router,
     notifications.router,
     audit_log.router,
+    *ENTITY_SYNC_ROUTERS,
 )
 
 __all__ = ["ALL_ROUTERS"]

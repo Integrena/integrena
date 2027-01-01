@@ -614,6 +614,18 @@ def create_oracle_mdm_simulator_app(
         base_path="/api/v1/accounts",
         id_prefix="MDM-ACC",
     )
+    app.state.meter_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oracle_mdm",
+        base_path="/api/v1/meters",
+        id_prefix="MDM-MTR",
+    )
+    app.state.service_order_crud_store = mount_entity_crud_routes(
+        app,
+        app_slug="oracle_mdm",
+        base_path="/api/v1/service-orders",
+        id_prefix="MDM-SO",
+    )
 
     return app, state
 

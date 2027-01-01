@@ -23,6 +23,7 @@ from runtime._api_extensions_builder import (
     build_declarative_extensions_factory,
     has_declarative_api_extensions,
 )
+from runtime._entity_sync_composer import compose_syncable_entities
 from runtime.catalog import (
     DEFAULT_API_TITLE,
     ApiModuleCatalog,
@@ -213,6 +214,7 @@ __all__ = [
     "ReadinessProbePort",
     "compose_api_module_catalog",
     "compose_api_module_extensions",
+    "compose_syncable_entities",
     "empty_api_module_catalog",
     "mount_module_routers",
     "resolve_api_modules",

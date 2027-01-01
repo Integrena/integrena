@@ -41,6 +41,10 @@ from correlation import (
     DatabaseProviderWorkflowLinkRepository,
 )
 from database import DatabaseProvider, SessionProviderPort
+from entity_map import (
+    DatabaseProviderEntitySyncRouteRepository,
+    DatabaseProviderGlobalEntityMapRepository,
+)
 from http_api import ApiTenancyBundle, PlatformCommandCorrelationResolver
 from http_client import (
     DistributedOAuth2TokenManager,
@@ -62,11 +66,13 @@ from observability import ObservabilityContainer
 from policies import DatabaseProviderPolicyRepository
 from pubsub import KafkaOffsetSeekReader, build_kafka_security_config_from_env
 from replay import UniversalReplayCoordinator
+from runtime import ModuleManifest
 from runtime.api import (
     ApiHostContext,
     ApiModuleExtensions,
     ApiModuleSpec,
     compose_api_module_extensions,
+    compose_syncable_entities,
 )
 from runtime.catalog import ApiModuleCatalog
 from security import SsrfPolicy
@@ -99,6 +105,7 @@ def build_production_lifespan(
     resolved: RuntimeSettings,
     resolved_api_modules: tuple[ApiModuleSpec, ...],
     module_catalog: ApiModuleCatalog,
+    resolved_manifests: tuple[ModuleManifest, ...] = (),
 ) -> Callable[[FastAPI], contextlib.AbstractAsyncContextManager[None]]:
     """Build the FastAPI lifespan manager with LIFO module teardown and bounded timeouts."""
 
@@ -174,6 +181,9 @@ def build_production_lifespan(
             correlation_repo = DatabaseProviderCorrelationRepository(db_provider=db_provider)
             workflow_link_repo = DatabaseProviderWorkflowLinkRepository(db_provider=db_provider)
             sync_run_repo = DatabaseProviderSyncRunRepository(db_provider=db_provider)
+            gem_repo = DatabaseProviderGlobalEntityMapRepository(db_provider=db_provider)
+            sync_route_repo = DatabaseProviderEntitySyncRouteRepository(db_provider=db_provider)
+            syncable_entities = compose_syncable_entities(resolved_manifests, db_provider)
             raw_event_repo = DatabaseProviderRawEventRepository(db_provider=db_provider)
             webhook_endpoint_repo = CachingWebhookEndpointRepository(
                 DatabaseProviderWebhookEndpointRepository(db_provider=db_provider),
@@ -368,6 +378,9 @@ def build_production_lifespan(
                 pipeline_catalog=pipeline_catalog,
                 connection_health=connection_health,
                 connection_repo=connection_repo,
+                gem_repo=gem_repo,
+                sync_route_repo=sync_route_repo,
+                syncable_entities=syncable_entities,
                 sync_run_repo=sync_run_repo,
                 raw_event_repo=raw_event_repo,
                 raw_event_query=raw_event_repo,

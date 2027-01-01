@@ -17,6 +17,8 @@ api = [
     "connectors",
     "database",
     "audit",
+    "entity-map",
+    "entity-sync",
     "http-api",
     "replay",
     "storage",
@@ -31,6 +33,7 @@ worker = [
     "audit",
     "delivery-ledger",
     "entity-map",
+    "entity-sync",
     "http-client",
     "secret-store",
     "sftp",
@@ -45,6 +48,7 @@ migrations = [
     "correlation",
     "delivery-ledger",
     "entity-map",
+    "entity-sync",
     "notification",
     "policies",
     "replay",
@@ -70,6 +74,7 @@ replay = { workspace = true }
 storage = { workspace = true }
 delivery-ledger = { workspace = true }
 entity-map = { workspace = true }
+entity-sync = { workspace = true }
 http-client = { workspace = true }
 secret-store = { workspace = true }
 sftp = { workspace = true }

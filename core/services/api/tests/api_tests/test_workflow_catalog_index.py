@@ -78,7 +78,7 @@ def test_workflow_catalog_r02_serves_from_postgres_when_temporal_offline() -> No
     index.executions[f"{prefix}-20261228"] = WorkflowExecutionSummary(
         workflow_id=f"{prefix}-20261228",
         run_id="run-sync-r02",
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         status=WorkflowExecutionStatus.RUNNING,
         task_queue="default",
         start_time_utc=now,
@@ -88,7 +88,7 @@ def test_workflow_catalog_r02_serves_from_postgres_when_temporal_offline() -> No
     )
     index.schedules[sched_id] = WorkflowScheduleSummary(
         schedule_id=sched_id,
-        workflow_type="energy.ConnectionEntitySyncWorkflow",
+        workflow_type="platform.ConnectionEntitySyncWorkflow",
         paused=False,
         notes=None,
         cadence_label="Every 15m",
@@ -153,20 +153,20 @@ async def test_write_through_updates_index_tolerates_db_errors() -> None:
     index = InMemoryWorkflowIndex()
     wt = TemporalIndexWriteThrough(writer=index, default_task_queue="default", clock=lambda: now)
 
-    await wt.note_started("wf-wt-1", "energy.ConnectionEntitySyncWorkflow")
+    await wt.note_started("wf-wt-1", "platform.ConnectionEntitySyncWorkflow")
     assert index.executions["wf-wt-1"].status == WorkflowExecutionStatus.RUNNING
 
     await wt.note_terminal("wf-wt-1", WorkflowExecutionStatus.CANCELED)
     updated = index.executions["wf-wt-1"]
     assert updated.status == WorkflowExecutionStatus.CANCELED
-    assert updated.workflow_type == "energy.ConnectionEntitySyncWorkflow"
+    assert updated.workflow_type == "platform.ConnectionEntitySyncWorkflow"
 
     # Late optimistic start must NEVER regress an already terminal row back to RUNNING
-    await wt.note_started("wf-wt-1", "energy.ConnectionEntitySyncWorkflow")
+    await wt.note_started("wf-wt-1", "platform.ConnectionEntitySyncWorkflow")
     after_late_start = index.executions["wf-wt-1"]
     assert after_late_start.status == WorkflowExecutionStatus.CANCELED
 
-    await wt.note_schedule_upserted("sched-wt-1", "energy.ConnectionEntitySyncWorkflow", "15m")
+    await wt.note_schedule_upserted("sched-wt-1", "platform.ConnectionEntitySyncWorkflow", "15m")
     assert index.schedules["sched-wt-1"].paused is False
 
     await wt.note_schedule_paused("sched-wt-1", paused=True, note="operator pause")

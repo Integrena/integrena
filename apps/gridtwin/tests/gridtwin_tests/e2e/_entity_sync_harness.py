@@ -1,4 +1,4 @@
-"""4-App GridTwin ASGI harness for live end-to-end Hub-and-Spoke Consumer 2-Way CRUD tests."""
+"""4-App GridTwin ASGI harness for live end-to-end multi-entity Hub-and-Spoke 2-Way CRUD tests."""
 
 from __future__ import annotations
 
@@ -13,21 +13,32 @@ from connections import (
     ConnectionRepositoryPort,
     ConnectionSpec,
 )
-from energy.domain.models import EnergyEntity
-from energy.use_cases.entity_sync.contracts import ENTITY_SYNC_INBOUND_TOPIC
-from energy.use_cases.entity_sync.inbound_processor import ConsumerInboundSyncProcessor
-from energy.use_cases.entity_sync.initial_push_workflow import ConsumerInitialPushActivities
-from energy.use_cases.entity_sync.outbound_adapters import build_consumer_outbound_adapters
-from energy.use_cases.entity_sync.outbound_processor import ConsumerOutboundSyncProcessor
-from energy.use_cases.entity_sync.wiring import (
-    EntitySyncInboundStreamHandler,
-    EntitySyncOutboundStreamHandler,
+from energy.domain.models import (
+    EnergyEntity,
+    MeterAssetRepositoryPort,
+    ServiceOrderRepositoryPort,
+    WorkOrderRepositoryPort,
 )
+from energy.use_cases.consumer_sync.adapter import ConsumerSyncAdapter
+from energy.use_cases.meter_asset_sync.adapter import MeterAssetSyncAdapter
+from energy.use_cases.service_order_sync.adapter import ServiceOrderSyncAdapter
+from energy.use_cases.work_order_sync.adapter import WorkOrderSyncAdapter
 from entity_map import ConflictPolicy, EntitySyncRoute, GemOperation, SyncDirection
 from entity_map.testing import (
     InMemoryEntitySyncRouteRepository,
     InMemoryGlobalEntityMapRepository,
 )
+from entity_sync import (
+    ENTITY_SYNC_INBOUND_TOPIC,
+    EntityInboundSyncProcessor,
+    EntityInitialPushActivities,
+    EntityOutboundSyncProcessor,
+    EntitySyncInboundStreamHandler,
+    EntitySyncOutboundStreamHandler,
+    HttpEntityOutboundAdapter,
+    build_syncable_entity_registry,
+)
+from gridtwin.benchmarks.in_memory_stores import InMemoryMeterAssetStore
 from gridtwin.systems.cis.sap_isu.server import create_sap_isu_simulator_app
 from gridtwin.systems.common.entity_crud_routes import (
     EntityCrudStore,
@@ -36,6 +47,7 @@ from gridtwin.systems.common.entity_crud_routes import (
 )
 from gridtwin.systems.mdm.oracle.server import create_oracle_mdm_simulator_app
 from gridtwin.systems.oms.core.server import create_oms_core_simulator_app
+from http_client import HttpClientPort
 from pubsub.domain import BatchDisposition, ReceivedMessage
 from seedwork import JsonDict
 
@@ -44,6 +56,8 @@ from ._entity_sync_fakes import (
     ConnectionDirectory,
     InMemoryGridTwinConsumerRepo,
     InMemoryGridTwinDeliveryExecutor,
+    InMemoryGridTwinServiceOrderRepo,
+    InMemoryGridTwinWorkOrderRepo,
     TopicQueuePublisher,
 )
 
@@ -88,16 +102,27 @@ class GridTwinEntitySyncHarness:
     mdm_store: EntityCrudStore
     oms_store: EntityCrudStore
     portal_store: EntityCrudStore
+    sap_meter_store: EntityCrudStore
+    mdm_meter_store: EntityCrudStore
+    oms_meter_store: EntityCrudStore
+    sap_service_order_store: EntityCrudStore
+    mdm_service_order_store: EntityCrudStore
+    oms_service_order_store: EntityCrudStore
+    sap_work_order_store: EntityCrudStore
+    oms_work_order_store: EntityCrudStore
     consumers: InMemoryGridTwinConsumerRepo
+    meters: InMemoryMeterAssetStore
+    service_orders: InMemoryGridTwinServiceOrderRepo
+    work_orders: InMemoryGridTwinWorkOrderRepo
     gem: InMemoryGlobalEntityMapRepository
     routes: InMemoryEntitySyncRouteRepository
     delivery: InMemoryGridTwinDeliveryExecutor
     topic_queue: TopicQueuePublisher
-    inbound_processor: ConsumerInboundSyncProcessor
-    outbound_processor: ConsumerOutboundSyncProcessor
+    inbound_processor: EntityInboundSyncProcessor
+    outbound_processor: EntityOutboundSyncProcessor
     inbound_stream: EntitySyncInboundStreamHandler
     outbound_stream: EntitySyncOutboundStreamHandler
-    initial_push_activities: ConsumerInitialPushActivities
+    initial_push_activities: EntityInitialPushActivities
     clock_now: list[datetime]
 
     async def push_inbound_and_deliver(
@@ -106,7 +131,7 @@ class GridTwinEntitySyncHarness:
         msg = ReceivedMessage(
             topic=ENTITY_SYNC_INBOUND_TOPIC,
             ack_token=f"in_tok_{payload.get('trace_id', 'x')}",
-            key=str(payload.get("account_number", "")),
+            key=str(payload.get("natural_key", "")),
             payload_bytes=json.dumps(payload).encode("utf-8"),
             headers={},
             timestamp_utc=self.clock_now[0],
@@ -122,7 +147,7 @@ class GridTwinEntitySyncHarness:
 
 
 async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
-    """Construct all 4 real GridTwin FastAPI apps and wire them to the production entity_sync engine."""
+    """Construct all 4 real GridTwin FastAPI apps wired to the platform entity_sync engine."""
     sap_app, _ = create_sap_isu_simulator_app()
     mdm_app, _ = create_oracle_mdm_simulator_app()
     oms_app, _ = create_oms_core_simulator_app()
@@ -138,6 +163,9 @@ async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
         }
     )
     consumers = InMemoryGridTwinConsumerRepo()
+    meters = InMemoryMeterAssetStore()
+    service_orders = InMemoryGridTwinServiceOrderRepo()
+    work_orders = InMemoryGridTwinWorkOrderRepo()
     gem = InMemoryGlobalEntityMapRepository()
     routes = InMemoryEntitySyncRouteRepository()
     delivery = InMemoryGridTwinDeliveryExecutor()
@@ -170,6 +198,56 @@ async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
             ).unwrap()
         )
 
+    for entity_type, targets, fields in (
+        (
+            EnergyEntity.METER_ASSET.value,
+            (MDM_CONN_ID, OMS_CONN_ID),
+            (
+                "meter_serial",
+                "service_point_code",
+                "manufacturer",
+                "multiplier",
+                "lifecycle_status",
+            ),
+        ),
+        (
+            EnergyEntity.SERVICE_ORDER.value,
+            (MDM_CONN_ID, OMS_CONN_ID),
+            ("external_order_id", "service_point_id", "order_type", "status", "meter_serial"),
+        ),
+        (
+            EnergyEntity.WORK_ORDER.value,
+            (OMS_CONN_ID,),
+            ("external_work_order_id", "service_point_id", "work_type", "status", "priority"),
+        ),
+    ):
+        for target_id in targets:
+            await routes.upsert_route(
+                EntitySyncRoute.create(
+                    name=f"SAP -> {target_id} ({entity_type})",
+                    entity_type=entity_type,
+                    source_connection_id=SAP_CONN_ID,
+                    target_connection_id=target_id,
+                    sync_direction=SyncDirection.TWO_WAY,
+                    allowed_operations=(
+                        GemOperation.CREATE,
+                        GemOperation.UPDATE,
+                        GemOperation.DELETE,
+                    ),
+                    synced_fields=fields,
+                    conflict_policy=ConflictPolicy.LAST_WRITE_WINS,
+                    now_utc=FIXED_NOW,
+                ).unwrap()
+            )
+
+    registry = build_syncable_entity_registry(
+        (
+            ConsumerSyncAdapter(consumers),
+            MeterAssetSyncAdapter(cast(MeterAssetRepositoryPort, meters)),
+            ServiceOrderSyncAdapter(cast(ServiceOrderRepositoryPort, service_orders)),
+            WorkOrderSyncAdapter(cast(WorkOrderRepositoryPort, work_orders)),
+        )
+    )
     conns = cast(
         "ConnectionRepositoryPort",
         ConnectionDirectory(
@@ -181,20 +259,20 @@ async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
             )
         ),
     )
-    inbound = ConsumerInboundSyncProcessor(
-        consumer_repo=consumers,
+    inbound = EntityInboundSyncProcessor(
+        registry=registry,
         gem_repo=gem,
         route_repo=routes,
         intent_publisher=topic_queue,
         app_slug_by_connection_id=APP_SLUGS,
         clock=lambda: clock_now[0],
     )
-    outbound = ConsumerOutboundSyncProcessor(
-        consumer_repo=consumers,
+    outbound = EntityOutboundSyncProcessor(
+        registry=registry,
         gem_repo=gem,
         connection_repo=conns,
         delivery_executor=delivery,
-        adapters=build_consumer_outbound_adapters(http_client),
+        http_adapter=HttpEntityOutboundAdapter(http_client=cast(HttpClientPort, http_client)),
         clock=lambda: clock_now[0],
     )
     return GridTwinEntitySyncHarness(
@@ -203,7 +281,18 @@ async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
         mdm_store=cast("EntityCrudStore", mdm_app.state.consumer_crud_store),
         oms_store=cast("EntityCrudStore", oms_app.state.consumer_crud_store),
         portal_store=portal_store,
+        sap_meter_store=cast("EntityCrudStore", sap_app.state.meter_crud_store),
+        mdm_meter_store=cast("EntityCrudStore", mdm_app.state.meter_crud_store),
+        oms_meter_store=cast("EntityCrudStore", oms_app.state.meter_crud_store),
+        sap_service_order_store=cast("EntityCrudStore", sap_app.state.service_order_crud_store),
+        mdm_service_order_store=cast("EntityCrudStore", mdm_app.state.service_order_crud_store),
+        oms_service_order_store=cast("EntityCrudStore", oms_app.state.service_order_crud_store),
+        sap_work_order_store=cast("EntityCrudStore", sap_app.state.work_order_crud_store),
+        oms_work_order_store=cast("EntityCrudStore", oms_app.state.work_order_crud_store),
         consumers=consumers,
+        meters=meters,
+        service_orders=service_orders,
+        work_orders=work_orders,
         gem=gem,
         routes=routes,
         delivery=delivery,
@@ -212,8 +301,8 @@ async def build_gridtwin_entity_sync_harness() -> GridTwinEntitySyncHarness:
         outbound_processor=outbound,
         inbound_stream=EntitySyncInboundStreamHandler(inbound_processor=inbound),
         outbound_stream=EntitySyncOutboundStreamHandler(outbound_processor=outbound),
-        initial_push_activities=ConsumerInitialPushActivities(
-            consumer_repo=consumers,
+        initial_push_activities=EntityInitialPushActivities(
+            registry=registry,
             gem_repo=gem,
             route_repo=routes,
             outbound_processor=outbound,

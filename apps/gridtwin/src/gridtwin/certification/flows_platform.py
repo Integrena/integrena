@@ -219,7 +219,7 @@ async def check_flow1_master_sync(cell: LiveCellClient) -> SlaCheckResult:
 
 _NON_SCHEDULED_SYNC_WF_SQL = (
     "SELECT count(*) FROM workflow_executions_index "
-    "WHERE workflow_type = 'energy.ConnectionEntitySyncWorkflow' "
+    "WHERE workflow_type = 'platform.ConnectionEntitySyncWorkflow' "
     "AND workflow_id NOT LIKE 'sync:%-20%Z'"
 )
 

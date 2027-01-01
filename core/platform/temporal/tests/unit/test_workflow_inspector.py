@@ -699,7 +699,7 @@ async def test_list_schedules_formats_cadence_types() -> None:
             id="sched-interval",
             schedule=_FakeScheduleDef(
                 action=ScheduleListActionStartWorkflow(
-                    workflow="energy.ConnectionEntitySyncWorkflow"
+                    workflow="platform.ConnectionEntitySyncWorkflow"
                 ),
                 state=_FakeScheduleState(paused=True, note="Maintenance window"),
                 spec=_FakeScheduleSpec(

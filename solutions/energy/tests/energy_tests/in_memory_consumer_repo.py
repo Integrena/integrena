@@ -9,8 +9,8 @@ from datetime import UTC, datetime
 from energy.domain.models import (
     Consumer,
     ConsumerLifecycleStatus,
-    ConsumerRecordLifecycleState,
     ConsumerRepositoryPort,
+    EntityRecordLifecycleState,
 )
 from seedwork import DomainError, Result, require_aware_utc
 
@@ -57,7 +57,7 @@ class InMemoryConsumerRepo(ConsumerRepositoryPort):
             c
             for c in self._by_id.values()
             if c.account_number == clean
-            and c.record_lifecycle_state == ConsumerRecordLifecycleState.ACTIVE
+            and c.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE
         ]
         if not matches:
             return None
@@ -104,7 +104,7 @@ class InMemoryConsumerRepo(ConsumerRepositoryPort):
             c
             for c in self._by_id.values()
             if c.is_primary
-            and c.record_lifecycle_state == ConsumerRecordLifecycleState.ACTIVE
+            and c.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE
             and (after_id is None or c.id > after_id.strip())
         ]
         rows.sort(key=lambda c: c.id)
@@ -126,8 +126,33 @@ class InMemoryConsumerRepo(ConsumerRepositoryPort):
             if existing.group_id == clean:
                 self._by_id[cid] = replace(
                     existing,
-                    record_lifecycle_state=ConsumerRecordLifecycleState.DELETED,
+                    record_lifecycle_state=EntityRecordLifecycleState.DELETED,
                     lifecycle_status=ConsumerLifecycleStatus.PERMANENT_DISCONNECTED,
+                    updated_at_utc=utc_ts,
+                )
+                count += 1
+        return Result.ok(count)
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
+        if ts_err is not None:
+            return Result.fail(ts_err)
+        src = from_group_id.strip()
+        dst = to_group_id.strip()
+        utc_ts = updated_at_utc.astimezone(UTC)
+        count = 0
+        for cid, existing in list(self._by_id.items()):
+            if existing.group_id == src:
+                self._by_id[cid] = replace(
+                    existing,
+                    group_id=dst,
+                    is_primary=False,
                     updated_at_utc=utc_ts,
                 )
                 count += 1

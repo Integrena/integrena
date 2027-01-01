@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from sqlalchemy import (
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -39,10 +40,38 @@ class ServiceOrderRecord(Base):
             "OR (status <> 'COMPLETED' AND completed_at_utc IS NULL)",
             name="ck_service_orders_completion",
         ),
+        CheckConstraint(
+            "record_lifecycle_state IN ('ACTIVE', 'DELETED', 'ARCHIVED')",
+            name="ck_service_orders_record_lifecycle_state",
+        ),
+        Index(
+            "uq_service_orders_connection_external",
+            "source_connection_id",
+            "external_entity_id",
+            unique=True,
+            postgresql_where=text(
+                "source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_service_orders_primary_external",
+            "external_order_id",
+            unique=True,
+            postgresql_where=text("is_primary = true AND record_lifecycle_state = 'ACTIVE'"),
+        ),
+        Index("ix_service_orders_group_connection", "group_id", "source_connection_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    external_order_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_entity_id: Mapped[str | None] = mapped_column(String(256))
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    record_lifecycle_state: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
+    )
+    external_order_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     service_point_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     order_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
@@ -85,10 +114,38 @@ class WorkOrderRecord(Base):
             "OR (status <> 'COMPLETED' AND completed_at_utc IS NULL)",
             name="ck_work_orders_completion",
         ),
+        CheckConstraint(
+            "record_lifecycle_state IN ('ACTIVE', 'DELETED', 'ARCHIVED')",
+            name="ck_work_orders_record_lifecycle_state",
+        ),
+        Index(
+            "uq_work_orders_connection_external",
+            "source_connection_id",
+            "external_entity_id",
+            unique=True,
+            postgresql_where=text(
+                "source_connection_id IS NOT NULL AND external_entity_id IS NOT NULL"
+            ),
+        ),
+        Index(
+            "uq_work_orders_primary_external",
+            "external_work_order_id",
+            unique=True,
+            postgresql_where=text("is_primary = true AND record_lifecycle_state = 'ACTIVE'"),
+        ),
+        Index("ix_work_orders_group_connection", "group_id", "source_connection_id"),
     )
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
-    external_work_order_id: Mapped[str] = mapped_column(String(128), nullable=False, unique=True)
+    group_id: Mapped[str | None] = mapped_column(String(64), index=True)
+    external_entity_id: Mapped[str | None] = mapped_column(String(256))
+    is_primary: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default=text("true")
+    )
+    record_lifecycle_state: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
+    )
+    external_work_order_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     service_point_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
     work_type: Mapped[str] = mapped_column(String(64), nullable=False)
     status: Mapped[str] = mapped_column(String(32), nullable=False, index=True)

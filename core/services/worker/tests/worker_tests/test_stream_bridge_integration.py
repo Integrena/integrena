@@ -67,6 +67,43 @@ class _MinimalMeterAssetRepo:
                 )
         return found
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None:
+        if (
+            self._asset.source_connection_id == connection_id
+            and self._asset.external_entity_id == external_entity_id
+        ):
+            return self._asset
+        return None
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]:
+        return (self._asset,) if self._asset.group_id == group_id else ()
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]:
+        _ = limit
+        if self._asset.is_primary and (after_id is None or self._asset.id > after_id):
+            return (self._asset,)
+        return ()
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        _ = group_id, updated_at_utc
+        return Result.ok(0)
+
+    async def reassign_group(
+        self,
+        *,
+        from_group_id: str,
+        to_group_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[int, DomainError]:
+        _ = from_group_id, to_group_id, updated_at_utc
+        return Result.ok(0)
+
 
 class _MinimalMeterEventRepo:
     def __init__(self) -> None:

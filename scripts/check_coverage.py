@@ -48,6 +48,7 @@ _TARGETS: tuple[PackageCoverageTarget, ...] = (
     PackageCoverageTarget("correlation", "core/platform/correlation/src/", 80.0),
     PackageCoverageTarget("delivery-ledger", "core/platform/delivery_ledger/src/", 80.0),
     PackageCoverageTarget("entity-map", "core/platform/entity_map/src/", 80.0),
+    PackageCoverageTarget("entity-sync", "core/platform/entity_sync/src/", 80.0),
     PackageCoverageTarget("webhooks", "core/platform/webhooks/src/", 80.0),
     PackageCoverageTarget("policies", "core/platform/policies/src/", 80.0),
     PackageCoverageTarget(

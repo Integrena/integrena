@@ -10,7 +10,7 @@ export const SEED_WORKFLOW_EXECUTIONS: readonly WorkflowExecutionSummary[] = [
   {
     workflowId: 'sync:ig_con_local_sap_isu:ig_ent_local_meter_assets:seed',
     runId: 'run-wf-001',
-    workflowType: 'energy.ConnectionEntitySyncWorkflow',
+    workflowType: 'platform.ConnectionEntitySyncWorkflow',
     displayName: 'SAP IS-U → Meter Assets',
     tags: ['master-data'],
     triggerLabel: 'Scheduled',
@@ -42,7 +42,7 @@ export const SEED_WORKFLOW_EXECUTIONS: readonly WorkflowExecutionSummary[] = [
 export const SEED_WORKFLOW_SCHEDULES: readonly WorkflowScheduleSummary[] = [
   {
     scheduleId: 'sched:sap-isu:meter-assets',
-    workflowType: 'energy.ConnectionEntitySyncWorkflow',
+    workflowType: 'platform.ConnectionEntitySyncWorkflow',
     displayName: 'SAP IS-U → Meter Assets',
     tags: ['master-data'],
     targetSummary: 'sap_isu · Meter Asset',
@@ -101,7 +101,7 @@ export const SEED_WORKFLOW_CATALOG: readonly WorkflowCatalogItem[] = [
     latestRunStartedAtUtc: null,
   },
   {
-    workflowType: 'energy.ConnectionEntitySyncWorkflow',
+    workflowType: 'platform.ConnectionEntitySyncWorkflow',
     displayName: 'SAP IS-U → Meter Assets',
     tags: ['sync'],
     triggerKinds: [WorkflowTriggerKind.SCHEDULED],
@@ -122,7 +122,7 @@ export const SEED_WORKFLOW_CATALOG: readonly WorkflowCatalogItem[] = [
     latestRunStartedAtUtc: '2026-12-11T06:00:00Z',
   },
   {
-    workflowType: 'energy.ConnectionEntitySyncWorkflow',
+    workflowType: 'platform.ConnectionEntitySyncWorkflow',
     displayName: 'Connection Entity Sync',
     tags: ['master-data'],
     triggerKinds: [WorkflowTriggerKind.SCHEDULED],

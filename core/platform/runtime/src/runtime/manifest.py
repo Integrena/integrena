@@ -104,6 +104,7 @@ class ModuleManifest:
     group_signal_names: frozenset[str] = frozenset()
     workflow_classes: tuple[CallableRef, ...] = ()
     activity_registrations: tuple[ActivityRegistrationSpec, ...] = ()
+    syncable_entity_factories: tuple[CallableRef, ...] = ()
     entity_ingestors_factory: CallableRef | None = None
     startup_validators: tuple[CallableRef, ...] = ()
     tables_loader: CallableRef | None = None
@@ -128,6 +129,7 @@ class ModuleManifest:
         presentation_rules = list(self.workflow_presentation_rules)
         webhook_wfs = set(self.webhook_command_workflows)
         group_signals = set(self.group_signal_names)
+        syncable_factories = list(self.syncable_entity_factories)
         for slc in self.use_case_slices:
             if slc.name in seen_slices:
                 raise ValueError(
@@ -149,6 +151,7 @@ class ModuleManifest:
             presentation_rules.extend(slc.workflow_presentation_rules)
             webhook_wfs.update(slc.webhook_command_workflows)
             group_signals.update(slc.group_signal_names)
+            syncable_factories.extend(slc.syncable_entity_factories)
         object.__setattr__(self, "workflows", tuple(workflows))
         object.__setattr__(self, "workflow_classes", tuple(workflow_classes))
         object.__setattr__(self, "activity_registrations", tuple(activity_registrations))
@@ -161,6 +164,7 @@ class ModuleManifest:
         object.__setattr__(self, "workflow_presentation_rules", tuple(presentation_rules))
         object.__setattr__(self, "webhook_command_workflows", frozenset(webhook_wfs))
         object.__setattr__(self, "group_signal_names", frozenset(group_signals))
+        object.__setattr__(self, "syncable_entity_factories", tuple(syncable_factories))
 
     def __post_init__(self) -> None:
         clean_name = self.name.strip().lower()

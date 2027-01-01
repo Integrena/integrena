@@ -3,126 +3,37 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import Select, or_, select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DuplicateEntityError, ForeignKeyViolationError
 from database.interceptors import intercept_db_errors
+from energy.data.repositories._meter_asset_mappers import (
+    build_current_meter_stmt,
+    build_effective_at_meter_stmt,
+    build_lock_current_meter_stmt,
+    meter_asset_to_domain,
+    meter_asset_to_record,
+    validate_scd2_transition,
+)
 from energy.data.tables import (
     GridTopologyRecord,
     MeterAssetRecord,
     ServicePointRecord,
 )
 from energy.domain.models import (
+    EntityRecordLifecycleState,
     MeterAsset,
     MeterAssetRepositoryPort,
     MeterAssetVeeSnapshot,
     MeterLifecycleStatus,
     MeterTopologySnapshot,
 )
-from seedwork import ConflictError, DomainError, Result, ValidationError
+from seedwork import ConflictError, DomainError, Result, ValidationError, require_aware_utc
 
 _SERIAL_CHUNK_SIZE = 5000
-
-
-def meter_asset_to_domain(record: MeterAssetRecord) -> MeterAsset:
-    """Explicit dot-notation mapper from ORM MeterAssetRecord to pure MeterAsset."""
-    return MeterAsset(
-        id=record.id,
-        meter_serial=record.meter_serial,
-        iana_timezone=record.iana_timezone,
-        effective_from_utc=record.effective_from_utc,
-        effective_to_utc=record.effective_to_utc,
-        is_current=record.is_current,
-        service_point_code=record.service_point_code,
-        manufacturer=record.manufacturer,
-        model_code=record.model_code,
-        multiplier=record.multiplier,
-        register_digits=record.register_digits,
-        is_solar_bidirectional=record.is_solar_bidirectional,
-        has_disconnect_relay=record.has_disconnect_relay,
-        lifecycle_status=MeterLifecycleStatus(record.lifecycle_status),
-        source_connection_id=record.source_connection_id,
-        source_event_id=record.source_event_id,
-        updated_at_utc=record.updated_at_utc,
-    )
-
-
-def meter_asset_to_record(asset: MeterAsset) -> MeterAssetRecord:
-    """Explicit dot-notation mapper from pure MeterAsset to ORM MeterAssetRecord."""
-    record = MeterAssetRecord(
-        id=asset.id,
-        meter_serial=asset.meter_serial,
-        service_point_code=asset.service_point_code,
-        manufacturer=asset.manufacturer,
-        model_code=asset.model_code,
-        iana_timezone=asset.iana_timezone,
-        multiplier=asset.multiplier,
-        register_digits=asset.register_digits,
-        is_solar_bidirectional=asset.is_solar_bidirectional,
-        has_disconnect_relay=asset.has_disconnect_relay,
-        lifecycle_status=asset.lifecycle_status.value,
-        effective_from_utc=asset.effective_from_utc,
-        effective_to_utc=asset.effective_to_utc,
-        is_current=asset.is_current,
-        source_connection_id=asset.source_connection_id,
-        source_event_id=asset.source_event_id,
-    )
-    if asset.updated_at_utc is not None:
-        record.updated_at_utc = asset.updated_at_utc
-    return record
-
-
-def build_current_meter_stmt(meter_serial: str) -> Select[MeterAssetRecord]:
-    return select(MeterAssetRecord).where(
-        MeterAssetRecord.meter_serial == meter_serial,
-        MeterAssetRecord.is_current.is_(True),
-    )
-
-
-def build_lock_current_meter_stmt(meter_serial: str) -> Select[MeterAssetRecord]:
-    return (
-        select(MeterAssetRecord)
-        .where(
-            MeterAssetRecord.meter_serial == meter_serial,
-            MeterAssetRecord.is_current.is_(True),
-        )
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
-
-
-def build_effective_at_meter_stmt(meter_serial: str, at_utc: datetime) -> Select[MeterAssetRecord]:
-    return (
-        select(MeterAssetRecord)
-        .where(
-            MeterAssetRecord.meter_serial == meter_serial,
-            MeterAssetRecord.effective_from_utc <= at_utc,
-            or_(
-                MeterAssetRecord.effective_to_utc.is_(None),
-                MeterAssetRecord.effective_to_utc > at_utc,
-            ),
-        )
-        .order_by(MeterAssetRecord.effective_from_utc.desc())
-        .limit(1)
-    )
-
-
-def validate_scd2_transition(
-    existing: MeterAssetRecord, incoming: MeterAsset
-) -> DomainError | None:
-    if incoming.effective_from_utc <= existing.effective_from_utc:
-        return ValidationError(
-            code="INVALID_SCD2_TRANSITION",
-            message=(
-                f"New effective_from_utc ({incoming.effective_from_utc.isoformat()}) "
-                f"must be after existing active version ({existing.effective_from_utc.isoformat()})."
-            ),
-            remediation_hint="Ensure meter swap events carry strictly increasing UTC effective timestamps.",
-        )
-    return None
 
 
 def _clean_serials(meter_serials: Sequence[str]) -> list[str]:
@@ -130,7 +41,7 @@ def _clean_serials(meter_serials: Sequence[str]) -> list[str]:
 
 
 class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
-    """PostgreSQL SCD Type-2 repository for pure MeterAsset master data and read projections."""
+    """PostgreSQL SCD Type-2 repository for per-app MeterAsset master data and projections."""
 
     def __init__(self, session: AsyncSession) -> None:
         self._session = session
@@ -148,12 +59,20 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
         found: dict[str, MeterAsset] = {}
         for idx in range(0, len(unique_serials), _SERIAL_CHUNK_SIZE):
             chunk = unique_serials[idx : idx + _SERIAL_CHUNK_SIZE]
-            stmt = select(MeterAssetRecord).where(
-                MeterAssetRecord.meter_serial.in_(chunk),
-                MeterAssetRecord.is_current.is_(True),
+            stmt = (
+                select(MeterAssetRecord)
+                .where(
+                    MeterAssetRecord.meter_serial.in_(chunk),
+                    MeterAssetRecord.is_current.is_(True),
+                )
+                .order_by(
+                    MeterAssetRecord.is_primary.desc(),
+                    MeterAssetRecord.effective_from_utc.desc(),
+                )
             )
             for row in (await self._session.execute(stmt)).scalars().all():
-                found[row.meter_serial] = meter_asset_to_domain(row)
+                if row.meter_serial not in found:
+                    found[row.meter_serial] = meter_asset_to_domain(row)
         return found
 
     async def get_effective_at(self, meter_serial: str, at_utc: datetime) -> MeterAsset | None:
@@ -161,6 +80,52 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
             await self._session.execute(build_effective_at_meter_stmt(meter_serial, at_utc))
         ).scalar_one_or_none()
         return None if record is None else meter_asset_to_domain(record)
+
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None:
+        stmt = (
+            select(MeterAssetRecord)
+            .where(
+                MeterAssetRecord.source_connection_id == connection_id.strip(),
+                MeterAssetRecord.external_entity_id == external_entity_id.strip(),
+                MeterAssetRecord.is_current.is_(True),
+            )
+            .order_by(MeterAssetRecord.effective_from_utc.desc())
+            .limit(1)
+        )
+        record = (await self._session.execute(stmt)).scalar_one_or_none()
+        return None if record is None else meter_asset_to_domain(record)
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]:
+        stmt = (
+            select(MeterAssetRecord)
+            .where(
+                MeterAssetRecord.group_id == group_id.strip(),
+                MeterAssetRecord.is_current.is_(True),
+            )
+            .order_by(
+                MeterAssetRecord.is_primary.desc(),
+                MeterAssetRecord.source_connection_id.asc(),
+            )
+        )
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [meter_asset_to_domain(row) for row in rows]
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]:
+        clamped = max(1, min(limit, 1000))
+        stmt = select(MeterAssetRecord).where(
+            MeterAssetRecord.is_current.is_(True),
+            MeterAssetRecord.is_primary.is_(True),
+            MeterAssetRecord.record_lifecycle_state == EntityRecordLifecycleState.ACTIVE.value,
+        )
+        if after_id and after_id.strip():
+            stmt = stmt.where(MeterAssetRecord.id > after_id.strip())
+        stmt = stmt.order_by(MeterAssetRecord.id.asc()).limit(clamped)
+        rows = (await self._session.execute(stmt)).scalars().all()
+        return [meter_asset_to_domain(row) for row in rows]
 
     async def upsert_scd2(self, asset: MeterAsset) -> Result[MeterAsset, DomainError]:
         if not asset.is_current or asset.effective_to_utc is not None:
@@ -175,7 +140,7 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
                 )
             )
         existing = (
-            await self._session.execute(build_lock_current_meter_stmt(asset.meter_serial))
+            await self._session.execute(build_lock_current_meter_stmt(asset))
         ).scalar_one_or_none()
         if existing is not None:
             current = meter_asset_to_domain(existing)
@@ -184,9 +149,12 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
                     err = validate_scd2_transition(existing, asset)
                     if err is not None:
                         return Result.fail(err)
-                # Idempotent no-op: identical business state never creates a new SCD-2 version.
                 try:
                     async with self._session.begin_nested(), intercept_db_errors():
+                        if asset.group_id is not None:
+                            existing.group_id = asset.group_id
+                        if asset.external_entity_id is not None:
+                            existing.external_entity_id = asset.external_entity_id
                         if asset.source_connection_id is not None:
                             existing.source_connection_id = asset.source_connection_id
                         if asset.source_event_id is not None:
@@ -239,6 +207,55 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
                 )
             )
         return Result.ok(meter_asset_to_domain(new_record))
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
+        if ts_err is not None:
+            return Result.fail(ts_err)
+        utc_ts = updated_at_utc.astimezone(UTC)
+        stmt = (
+            select(MeterAssetRecord)
+            .where(
+                MeterAssetRecord.group_id == group_id.strip(),
+                MeterAssetRecord.is_current.is_(True),
+            )
+            .with_for_update()
+        )
+        async with self._session.begin_nested(), intercept_db_errors():
+            rows = list((await self._session.execute(stmt)).scalars().all())
+            for row in rows:
+                close_ts = max(utc_ts, row.effective_from_utc + timedelta(microseconds=1))
+                row.effective_to_utc = close_ts
+                row.is_current = False
+                row.lifecycle_status = MeterLifecycleStatus.RETIRED.value
+                row.record_lifecycle_state = EntityRecordLifecycleState.DELETED.value
+                row.updated_at_utc = utc_ts
+            if rows:
+                await self._session.flush()
+        return Result.ok(len(rows))
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]:
+        ts_err = require_aware_utc(updated_at_utc, "updated_at_utc")
+        if ts_err is not None:
+            return Result.fail(ts_err)
+        utc_ts = updated_at_utc.astimezone(UTC)
+        stmt = (
+            update(MeterAssetRecord)
+            .where(MeterAssetRecord.group_id == from_group_id.strip())
+            .values(
+                group_id=to_group_id.strip(),
+                is_primary=False,
+                updated_at_utc=utc_ts,
+            )
+            .returning(MeterAssetRecord.id)
+        )
+        async with self._session.begin_nested(), intercept_db_errors():
+            updated_ids = (await self._session.scalars(stmt)).all()
+        return Result.ok(len(updated_ids))
 
     async def list_vee_snapshots_by_serials(
         self, meter_serials: Sequence[str]
@@ -309,21 +326,22 @@ class SqlAlchemyMeterAssetRepository(MeterAssetRepositoryPort):
                     MeterAssetRecord.meter_serial.in_(chunk),
                     MeterAssetRecord.is_current.is_(True),
                 )
+                .order_by(
+                    MeterAssetRecord.is_primary.desc(),
+                    MeterAssetRecord.effective_from_utc.desc(),
+                )
             )
             for serial, sp_code, feeder_id, transformer_id in (
                 await self._session.execute(stmt)
             ).all():
-                found[serial] = MeterTopologySnapshot(
-                    meter_serial=serial,
-                    service_point_code=sp_code,
-                    feeder_id=feeder_id,
-                    transformer_id=transformer_id,
-                )
+                if serial not in found:
+                    found[serial] = MeterTopologySnapshot(
+                        meter_serial=serial,
+                        service_point_code=sp_code,
+                        feeder_id=feeder_id,
+                        transformer_id=transformer_id,
+                    )
         return found
 
 
-__all__ = [
-    "SqlAlchemyMeterAssetRepository",
-    "meter_asset_to_domain",
-    "meter_asset_to_record",
-]
+__all__ = ["SqlAlchemyMeterAssetRepository", "meter_asset_to_domain", "meter_asset_to_record"]

@@ -41,6 +41,7 @@ class UseCaseSlice:
     workflow_presentation_rules: tuple[WorkflowPrefixPresentationRule, ...] = ()
     webhook_command_workflows: frozenset[str] = frozenset()
     group_signal_names: frozenset[str] = frozenset()
+    syncable_entity_factories: tuple[CallableRef, ...] = ()
 
     def __post_init__(self) -> None:
         clean_name = self.name.strip().lower()

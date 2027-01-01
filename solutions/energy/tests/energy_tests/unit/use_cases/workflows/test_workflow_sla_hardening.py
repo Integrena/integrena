@@ -60,7 +60,14 @@ def _find_call_keywords(source_file: Path, attr_name: str) -> list[dict[str, str
 @pytest.mark.unit
 def test_connection_entity_sync_workflow_caps_retries_with_non_retryables() -> None:
     calls = _find_call_keywords(
-        _USE_CASES_DIR / "master_data_sync" / "workflows" / "connection_entity_sync.py",
+        _REPO_ROOT
+        / "core"
+        / "platform"
+        / "entity_sync"
+        / "src"
+        / "entity_sync"
+        / "connection_sync"
+        / "workflow.py",
         "build_activity_retry_policy",
     )
     assert len(calls) == 1
@@ -75,17 +82,6 @@ def test_replay_workflow_declares_heartbeat_timeout() -> None:
     calls = _find_call_keywords(_USE_CASES_DIR / "replay" / "workflow.py", "execute_activity")
     assert len(calls) == 1
     assert calls[0]["heartbeat_timeout"] == "timedelta(seconds=30)"
-
-
-@pytest.mark.unit
-def test_parent_gated_erp_sync_declares_heartbeat_timeout() -> None:
-    calls = _find_call_keywords(
-        _REPO_ROOT / "core" / "platform" / "temporal" / "src" / "temporal" / "parent_wait.py",
-        "execute_activity",
-    )
-    sync_calls = [c for c in calls if c.get("start_to_close_timeout") == "timedelta(minutes=2)"]
-    assert len(sync_calls) == 1
-    assert sync_calls[0]["heartbeat_timeout"] == "timedelta(seconds=30)"
 
 
 @pytest.mark.unit

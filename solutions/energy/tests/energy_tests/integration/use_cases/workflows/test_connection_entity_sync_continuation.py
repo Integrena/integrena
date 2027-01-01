@@ -7,12 +7,11 @@ from temporalio import activity
 from temporalio.common import WorkflowIDConflictPolicy
 from temporalio.testing import WorkflowEnvironment
 
-from energy.manifest import ENERGY_PASSTHROUGH_MODULES
-from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
+from entity_sync import (
+    ACTIVITY_EXECUTE_CONNECTION_ENTITY_SYNC,
+    ENTITY_SYNC_PASSTHROUGH_MODULES,
     ConnectionEntitySyncInput,
     ConnectionEntitySyncOutcomeDto,
-)
-from energy.use_cases.master_data_sync.workflows.connection_entity_sync import (
     ConnectionEntitySyncWorkflow,
 )
 from temporal import (
@@ -35,7 +34,7 @@ class _ChunkedSyncActivityStub:
         self.task_queues_seen: list[str] = []
 
     @activity_tier((ActivityQueueTarget.DEFAULT, ActivityQueueTarget.EGRESS))
-    @activity.defn(name="energy.execute_connection_entity_sync")
+    @activity.defn(name=ACTIVITY_EXECUTE_CONNECTION_ENTITY_SYNC)
     async def execute_connection_entity_sync(
         self, cmd: ConnectionEntitySyncInput
     ) -> ConnectionEntitySyncOutcomeDto:
@@ -66,7 +65,7 @@ async def test_connection_entity_sync_workflow_continues_as_new_across_generatio
             client=env.client,
             activity_handlers=(stub,),
             workflow_catalog=catalog,
-            passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+            passthrough_modules=ENTITY_SYNC_PASSTHROUGH_MODULES,
         )
         async with worker:
             outcome = await env.client.execute_workflow(
@@ -102,7 +101,7 @@ async def test_connection_entity_sync_workflow_continues_as_new_across_generatio
                 workflows=(ConnectionEntitySyncWorkflow,),
                 workflow_id="sync:continue-as-new:1",
                 history_json=history.to_json(),
-                passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+                passthrough_modules=ENTITY_SYNC_PASSTHROUGH_MODULES,
             )
             assert replay_res.is_ok
 
@@ -116,13 +115,13 @@ async def test_connection_entity_sync_workflow_routes_activity_to_egress_queue()
             client=env.client,
             activity_handlers=(stub,),
             workflow_catalog=catalog,
-            passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+            passthrough_modules=ENTITY_SYNC_PASSTHROUGH_MODULES,
         )
         egress_worker = build_egress_worker(
             client=env.client,
             connection_slug="sap-cis",
             activity_handlers=(stub,),
-            passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+            passthrough_modules=ENTITY_SYNC_PASSTHROUGH_MODULES,
         )
         async with default_worker, egress_worker:
             outcome = await env.client.execute_workflow(
@@ -150,7 +149,7 @@ async def test_connection_entity_sync_duplicate_workflow_id_deduplicates() -> No
             client=env.client,
             activity_handlers=(stub,),
             workflow_catalog=catalog,
-            passthrough_modules=ENERGY_PASSTHROUGH_MODULES,
+            passthrough_modules=ENTITY_SYNC_PASSTHROUGH_MODULES,
         )
         async with worker:
             inp = ConnectionEntitySyncInput(

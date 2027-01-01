@@ -42,7 +42,25 @@ class MeterAssetRepositoryPort(Protocol):
 
     async def get_effective_at(self, meter_serial: str, at_utc: datetime) -> MeterAsset | None: ...
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> MeterAsset | None: ...
+
+    async def list_by_group(self, group_id: str) -> Sequence[MeterAsset]: ...
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[MeterAsset]: ...
+
     async def upsert_scd2(self, asset: MeterAsset) -> Result[MeterAsset, DomainError]: ...
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
 
     async def list_vee_snapshots_by_serials(
         self, meter_serials: Sequence[str]
@@ -78,6 +96,10 @@ class ConsumerRepositoryPort(Protocol):
 
     async def tombstone_by_group(
         self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
     ) -> Result[int, DomainError]: ...
 
 
@@ -145,23 +167,59 @@ class BatchManifestRepositoryPort(Protocol):
 
 
 class ServiceOrderRepositoryPort(Protocol):
-    """Port for authoritative canonical ServiceOrder persistence."""
+    """Port for authoritative per-app canonical ServiceOrder persistence."""
 
     async def get_by_id(self, order_id: str) -> ServiceOrder | None: ...
 
     async def get_by_external_id(self, external_order_id: str) -> ServiceOrder | None: ...
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> ServiceOrder | None: ...
+
+    async def list_by_group(self, group_id: str) -> Sequence[ServiceOrder]: ...
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[ServiceOrder]: ...
+
     async def upsert(self, order: ServiceOrder) -> Result[ServiceOrder, DomainError]: ...
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
 
 
 class WorkOrderRepositoryPort(Protocol):
-    """Port for authoritative canonical WorkOrder persistence."""
+    """Port for authoritative per-app canonical WorkOrder persistence."""
 
     async def get_by_id(self, work_order_id: str) -> WorkOrder | None: ...
 
     async def get_by_external_id(self, external_work_order_id: str) -> WorkOrder | None: ...
 
+    async def get_by_connection_external(
+        self, *, connection_id: str, external_entity_id: str
+    ) -> WorkOrder | None: ...
+
+    async def list_by_group(self, group_id: str) -> Sequence[WorkOrder]: ...
+
+    async def list_primary_page(
+        self, *, after_id: str | None = None, limit: int = 200
+    ) -> Sequence[WorkOrder]: ...
+
     async def upsert(self, order: WorkOrder) -> Result[WorkOrder, DomainError]: ...
+
+    async def tombstone_by_group(
+        self, *, group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
+
+    async def reassign_group(
+        self, *, from_group_id: str, to_group_id: str, updated_at_utc: datetime
+    ) -> Result[int, DomainError]: ...
 
 
 class MeterEventRepositoryPort(Protocol):

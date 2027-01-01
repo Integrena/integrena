@@ -19,6 +19,7 @@ dependencies = [
     "correlation",
     "delivery-ledger",
     "entity-map",
+    "entity-sync",
     "http-client",
     "policies",
     "runtime[worker,migrations]",
@@ -46,6 +47,7 @@ connectors = { workspace = true }
 correlation = { workspace = true }
 delivery-ledger = { workspace = true }
 entity-map = { workspace = true }
+entity-sync = { workspace = true }
 http-client = { workspace = true }
 policies = { workspace = true }
 runtime = { workspace = true }

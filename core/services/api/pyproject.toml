@@ -19,6 +19,8 @@ dependencies = [
     "connections",
     "correlation",
     "delivery-ledger",
+    "entity-map",
+    "entity-sync",
     "webhooks",
     "policies",
     "calendars",
@@ -48,6 +50,8 @@ audit = { workspace = true }
 connections = { workspace = true }
 correlation = { workspace = true }
 delivery-ledger = { workspace = true }
+entity-map = { workspace = true }
+entity-sync = { workspace = true }
 webhooks = { workspace = true }
 policies = { workspace = true }
 calendars = { workspace = true }

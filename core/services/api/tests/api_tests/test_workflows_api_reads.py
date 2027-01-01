@@ -153,7 +153,7 @@ def _build_rich_workflow_client() -> TestClient:
                 WorkflowExecutionSummary(
                     workflow_id=f"sync:{conn.id}:{ent.id}:ig_run_0001",
                     run_id="run-sync-1",
-                    workflow_type="energy.ConnectionEntitySyncWorkflow",
+                    workflow_type="platform.ConnectionEntitySyncWorkflow",
                     status=WorkflowExecutionStatus.COMPLETED,
                     task_queue="default",
                     start_time_utc=now,
@@ -200,7 +200,7 @@ def _build_rich_workflow_client() -> TestClient:
                         items=(
                             WorkflowScheduleSummary(
                                 schedule_id=sched_id,
-                                workflow_type="energy.ConnectionEntitySyncWorkflow",
+                                workflow_type="platform.ConnectionEntitySyncWorkflow",
                                 paused=False,
                                 notes=None,
                                 cadence_label="Every 15m",

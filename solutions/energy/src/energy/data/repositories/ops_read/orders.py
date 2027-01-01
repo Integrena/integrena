@@ -5,10 +5,8 @@ from __future__ import annotations
 from sqlalchemy import desc, or_, select
 
 from energy.data.repositories.ops_read._common import _OpsReadBase, validate_pagination
-from energy.data.repositories.transactional_repositories import (
-    service_order_to_domain,
-    work_order_to_domain,
-)
+from energy.data.repositories.service_order_repository import service_order_to_domain
+from energy.data.repositories.work_order_repository import work_order_to_domain
 from energy.data.tables import ServiceOrderRecord, WorkOrderRecord
 from energy.domain.models import (
     ServiceOrder,

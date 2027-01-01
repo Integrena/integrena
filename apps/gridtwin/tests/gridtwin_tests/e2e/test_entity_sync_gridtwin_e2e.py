@@ -7,12 +7,12 @@ from datetime import timedelta
 import pytest
 
 from energy.domain.models import Consumer, EnergyEntity
-from energy.use_cases.entity_sync.contracts import (
-    EntityCrudInboundCommand,
-    InboundSuppressionReason,
-    InitialPushWorkflowInput,
-)
 from entity_map import GemLifecycleState, GemOperation, GemSyncStatus
+from entity_sync import (
+    EntityCrudInboundCommand,
+    EntityInitialPushInput,
+    InboundSuppressionReason,
+)
 
 from ._entity_sync_fakes import FIXED_NOW
 from ._entity_sync_harness import (
@@ -31,12 +31,13 @@ async def test_gridtwin_sap_create_fans_out_across_mdm_oms_portal() -> None:
     try:
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": SAP_CONN_ID,
                 "app_slug": "sap_isu",
                 "external_entity": "Consumer",
                 "external_id": "SAP-BP-9001",
                 "operation": GemOperation.CREATE.value,
-                "account_number": "CA-900100",
+                "natural_key": "CA-900100",
                 "payload": {
                     "full_name": "Ananya Sharma",
                     "tariff_category": "LT-DOM",
@@ -49,7 +50,6 @@ async def test_gridtwin_sap_create_fans_out_across_mdm_oms_portal() -> None:
             }
         )
 
-        # Every target GridTwin app physically received & persisted the Consumer over ASGI HTTP
         assert len(h.mdm_store.records) == 1
         assert len(h.oms_store.records) == 1
         assert len(h.portal_store.records) == 1
@@ -62,13 +62,11 @@ async def test_gridtwin_sap_create_fans_out_across_mdm_oms_portal() -> None:
         assert mdm_fields["full_name"] == "Ananya Sharma"
         assert portal_fields["phone"] == "+91-9810011223"
 
-        # Trace & Idempotency-Key headers stamped on real wire requests
         assert (
             h.mdm_store.received_headers[0]["x-integrena-origin-trace-id"] == "ig_trc_gt_create_1"
         )
         assert h.mdm_store.received_headers[0]["idempotency-key"].startswith("ig_sync:")
 
-        # Hub + GEM links all 4 real external IDs as SYNCED
         sap_gem = await h.gem.resolve_by_external(
             connection_id=SAP_CONN_ID, external_entity="Consumer", external_id="SAP-BP-9001"
         )
@@ -89,7 +87,6 @@ async def test_gridtwin_portal_two_way_update_syncs_sap_suppresses_echo() -> Non
     """2-way update from Portal patches SAP IS-U, protects SAP tariff_category, suppresses echo."""
     h = await build_gridtwin_entity_sync_harness()
     try:
-        # Seed initial Consumer in GridTwin SAP IS-U & fan-out to Portal
         h.sap_store.records["SAP-BP-9002"] = {
             "account_number": "CA-900200",
             "full_name": "Ramesh Kulkarni",
@@ -98,12 +95,13 @@ async def test_gridtwin_portal_two_way_update_syncs_sap_suppresses_echo() -> Non
         }
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": SAP_CONN_ID,
                 "app_slug": "sap_isu",
                 "external_entity": "Consumer",
                 "external_id": "SAP-BP-9002",
                 "operation": GemOperation.CREATE.value,
-                "account_number": "CA-900200",
+                "natural_key": "CA-900200",
                 "payload": h.sap_store.records["SAP-BP-9002"],
                 "trace_id": "ig_trc_gt_2way_seed",
                 "source_updated_at_utc": FIXED_NOW.isoformat(),
@@ -112,16 +110,16 @@ async def test_gridtwin_portal_two_way_update_syncs_sap_suppresses_echo() -> Non
         )
         portal_id = next(iter(h.portal_store.records.keys()))
 
-        # Consumer updates phone in Consumer Portal (and tries to change SAP-owned tariff_category)
         h.clock_now[0] = FIXED_NOW + timedelta(minutes=2)
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": PORTAL_CONN_ID,
                 "app_slug": "consumer_portal",
                 "external_entity": "Consumer",
                 "external_id": portal_id,
                 "operation": GemOperation.UPDATE.value,
-                "account_number": "CA-900200",
+                "natural_key": "CA-900200",
                 "payload": {
                     "full_name": "Ramesh Kulkarni",
                     "tariff_category": "HT-IND",
@@ -133,22 +131,20 @@ async def test_gridtwin_portal_two_way_update_syncs_sap_suppresses_echo() -> Non
             }
         )
 
-        # GridTwin SAP IS-U received real HTTP PATCH with new phone & protected LT-DOM tariff
         assert h.sap_store.records["SAP-BP-9002"]["phone"] == "+91-9888877777"
         assert h.sap_store.records["SAP-BP-9002"]["tariff_category"] == "LT-DOM"
-        sap_header_count_after_patch = len(h.sap_store.received_headers)
-        assert sap_header_count_after_patch == 1
+        assert len(h.sap_store.received_headers) == 1
 
-        # SAP echoes back the exact synced state -> MUST be suppressed with zero outbound calls
         h.clock_now[0] = FIXED_NOW + timedelta(minutes=3)
         echo_res = await h.inbound_processor.process_inbound(
             EntityCrudInboundCommand(
+                entity_type=EnergyEntity.CONSUMER.value,
                 connection_id=SAP_CONN_ID,
                 app_slug="sap_isu",
                 external_entity="Consumer",
                 external_id="SAP-BP-9002",
                 operation=GemOperation.UPDATE,
-                account_number="CA-900200",
+                natural_key="CA-900200",
                 payload=dict(h.sap_store.records["SAP-BP-9002"]),
                 trace_id="ig_trc_gt_sap_echo",
                 source_updated_at_utc=h.clock_now[0],
@@ -169,16 +165,16 @@ async def test_gridtwin_oms_503_outage_isolates_blast_radius_replays_cleanly() -
     """HTTP 503 on GridTwin OMS isolates only OMS as FAILED; 1-click replay heals OMS alone."""
     h = await build_gridtwin_entity_sync_harness()
     try:
-        # Inject real HTTP 503 outage into GridTwin OMS ONLY
         h.oms_store.fail_status_code = 503
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": SAP_CONN_ID,
                 "app_slug": "sap_isu",
                 "external_entity": "Consumer",
                 "external_id": "SAP-BP-9003",
                 "operation": GemOperation.CREATE.value,
-                "account_number": "CA-900300",
+                "natural_key": "CA-900300",
                 "payload": {"full_name": "Deepak Joshi", "phone": "+91-9700011223"},
                 "trace_id": "ig_trc_gt_chaos_503",
                 "source_updated_at_utc": FIXED_NOW.isoformat(),
@@ -186,7 +182,6 @@ async def test_gridtwin_oms_503_outage_isolates_blast_radius_replays_cleanly() -
             }
         )
 
-        # MDM & Portal succeeded while OMS was isolated as FAILED
         assert len(h.mdm_store.records) == 1
         assert len(h.portal_store.records) == 1
         assert len(h.oms_store.records) == 0
@@ -199,7 +194,6 @@ async def test_gridtwin_oms_503_outage_isolates_blast_radius_replays_cleanly() -
         assert failed_rows[0].connection_id == OMS_CONN_ID
         assert failed_rows[0].last_error_code == "UPSTREAM_HTTP_503"
 
-        # OMS recovers -> surgical replay of ONLY the failed OMS intent
         h.oms_store.fail_status_code = None
         h.clock_now[0] = FIXED_NOW + timedelta(minutes=1)
         oms_intent = next(
@@ -221,12 +215,13 @@ async def test_gridtwin_permanent_disconnection_cascades_delete_blocks_resurrect
     try:
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": SAP_CONN_ID,
                 "app_slug": "sap_isu",
                 "external_entity": "Consumer",
                 "external_id": "SAP-BP-9004",
                 "operation": GemOperation.CREATE.value,
-                "account_number": "CA-900400",
+                "natural_key": "CA-900400",
                 "payload": {"full_name": "Sunita Rao", "phone": "+91-9600011223"},
                 "trace_id": "ig_trc_gt_del_seed",
                 "source_updated_at_utc": FIXED_NOW.isoformat(),
@@ -240,12 +235,13 @@ async def test_gridtwin_permanent_disconnection_cascades_delete_blocks_resurrect
         h.clock_now[0] = FIXED_NOW + timedelta(minutes=5)
         await h.push_inbound_and_deliver(
             {
+                "entity_type": EnergyEntity.CONSUMER.value,
                 "connection_id": SAP_CONN_ID,
                 "app_slug": "sap_isu",
                 "external_entity": "Consumer",
                 "external_id": "SAP-BP-9004",
                 "operation": GemOperation.DELETE.value,
-                "account_number": "CA-900400",
+                "natural_key": "CA-900400",
                 "payload": {},
                 "trace_id": "ig_trc_gt_del_exec",
                 "source_updated_at_utc": h.clock_now[0].isoformat(),
@@ -253,7 +249,6 @@ async def test_gridtwin_permanent_disconnection_cascades_delete_blocks_resurrect
             }
         )
 
-        # All 3 downstream GridTwin apps received live HTTP DELETE
         assert mdm_id in h.mdm_store.deleted_ids
         assert oms_id in h.oms_store.deleted_ids
         assert portal_id in h.portal_store.deleted_ids
@@ -263,16 +258,16 @@ async def test_gridtwin_permanent_disconnection_cascades_delete_blocks_resurrect
         assert sap_gem is not None
         assert sap_gem.lifecycle_state is GemLifecycleState.DELETED
 
-        # Late out-of-order retry MUST NOT resurrect the deleted consumer
         h.clock_now[0] = FIXED_NOW + timedelta(minutes=10)
         late = await h.inbound_processor.process_inbound(
             EntityCrudInboundCommand(
+                entity_type=EnergyEntity.CONSUMER.value,
                 connection_id=SAP_CONN_ID,
                 app_slug="sap_isu",
                 external_entity="Consumer",
                 external_id="SAP-BP-9004",
                 operation=GemOperation.UPDATE,
-                account_number="CA-900400",
+                natural_key="CA-900400",
                 payload={"full_name": "Sunita Rao Stale"},
                 trace_id="ig_trc_gt_late_retry",
                 source_updated_at_utc=h.clock_now[0],
@@ -307,7 +302,8 @@ async def test_gridtwin_initial_push_seeds_portal_idempotently() -> None:
             ).unwrap()
             await h.consumers.upsert(c)
 
-        req = InitialPushWorkflowInput(
+        req = EntityInitialPushInput(
+            entity_type=EnergyEntity.CONSUMER.value,
             route_id=portal_route.id,
             target_connection_id=PORTAL_CONN_ID,
             target_app_slug="consumer_portal",
@@ -315,13 +311,12 @@ async def test_gridtwin_initial_push_seeds_portal_idempotently() -> None:
             origin_trace_id="ig_trc_gt_day0_push",
             batch_size=10,
         )
-        first = await h.initial_push_activities.push_consumer_page(req)
+        first = await h.initial_push_activities.push_entity_page(req)
         assert first.dispatched_count == 5
         assert first.failed_count == 0
         assert len(h.portal_store.records) == 5
 
-        # Re-running Initial Push skips all 5 synced records (zero duplicate HTTP POSTs)
-        second = await h.initial_push_activities.push_consumer_page(req)
+        second = await h.initial_push_activities.push_entity_page(req)
         assert second.dispatched_count == 0
         assert len(h.portal_store.records) == 5
         assert len(h.portal_store.received_headers) == 5

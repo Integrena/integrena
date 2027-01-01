@@ -48,6 +48,8 @@ from seedwork.types import (
 from seedwork.validation import (
     is_valid_sha256,
     normalize_optional_utc,
+    optional_non_empty_str,
+    parse_optional_iso_utc,
     require_aware_now,
     require_aware_utc,
     utc_now,
@@ -97,7 +99,9 @@ __all__ = [
     "generate_id",
     "is_valid_sha256",
     "normalize_optional_utc",
+    "optional_non_empty_str",
     "parse_bounded_csv_rows",
+    "parse_optional_iso_utc",
     "require_aware_now",
     "require_aware_utc",
     "resolve_callable_ref",

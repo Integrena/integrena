@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Mapping, Sequence
-from dataclasses import replace
 
 import httpx
 
@@ -42,7 +41,6 @@ from runtime.worker import (
     WorkerModuleSpec,
     WorkerTenancyBundle,
     WorkerTenancyContext,
-    compose_entity_ingestors,
     resolve_worker_modules,
     resolve_worker_tenancy_bundle,
 )
@@ -75,6 +73,7 @@ from worker.declarative_wiring import (
     build_notification_worker_runtime,
     load_generic_manifest_egress,
 )
+from worker.entity_sync_runtime import wire_platform_sync_runtime
 from worker.pubsub_auth import _DistributedOAuth2KafkaTokenProvider, build_kafka_security_config
 from worker.pubsub_publisher import ConnectionBackedCommandMessagePublisher
 
@@ -124,16 +123,11 @@ async def build_worker_dependencies(
         if settings.secrets_dir is not None and settings.secrets_dir.is_dir()
         else None
     )
-
     tenancy_bundle: WorkerTenancyBundle | None = None
     if settings.tenancy_mode is TenancyMode.MULTI_TENANT:
         tenancy_bundle = resolve_worker_tenancy_bundle(
             load_tenancy_manifest(),
-            WorkerTenancyContext(
-                settings=settings,
-                base_object_storage=base_object_storage,
-                base_secret_provider=base_secret_provider,
-            ),
+            WorkerTenancyContext(settings, base_object_storage, base_secret_provider),
         )
         db_provider: SessionProviderPort = tenancy_bundle.db_provider
         object_storage: ObjectStoragePort = tenancy_bundle.object_storage
@@ -262,21 +256,18 @@ async def build_worker_dependencies(
             stream_audit_tap=stream_audit_tap,
             workflow_index_repo=DatabaseProviderWorkflowIndexRepository(db_provider),
         )
-        runtime_context = replace(
-            runtime_context,
-            entity_ingestors=compose_entity_ingestors(resolved_manifests, runtime_context),
+        runtime_context, connection_sync_activities, entity_sync_activities = (
+            wire_platform_sync_runtime(resolved_manifests, runtime_context)
         )
         assemble_module_bundles(
             resolved_modules=resolved_modules,
             runtime_context=runtime_context,
             module_bundles=module_bundles,
         )
-        (
-            notification_http_client,
-            notification_activities,
-            notification_retention_service,
-        ) = build_notification_worker_runtime(
-            db_provider=db_provider, secret_provider=secret_provider, ssrf_policy=ssrf_policy
+        notification_http_client, notification_activities, notification_retention_service = (
+            build_notification_worker_runtime(
+                db_provider=db_provider, secret_provider=secret_provider, ssrf_policy=ssrf_policy
+            )
         )
     except BaseException:
         await close_partial_startup_resources(
@@ -325,12 +316,14 @@ async def build_worker_dependencies(
         mtls_dir=mtls_dir,
         tenancy_bundle=tenancy_bundle,
         db_closers=db_closers,
-        temporal_client_interceptors=(
-            tenancy_bundle.temporal_client_interceptors if tenancy_bundle is not None else ()
-        ),
-        temporal_worker_interceptors=(
-            tenancy_bundle.temporal_worker_interceptors if tenancy_bundle is not None else ()
-        ),
+        temporal_client_interceptors=tenancy_bundle.temporal_client_interceptors
+        if tenancy_bundle
+        else (),
+        temporal_worker_interceptors=tenancy_bundle.temporal_worker_interceptors
+        if tenancy_bundle
+        else (),
+        entity_sync_activities=entity_sync_activities,
+        connection_sync_activities=connection_sync_activities,
     )
 
 

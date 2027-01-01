@@ -35,17 +35,17 @@ from energy.mappers.ingestors import (
     EntityRecordIngestorRegistry,
     IngestedRecordRef,
 )
-from energy.use_cases.master_data_sync.connection_sync_activities import (
+from entity_sync.connection_sync.activities import (
     ConnectionEntitySyncActivities,
 )
-from energy.use_cases.master_data_sync.connection_sync_activities.run_lifecycle import (
+from entity_sync.connection_sync.contracts import (
+    ConnectionEntitySyncInput,
+)
+from entity_sync.connection_sync.run_lifecycle import (
     parse_sync_strategy as _parse_sync_strategy,
 )
-from energy.use_cases.master_data_sync.connection_sync_activities.run_lifecycle import (
+from entity_sync.connection_sync.run_lifecycle import (
     parse_trigger_type as _parse_trigger_type,
-)
-from energy.use_cases.master_data_sync.contracts.connection_entity_sync import (
-    ConnectionEntitySyncInput,
 )
 from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
 from storage import (

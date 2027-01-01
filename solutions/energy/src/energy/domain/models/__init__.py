@@ -12,7 +12,6 @@ from energy.domain.models.calendar_event import (
 from energy.domain.models.consumer import (
     Consumer,
     ConsumerLifecycleStatus,
-    ConsumerRecordLifecycleState,
     ConsumerType,
 )
 from energy.domain.models.device_command import (
@@ -39,6 +38,7 @@ from energy.domain.models.entities import (
     SYNCABLE_ENERGY_ENTITIES,
     EnergyConnectionCategory,
     EnergyEntity,
+    EntityRecordLifecycleState,
 )
 from energy.domain.models.events import (
     BatchManifestNormalized,
@@ -227,7 +227,6 @@ __all__ = [
     "CommodityType",
     "Consumer",
     "ConsumerLifecycleStatus",
-    "ConsumerRecordLifecycleState",
     "ConsumerRepositoryPort",
     "ConsumerType",
     "DeliveryMode",
@@ -245,6 +244,7 @@ __all__ = [
     "EnergyEntity",
     "EnergyHealthMetricsSnapshot",
     "EnergyIdPrefix",
+    "EntityRecordLifecycleState",
     "ExtractionJob",
     "ExtractionJobRepositoryPort",
     "ExtractionJobStatus",

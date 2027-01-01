@@ -23,7 +23,7 @@ ORACLE_MDM_CONNECTION_SLUG = "gridtwin-oracle-mdm"
 MAXIMO_CONNECTION_SLUG = "gridtwin-maximo-eam"
 REMOTE_DISCONNECT_EVENT_NAME = "meter.remote_disconnect"
 REMOTE_DISCONNECT_WORKFLOW_TYPE = "energy.RemoteDisconnectBatchWorkflow"
-SERVICE_ORDER_SYNC_WORKFLOW_TYPE = "energy.ServiceOrderSyncWorkflow"
+ENTITY_INITIAL_PUSH_WORKFLOW_TYPE = "platform.EntityInitialPushWorkflow"
 
 CIS_COMPONENT_ID = "cis_sap_isu"
 EAM_COMPONENT_ID = "eam_maximo"
@@ -254,6 +254,7 @@ __all__ = [
     "CIS_MOUNT_PATH",
     "EAM_COMPONENT_ID",
     "EAM_MOUNT_PATH",
+    "ENTITY_INITIAL_PUSH_WORKFLOW_TYPE",
     "HEALTH_PROFILE_DEGRADED",
     "HEALTH_PROFILE_FAULTED",
     "HEALTH_PROFILE_HEALTHY",
@@ -263,7 +264,6 @@ __all__ = [
     "OUTCOME_NO_NEW_DATA",
     "REMOTE_DISCONNECT_EVENT_NAME",
     "REMOTE_DISCONNECT_WORKFLOW_TYPE",
-    "SERVICE_ORDER_SYNC_WORKFLOW_TYPE",
     "STAGES_SHAPE_3_STEP",
     "dispatch_signed_remote_disconnect_ingress",
     "ensure_oracle_mdm_connection",

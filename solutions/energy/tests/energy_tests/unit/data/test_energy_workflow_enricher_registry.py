@@ -32,9 +32,6 @@ _EXPECTED_ENRICHER_WORKFLOW_TYPES: frozenset[str] = frozenset(
         "energy.HesVendorExtractChildWorkflow",
         "energy.RemoteDisconnectBatchWorkflow",
         "energy.OutageEscalationSweepWorkflow",
-        "energy.MeterAssetSyncWorkflow",
-        "energy.ServiceOrderSyncWorkflow",
-        "energy.WorkOrderSyncWorkflow",
     }
 )
 
@@ -51,7 +48,7 @@ def test_energy_catalog_declares_accurate_pipeline_stage_shapes() -> None:
     by_type = {entry.workflow_type: entry for entry in ENERGY_WORKFLOW_CATALOG}
 
     assert (
-        by_type["energy.ConnectionEntitySyncWorkflow"].pipeline_stages
+        by_type["platform.ConnectionEntitySyncWorkflow"].pipeline_stages
         is WorkflowPipelineStages.INBOUND_PROCESS
     )
     assert (
@@ -64,14 +61,6 @@ def test_energy_catalog_declares_accurate_pipeline_stage_shapes() -> None:
     )
     assert (
         by_type["energy.RemoteDisconnectBatchWorkflow"].pipeline_stages
-        is WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND
-    )
-    assert (
-        by_type["energy.MeterAssetSyncWorkflow"].pipeline_stages
-        is WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND
-    )
-    assert (
-        by_type["energy.WorkOrderSyncWorkflow"].pipeline_stages
         is WorkflowPipelineStages.INBOUND_PROCESS_OUTBOUND
     )
 
