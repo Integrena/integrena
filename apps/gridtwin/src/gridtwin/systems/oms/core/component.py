@@ -91,7 +91,7 @@ class CoreOmsComponent:
             batch_size=profile.batch_size,
             page_size=profile.page_size,
             emitted_total=0,
-            received_total=self._state.oms_batches.total_count,
+            received_total=self._state.total_oms_outages_received,
             duplicate_attempts=self._state.duplicate_delivery_attempts,
             fault_counts=self._state.chaos.snapshot_counts(),
             emit_errors=0,

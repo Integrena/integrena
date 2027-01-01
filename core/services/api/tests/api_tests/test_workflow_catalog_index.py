@@ -201,23 +201,32 @@ def test_workflow_catalog_excludes_continuous_webhook_data_entities() -> None:
     ).unwrap()
     scheduled_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
-        source_entity_name="Premises",
-        canonical_entity_type="premise",
+        source_entity_name="TariffSchedules",
+        canonical_entity_type="tariff_schedule",
         sync_mode=SyncMode.SCHEDULED,
         schedule_interval="15m",
         now_utc=now,
     ).unwrap()
     webhook_ent = ConnectionEntityConfig.create(
         connection_id=conn.id,
-        source_entity_name="Consumers",
-        canonical_entity_type="consumer",
+        source_entity_name="BillingNotices",
+        canonical_entity_type="billing_notice",
         sync_mode=SyncMode.WEBHOOK,
+        now_utc=now,
+    ).unwrap()
+    owned_premise_ent = ConnectionEntityConfig.create(
+        connection_id=conn.id,
+        source_entity_name="Premises",
+        canonical_entity_type="premise",
+        sync_mode=SyncMode.SCHEDULED,
+        schedule_interval="15m",
         now_utc=now,
     ).unwrap()
     conn_repo = InMemoryConnectionRepo()
     conn_repo.connections[conn.id] = conn
     conn_repo.entities[scheduled_ent.id] = scheduled_ent
     conn_repo.entities[webhook_ent.id] = webhook_ent
+    conn_repo.entities[owned_premise_ent.id] = owned_premise_ent
 
     app = create_app(
         settings=RuntimeSettings.from_env(
@@ -233,6 +242,9 @@ def test_workflow_catalog_excludes_continuous_webhook_data_entities() -> None:
     )
     resp = TestClient(app).get("/api/v1/workflows/catalog", headers={"Authorization": "Bearer tok"})
     assert resp.status_code == 200
-    entity_ids = {item["connection_entity_id"] for item in resp.json()["items"]}
+    items = resp.json()["items"]
+    entity_ids = {item["connection_entity_id"] for item in items}
     assert scheduled_ent.id in entity_ids
     assert webhook_ent.id not in entity_ids
+    assert owned_premise_ent.id not in entity_ids
+    assert any(item["workflow_type"] == "energy.PremiseSyncWorkflow" for item in items)
