@@ -283,9 +283,6 @@ class ServicePointRecord(Base):
     lifecycle_status: Mapped[str] = mapped_column(
         String(32), nullable=False, default="ENERGIZED", server_default="ENERGIZED", index=True
     )
-    record_lifecycle_state: Mapped[str] = mapped_column(
-        String(24), nullable=False, default="ACTIVE", server_default="ACTIVE", index=True
-    )
     source_connection_id: Mapped[str | None] = mapped_column(
         String(64), ForeignKey("connections.id", ondelete="SET NULL"), index=True
     )
