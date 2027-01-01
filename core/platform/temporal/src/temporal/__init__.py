@@ -64,7 +64,11 @@ from temporal.tenancy_contracts import (
 )
 
 if TYPE_CHECKING:
-    from temporal.discovery import collect_activities_for_tier, discover_workflow_catalog
+    from temporal.discovery import (
+        collect_activities_for_tier,
+        discover_workflow_catalog,
+        is_workflow_module_name,
+    )
     from temporal.inspector import (
         TemporalWorkflowInspector,
         WorkflowExecutionDetail,
@@ -130,6 +134,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     "connect_temporal_client": "temporal.runtime",
     "decode_next_page_token": "temporal.inspector",
     "discover_workflow_catalog": "temporal.discovery",
+    "is_workflow_module_name": "temporal.discovery",
     "encode_next_page_token": "temporal.inspector",
     "load_temporal_tls_config": "temporal.runtime",
     "parse_schedule_interval": "temporal.schedules",
@@ -206,6 +211,7 @@ __all__ = [
     "get_activity_tiers",
     "get_workflow_required_activities",
     "get_workflow_tier",
+    "is_workflow_module_name",
     "load_temporal_tls_config",
     "normalize_activity_queue_target",
     "normalize_activity_queue_targets",

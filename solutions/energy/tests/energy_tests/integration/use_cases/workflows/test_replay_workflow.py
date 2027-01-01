@@ -12,6 +12,7 @@ import pytest
 from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 
+from connectors.runtime.erp_registry import ErpConnectorRegistry
 from connectors.runtime.outbound import HesConnectorRegistry, MdmEgressRegistry
 from delivery_ledger import (
     DeliveryClaimOutcome,
@@ -21,7 +22,6 @@ from delivery_ledger import (
     DeliveryStatus,
     DeliveryTransport,
 )
-from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,

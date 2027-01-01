@@ -19,9 +19,10 @@ from connections import (
     PipelineGraphSpec,
     PlatformConnectionCategory,
 )
+from correlation.expiry_contracts import WORKFLOW_CORRELATION_EXPIRY_SWEEP
 from policies import PolicyTypeRegistry
 from runtime.manifest import EntityDefinition, ModuleManifest
-from temporal.contracts import WorkflowCatalogEntryDto
+from temporal.contracts import WorkflowCatalogEntryDto, WorkflowTaskQueue, WorkflowTriggerKind
 
 DEFAULT_API_TITLE = "Integrena Operations Cockpit API"
 _PLATFORM_CONNECTION_CATEGORIES: frozenset[str] = frozenset(
@@ -181,6 +182,24 @@ def compose_api_module_catalog(
                     f"'{default_sync_wf}' vs '{clean_sync}'."
                 )
             default_sync_wf = clean_sync
+
+    has_expiry_handlers = any(m.correlation_expiry_handlers for m in manifests)
+    if has_expiry_handlers and WORKFLOW_CORRELATION_EXPIRY_SWEEP not in workflow_by_type:
+        sweep_entry = WorkflowCatalogEntryDto(
+            workflow_type=WORKFLOW_CORRELATION_EXPIRY_SWEEP,
+            display_name="Platform Correlation Expiry Sweep",
+            tags=("platform",),
+            trigger_kind=WorkflowTriggerKind.SCHEDULED,
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            description=(
+                "Periodically claims overdue WAITING correlation links and dispatches "
+                "registered module expiry handlers."
+            ),
+            is_system=True,
+            contains_pii=False,
+        )
+        workflow_by_type[WORKFLOW_CORRELATION_EXPIRY_SWEEP] = sweep_entry
+        workflow_items.append(sweep_entry)
 
     merged_caps = merge_capability_catalog(tuple(extra_caps))
     merged_roles = merge_role_definitions(tuple(extra_roles), capability_catalog=merged_caps)

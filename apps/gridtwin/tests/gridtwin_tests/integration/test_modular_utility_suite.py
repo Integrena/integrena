@@ -21,7 +21,7 @@ from energy.domain.models import (
     MeterLifecycleStatus,
     UtilityTopic,
 )
-from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
 from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from gridtwin.benchmarks import (
     InMemoryDeliveryLedgerStore,

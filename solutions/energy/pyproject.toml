@@ -18,6 +18,8 @@ dependencies = [
     "delivery-ledger",
     "entity-map",
     "entity-sync",
+    "ingress",
+    "command-dispatch",
     "storage",
     "structlog>=25.1.0",
 ]
@@ -28,7 +30,6 @@ api = [
     "http-api",
     "replay",
     "strace",
-    "fastapi>=0.115.0",
     "pydantic>=2.10.0",
     "pyarrow>=18.0.0",
 ]
@@ -67,6 +68,8 @@ audit = { workspace = true }
 delivery-ledger = { workspace = true }
 entity-map = { workspace = true }
 entity-sync = { workspace = true }
+ingress = { workspace = true }
+command-dispatch = { workspace = true }
 storage = { workspace = true }
 http-api = { workspace = true }
 replay = { workspace = true }

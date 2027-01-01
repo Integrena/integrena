@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 
+from entity_sync._enums import ENTITY_SYNC_WORKFLOW_ID_PREFIX
 from http_api.correlation_resolver import PlatformCommandCorrelationResolver
 from http_api.entity_engine import PlatformEntityCatalogService
 from http_api.module_extensions import ApiHostContext, ApiModuleExtensions
@@ -13,10 +14,18 @@ from http_api.rule_resolvers import (
 )
 from http_api.sqlalchemy_entity_store import SqlAlchemyGenericEntityStore
 from replay import StageReplayProcessorPort
+from runtime.entity_specs import WorkflowPrefixPresentationRule
 from runtime.loader import resolve_callable_ref
 from runtime.manifest import ModuleManifest
 from runtime.read_model_contracts import ModuleProviderContext, ModuleReadModelProviders
 from seedwork import CallableRef
+
+_PLATFORM_ENTITY_SYNC_PRESENTATION_RULE = WorkflowPrefixPresentationRule(
+    prefix=ENTITY_SYNC_WORKFLOW_ID_PREFIX,
+    trigger_label="Entity Sync",
+    target_template="Entity Sync · {suffix}",
+    max_suffix_length=16,
+)
 
 
 def _resolve_required_callable(
@@ -46,6 +55,7 @@ def has_declarative_api_extensions(manifest: ModuleManifest) -> bool:
         or manifest.entity_table_specs
         or manifest.delivery_workflow_id_rules
         or manifest.workflow_presentation_rules
+        or manifest.syncable_entity_factories
         or manifest.group_signal_names
     )
 
@@ -94,9 +104,14 @@ def build_declarative_extensions_factory(
             if manifest.delivery_workflow_id_rules
             else None
         )
+        presentation_rules = list(manifest.workflow_presentation_rules)
+        if manifest.syncable_entity_factories and not any(
+            rule.prefix == ENTITY_SYNC_WORKFLOW_ID_PREFIX for rule in presentation_rules
+        ):
+            presentation_rules.append(_PLATFORM_ENTITY_SYNC_PRESENTATION_RULE)
         presentation_resolver = (
-            RuleBasedWorkflowPresentationResolver(manifest.workflow_presentation_rules)
-            if manifest.workflow_presentation_rules
+            RuleBasedWorkflowPresentationResolver(tuple(presentation_rules))
+            if presentation_rules
             else None
         )
         cmd_resolver = (

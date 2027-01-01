@@ -8,6 +8,7 @@ from datetime import datetime
 
 from correlation import (
     WorkflowLink,
+    WorkflowLinkBatchBindRequest,
     WorkflowLinkBindOutcome,
     WorkflowLinkBindStatus,
     WorkflowLinkKind,
@@ -107,6 +108,46 @@ class InMemoryWorkflowLinkRepo:
                 )
         return Result.ok(WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND))
 
+    async def bind_children_by_correlation_keys(
+        self,
+        *,
+        module_name: str,
+        requests: Sequence[WorkflowLinkBatchBindRequest],
+        now_utc: datetime | None = None,
+    ) -> Result[tuple[WorkflowLinkBindOutcome, ...], DomainError]:
+        outcomes: list[WorkflowLinkBindOutcome] = []
+        for req in requests:
+            res = await self.bind_child_by_correlation_key(
+                module_name=module_name,
+                correlation_key=req.correlation_key,
+                child_workflow_id=req.child_workflow_id,
+                child_workflow_type=req.child_workflow_type,
+                child_trace_id=req.child_trace_id,
+                connection_id=req.connection_id,
+                vendor=req.vendor,
+                now_utc=now_utc,
+            )
+            if res.is_err:
+                return Result.fail(res.unwrap_err())
+            outcomes.append(res.unwrap())
+        return Result.ok(tuple(outcomes))
+
+    async def record_late_callback_links_batch(
+        self,
+        *,
+        entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        for parent_link, child_wf_id, child_wf_type, child_trace_id in entries:
+            await self.record_late_callback_link(
+                parent_link=parent_link,
+                child_workflow_id=child_wf_id,
+                child_workflow_type=child_wf_type,
+                child_trace_id=child_trace_id,
+                now_utc=now_utc,
+            )
+        return Result.ok(len(entries))
+
     async def record_late_callback_link(
         self,
         *,
@@ -134,6 +175,35 @@ class InMemoryWorkflowLinkRepo:
         )
         self.links.append(late)
         return Result.ok(late)
+
+    async def record_replay_link(
+        self,
+        *,
+        parent_link: WorkflowLink,
+        child_workflow_id: str,
+        child_workflow_type: str,
+        child_trace_id: str | None = None,
+        status: WorkflowLinkStatus = WorkflowLinkStatus.COMPLETED,
+        now_utc: datetime | None = None,
+    ) -> Result[WorkflowLink, DomainError]:
+        now = now_utc or T0_UTC
+        replay = WorkflowLink.create(
+            module_name=parent_link.module_name,
+            root_workflow_id=parent_link.root_workflow_id,
+            parent_workflow_id=parent_link.parent_workflow_id,
+            parent_workflow_type=parent_link.parent_workflow_type,
+            child_workflow_id=child_workflow_id,
+            child_workflow_type=child_workflow_type,
+            link_kind=WorkflowLinkKind.REPLAY,
+            status=status,
+            correlation_key=parent_link.correlation_key,
+            connection_id=parent_link.connection_id,
+            vendor=parent_link.vendor,
+            child_trace_id=child_trace_id,
+            clock=lambda: now,
+        )
+        self.links.append(replay)
+        return Result.ok(replay)
 
     async def record_replay_links_batch(
         self,
@@ -213,8 +283,17 @@ class InMemoryWorkflowLinkRepo:
         child_workflow_types: Mapping[str, str] | None = None,
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
-        _ = (child_statuses, child_workflow_types, now_utc)
-        return Result.ok(0)
+        _ = child_workflow_types
+        updated = 0
+        for child_wf_id, (status, completed_at) in child_statuses.items():
+            res = await self.mark_link_terminal(
+                child_workflow_id=child_wf_id,
+                status=status,
+                completed_at_utc=completed_at or now_utc,
+            )
+            if res.is_ok:
+                updated += res.unwrap()
+        return Result.ok(updated)
 
     async def get_run_tree(
         self,
@@ -243,6 +322,9 @@ class FakeRawEvent:
     source_system: str
     bronze_uri: str | None
     request_payload_json: JsonDict | None
+    payload_sha256: str = "a" * 64
+    payload_bytes: int = 128
+    received_at_utc: datetime = T0_UTC
 
 
 class FakeRawEventRepo:

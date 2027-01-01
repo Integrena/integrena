@@ -35,9 +35,9 @@ from energy.domain.models import (
     ProfileReadName,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read.contracts import (
+from energy.use_cases.profile_read.workflow import (
     WORKFLOW_INSTANTANEOUS_METER,
-    WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
 )
 from pubsub import (
     ReceivedMessage,
@@ -191,7 +191,7 @@ class _FastBulkStore:
                 parent_workflow_id=self.batch.temporal_workflow_id,
                 parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
                 child_workflow_id=None,
-                child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_KAFKA,
+                child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
                 link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
                 status=WorkflowLinkStatus.WAITING,
                 correlation_key=f"zonos:{job_id}",

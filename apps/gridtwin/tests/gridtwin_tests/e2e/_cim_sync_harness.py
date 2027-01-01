@@ -14,9 +14,9 @@ from connections import (
     ConnectionSpec,
 )
 from energy.domain.models import EnergyEntity
-from energy.use_cases.grid_topology_sync.adapter import GridTopologySyncAdapter
-from energy.use_cases.premise_sync.adapter import PremiseSyncAdapter
-from energy.use_cases.service_point_sync.adapter import ServicePointSyncAdapter
+from energy.use_cases.entity_sync.grid_topology import GridTopologySyncAdapter
+from energy.use_cases.entity_sync.premise import PremiseSyncAdapter
+from energy.use_cases.entity_sync.service_point import ServicePointSyncAdapter
 from entity_map import ConflictPolicy, EntitySyncRoute, GemOperation, SyncDirection
 from entity_map.testing import (
     InMemoryEntitySyncRouteRepository,

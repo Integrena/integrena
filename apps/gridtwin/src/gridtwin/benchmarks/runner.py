@@ -42,7 +42,7 @@ from energy.domain.vee.ports import (
 )
 from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
 from energy.mappers.parsers.factory import default_vendor_parser_registry
-from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
 from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
 from gridtwin.benchmarks.in_memory_stores import (
     InMemoryBatchManifestStore,

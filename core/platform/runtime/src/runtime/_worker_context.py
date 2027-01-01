@@ -24,7 +24,15 @@ from connections import (
     resolve_connection_auth,
 )
 from connectors.contracts import ConnectorClientRegistryPort
-from correlation import CorrelationRepositoryPort, WorkflowLinkRepositoryPort
+from correlation import (
+    CorrelationRepositoryPort,
+    ExpiredCorrelationHandlerRegistry,
+    WorkflowLink,
+    WorkflowLinkErrorCode,
+    WorkflowLinkKind,
+    WorkflowLinkRepositoryPort,
+    WorkflowLinkStatus,
+)
 from database import SessionProviderPort
 from delivery_ledger import (
     DeliveryExecutorPort,
@@ -35,9 +43,10 @@ from delivery_ledger import (
 from entity_map import EntitySyncRouteRepositoryPort, GlobalEntityMapRepositoryPort
 from entity_sync import SyncableEntityRegistry
 from http_client import HttpClientPort, OAuth2TokenManagerPort, SoapClientPort
+from ingress import InboundHandlerRegistry
 from policies import PolicyRepositoryPort
 from secret_store import SecretProviderPort
-from seedwork import DomainError, JsonValue, Result, utc_now
+from seedwork import DomainError, JsonValue, Result, TransientError, utc_now
 from sftp.ports import SftpTransferPort
 from storage.bronze import BronzeArchiveReceipt, archive_bronze_payload
 from storage.ports import ClaimCheckPort, CompressionCodec, ObjectStoragePort
@@ -78,6 +87,10 @@ class RuntimeContext:
     clock: Callable[[], datetime] = utc_now
     entity_ingestors: EntityRecordIngestorRegistry | None = None
     syncable_entities: SyncableEntityRegistry = field(default_factory=lambda: MappingProxyType({}))
+    inbound_handlers: InboundHandlerRegistry = field(default_factory=lambda: MappingProxyType({}))
+    correlation_expiry_handlers: ExpiredCorrelationHandlerRegistry = field(
+        default_factory=lambda: MappingProxyType({})
+    )
     stream_audit_tap: StreamAuditTapPort | None = None
     workflow_index_repo: WorkflowIndexWritePort | None = None
 
@@ -196,6 +209,54 @@ class RuntimeContext:
             headers=headers,
             fallback_ack_id=fallback_ack_id,
         )
+
+    async def register_outbound_correlation(
+        self,
+        *,
+        module_name: str,
+        root_workflow_id: str,
+        parent_workflow_id: str,
+        parent_workflow_type: str,
+        child_workflow_type: str,
+        correlation_key: str,
+        secondary_key: str | None = None,
+        item_label: str | None = None,
+        waiting_on_label: str | None = None,
+        root_trace_id: str | None = None,
+        connection_id: str | None = None,
+        vendor: str | None = None,
+        expires_at_utc: datetime | None = None,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        """Register an idempotent WAITING outbound correlation link (fail-closed if unwired)."""
+        if self.workflow_link_repo is None:
+            return Result.fail(
+                TransientError(
+                    code=WorkflowLinkErrorCode.UNAVAILABLE.value,
+                    message="workflow_link_repo is required to register outbound correlation links.",
+                    remediation_hint="Verify workflow_link_repo is wired on worker RuntimeContext.",
+                )
+            )
+        ts = now_utc or self.clock()
+        link = WorkflowLink.create(
+            module_name=module_name,
+            root_workflow_id=root_workflow_id,
+            parent_workflow_id=parent_workflow_id,
+            parent_workflow_type=parent_workflow_type,
+            child_workflow_type=child_workflow_type,
+            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            status=WorkflowLinkStatus.WAITING,
+            correlation_key=correlation_key,
+            secondary_key=secondary_key,
+            item_label=item_label,
+            waiting_on_label=waiting_on_label,
+            root_trace_id=root_trace_id,
+            connection_id=connection_id,
+            vendor=vendor,
+            expires_at_utc=expires_at_utc,
+            clock=lambda: ts,
+        )
+        return await self.workflow_link_repo.register_links((link,))
 
 
 __all__ = ["RuntimeContext"]

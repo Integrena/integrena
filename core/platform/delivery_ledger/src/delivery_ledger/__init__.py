@@ -17,6 +17,10 @@ from delivery_ledger.adapters import (
     validate_delivery_final_input,
     validate_delivery_final_update,
 )
+from delivery_ledger.audit_recorder import (
+    record_outbound_delivered,
+    record_outbound_failed,
+)
 from delivery_ledger.db_provider import DatabaseProviderDeliveryLedgerRepository
 from delivery_ledger.domain import (
     DEFAULT_DELIVERY_LEASE_SECONDS,
@@ -81,6 +85,8 @@ __all__ = [
     "evaluate_existing_delivery_claim",
     "execute_kafka_ledger_delivery",
     "normalize_kafka_audit_payload",
+    "record_outbound_delivered",
+    "record_outbound_failed",
     "validate_delivery_claim_input",
     "validate_delivery_final_input",
     "validate_delivery_final_update",

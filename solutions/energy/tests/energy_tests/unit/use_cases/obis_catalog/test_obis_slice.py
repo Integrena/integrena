@@ -19,7 +19,7 @@ def test_energy_manifest_registers_obis_catalog_entity_spec() -> None:
 
 
 @pytest.mark.unit
-def test_energy_manifest_registers_obis_catalog_router() -> None:
+def test_energy_manifest_registers_obis_catalog_endpoints() -> None:
     manifest = build_module()
-    router_modules = {ref.module_path for ref in manifest.api_routers}
-    assert "energy.use_cases.obis_catalog.routes" in router_modules
+    endpoint_modules = {ep.handler.module_path for ep in manifest.api_endpoints}
+    assert "energy.use_cases.obis_catalog.endpoints" in endpoint_modules

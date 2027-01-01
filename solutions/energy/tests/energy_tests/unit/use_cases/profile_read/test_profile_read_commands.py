@@ -6,17 +6,13 @@ from dataclasses import replace
 
 import pytest
 
+from energy.data.command_intake import SubmitBulkProfileReadUseCase
 from energy.domain.models import (
     ProfileReadBatchStatus,
     ProfileReadPolicyConfig,
     ProfileReadValidationErrorCode,
 )
-from energy.use_cases.profile_read.commands import (
-    GetProfileReadBatchUseCase,
-    ListProfileReadBatchesUseCase,
-    SubmitBulkProfileReadUseCase,
-)
-from energy.use_cases.profile_read.contracts import (
+from energy.use_cases.profile_read.workflow import (
     WORKFLOW_BILLING_HESDB,
     WORKFLOW_DAILY_LOAD_HESDB,
 )
@@ -103,35 +99,3 @@ async def test_submit_bulk_profile_read_returns_transient_when_dispatcher_missin
     assert res.is_err
     assert res.unwrap_err().code == ProfileReadValidationErrorCode.TEMPORAL_UNAVAILABLE.value
     assert len(repo.batches) == 1
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_get_profile_read_batch_returns_not_found_for_missing_id() -> None:
-    repo = InMemoryProfileReadRepo()
-    res = await GetProfileReadBatchUseCase(repo=repo).execute("ig_prb_missing")
-    assert res.is_err
-    assert (
-        res.unwrap_err().code == ProfileReadValidationErrorCode.PROFILE_READ_BATCH_NOT_FOUND.value
-    )
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_list_profile_read_batches_filters_by_status() -> None:
-    repo = InMemoryProfileReadRepo()
-    dispatcher = StubIngressDispatcher()
-    uc = SubmitBulkProfileReadUseCase(
-        repo=repo, ingress_dispatcher=dispatcher, clock=lambda: T0_UTC
-    )
-    b1 = (await uc.execute(sample_valid_request_body(requestId="REQ-1"))).unwrap().batch
-    _ = (await uc.execute(sample_valid_request_body(requestId="REQ-2"))).unwrap().batch
-    repo.batches[b1.id] = replace(b1, status=ProfileReadBatchStatus.COMPLETED)
-
-    completed = (
-        await ListProfileReadBatchesUseCase(repo=repo).execute(
-            status=ProfileReadBatchStatus.COMPLETED
-        )
-    ).unwrap()
-    assert completed.total_count == 1
-    assert completed.items[0].id == b1.id

@@ -35,6 +35,7 @@ class StreamTriggerSpec:
     task_queue: WorkflowTaskQueue | None = None
     dispatch_mode: StreamDispatchMode = StreamDispatchMode.EXECUTE_SYNC
     direct_handler_factory: CallableRef | None = None
+    inbound_handler_key: str | None = None
     max_batch_size: int = 1000
     max_batch_wait_ms: int = 200
     max_batch_bytes: int | None = None
@@ -66,19 +67,32 @@ class StreamTriggerSpec:
             raise ValueError("max_batch_bytes must be an integer >= 1 when provided.")
 
         clean_wf: str | None = None
+        clean_inbound_key: str | None = None
         if self.dispatch_mode is StreamDispatchMode.DIRECT_INGEST:
             if self.workflow_type_name is not None or self.task_queue is not None:
                 raise ValueError(
                     "workflow_type_name and task_queue must be None when dispatch_mode is DIRECT_INGEST."
                 )
-            if not isinstance(self.direct_handler_factory, CallableRef):
+            has_factory = self.direct_handler_factory is not None
+            has_inbound_key = self.inbound_handler_key is not None
+            if has_factory == has_inbound_key:
+                raise ValueError(
+                    "Exactly one of direct_handler_factory or inbound_handler_key must be set "
+                    "when dispatch_mode is DIRECT_INGEST."
+                )
+            if has_factory and not isinstance(self.direct_handler_factory, CallableRef):
                 raise ValueError(
                     "direct_handler_factory must be a CallableRef when dispatch_mode is DIRECT_INGEST."
                 )
+            if has_inbound_key and self.inbound_handler_key is not None:
+                clean_inbound_key = _validate_non_empty_bounded(
+                    self.inbound_handler_key, field_name="inbound_handler_key"
+                )
         else:
-            if self.direct_handler_factory is not None:
+            if self.direct_handler_factory is not None or self.inbound_handler_key is not None:
                 raise ValueError(
-                    "direct_handler_factory is only valid when dispatch_mode is DIRECT_INGEST."
+                    "direct_handler_factory and inbound_handler_key are only valid when "
+                    "dispatch_mode is DIRECT_INGEST."
                 )
             if self.workflow_type_name is None:
                 raise ValueError("workflow_type_name is required for Temporal stream triggers.")
@@ -145,6 +159,7 @@ class StreamTriggerSpec:
         object.__setattr__(self, "topic", clean_topic)
         object.__setattr__(self, "consumer_group", clean_group)
         object.__setattr__(self, "workflow_type_name", clean_wf)
+        object.__setattr__(self, "inbound_handler_key", clean_inbound_key)
         object.__setattr__(self, "signal_name", clean_signal)
         object.__setattr__(self, "correlation_key_path", clean_corr_path)
         object.__setattr__(self, "fallback_correlation_key_paths", clean_fallbacks)
@@ -171,4 +186,75 @@ class ActivityRegistrationSpec:
             object.__setattr__(self, "name", clean)
 
 
-__all__ = ["ActivityRegistrationSpec", "StreamTriggerSpec"]
+@dataclass(frozen=True)
+class InboundHandlerSpec:
+    """Declarative binding registering a Solution inbound handler across Platform Ingress."""
+
+    handler_key: str
+    factory: CallableRef
+    stream_trigger_name: str | None = None
+    stream_topic: str | None = None
+    stream_consumer_group: str | None = None
+    max_batch_size: int = 1000
+    max_batch_wait_ms: int = 200
+    max_batch_bytes: int | None = None
+
+    def __post_init__(self) -> None:
+        clean_key = _validate_non_empty_bounded(self.handler_key, field_name="handler_key")
+        if not isinstance(self.factory, CallableRef):
+            raise TypeError(
+                f"InboundHandlerSpec.factory must be a CallableRef, got {type(self.factory).__name__}"
+            )
+        stream_fields = (self.stream_trigger_name, self.stream_topic, self.stream_consumer_group)
+        if any(f is not None for f in stream_fields) and not all(
+            f is not None for f in stream_fields
+        ):
+            raise ValueError(
+                "InboundHandlerSpec stream_trigger_name, stream_topic, and stream_consumer_group "
+                "must either all be set or all be None."
+            )
+        object.__setattr__(self, "handler_key", clean_key)
+        if self.stream_trigger_name is not None:
+            norm_trigger = self.stream_trigger_name.strip().lower()
+            if _TRIGGER_NAME_RE.fullmatch(norm_trigger) is None:
+                raise ValueError(f"Invalid stream_trigger_name '{self.stream_trigger_name}'.")
+            object.__setattr__(self, "stream_trigger_name", norm_trigger)
+        if self.stream_topic is not None:
+            object.__setattr__(
+                self,
+                "stream_topic",
+                _validate_non_empty_bounded(self.stream_topic, field_name="stream_topic"),
+            )
+        if self.stream_consumer_group is not None:
+            object.__setattr__(
+                self,
+                "stream_consumer_group",
+                _validate_non_empty_bounded(
+                    self.stream_consumer_group, field_name="stream_consumer_group"
+                ),
+            )
+
+
+@dataclass(frozen=True)
+class CorrelationExpirySpec:
+    """Declarative binding registering a Solution hook for expired WorkflowLink sweeps."""
+
+    module_name: str
+    factory: CallableRef
+
+    def __post_init__(self) -> None:
+        clean_mod = _validate_non_empty_bounded(self.module_name, field_name="module_name").lower()
+        if not isinstance(self.factory, CallableRef):
+            raise TypeError(
+                "CorrelationExpirySpec.factory must be a CallableRef, "
+                f"got {type(self.factory).__name__}"
+            )
+        object.__setattr__(self, "module_name", clean_mod)
+
+
+__all__ = [
+    "ActivityRegistrationSpec",
+    "CorrelationExpirySpec",
+    "InboundHandlerSpec",
+    "StreamTriggerSpec",
+]

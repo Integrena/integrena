@@ -6,8 +6,13 @@ from dataclasses import replace
 
 from temporalio import activity
 
+from connectors.apps.sap_isu.entities.operations import (
+    SAP_DEVICES_PATH,
+    SAP_SERVICE_ORDERS_PATH,
+    SAP_WORK_ORDERS_PATH,
+)
+from connectors.runtime.erp_registry import ErpConnectorRegistry
 from delivery_ledger import DeliveryLedgerEntry, IdempotencyPayloadMismatchError
-from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     EnergyEntity,
     MeterAssetRepositoryPort,
@@ -15,12 +20,17 @@ from energy.domain.models import (
     ServiceOrderRepositoryPort,
     WorkOrderRepositoryPort,
 )
+from energy.mappers.sap_isu import (
+    build_meter_asset_payload,
+    build_service_order_payload,
+    build_work_order_payload,
+)
 from energy.use_cases.replay.contracts import (
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from replay import REPLAY_ID_PREFIX, merge_json_override
-from seedwork import ReplayKind, generate_id
+from seedwork import JsonDict, ReplayKind, generate_id
 from temporal import raise_temporal_non_retryable_error
 from temporal.errors import raise_temporal_for_domain_error
 
@@ -51,6 +61,12 @@ async def replay_erp_delivery_entry(
     )
     fallback_key = f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
 
+    entity_type: str
+    canonical_id: str
+    endpoint_path: str
+    payload: JsonDict
+    correlation_id: str | None = None
+
     if entry.entity_type == EnergyEntity.SERVICE_ORDER:
         if service_order_repo is None:
             raise_temporal_non_retryable_error(
@@ -67,9 +83,16 @@ async def replay_erp_delivery_entry(
             order = replace(
                 order, payload=merge_json_override(dict(order.payload), cmd.payload_override)
             )
-        sync_res = await connector.sync_service_order(order, idempotency_key=primary_key)
-        if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
-            sync_res = await connector.sync_service_order(order, idempotency_key=fallback_key)
+        installation_id = await connector.resolve_external_id(
+            entity_type=EnergyEntity.SERVICE_POINT.value,
+            canonical_id=order.service_point_id,
+            override=None,
+        )
+        entity_type = EnergyEntity.SERVICE_ORDER.value
+        canonical_id = order.id
+        endpoint_path = SAP_SERVICE_ORDERS_PATH
+        payload = build_service_order_payload(order, installation_id=installation_id)
+        correlation_id = order.correlation_id
     elif entry.entity_type == EnergyEntity.WORK_ORDER:
         if work_order_repo is None:
             raise_temporal_non_retryable_error(
@@ -87,9 +110,16 @@ async def replay_erp_delivery_entry(
                 work_order,
                 payload=merge_json_override(dict(work_order.payload), cmd.payload_override),
             )
-        sync_res = await connector.sync_work_order(work_order, idempotency_key=primary_key)
-        if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
-            sync_res = await connector.sync_work_order(work_order, idempotency_key=fallback_key)
+        installation_id = await connector.resolve_external_id(
+            entity_type=EnergyEntity.SERVICE_POINT.value,
+            canonical_id=work_order.service_point_id,
+            override=None,
+        )
+        entity_type = EnergyEntity.WORK_ORDER.value
+        canonical_id = work_order.id
+        endpoint_path = SAP_WORK_ORDERS_PATH
+        payload = build_work_order_payload(work_order, installation_id=installation_id)
+        correlation_id = work_order.correlation_id
     elif entry.entity_type == EnergyEntity.METER_ASSET:
         if meter_asset_repo is None:
             raise_temporal_non_retryable_error(
@@ -111,19 +141,40 @@ async def replay_erp_delivery_entry(
             if hes_binding_repo is not None
             else None
         )
-        sync_res = await connector.sync_meter_asset(
-            asset, idempotency_key=primary_key, hes_binding=hes_binding
+        installation_id = await connector.resolve_external_id(
+            entity_type=EnergyEntity.SERVICE_POINT.value,
+            canonical_id=asset.service_point_code,
+            override=None,
         )
-        if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
-            sync_res = await connector.sync_meter_asset(
-                asset, idempotency_key=fallback_key, hes_binding=hes_binding
-            )
+        entity_type = EnergyEntity.METER_ASSET.value
+        canonical_id = asset.meter_serial
+        endpoint_path = SAP_DEVICES_PATH
+        payload = build_meter_asset_payload(
+            asset, installation_id=installation_id, hes_binding=hes_binding
+        )
     else:
         raise_temporal_non_retryable_error(
             code="UNSUPPORTED_ERP_REPLAY_ENTITY",
-            message=(f"ERP delivery replay does not support entity_type '{entry.entity_type}'."),
+            message=f"ERP delivery replay does not support entity_type '{entry.entity_type}'.",
         )
 
+    sync_res = await connector.upsert_entity(
+        entity_type=entity_type,
+        canonical_id=canonical_id,
+        endpoint_path=endpoint_path,
+        payload=payload,
+        idempotency_key=primary_key,
+        correlation_id=correlation_id,
+    )
+    if sync_res.is_err and isinstance(sync_res.unwrap_err(), IdempotencyPayloadMismatchError):
+        sync_res = await connector.upsert_entity(
+            entity_type=entity_type,
+            canonical_id=canonical_id,
+            endpoint_path=endpoint_path,
+            payload=payload,
+            idempotency_key=fallback_key,
+            correlation_id=correlation_id,
+        )
     if sync_res.is_err:
         raise_temporal_for_domain_error(sync_res.unwrap_err())
     erp_outcome = sync_res.unwrap()

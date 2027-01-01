@@ -10,7 +10,7 @@ from __future__ import annotations
 import importlib
 import inspect
 import pkgutil
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from pathlib import Path
 from types import FunctionType, MethodType, ModuleType
 from typing import Protocol, cast, runtime_checkable
@@ -32,14 +32,25 @@ class _NamedProtocol(Protocol):
     __name__: str
 
 
-def _iter_public_modules(package: ModuleType) -> Iterator[ModuleType]:
-    """Recursively yield ``package`` and all public submodules/subpackages deterministically.
+def is_workflow_module_name(module_name: str) -> bool:
+    """Convention predicate matching public ``workflow.py`` and ``*_workflow.py`` leaf modules."""
+    leaf = module_name.rsplit(".", 1)[-1]
+    return not leaf.startswith("_") and (leaf == "workflow" or leaf.endswith("_workflow"))
+
+
+def _iter_public_modules(
+    package: ModuleType,
+    *,
+    module_name_filter: Callable[[str], bool] | None = None,
+) -> Iterator[ModuleType]:
+    """Recursively yield ``package`` and matching public submodules/subpackages deterministically.
 
     Skips private modules and subpackages (leading ``_``) before importing, supports PEP 420
     namespace subpackages, and propagates import errors fail-fast so broken workflow modules
     can never disappear silently at startup.
     """
-    yield package
+    if module_name_filter is None or module_name_filter(package.__name__):
+        yield package
     spec = package.__spec__
     if spec is None or spec.submodule_search_locations is None:
         return
@@ -63,15 +74,20 @@ def _iter_public_modules(package: ModuleType) -> Iterator[ModuleType]:
                 discovered_children[entry.name] = True
 
     for child_name, is_pkg in sorted(discovered_children.items()):
+        if not is_pkg and module_name_filter is not None and not module_name_filter(child_name):
+            continue
         mod = importlib.import_module(f"{package.__name__}.{child_name}")
         if is_pkg:
-            yield from _iter_public_modules(mod)
+            yield from _iter_public_modules(mod, module_name_filter=module_name_filter)
         else:
             yield mod
 
 
-def discover_workflow_catalog(*packages: ModuleType) -> WorkflowCatalog:
-    """Recursively scan all public modules of ``packages`` and build an immutable ``WorkflowCatalog``.
+def discover_workflow_catalog(
+    *packages: ModuleType,
+    module_name_filter: Callable[[str], bool] | None = None,
+) -> WorkflowCatalog:
+    """Recursively scan public modules of ``packages`` and build an immutable ``WorkflowCatalog``.
 
     Fails fast with ``ValueError`` if any ``@workflow.defn`` class inside ``packages`` is missing
     ``@workflow_tier(...)``, if any ``@workflow_tier(...)`` class is missing ``@workflow.defn``,
@@ -88,7 +104,7 @@ def discover_workflow_catalog(*packages: ModuleType) -> WorkflowCatalog:
             raise ValueError(
                 f"Module '{package.__name__}' is not a package with discoverable submodules."
             )
-        for mod in _iter_public_modules(package):
+        for mod in _iter_public_modules(package, module_name_filter=module_name_filter):
             for _, member in inspect.getmembers(mod, inspect.isclass):
                 if member.__module__ != mod.__name__:
                     continue

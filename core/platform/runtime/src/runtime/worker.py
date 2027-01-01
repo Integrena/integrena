@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 from collections.abc import Awaitable, Callable, Mapping, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass
@@ -14,6 +15,10 @@ from config import RuntimeSettings
 from connections import EntityRecordIngestorRegistry
 from database import SessionProviderPort
 from runtime._entity_sync_composer import compose_syncable_entities
+from runtime._ingress_composer import (
+    compose_correlation_expiry_handlers,
+    compose_inbound_handlers,
+)
 from runtime._worker_context import RuntimeContext
 from runtime.loader import resolve_callable_ref
 from runtime.manifest import ModuleManifest, StreamTriggerSpec, TenancyManifest
@@ -23,6 +28,8 @@ from temporal import (
     StreamDispatchMode,
     WorkflowCatalog,
     WorkflowTenantScopePort,
+    discover_workflow_catalog,
+    is_workflow_module_name,
 )
 
 
@@ -48,6 +55,7 @@ class WorkerModuleSpec:
     workflow_classes: tuple[type[object], ...] = ()
     has_entity_ingestors: bool = False
     has_syncable_entities: bool = False
+    has_correlation_expiry_handlers: bool = False
     validate_startup_config: Callable[[RuntimeSettings, Mapping[str, str] | None], None] | None = (
         None
     )
@@ -62,6 +70,7 @@ class WorkerModuleSpec:
 def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModuleSpec:
     """Synthesize a ``WorkerModuleSpec`` purely from declarative ``ModuleManifest`` refs."""
     wf_classes: list[type[object]] = []
+    seen_wf_classes: set[type[object]] = set()
     for wf_ref in manifest.workflow_classes:
         res = resolve_callable_ref(wf_ref)
         if res.is_err:
@@ -75,7 +84,20 @@ def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModule
                 f"Workflow reference '{wf_ref}' for '{manifest.name}' must be a class, "
                 f"got {type(cls_obj).__name__}."
             )
-        wf_classes.append(cls_obj)
+        if cls_obj not in seen_wf_classes:
+            seen_wf_classes.add(cls_obj)
+            wf_classes.append(cls_obj)
+
+    for pkg_name in manifest.workflow_packages:
+        clean_pkg = pkg_name.strip()
+        if not clean_pkg:
+            continue
+        pkg = importlib.import_module(clean_pkg)
+        discovered = discover_workflow_catalog(pkg, module_name_filter=is_workflow_module_name)
+        for cls_obj in discovered.all_workflows():
+            if cls_obj not in seen_wf_classes:
+                seen_wf_classes.add(cls_obj)
+                wf_classes.append(cls_obj)
 
     activity_factories: list[tuple[str, Callable[[RuntimeContext], object]]] = []
     for reg in manifest.activity_registrations:
@@ -131,6 +153,7 @@ def _resolve_declarative_worker_module(manifest: ModuleManifest) -> WorkerModule
         workflow_classes=tuple(wf_classes),
         has_entity_ingestors=manifest.entity_ingestors_factory is not None,
         has_syncable_entities=bool(manifest.syncable_entity_factories),
+        has_correlation_expiry_handlers=bool(manifest.correlation_expiry_handlers),
         build_bundle=_build_bundle,
         validate_startup_config=_validate_all if validators else None,
     )
@@ -174,10 +197,13 @@ def resolve_worker_modules(manifests: Sequence[ModuleManifest]) -> tuple[WorkerM
     for manifest in manifests:
         if (
             manifest.workflow_classes
+            or manifest.workflow_packages
             or manifest.activity_registrations
             or manifest.startup_validators
             or manifest.entity_ingestors_factory is not None
             or manifest.syncable_entity_factories
+            or manifest.inbound_handlers
+            or manifest.correlation_expiry_handlers
         ):
             resolved.append(_resolve_declarative_worker_module(manifest))
     return tuple(resolved)
@@ -290,7 +316,9 @@ __all__ = [
     "WorkerModuleSpec",
     "WorkerTenancyBundle",
     "WorkerTenancyContext",
+    "compose_correlation_expiry_handlers",
     "compose_entity_ingestors",
+    "compose_inbound_handlers",
     "compose_syncable_entities",
     "resolve_worker_modules",
     "resolve_worker_tenancy_bundle",

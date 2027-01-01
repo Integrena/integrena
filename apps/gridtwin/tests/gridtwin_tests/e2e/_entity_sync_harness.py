@@ -19,10 +19,10 @@ from energy.domain.models import (
     ServiceOrderRepositoryPort,
     WorkOrderRepositoryPort,
 )
-from energy.use_cases.consumer_sync.adapter import ConsumerSyncAdapter
-from energy.use_cases.meter_asset_sync.adapter import MeterAssetSyncAdapter
-from energy.use_cases.service_order_sync.adapter import ServiceOrderSyncAdapter
-from energy.use_cases.work_order_sync.adapter import WorkOrderSyncAdapter
+from energy.use_cases.entity_sync.consumer import ConsumerSyncAdapter
+from energy.use_cases.entity_sync.meter_asset import MeterAssetSyncAdapter
+from energy.use_cases.entity_sync.service_order import ServiceOrderSyncAdapter
+from energy.use_cases.entity_sync.work_order import WorkOrderSyncAdapter
 from entity_map import ConflictPolicy, EntitySyncRoute, GemOperation, SyncDirection
 from entity_map.testing import (
     InMemoryEntitySyncRouteRepository,

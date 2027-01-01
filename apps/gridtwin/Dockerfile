@@ -32,6 +32,9 @@ COPY core/platform/connections/pyproject.toml ./core/platform/connections/pyproj
 COPY core/platform/correlation/pyproject.toml ./core/platform/correlation/pyproject.toml
 COPY core/platform/delivery_ledger/pyproject.toml ./core/platform/delivery_ledger/pyproject.toml
 COPY core/platform/entity_map/pyproject.toml ./core/platform/entity_map/pyproject.toml
+COPY core/platform/entity_sync/pyproject.toml ./core/platform/entity_sync/pyproject.toml
+COPY core/platform/ingress/pyproject.toml ./core/platform/ingress/pyproject.toml
+COPY core/platform/command_dispatch/pyproject.toml ./core/platform/command_dispatch/pyproject.toml
 COPY core/platform/webhooks/pyproject.toml ./core/platform/webhooks/pyproject.toml
 COPY core/platform/policies/pyproject.toml ./core/platform/policies/pyproject.toml
 COPY core/platform/calendars/pyproject.toml ./core/platform/calendars/pyproject.toml
@@ -72,6 +75,9 @@ COPY core/platform/connections/ ./core/platform/connections/
 COPY core/platform/correlation/ ./core/platform/correlation/
 COPY core/platform/delivery_ledger/ ./core/platform/delivery_ledger/
 COPY core/platform/entity_map/ ./core/platform/entity_map/
+COPY core/platform/entity_sync/ ./core/platform/entity_sync/
+COPY core/platform/ingress/ ./core/platform/ingress/
+COPY core/platform/command_dispatch/ ./core/platform/command_dispatch/
 COPY core/platform/webhooks/ ./core/platform/webhooks/
 COPY core/platform/policies/ ./core/platform/policies/
 COPY core/platform/calendars/ ./core/platform/calendars/

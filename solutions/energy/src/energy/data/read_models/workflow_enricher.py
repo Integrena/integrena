@@ -8,6 +8,7 @@ from types import MappingProxyType
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from audit import RawEventAudit
+from correlation import WORKFLOW_CORRELATION_EXPIRY_SWEEP
 from database import SessionProviderPort
 from delivery_ledger import DeliveryLedgerEntry
 from energy.data.read_models._enricher_bulk_extract import enrich_bulk_extract_workflow
@@ -105,7 +106,7 @@ ENERGY_WORKFLOW_ENRICHER_REGISTRY: Mapping[str, _TypedWorkflowEnricherFn] = Mapp
         EnergyWorkflowType.BILLING_HESDB_PROFILE_RESPONSE.value: _handle_profile_read_response,
         EnergyWorkflowType.BILLING_METER_PROFILE_READ.value: _handle_profile_read,
         EnergyWorkflowType.BILLING_METER_PROFILE_RESPONSE.value: _handle_profile_read_response,
-        EnergyWorkflowType.PROFILE_READ_EXPIRY_SWEEP.value: _handle_profile_read_expiry_sweep,
+        WORKFLOW_CORRELATION_EXPIRY_SWEEP: _handle_profile_read_expiry_sweep,
         EnergyWorkflowType.MDM_HES_EXTRACT.value: _handle_bulk_extract,
         EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value: _handle_bulk_extract,
         EnergyWorkflowType.REMOTE_DISCONNECT_BATCH.value: _handle_remote_disconnect,

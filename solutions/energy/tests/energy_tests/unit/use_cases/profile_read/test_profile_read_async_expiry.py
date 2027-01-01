@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime, timedelta
 from types import MappingProxyType
 from typing import cast
 
 import pytest
 
-from correlation import WorkflowLink, WorkflowLinkKind, WorkflowLinkStatus
+from correlation import (
+    CorrelationExpiryActivities,
+    CorrelationExpirySweepInput,
+    WorkflowLink,
+    WorkflowLinkKind,
+    WorkflowLinkStatus,
+)
 from energy.domain.models import (
+    ENERGY_MODULE_NAME,
     MeterAssetRepositoryPort,
     ProfileCommandDestination,
     ProfileReadBatch,
@@ -20,17 +28,24 @@ from energy.domain.models import (
     ProfileReadName,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read.contracts import (
-    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-    ProcessProfileReadCallbackInput,
-    ProfileReadCallbackOutcome,
-    ProfileReadCallbackWorkflowInput,
-    ProfileReadExpirySweepInput,
+from energy.mappers.zonos.profile_reader import ZONOS_VENDOR_KEY, ZonosProfilePayloadMapper
+from energy.use_cases.profile_read.activities import (
+    ProfileReadActivities,
+    handle_expired_profile_links,
 )
-from energy.use_cases.profile_read.response_activities import ProfileReadCallbackActivities
-from energy.use_cases.profile_read.wiring import ZONOS_VENDOR_KEY, ZonosProfileCallbackMapper
+from energy.use_cases.profile_read.workflow import (
+    WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
+    ProcessProfileReadResponseInput,
+    ProfileReadInboundOutcome,
+    ProfileReadResponseWorkflowInput,
+)
 
-from ._fakes import T0_UTC, FakeProfileRuntimeContext, InMemoryProfileReadRepo, StubAssetRepo
+from ._fakes import (
+    T0_UTC,
+    FakeProfileRuntimeContext,
+    InMemoryProfileReadRepo,
+    StubAssetRepo,
+)
 from ._fakes_async import (
     FakeObjectStorage,
     FakeRawEvent,
@@ -151,50 +166,67 @@ async def test_async_callback_suppresses_late_idor_malformed_sweeps_expired() ->
         raw_event_repo=raw_repo,
         object_storage=FakeObjectStorage({"s3://bronze/bad.json": b"{not-json"}),
     )
-    acts = ProfileReadCallbackActivities(
+    acts = ProfileReadActivities(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
         meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
         obis_catalog_repo=None,
-        callback_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfileCallbackMapper()}),
+        payload_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfilePayloadMapper()}),
     )
 
-    bad = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    bad = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:bad",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(raw_event_id="ig_raw_bad", trace_id="t1"),
+            request=ProfileReadResponseWorkflowInput(raw_event_id="ig_raw_bad", trace_id="t1"),
         )
     )
-    assert bad.outcome == ProfileReadCallbackOutcome.INVALID_CALLBACK_PAYLOAD.value
+    assert bad.outcome == ProfileReadInboundOutcome.INVALID_PAYLOAD.value
 
-    idor = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    idor = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:idor",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(
+            request=ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_late", trace_id="t2", connection_id="ig_con_other"
             ),
         )
     )
-    assert idor.outcome == ProfileReadCallbackOutcome.NOT_FOUND.value
+    assert idor.outcome == ProfileReadInboundOutcome.NOT_FOUND.value
 
-    late = await acts.process_async_callback(
-        ProcessProfileReadCallbackInput(
+    late = await acts.process_inbound_response(
+        ProcessProfileReadResponseInput(
             child_workflow_id="cmd:zonos-cb:late",
             child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-            callback=ProfileReadCallbackWorkflowInput(
+            request=ProfileReadResponseWorkflowInput(
                 raw_event_id="ig_raw_late", trace_id="t3", connection_id="ig_con_hes1"
             ),
         )
     )
-    assert late.outcome == ProfileReadCallbackOutcome.LATE_SUPPRESSED.value
+    assert late.outcome == ProfileReadInboundOutcome.LATE_SUPPRESSED.value
     assert len(ctx.kafka_publishes) == 0
     assert any(lnk.status is WorkflowLinkStatus.LATE_SUPPRESSED for lnk in link_repo.links)
 
-    sweep = await acts.sweep_expired_links(ProfileReadExpirySweepInput(limit=50))
+    async def _expire_hook(links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        return await handle_expired_profile_links(
+            ctx=ctx.as_runtime_context(),
+            profile_repo=repo,
+            meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
+            expired_links=links,
+            now_utc=now_utc,
+            limit=50,
+        )
+
+    expiry_acts = CorrelationExpiryActivities(
+        workflow_link_repo=link_repo,
+        handlers={ENERGY_MODULE_NAME: _expire_hook},
+        clock=ctx.clock,
+    )
+    sweep = await expiry_acts.sweep_expired_links(
+        CorrelationExpirySweepInput(module_name=ENERGY_MODULE_NAME, limit=50)
+    )
     assert sweep.claimed_count == 1
-    assert sweep.expired_published_count == 1
+    assert sweep.handled_count == 1
     assert repo.commands[cmd.id].status is ProfileReadCommandStatus.EXPIRED
     assert repo.commands[cmd.id].error_code == ProfileReadErrorCode.COMMAND_EXPIRED.value
     assert repo.batches[batch.id].status is ProfileReadBatchStatus.EXPIRED
@@ -210,15 +242,26 @@ async def test_expiry_sweep_recovers_overdue_awaiting_command_when_link_already_
         repo, hes_job_id="hes-job-orphaned", expiry=past_expiry
     )
     ctx = FakeProfileRuntimeContext(workflow_link_repo=link_repo)
-    acts = ProfileReadCallbackActivities(
-        ctx=ctx.as_runtime_context(),
-        profile_repo=repo,
-        meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
-        obis_catalog_repo=None,
-        callback_mappers=MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfileCallbackMapper()}),
+
+    async def _expire_hook(links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        return await handle_expired_profile_links(
+            ctx=ctx.as_runtime_context(),
+            profile_repo=repo,
+            meter_asset_repo=cast(MeterAssetRepositoryPort, StubAssetRepo()),
+            expired_links=links,
+            now_utc=now_utc,
+            limit=50,
+        )
+
+    expiry_acts = CorrelationExpiryActivities(
+        workflow_link_repo=link_repo,
+        handlers={ENERGY_MODULE_NAME: _expire_hook},
+        clock=ctx.clock,
     )
-    sweep = await acts.sweep_expired_links(ProfileReadExpirySweepInput(limit=50))
+    sweep = await expiry_acts.sweep_expired_links(
+        CorrelationExpirySweepInput(module_name=ENERGY_MODULE_NAME, limit=50)
+    )
     assert sweep.claimed_count == 0
-    assert sweep.expired_published_count == 1
+    assert sweep.handled_count == 1
     assert repo.commands[cmd.id].status is ProfileReadCommandStatus.EXPIRED
     assert repo.batches[batch.id].status is ProfileReadBatchStatus.EXPIRED

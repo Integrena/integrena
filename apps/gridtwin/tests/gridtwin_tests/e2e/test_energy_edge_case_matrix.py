@@ -15,9 +15,13 @@ from temporalio.exceptions import ApplicationError
 from temporalio.testing import WorkflowEnvironment
 from temporalio.worker import UnsandboxedWorkflowRunner, Worker
 
+from connectors.apps.sap_isu.entities.operations import (
+    SAP_SERVICE_ORDERS_PATH,
+    SapIsuODataEntityClient,
+)
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
-from energy.data.erp import SapIsuErpConnector
 from energy.domain.models import (
+    EnergyEntity,
     InboundMeterEvent,
     MeterAsset,
     MeterAssetVeeSnapshot,
@@ -44,10 +48,11 @@ from energy.domain.vee.ports import BatchIngestContext
 from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
 from energy.mappers.parsers import default_vendor_parser_registry
+from energy.mappers.sap_isu import build_service_order_payload
 from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
 from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
 from energy.use_cases.outage_detection.escalation_workflow import OutageEscalationSweepWorkflow
-from energy.use_cases.outage_detection.oms_publisher import OmsHttpPublisher
+from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
 from gridtwin.benchmarks import (
     InMemoryBatchManifestStore,
     InMemoryDeliveryLedgerStore,
@@ -390,7 +395,7 @@ async def test_edge_case_7_temporal_reschedules_sap_429_retry_after_45_seconds()
     attempt_timestamps: list[datetime] = []
 
     async with AsgiHttpClientAdapter(app) as http_client:
-        sap = SapIsuErpConnector(
+        sap = SapIsuODataEntityClient(
             base_url="http://simulator.local",
             http_client=http_client,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
@@ -409,7 +414,14 @@ async def test_edge_case_7_temporal_reschedules_sap_429_retry_after_45_seconds()
             @activity.defn(name="sync_sap_with_retry_after")
             async def sync_sap_activity() -> str:
                 attempt_timestamps.append(await env.get_current_time())
-                res = await sap.sync_service_order(order, idempotency_key="sap:429:wf-1")
+                res = await sap.upsert_entity(
+                    entity_type=EnergyEntity.SERVICE_ORDER.value,
+                    canonical_id=order.id,
+                    endpoint_path=SAP_SERVICE_ORDERS_PATH,
+                    payload=build_service_order_payload(order, installation_id=None),
+                    idempotency_key="sap:429:wf-1",
+                    correlation_id=order.correlation_id,
+                )
                 if res.is_err:
                     err = res.unwrap_err()
                     delay_secs = err.retry_after_seconds or 1.0

@@ -10,7 +10,7 @@ import pytest
 from temporalio.client import Client
 
 from config import RuntimeSettings
-from energy.use_cases.outage_detection.oms_publisher import ConnectionBackedOmsPublisher
+from energy.use_cases.outage_detection.oms_gateway import ConnectionBackedOmsPublisher
 from notification import AlertCategory, NotificationSeverity, notify
 from seedwork import DomainError, Result
 from temporal import WorkflowTaskQueue, WorkflowTenantScopePort

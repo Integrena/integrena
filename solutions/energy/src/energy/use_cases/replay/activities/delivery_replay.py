@@ -8,6 +8,7 @@ import json
 import structlog
 from temporalio import activity
 
+from connectors.runtime.erp_registry import ErpConnectorRegistry
 from connectors.runtime.outbound import BatchDeliveryMetadata, MdmEgressRegistry
 from delivery_ledger import (
     DeliveryLedgerEntry,
@@ -15,7 +16,6 @@ from delivery_ledger import (
     DeliveryStatus,
     IdempotencyPayloadMismatchError,
 )
-from energy.data.erp import ErpConnectorRegistry
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,

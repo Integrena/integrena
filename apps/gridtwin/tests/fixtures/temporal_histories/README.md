@@ -25,8 +25,8 @@ built-in Energy workflow in `solutions/energy/workflows` and platform notificati
 - `billing_hesdb_profile_response_v1.json` (`energy.BillingHesdbProfileResponseWorkflow`)
 - `billing_meter_profile_read_v1.json` (`energy.BillingMeterProfileReadWorkflow`)
 - `billing_meter_profile_response_v1.json` (`energy.BillingMeterProfileResponseWorkflow`)
-- `profile_read_expiry_sweep_v1.json` (`energy.ProfileReadExpirySweepWorkflow`)
 - `replay.json` (`energy.ReplayWorkflow`)
+- `correlation_expiry_sweep_v1.json` (`platform.CorrelationExpirySweepWorkflow`)
 - `notification_dispatch.json` (`platform.NotificationDispatchWorkflow`)
 - `critical_notification_dispatch.json` (`platform.CriticalNotificationDispatchWorkflow`)
 

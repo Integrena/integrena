@@ -12,6 +12,7 @@ from energy.domain.models import (
     CanonicalProfileCapture,
     CanonicalRegisterValue,
     EnergyEntity,
+    HesProfileReadResult,
     MeterHesBinding,
     ProfileCommandDestination,
     ProfileReadBatch,
@@ -23,8 +24,7 @@ from energy.domain.models import (
     ProfileReadPolicyConfig,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read._executor import execute_single_profile_command
-from energy.use_cases.profile_read.ports import HesProfileReadResult
+from energy.use_cases.profile_read.activities import execute_single_profile_command
 from seedwork import ConnectionProtocol, Result, TransientError
 
 from ._fakes import (

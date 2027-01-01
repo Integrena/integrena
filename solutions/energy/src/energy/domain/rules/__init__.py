@@ -18,6 +18,7 @@ from energy.domain.rules.profile_read_rules import (
     compute_batch_terminal_status,
     format_local_wire_timestamp,
     is_profile_read_error_retryable,
+    map_domain_error_to_profile_code,
     parse_local_wire_timestamp,
 )
 from energy.domain.rules.profile_read_validation import (
@@ -40,6 +41,7 @@ __all__ = [
     "evaluate_window_policy",
     "format_local_wire_timestamp",
     "is_profile_read_error_retryable",
+    "map_domain_error_to_profile_code",
     "parse_local_wire_timestamp",
     "validate_and_normalize_bulk_profile_request",
 ]

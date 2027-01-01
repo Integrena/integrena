@@ -44,6 +44,7 @@ from connections.models import (
     ConnectionRecord,
     SyncRunRecord,
 )
+from correlation import WORKFLOW_CORRELATION_EXPIRY_SWEEP, CorrelationExpirySweepInput
 from database import DatabaseProvider
 from delivery_ledger import (
     DeliveryStatus,
@@ -96,10 +97,6 @@ from energy.domain.policies.remote_disconnect import ENERGY_REMOTE_DISCONNECT_PO
 from energy.domain.vee.schemas.arrow_schemas import (
     QUARANTINE_READINGS_SCHEMA,
     SILVER_READINGS_SCHEMA,
-)
-from energy.use_cases.profile_read.contracts import (
-    WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
-    ProfileReadExpirySweepInput,
 )
 from gridtwin.world import (
     DEFAULT_LOCAL_SIMULATOR_SCALE,
@@ -2041,9 +2038,9 @@ async def _ensure_system_temporal_schedules(settings: RuntimeSettings) -> None:
     res = await manager.upsert_schedule(
         client,
         schedule_id=_PROFILE_EXPIRY_SWEEP_SCHEDULE_ID,
-        workflow_name=WORKFLOW_PROFILE_READ_EXPIRY_SWEEP,
+        workflow_name=WORKFLOW_CORRELATION_EXPIRY_SWEEP,
         workflow_id_prefix=_PROFILE_EXPIRY_SWEEP_WORKFLOW_PREFIX,
-        workflow_arg=ProfileReadExpirySweepInput(),
+        workflow_arg=CorrelationExpirySweepInput(),
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         schedule_interval=_PROFILE_EXPIRY_SWEEP_INTERVAL,
     )

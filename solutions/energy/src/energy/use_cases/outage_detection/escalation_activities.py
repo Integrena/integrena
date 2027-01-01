@@ -21,8 +21,9 @@ from energy.use_cases.outage_detection.contracts import (
     OutageEscalationChunkResult,
     OutageEscalationSweepInput,
 )
-from energy.use_cases.outage_detection.ports import OmsPublisherPort
+from energy.use_cases.outage_detection.oms_gateway import OmsPublisherPort
 from notification import AlertCategory, NotificationSeverity, notify
+from seedwork import utc_now
 from temporal import ActivityQueueTarget, activity_tier
 from temporal.errors import raise_temporal_for_domain_error
 
@@ -80,7 +81,7 @@ class OutageEscalationActivities:
     ) -> None:
         self._meter_event_repo = meter_event_repo
         self._oms_publisher = oms_publisher
-        self._clock: Callable[[], datetime] = clock or (lambda: datetime.now(UTC))
+        self._clock: Callable[[], datetime] = clock or utc_now
 
     @activity_tier(ActivityQueueTarget.CRITICAL)
     @activity.defn(name=ACTIVITY_SWEEP_OVERDUE_OPEN_OUTAGES)

@@ -157,6 +157,10 @@ from energy.domain.models.profile_read_enums import (
     RetryIntervalUnit,
 )
 from energy.domain.models.profile_read_ports import (
+    HesProfilePayloadMapperPort,
+    HesProfileReaderPort,
+    HesProfileReadOutcomeKind,
+    HesProfileReadResult,
     ProfileReadCommandTerminalUpdate,
     ProfileReadCreateReceipt,
     ProfileReadDueChunk,
@@ -257,6 +261,10 @@ __all__ = [
     "GridTopologyRepositoryPort",
     "HappyHourBlackout",
     "HesDispatchMode",
+    "HesProfilePayloadMapperPort",
+    "HesProfileReadOutcomeKind",
+    "HesProfileReadResult",
+    "HesProfileReaderPort",
     "InboundMeterEvent",
     "MdmExtractCommand",
     "MeterAsset",

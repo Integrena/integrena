@@ -11,14 +11,34 @@ from connections import (
     ConnectionAuthType,
     ConnectionSpec,
     ConnectionStatus,
+    JsonBatchMessage,
     ResolvedConnectionAuth,
 )
+from correlation import (
+    WorkflowLink,
+    WorkflowLinkErrorCode,
+    WorkflowLinkKind,
+    WorkflowLinkRepositoryPort,
+    WorkflowLinkStatus,
+)
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
-from energy.domain.models import MeterAsset, MeterHesBinding, ProfileCommandDestination
-from energy.use_cases.profile_read.ports import HesProfileReaderPort, HesProfileReadResult
+from energy.domain.models import (
+    HesProfileReaderPort,
+    HesProfileReadResult,
+    MeterAsset,
+    MeterHesBinding,
+    ProfileCommandDestination,
+)
 from policies.domain import Policy
 from runtime.worker import RuntimeContext
-from seedwork import ConnectionProtocol, DomainError, JsonDict, JsonValue, Result
+from seedwork import (
+    ConnectionProtocol,
+    DomainError,
+    JsonDict,
+    JsonValue,
+    Result,
+    TransientError,
+)
 from storage.bronze import BronzeArchiveReceipt
 from storage.ports import StorageLayer, build_partitioned_key
 
@@ -50,7 +70,7 @@ class FakeProfileRuntimeContext:
         kafka_conn: ConnectionSpec | None = None,
         publish_error: DomainError | None = None,
         policy_repo: object | None = None,
-        workflow_link_repo: object | None = None,
+        workflow_link_repo: WorkflowLinkRepositoryPort | None = None,
         raw_event_repo: object | None = None,
         object_storage: object | None = None,
         connection_repo: object | None = None,
@@ -76,8 +96,11 @@ class FakeProfileRuntimeContext:
         self.object_storage = object_storage
         self.connection_repo = connection_repo
         self.delivery_ledger_repo = delivery_ledger_repo
+        self.workflow_index_repo: object | None = None
+        self.stream_audit_tap: object | None = None
         self.bronze_writes: list[tuple[str, str, bytes]] = []
         self.kafka_publishes: list[PublishedKafkaRecord] = []
+        self.message_publisher = self
 
     def as_runtime_context(self) -> RuntimeContext:
         return cast(RuntimeContext, self)
@@ -158,6 +181,81 @@ class FakeProfileRuntimeContext:
                 http_status_code=None,
             )
         )
+
+    async def publish_json_batch(
+        self,
+        *,
+        messages: Sequence[JsonBatchMessage],
+        connection: ConnectionSpec | None = None,
+    ) -> Result[tuple[str, ...], DomainError]:
+        _ = connection
+        if self._publish_error is not None:
+            return Result.fail(self._publish_error)
+        ids: list[str] = []
+        for idx, msg in enumerate(messages):
+            self.kafka_publishes.append(
+                PublishedKafkaRecord(
+                    topic=msg.topic,
+                    key=msg.key,
+                    idempotency_key=f"batch:{idx}:{msg.key}",
+                    entity_type=None,
+                    entity_id=None,
+                    contains_pii=False,
+                    payload_bytes=msg.payload_bytes,
+                    correlation_id=msg.correlation_id,
+                )
+            )
+            ids.append(f"msg-{len(self.kafka_publishes)}")
+        return Result.ok(tuple(ids))
+
+    async def register_outbound_correlation(
+        self,
+        *,
+        module_name: str,
+        root_workflow_id: str,
+        parent_workflow_id: str,
+        parent_workflow_type: str,
+        child_workflow_type: str,
+        correlation_key: str,
+        secondary_key: str | None = None,
+        item_label: str | None = None,
+        waiting_on_label: str | None = None,
+        root_trace_id: str | None = None,
+        connection_id: str | None = None,
+        vendor: str | None = None,
+        expires_at_utc: datetime | None = None,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        if self.workflow_link_repo is None:
+            return Result.fail(
+                TransientError(
+                    code=WorkflowLinkErrorCode.UNAVAILABLE.value,
+                    message="workflow_link_repo is not wired.",
+                    remediation_hint="Wire workflow_link_repo on FakeProfileRuntimeContext.",
+                )
+            )
+        ts = now_utc or self.clock()
+        link = WorkflowLink.create(
+            module_name=module_name,
+            root_workflow_id=root_workflow_id,
+            parent_workflow_id=parent_workflow_id,
+            parent_workflow_type=parent_workflow_type,
+            child_workflow_type=child_workflow_type,
+            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            status=WorkflowLinkStatus.WAITING,
+            correlation_key=correlation_key,
+            secondary_key=secondary_key,
+            item_label=item_label,
+            waiting_on_label=waiting_on_label,
+            root_trace_id=root_trace_id,
+            connection_id=connection_id,
+            vendor=vendor,
+            expires_at_utc=expires_at_utc,
+            clock=lambda: ts,
+        )
+        reg_fn = self.workflow_link_repo.register_links
+        res: Result[int, DomainError] = await reg_fn((link,))
+        return res
 
 
 class FakeHesProfileReader(HesProfileReaderPort):

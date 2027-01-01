@@ -60,7 +60,9 @@ async def check_flow3_command_and_profile_read(cell: LiveCellClient) -> SlaCheck
                 break
             await asyncio.sleep(0.2)
 
-    list_pr = await cell.http.get(f"{api}/api/v1/profile-reads", headers=viewer_hdr)
+    list_pr = await cell.http.get(
+        f"{api}/api/v1/data/entities/profile_read_batches/records", headers=viewer_hdr
+    )
     list_cmd = await cell.http.get(f"{api}/api/v1/energy/command-batches", headers=viewer_hdr)
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     passed = (
