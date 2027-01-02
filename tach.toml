@@ -614,6 +614,10 @@ path = "strace.retention"
 depends_on = ["database", "strace.models", "strace.ports"]
 
 [[modules]]
+path = "strace.record_links"
+depends_on = ["strace.domain", "strace.ports"]
+
+[[modules]]
 path = "strace"
 depends_on = [
     "seedwork",
@@ -624,6 +628,7 @@ depends_on = [
     "strace.orm",
     "strace.repository",
     "strace.record_link_repository",
+    "strace.record_links",
     "strace.retention",
 ]
 
@@ -834,8 +839,19 @@ path = "audit.operator_audit"
 depends_on = ["seedwork", "audit.domain", "audit.ports"]
 
 [[modules]]
+path = "audit.raw_event_io"
+depends_on = ["seedwork", "audit.domain", "audit.ports", "storage.ports"]
+
+[[modules]]
 path = "audit"
-depends_on = ["audit.domain", "audit.ports", "audit.operator_audit", "audit.models", "audit.adapters"]
+depends_on = [
+    "audit.domain",
+    "audit.ports",
+    "audit.operator_audit",
+    "audit.models",
+    "audit.adapters",
+    "audit.raw_event_io",
+]
 
 # Entity Map (Global Entity Map cross-system identity mapping & EntitySyncRoute policies)
 [[modules]]
@@ -1438,8 +1454,12 @@ path = "storage.bronze"
 depends_on = ["seedwork", "storage.ports"]
 
 [[modules]]
+path = "storage.json_manifest"
+depends_on = ["seedwork", "storage.ports"]
+
+[[modules]]
 path = "storage"
-depends_on = ["storage.ports", "storage.bronze"]
+depends_on = ["storage.ports", "storage.bronze", "storage.json_manifest"]
 
 # Workflow Correlation (Industry-agnostic async callback correlation store & signal resolver)
 [[modules]]
@@ -1573,6 +1593,15 @@ depends_on = [
 ]
 
 [[modules]]
+path = "correlation.lifecycle"
+depends_on = [
+    "seedwork",
+    "correlation.expiry_contracts",
+    "correlation.links_domain",
+    "correlation.links_ports",
+]
+
+[[modules]]
 path = "correlation"
 depends_on = [
     "correlation.domain",
@@ -1583,6 +1612,7 @@ depends_on = [
     "correlation.service",
     "correlation.expiry_contracts",
     "correlation.expiry_sweeper",
+    "correlation.lifecycle",
     "correlation.expiry_workflow",
     "correlation.expiry_activities",
     "correlation.links_domain",
@@ -2759,7 +2789,7 @@ depends_on = [
     "energy.domain.vee.ports",
     "energy.data.lakehouse",
     "energy.data.repositories",
-    "energy.use_cases.bulk_ami_extract.temporal_ops",
+    "energy.data.bulk_ami.temporal_ops",
 ]
 
 [[modules]]
@@ -2849,6 +2879,70 @@ depends_on = [
 path = "energy.data.obis_catalog"
 depends_on = []
 
+# Bulk AMI extraction & batch/quarantine data views, replay triggers & declarative endpoints
+[[modules]]
+path = "energy.data.bulk_ami.temporal_ops"
+depends_on = [
+    "seedwork",
+    "replay",
+    "runtime.read_model_contracts",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami.extraction_queries"
+depends_on = [
+    "seedwork",
+    "audit",
+    "energy.domain.models",
+    "energy.data.bulk_ami.temporal_ops",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami.batch_queries"
+depends_on = [
+    "seedwork",
+    "storage",
+    "storage.codecs",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami.quarantine_queries"
+depends_on = [
+    "seedwork",
+    "audit",
+    "energy.domain.models",
+    "energy.data.lakehouse",
+    "energy.data.bulk_ami.temporal_ops",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami.extraction_endpoints"
+depends_on = [
+    "seedwork",
+    "audit",
+    "runtime",
+    "energy.domain.models",
+    "energy.data.api_state",
+    "energy.data.bulk_ami.extraction_queries",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami.batch_endpoints"
+depends_on = [
+    "seedwork",
+    "audit",
+    "runtime",
+    "energy.domain.models",
+    "energy.data.api_state",
+    "energy.data.bulk_ami.batch_queries",
+    "energy.data.bulk_ami.quarantine_queries",
+]
+
+[[modules]]
+path = "energy.data.bulk_ami"
+depends_on = []
+
 [[modules]]
 path = "energy.data.lakehouse"
 depends_on = [
@@ -2915,7 +3009,7 @@ depends_on = [
 path = "energy.use_cases.outage_detection"
 depends_on = []
 
-# Slice: remote_disconnection (2-file V0 Gold Standard: workflow.py + activities.py)
+# Slice: remote_disconnection (V0 SRP: workflow, response_workflow, dispatch, response, activities)
 [[modules]]
 path = "energy.use_cases.remote_disconnection.workflow"
 depends_on = [
@@ -2926,7 +3020,16 @@ depends_on = [
 ]
 
 [[modules]]
-path = "energy.use_cases.remote_disconnection.activities"
+path = "energy.use_cases.remote_disconnection.response_workflow"
+depends_on = [
+    "temporal.contracts",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.use_cases.remote_disconnection.workflow",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.dispatch"
 depends_on = [
     "seedwork",
     "runtime.worker",
@@ -2940,147 +3043,135 @@ depends_on = [
     "connectors.runtime.result_delivery",
     "correlation",
     "delivery_ledger",
-    "ingress",
     "storage.ports",
     "strace",
-    "energy.domain.catalog",
     "energy.domain.models",
     "energy.domain.rules",
     "energy.mappers.cis",
     "energy.mappers.hes_commands",
+    "energy.use_cases.remote_disconnection.workflow",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.response"
+depends_on = [
+    "seedwork",
+    "temporal",
+    "audit",
+    "connectors.runtime.result_delivery",
+    "correlation",
+    "delivery_ledger",
+    "ingress",
+    "strace",
+    "energy.domain.catalog",
+    "energy.domain.models",
+    "energy.domain.rules",
     "energy.mappers.mdms_profile_kafka",
     "energy.use_cases.remote_disconnection.workflow",
+    "energy.use_cases.remote_disconnection.dispatch",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.activities"
+depends_on = [
+    "seedwork",
+    "runtime.worker",
+    "temporal",
+    "audit",
+    "calendars",
+    "connectors.runtime.command_contracts",
+    "connectors.runtime.rest_query",
+    "connectors.runtime.result_delivery",
+    "correlation",
+    "ingress",
+    "storage.ports",
+    "strace",
+    "energy.domain.models",
+    "energy.use_cases.remote_disconnection.workflow",
+    "energy.use_cases.remote_disconnection.dispatch",
+    "energy.use_cases.remote_disconnection.response",
 ]
 
 [[modules]]
 path = "energy.use_cases.remote_disconnection"
 depends_on = []
 
-# Slice: bulk_ami_extract
-[[modules]]
-path = "energy.use_cases.bulk_ami_extract.contracts"
-depends_on = ["seedwork", "energy.domain.models"]
-
-[[modules]]
-path = "energy.use_cases.bulk_ami_extract._child_tracker"
-depends_on = ["energy.use_cases.bulk_ami_extract.contracts"]
-
-[[modules]]
-path = "energy.use_cases.bulk_ami_extract.child_workflow"
-depends_on = [
-    "temporal.contracts",
-    "temporal.tenancy_contracts",
-    "temporal.errors",
-    "temporal.registry",
-    "energy.domain.models",
-    "energy.use_cases.bulk_ami_extract.contracts",
-    "energy.use_cases.bulk_ami_extract._child_tracker",
-]
-
+# Slice: bulk_ami_extract (V0 SRP: workflow, response_workflow, dispatch, response, activities)
 [[modules]]
 path = "energy.use_cases.bulk_ami_extract.workflow"
 depends_on = [
     "temporal.contracts",
-    "temporal.tenancy_contracts",
     "temporal.errors",
     "temporal.registry",
     "energy.domain.models",
-    "energy.use_cases.bulk_ami_extract.contracts",
-    "energy.use_cases.bulk_ami_extract.child_workflow",
+    "energy.domain.rules",
 ]
 
 [[modules]]
-path = "energy.use_cases.bulk_ami_extract.temporal_ops"
+path = "energy.use_cases.bulk_ami_extract.response_workflow"
 depends_on = [
-    "seedwork",
-    "replay",
-    "runtime.read_model_contracts",
-]
-
-[[modules]]
-path = "energy.use_cases.bulk_ami_extract.queries"
-depends_on = [
-    "seedwork",
-    "audit",
-    "http_api",
+    "temporal.contracts",
+    "temporal.errors",
+    "temporal.registry",
     "energy.domain.models",
-    "energy.data.repositories",
-    "energy.use_cases.bulk_ami_extract.temporal_ops",
+    "energy.domain.rules",
+    "energy.use_cases.bulk_ami_extract.workflow",
 ]
 
 [[modules]]
-path = "energy.use_cases.bulk_ami_extract.batch_queries"
+path = "energy.use_cases.bulk_ami_extract.dispatch"
 depends_on = [
     "seedwork",
-    "http_api",
+    "temporal",
+    "temporal.errors",
+    "correlation",
     "storage",
-    "storage.codecs",
+    "strace",
+    "connectors.runtime.outbound",
+    "energy.domain.catalog",
     "energy.domain.models",
+    "energy.domain.rules",
+    "energy.use_cases.bulk_ami_extract.workflow",
 ]
 
 [[modules]]
-path = "energy.use_cases.bulk_ami_extract.quarantine_queries"
+path = "energy.use_cases.bulk_ami_extract.response"
 depends_on = [
     "seedwork",
-    "audit",
-    "http_api",
+    "temporal",
+    "temporal.errors",
+    "correlation",
+    "storage",
+    "strace",
+    "connectors.runtime.outbound",
+    "energy.domain.catalog",
     "energy.domain.models",
-    "energy.data.lakehouse",
-    "energy.use_cases.bulk_ami_extract.temporal_ops",
+    "energy.domain.rules",
+    "energy.domain.vee.schemas",
+    "energy.use_cases.bulk_ami_extract.workflow",
+    "energy.use_cases.bulk_ami_extract.dispatch",
 ]
 
 [[modules]]
-path = "energy.use_cases.bulk_ami_extract.endpoints"
+path = "energy.use_cases.bulk_ami_extract.activities"
 depends_on = [
     "seedwork",
-    "authz",
-    "http_api",
-    "runtime",
+    "temporal",
+    "temporal.errors",
+    "correlation",
+    "storage",
+    "strace",
+    "connectors.runtime.outbound",
     "energy.domain.models",
-    "energy.data.api_state",
-    "energy.use_cases.bulk_ami_extract.queries",
-]
-
-[[modules]]
-path = "energy.use_cases.bulk_ami_extract.batch_endpoints"
-depends_on = [
-    "seedwork",
-    "authz",
-    "http_api",
-    "runtime",
-    "energy.domain.models",
-    "energy.data.api_state",
-    "energy.use_cases.bulk_ami_extract.batch_queries",
-    "energy.use_cases.bulk_ami_extract.quarantine_queries",
+    "energy.domain.vee.schemas",
+    "energy.use_cases.bulk_ami_extract.workflow",
+    "energy.use_cases.bulk_ami_extract.dispatch",
+    "energy.use_cases.bulk_ami_extract.response",
 ]
 
 [[modules]]
 path = "energy.use_cases.bulk_ami_extract"
-depends_on = [
-    "seedwork",
-    "security",
-    "runtime.worker",
-    "temporal",
-    "temporal.errors",
-    "connections",
-    "delivery_ledger",
-    "delivery_ledger.domain",
-    "entity_map",
-    "http_client",
-    "storage",
-    "storage.ports",
-    "storage.codecs",
-    "strace",
-    "connectors.runtime.manifest_loader",
-    "connectors.runtime.outbound",
-    "energy.domain.models",
-    "energy.domain.vee",
-    "energy.domain.vee.ports",
-    "energy.domain.vee.schemas",
-    "energy.data.repositories",
-    "energy.mappers.parsers",
-    "energy.use_cases.bulk_ami_extract.contracts",
-]
+depends_on = []
 
 # Use case: entity_sync (platform-driven Kafka/GEM 2-way CRUD entity sync specs, 100% API-safe)
 [[modules]]
@@ -3122,7 +3213,7 @@ depends_on = [
     "storage",
     "energy.domain.models",
     "energy.data.repositories",
-    "energy.use_cases.bulk_ami_extract.temporal_ops",
+    "energy.data.bulk_ami.temporal_ops",
     "energy.use_cases.replay.contracts",
 ]
 
@@ -3152,6 +3243,7 @@ depends_on = [
     "connectors.runtime.outbound",
     "energy.domain.catalog",
     "energy.domain.models",
+    "energy.domain.rules",
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
@@ -3163,7 +3255,7 @@ depends_on = [
     "energy.use_cases.replay.contracts",
 ]
 
-# Use case: profile_read (strictly 2 top-level files: workflow.py + activities.py + 4 business profile folders)
+# Use case: profile_read (V0 SRP: workflow, dispatch, response, activities + 4 profile folders)
 [[modules]]
 path = "energy.use_cases.profile_read.workflow"
 depends_on = [
@@ -3173,7 +3265,7 @@ depends_on = [
 ]
 
 [[modules]]
-path = "energy.use_cases.profile_read.activities"
+path = "energy.use_cases.profile_read.dispatch"
 depends_on = [
     "seedwork",
     "security",
@@ -3181,13 +3273,10 @@ depends_on = [
     "connections",
     "connectors.runtime.rest_query",
     "connectors.runtime.result_delivery",
-    "correlation",
     "delivery_ledger",
-    "ingress",
     "runtime.worker",
     "strace",
     "temporal.errors",
-    "temporal.registry",
     "energy.domain.catalog",
     "energy.domain.models",
     "energy.domain.policies",
@@ -3195,6 +3284,47 @@ depends_on = [
     "energy.mappers.mdms_profile_kafka",
     "energy.mappers.zonos",
     "energy.use_cases.profile_read.workflow",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read.response"
+depends_on = [
+    "seedwork",
+    "connections",
+    "connectors.runtime.result_delivery",
+    "correlation",
+    "delivery_ledger",
+    "ingress",
+    "runtime.worker",
+    "strace",
+    "temporal.errors",
+    "energy.domain.catalog",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.domain.rules",
+    "energy.mappers.mdms_profile_kafka",
+    "energy.use_cases.profile_read.workflow",
+    "energy.use_cases.profile_read.dispatch",
+]
+
+[[modules]]
+path = "energy.use_cases.profile_read.activities"
+depends_on = [
+    "seedwork",
+    "command_dispatch",
+    "connectors.runtime.rest_query",
+    "connectors.runtime.result_delivery",
+    "ingress",
+    "runtime.worker",
+    "temporal.errors",
+    "temporal.registry",
+    "energy.domain.catalog",
+    "energy.domain.models",
+    "energy.domain.policies",
+    "energy.mappers.zonos",
+    "energy.use_cases.profile_read.workflow",
+    "energy.use_cases.profile_read.dispatch",
+    "energy.use_cases.profile_read.response",
 ]
 
 [[modules]]
@@ -3257,10 +3387,13 @@ depends_on = [
     "energy.data.repositories",
     "energy.mappers.ingestors",
     "energy.mappers.zonos",
-    "energy.use_cases.bulk_ami_extract",
+    "energy.use_cases.bulk_ami_extract.activities",
+    "energy.use_cases.bulk_ami_extract.response",
     "energy.use_cases.outage_detection.activities",
     "energy.use_cases.profile_read.activities",
+    "energy.use_cases.profile_read.response",
     "energy.use_cases.remote_disconnection.activities",
+    "energy.use_cases.remote_disconnection.response",
     "energy.use_cases.replay",
 ]
 
@@ -3446,7 +3579,6 @@ depends_on = [
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
-    "energy.use_cases.bulk_ami_extract.contracts",
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",
@@ -3561,7 +3693,6 @@ depends_on = [
     "energy.use_cases.outage_detection.workflow",
     "energy.use_cases.remote_disconnection.workflow",
     "energy.use_cases.bulk_ami_extract.workflow",
-    "energy.use_cases.bulk_ami_extract.child_workflow",
     "energy.use_cases.replay.workflow",
     "notification",
     "notification.temporal.workflows",

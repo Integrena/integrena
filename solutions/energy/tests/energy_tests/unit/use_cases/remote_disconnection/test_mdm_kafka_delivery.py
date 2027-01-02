@@ -16,7 +16,7 @@ from energy.domain.models import (
     CommandResponseMode,
     EnergyConnectionCategory,
 )
-from energy.use_cases.remote_disconnection.activities import deliver_mdm_command_result
+from energy.use_cases.remote_disconnection.response import deliver_mdm_command_result
 
 from ._fakes import (
     FakeConnectionRepo,

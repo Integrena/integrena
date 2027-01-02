@@ -24,8 +24,10 @@ from energy.domain.vee.schemas.arrow_schemas import (
 )
 from energy.domain.vee.sinks import ParquetSilverSink
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
-from energy.use_cases.bulk_ami_extract.contracts import SliceDeliverRequestDto
-from energy.use_cases.bulk_ami_extract.workflow import _MAX_CONCURRENT_CHILD_WORKFLOWS
+from energy.use_cases.bulk_ami_extract.workflow import (
+    _MAX_CONCURRENT_SLICE_DISPATCHES,
+    SliceDeliverRequestDto,
+)
 from energy.use_cases.replay.activities import ReplayActivities
 from energy.use_cases.replay.contracts import ReplayWorkflowInput
 from seedwork import ReplayKind
@@ -85,16 +87,16 @@ def test_replay_workflow_declares_heartbeat_timeout() -> None:
 
 
 @pytest.mark.unit
-def test_mdm_hes_extract_bounds_child_concurrency_wave_size() -> None:
-    assert _MAX_CONCURRENT_CHILD_WORKFLOWS == 12
-    child_calls = _find_call_keywords(
-        _USE_CASES_DIR / "bulk_ami_extract" / "child_workflow.py", "execute_activity"
+def test_mdm_hes_extract_bounds_slice_dispatch_concurrency() -> None:
+    assert _MAX_CONCURRENT_SLICE_DISPATCHES == 16
+    wf_calls = _find_call_keywords(
+        _USE_CASES_DIR / "bulk_ami_extract" / "response_workflow.py", "execute_activity"
     )
     deliver_calls = [
-        c for c in child_calls if c.get("start_to_close_timeout") == "timedelta(minutes=5)"
+        c for c in wf_calls if c.get("start_to_close_timeout") == "timedelta(minutes=5)"
     ]
-    assert len(deliver_calls) == 1
-    assert deliver_calls[0]["heartbeat_timeout"] == "timedelta(seconds=30)"
+    assert len(deliver_calls) >= 2
+    assert all(c["heartbeat_timeout"] == "timedelta(seconds=30)" for c in deliver_calls)
 
 
 @pytest.mark.unit

@@ -18,7 +18,7 @@ from energy.domain.models import (
     DeviceCommandType,
     DisconnectReasonCode,
 )
-from energy.use_cases.remote_disconnection.activities import handle_expired_disconnect_links
+from energy.use_cases.remote_disconnection.response import handle_expired_disconnect_links
 from energy.use_cases.remote_disconnection.workflow import (
     WORKFLOW_REMOTE_DISCONNECT,
     WORKFLOW_REMOTE_DISCONNECT_RESPONSE,

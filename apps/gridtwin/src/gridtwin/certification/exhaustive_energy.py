@@ -35,7 +35,7 @@ async def run_mdm_extract_e2e(
     now: datetime,
     ts: int,
 ) -> bool:
-    """Execute MdmHesExtractWorkflow + HesVendorExtractChildWorkflow end-to-end to Oracle MDM."""
+    """Execute MdmHesExtractWorkflow (Step 1) + MdmHesExtractResponseWorkflow (Step 2) to Oracle MDM."""
     tc = await connect_temporal_client(
         TemporalConnectionConfig(
             target_host=cell.config.temporal_address,
@@ -43,91 +43,97 @@ async def run_mdm_extract_e2e(
         )
     )
     corr_id = f"cert-exh-mdm-{ts}"
-    handle = await tc.start_workflow(
-        "energy.MdmHesExtractWorkflow",
-        {
-            "correlation_id": corr_id,
-            "requested_by_system": ORACLE_MDM_SYSTEM,
-            "range_start_iso": (now - timedelta(hours=1)).isoformat(),
-            "range_end_iso": now.isoformat(),
-            "meter_serials": [meter_serial],
-            "delivery_mode": "STREAMING",
-            "partial_sla_policy": "DELIVER_PARTIAL",
-            "sla_timeout_seconds": 15,
-            "slice_window_hours": 24,
-        },
-        id=f"cert-exh-mdm-extract-{ts}",
-        task_queue=WorkflowTaskQueue.DEFAULT.value,
-        execution_timeout=timedelta(seconds=30),
+    step1_res: object = await asyncio.wait_for(
+        tc.execute_workflow(
+            "energy.MdmHesExtractWorkflow",
+            {
+                "correlation_id": corr_id,
+                "requested_by_system": ORACLE_MDM_SYSTEM,
+                "range_start_iso": (now - timedelta(hours=1)).isoformat(),
+                "range_end_iso": now.isoformat(),
+                "meter_serials": [meter_serial],
+                "delivery_mode": "STREAMING",
+                "partial_sla_policy": "DELIVER_PARTIAL",
+                "sla_timeout_seconds": 60,
+                "slice_window_hours": 24,
+            },
+            id=f"cert-exh-mdm-extract-{ts}",
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            execution_timeout=timedelta(seconds=30),
+        ),
+        timeout=25.0,
     )
-    slice_id = ""
-    for _ in range(40):
-        row = await cell.fetch_first_row(
-            "SELECT s.id FROM extraction_slices s JOIN extraction_jobs j ON j.id = s.job_id "
-            "WHERE j.correlation_id = :cid AND s.status = 'DISPATCHED' LIMIT 1",
-            {"cid": corr_id},
-        )
-        if row is not None:
-            slice_id = str(row["id"])
-            break
-        await asyncio.sleep(0.15)
-
-    if slice_id:
-        silver_bytes = json.dumps(
-            [{"meter_serial": meter_serial, "kwh": 1.25, "ts": now.isoformat()}]
-        ).encode("utf-8")
-        silver_res = await store.put_partitioned(
-            layer=StorageLayer.SILVER,
-            stream_name="certification-mdm-silver",
-            batch_id=f"sil-{ts}",
-            data=silver_bytes,
-            extension="json",
-            content_type="application/json",
-            partition_date_utc=now,
-        )
-        if silver_res.is_ok:
-            silver_uri = silver_res.unwrap()
-            sha256 = hashlib.sha256(silver_bytes).hexdigest()
-            batch_id = f"ig_bat_cert_{ts}"
-            await cell.execute_sql(
-                "INSERT INTO batch_manifests ("
-                "  id, hes_vendor, hes_endpoint_key, correlation_id, bronze_uri, bronze_sha256, "
-                "  bronze_bytes, silver_uri, raw_row_count, valid_row_count, "
-                "  quarantined_row_count, duplicate_row_count, status, received_at_utc, "
-                "  normalized_at_utc"
-                ") VALUES ("
-                "  :id, :vendor, :ep_key, :cid, :uri, :sha, :sz, :uri, "
-                "  1, 1, 0, 0, 'NORMALIZED', :now, :now"
-                ") ON CONFLICT (id) DO NOTHING",
-                {
-                    "id": batch_id,
-                    "vendor": ZONOS_VENDOR,
-                    "ep_key": ZONOS_ENDPOINT_KEY,
-                    "cid": corr_id,
-                    "uri": silver_uri,
-                    "sha": sha256,
-                    "sz": len(silver_bytes),
-                    "now": now,
-                },
-            )
-            child_handle = tc.get_workflow_handle(f"{corr_id}:hes:{ZONOS_VENDOR}")
-            await child_handle.signal(
-                "slice_batch_ready",
-                {
-                    "slice_id": slice_id,
-                    "batch_id": batch_id,
-                    "silver_uri": silver_uri,
-                    "record_count": 1,
-                    "payload_sha256": sha256,
-                    "hes_vendor": ZONOS_VENDOR,
-                },
-            )
-
-    mdm_res: object = await asyncio.wait_for(handle.result(), timeout=25.0)
+    if not isinstance(step1_res, dict) or int(step1_res.get("dispatched_slices", 0)) < 1:
+        return False
+    row = await cell.fetch_first_row(
+        "SELECT s.id FROM extraction_slices s JOIN extraction_jobs j ON j.id = s.job_id "
+        "WHERE j.correlation_id = :cid AND s.status = 'DISPATCHED' LIMIT 1",
+        {"cid": corr_id},
+    )
+    if row is None:
+        return False
+    slice_id = str(row["id"])
+    silver_bytes = json.dumps(
+        [{"meter_serial": meter_serial, "kwh": 1.25, "ts": now.isoformat()}]
+    ).encode("utf-8")
+    silver_res = await store.put_partitioned(
+        layer=StorageLayer.SILVER,
+        stream_name="certification-mdm-silver",
+        batch_id=f"sil-{ts}",
+        data=silver_bytes,
+        extension="json",
+        content_type="application/json",
+        partition_date_utc=now,
+    )
+    if silver_res.is_err:
+        return False
+    silver_uri = silver_res.unwrap()
+    sha256 = hashlib.sha256(silver_bytes).hexdigest()
+    batch_id = f"ig_bat_cert_{ts}"
+    await cell.execute_sql(
+        "INSERT INTO batch_manifests ("
+        "  id, hes_vendor, hes_endpoint_key, correlation_id, bronze_uri, bronze_sha256, "
+        "  bronze_bytes, silver_uri, raw_row_count, valid_row_count, "
+        "  quarantined_row_count, duplicate_row_count, status, received_at_utc, "
+        "  normalized_at_utc"
+        ") VALUES ("
+        "  :id, :vendor, :ep_key, :cid, :uri, :sha, :sz, :uri, "
+        "  1, 1, 0, 0, 'NORMALIZED', :now, :now"
+        ") ON CONFLICT (id) DO NOTHING",
+        {
+            "id": batch_id,
+            "vendor": ZONOS_VENDOR,
+            "ep_key": ZONOS_ENDPOINT_KEY,
+            "cid": corr_id,
+            "uri": silver_uri,
+            "sha": sha256,
+            "sz": len(silver_bytes),
+            "now": now,
+        },
+    )
+    step2_res: object = await asyncio.wait_for(
+        tc.execute_workflow(
+            "energy.MdmHesExtractResponseWorkflow",
+            {
+                "slice_id": slice_id,
+                "hes_vendor": ZONOS_VENDOR,
+                "batch_id": batch_id,
+                "silver_uri": silver_uri,
+                "record_count": 1,
+                "payload_sha256": sha256,
+                "correlation_id": corr_id,
+                "trace_id": step1_res.get("trace_id"),
+            },
+            id=f"cert-exh-mdm-extract-resp-{ts}",
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            execution_timeout=timedelta(seconds=30),
+        ),
+        timeout=25.0,
+    )
     return (
-        isinstance(mdm_res, dict)
-        and str(mdm_res.get("status", "")).upper() == "COMPLETED"
-        and int(mdm_res.get("completed_slices", 0)) >= 1
+        isinstance(step2_res, dict)
+        and str(step2_res.get("job_status", "")).upper() == "COMPLETED"
+        and slice_id in list(step2_res.get("delivered_slice_ids", []))
     )
 
 
@@ -166,7 +172,7 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
         completed.append("energy.OutageEscalationSweepWorkflow")
 
     if await run_mdm_extract_e2e(cell, store, meter_serial=meter_serial, now=now, ts=ts):
-        completed.extend(("energy.MdmHesExtractWorkflow", "energy.HesVendorExtractChildWorkflow"))
+        completed.extend(("energy.MdmHesExtractWorkflow", "energy.MdmHesExtractResponseWorkflow"))
 
     disc_http, disc_accepted = await dispatch_signed_remote_disconnect_ingress(
         cell,

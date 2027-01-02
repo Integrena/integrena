@@ -4,7 +4,7 @@ This directory contains immutable, sanitized Temporal `WorkflowHistory` JSON sna
 built-in Energy workflow in `solutions/energy/workflows` and platform notification workflow in `platform/notification`:
 
 - `mdm_hes_extract_v1.json` (`energy.MdmHesExtractWorkflow`)
-- `hes_vendor_extract_child_v1.json` (`energy.HesVendorExtractChildWorkflow`)
+- `mdm_hes_extract_response_v1.json` (`energy.MdmHesExtractResponseWorkflow`)
 - `outage_escalation_sweep_v1.json` (`energy.OutageEscalationSweepWorkflow`)
 - `connection_entity_sync.json` (`platform.ConnectionEntitySyncWorkflow`)
 - `entity_initial_push_v1.json` (`platform.EntityInitialPushWorkflow`)

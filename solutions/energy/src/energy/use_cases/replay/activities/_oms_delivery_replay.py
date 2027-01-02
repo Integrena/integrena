@@ -5,8 +5,6 @@ from __future__ import annotations
 import hashlib
 import json
 
-from temporalio import activity
-
 from connections import (
     ConnectionProtocol,
     ConnectionRepositoryPort,
@@ -48,7 +46,7 @@ from http_client.response_parsing import (
 from replay import REPLAY_ID_PREFIX, merge_json_override
 from seedwork import ReplayKind, Result, generate_id
 from storage import ObjectStoragePort
-from temporal import raise_temporal_non_retryable_error
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 
@@ -91,8 +89,7 @@ class OmsEgressReplayHandler:
                 code="OMS_REPLAY_UNCONFIGURED",
                 message="OMS replay requires connection_repo, http_client, and delivery_executor.",
             )
-        if activity.in_activity():
-            activity.heartbeat(f"delivery_replay:oms:{entry.id}")
+        safe_heartbeat(f"delivery_replay:oms:{entry.id}")
 
         connections = await self._connections.list_connections()
         active_oms_list = [

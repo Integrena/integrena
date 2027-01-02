@@ -12,7 +12,6 @@ from typing import BinaryIO
 
 import pyarrow as pa
 import structlog
-from temporalio import activity
 
 from energy.domain.models import (
     BatchManifest,
@@ -40,9 +39,9 @@ from energy.use_cases.replay.contracts import (
 )
 from security import scrub_string_value
 from seedwork import PayloadTooLargeError, ReplayKind, generate_id
-from storage import DecompressionLimits, ObjectStoragePort
+from storage import DecompressionLimits, ObjectStoragePort, require_object_exists
 from storage.codecs import StorageCodec
-from temporal import raise_temporal_non_retryable_error
+from temporal import safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -66,24 +65,16 @@ async def execute_bronze_replay(
     if batch_manifest_repo is not None:
         original_batch = await batch_manifest_repo.get_by_id(cmd.target_id)
 
-    bronze_uri = cmd.artifact_uri or (
-        original_batch.bronze_uri if original_batch is not None else None
+    bronze_uri_res = await require_object_exists(
+        object_storage,
+        uri=cmd.artifact_uri or (original_batch.bronze_uri if original_batch is not None else None),
+        missing_code="BRONZE_ARTIFACT_MISSING",
+        not_found_code="REPLAY_ARTIFACT_NOT_FOUND",
+        missing_message=f"No Bronze artifact URI found for target '{cmd.target_id}'.",
     )
-    if not bronze_uri or not bronze_uri.strip():
-        raise_temporal_non_retryable_error(
-            code="BRONZE_ARTIFACT_MISSING",
-            message=f"No Bronze artifact URI found for target '{cmd.target_id}'.",
-        )
-    bronze_uri = bronze_uri.strip()
-
-    exists_res = await object_storage.exists(bronze_uri)
-    if exists_res.is_err:
-        raise_temporal_for_domain_error(exists_res.unwrap_err())
-    if not exists_res.unwrap():
-        raise_temporal_non_retryable_error(
-            code="REPLAY_ARTIFACT_NOT_FOUND",
-            message=f"Object Storage artifact '{bronze_uri}' does not exist.",
-        )
+    if bronze_uri_res.is_err:
+        raise_temporal_for_domain_error(bronze_uri_res.unwrap_err())
+    bronze_uri = bronze_uri_res.unwrap()
 
     stream_res = await object_storage.open_read_stream(bronze_uri)
     if stream_res.is_err:
@@ -117,8 +108,8 @@ async def execute_bronze_replay(
                     raise_temporal_for_domain_error(decomp_res.unwrap_err())
                 await asyncio.to_thread(temp_binary.write, decomp_res.unwrap())
                 chunk_idx += 1
-                if activity.in_activity() and chunk_idx % 16 == 0:
-                    activity.heartbeat(f"bronze_decompress:{chunk_idx}:{bronze_bytes_count}")
+                if chunk_idx % 16 == 0:
+                    safe_heartbeat(f"bronze_decompress:{chunk_idx}:{bronze_bytes_count}")
 
         bronze_sha256 = hasher.hexdigest()
         vendor_raw = (
@@ -149,8 +140,7 @@ async def execute_bronze_replay(
             raise_temporal_for_domain_error(parser_res.unwrap_err())
         parser = parser_res.unwrap()
 
-        if activity.in_activity():
-            activity.heartbeat(f"bronze_parse:{replay_batch_id}")
+        safe_heartbeat(f"bronze_parse:{replay_batch_id}")
 
         await asyncio.to_thread(temp_binary.seek, 0)
         stream_parse_res = await asyncio.to_thread(parser.parse_stream, temp_binary, ingest_ctx)
@@ -190,8 +180,7 @@ async def execute_bronze_replay(
         with contextlib.suppress(OSError):
             await asyncio.to_thread(temp_binary.close)
 
-    if activity.in_activity():
-        activity.heartbeat(f"bronze_pre_vee:{replay_batch_id}")
+    safe_heartbeat(f"bronze_pre_vee:{replay_batch_id}")
 
     serials = await asyncio.to_thread(extract_unique_serials, raw_table)
     assets_res = await RepositoryMeterAssetSnapshot(meter_asset_repo).load_assets_table(
@@ -212,8 +201,7 @@ async def execute_bronze_replay(
         raise_temporal_for_domain_error(vee_res.unwrap_err())
     pre_vee = vee_res.unwrap()
 
-    if activity.in_activity():
-        activity.heartbeat(f"bronze_write_outputs:{replay_batch_id}")
+    safe_heartbeat(f"bronze_write_outputs:{replay_batch_id}")
 
     q_res = await silver_sink.write_quarantine(pre_vee.quarantine_table, ingest_ctx)
     if q_res.is_err:

@@ -10,13 +10,13 @@ from enum import StrEnum
 import structlog
 
 from audit import RawEventAudit, RawEventAuditQueryPort, RawEventStatus
+from energy.data.bulk_ami.temporal_ops import EnergyTemporalOpsPort
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
     ExtractionJobRepositoryPort,
     ExtractionSlice,
 )
-from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsPort
 from http_api import PlatformOpsStorePort, ReplayWorkflowDispatcherPort
 from replay import (
     RawEventReplayDispatcherPort,
@@ -34,7 +34,7 @@ from seedwork import (
     TransientError,
     ValidationError,
 )
-from storage import ObjectStoragePort
+from storage import ObjectStoragePort, require_object_exists
 
 logger = structlog.get_logger(__name__)
 
@@ -121,26 +121,14 @@ class _BaseStageReplayProcessor(ABC):
         missing_message: str,
         hint: str,
     ) -> Result[str, DomainError]:
-        if not uri or not uri.strip():
-            return Result.fail(
-                ValidationError(
-                    code=missing_code,
-                    message=missing_message,
-                    remediation_hint=hint,
-                )
-            )
-        exists_res = await self._object_storage.exists(uri)
-        if exists_res.is_err:
-            return Result.fail(exists_res.unwrap_err())
-        if not exists_res.unwrap():
-            return Result.fail(
-                NotFoundError(
-                    code=missing_code,
-                    message=f"Object Storage artifact '{uri}' does not exist.",
-                    remediation_hint=hint,
-                )
-            )
-        return Result.ok(uri)
+        return await require_object_exists(
+            self._object_storage,
+            uri=uri,
+            missing_code=missing_code,
+            not_found_code=missing_code,
+            missing_message=missing_message,
+            remediation_hint=hint,
+        )
 
     async def _resolve_raw_event_target(
         self,

@@ -2,13 +2,10 @@
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Callable
 from datetime import datetime
 
 import structlog
-from temporalio import activity
 
 from connectors.runtime.outbound import HesConnectorRegistry, HesSliceDispatchSpec
 from energy.domain.models import (
@@ -17,23 +14,18 @@ from energy.domain.models import (
     ExtractionSliceStatus,
     MeterHesBindingRepositoryPort,
 )
+from energy.domain.rules import manifest_uri_for
 from energy.use_cases.replay.contracts import (
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
 )
 from replay import REPLAY_ID_PREFIX
 from seedwork import ConflictError, JsonDict, NotFoundError, ReplayKind, generate_id
-from storage import ObjectStoragePort
-from temporal import raise_temporal_non_retryable_error
+from storage import ObjectStoragePort, get_json_string_list
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
-
-
-def _manifest_uri_for(job_id: str, hes_vendor: str, hes_endpoint_key: str) -> str:
-    safe_ep = "".join(ch if ch.isalnum() or ch in "._-" else "_" for ch in hes_endpoint_key)
-    ep_hash = hashlib.sha256(hes_endpoint_key.encode("utf-8")).hexdigest()[:8]
-    return f"audit/mdm_extract_manifests/{job_id}/{hes_vendor}/{safe_ep}_{ep_hash}.json"
 
 
 def _extract_string_list(raw: object) -> tuple[str, ...]:
@@ -56,18 +48,12 @@ async def _resolve_slice_serials(
         if override_serials:
             return override_serials
 
-    manifest_uri = _manifest_uri_for(job_id, hes_vendor, hes_endpoint_key)
+    manifest_uri = manifest_uri_for(job_id, hes_vendor, hes_endpoint_key)
     exists_res = await object_storage.exists(manifest_uri)
     if exists_res.is_ok and exists_res.unwrap():
-        blob_res = await object_storage.get_bytes(manifest_uri)
-        if blob_res.is_ok:
-            try:
-                parsed: object = json.loads(blob_res.unwrap().decode("utf-8"))
-            except (UnicodeDecodeError, json.JSONDecodeError):
-                parsed = None
-            serials = _extract_string_list(parsed)
-            if serials:
-                return serials
+        list_res = await get_json_string_list(object_storage, uri=manifest_uri)
+        if list_res.is_ok and list_res.unwrap():
+            return tuple(list_res.unwrap())
 
     if hes_binding_repo is not None:
         bindings = await hes_binding_repo.list_by_hes(
@@ -92,8 +78,7 @@ async def execute_slice_replay(
 ) -> ReplayWorkflowOutcomeDto:
     """Re-dispatch one ExtractionSlice to its upstream HES vendor and update slice state."""
     now_utc = clock()
-    if activity.in_activity():
-        activity.heartbeat(f"slice_replay:load:{cmd.target_id}")
+    safe_heartbeat(f"slice_replay:load:{cmd.target_id}")
 
     slc = await extraction_job_repo.get_slice_by_id(cmd.target_id)
     if slc is None:
@@ -127,8 +112,7 @@ async def execute_slice_replay(
             ),
         )
 
-    if activity.in_activity():
-        activity.heartbeat(f"slice_replay:dispatch:{slc.id}")
+    safe_heartbeat(f"slice_replay:dispatch:{slc.id}")
 
     replay_suffix = cmd.trace_id or generate_id(REPLAY_ID_PREFIX)
     spec = HesSliceDispatchSpec(

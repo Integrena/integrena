@@ -22,6 +22,7 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
+from energy.domain.rules import resolve_extraction_job_status
 from seedwork import ConflictError, DomainError, NotFoundError, OpsPage, Result, ValidationError
 
 _MAX_SLICE_WINDOW_LIMIT = 2000
@@ -680,3 +681,70 @@ class SqlAlchemyExtractionJobRepository(ExtractionJobRepositoryPort):
         )
         rows = (await self._session.execute(stmt)).scalars().all()
         return tuple(extraction_slice_to_domain(row) for row in rows)
+
+    async def reconcile_job_from_slices(
+        self,
+        *,
+        job_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[tuple[ExtractionJob, tuple[ExtractionSlice, ...]], DomainError]:
+        """Atomically lock the parent ExtractionJob row, recompute counters, and finalize if terminal."""
+        clean_id = job_id.strip()
+        if not clean_id:
+            return Result.fail(
+                ValidationError(
+                    code="INVALID_EXTRACTION_JOB",
+                    message="job_id must be non-empty.",
+                    remediation_hint="Provide a non-blank ExtractionJob ID.",
+                )
+            )
+        ts_err = validate_aware_utc(updated_at_utc, field_name="updated_at_utc")
+        if ts_err is not None:
+            return Result.fail(ts_err)
+        norm_ts = updated_at_utc.astimezone(UTC)
+
+        job_stmt = (
+            select(ExtractionJobRecord)
+            .where(ExtractionJobRecord.id == clean_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        slices_stmt = (
+            select(ExtractionSliceRecord)
+            .where(ExtractionSliceRecord.job_id == clean_id)
+            .order_by(
+                ExtractionSliceRecord.hes_vendor.asc(),
+                ExtractionSliceRecord.slice_start_utc.asc(),
+                ExtractionSliceRecord.id.asc(),
+            )
+            .execution_options(populate_existing=True)
+        )
+        async with self._session.begin_nested(), intercept_db_errors():
+            job_rec = (await self._session.execute(job_stmt)).scalar_one_or_none()
+            if job_rec is None:
+                return Result.fail(
+                    NotFoundError(
+                        code="EXTRACTION_JOB_NOT_FOUND",
+                        message=f"ExtractionJob '{clean_id}' does not exist.",
+                        remediation_hint="Verify job_id before reconciling ExtractionJob.",
+                    )
+                )
+            slice_recs = (await self._session.execute(slices_stmt)).scalars().all()
+            slices = tuple(extraction_slice_to_domain(rec) for rec in slice_recs)
+            total = len(slices)
+            delivered = sum(1 for s in slices if s.status is ExtractionSliceStatus.DELIVERED)
+            failed = sum(1 for s in slices if s.status is ExtractionSliceStatus.FAILED)
+            job_rec.total_slices = total
+            job_rec.completed_slices = delivered
+            job_rec.failed_slices = failed
+            if total == 0 or (delivered + failed) >= total:
+                job_rec.status = resolve_extraction_job_status(
+                    total_slices=total,
+                    completed_slices=delivered,
+                    failed_slices=failed,
+                    timed_out_slices=0,
+                ).value
+                if job_rec.completed_at_utc is None:
+                    job_rec.completed_at_utc = norm_ts
+            await self._session.flush()
+            return Result.ok((extraction_job_to_domain(job_rec), slices))

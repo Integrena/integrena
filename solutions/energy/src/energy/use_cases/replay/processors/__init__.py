@@ -3,6 +3,10 @@
 from __future__ import annotations
 
 from audit import RawEventAuditQueryPort
+from energy.data.bulk_ami.temporal_ops import (
+    EnergyTemporalOpsAdapter,
+    EnergyTemporalOpsPort,
+)
 from energy.data.repositories import (
     DatabaseProviderBatchManifestRepository,
     DatabaseProviderExtractionJobRepository,
@@ -10,10 +14,6 @@ from energy.data.repositories import (
 from energy.domain.models import (
     BatchManifestRepositoryPort,
     ExtractionJobRepositoryPort,
-)
-from energy.use_cases.bulk_ami_extract.temporal_ops import (
-    EnergyTemporalOpsAdapter,
-    EnergyTemporalOpsPort,
 )
 from energy.use_cases.replay.processors.processors import (
     EgressReplayProcessor,
@@ -84,11 +84,8 @@ def build_energy_replay_processors_from_host(
     if ctx.db_provider is None or ctx.platform_ops_store is None or ctx.object_storage is None:
         return ()
     resolved_temporal_ops: EnergyTemporalOpsPort | None = temporal_ops
-    if resolved_temporal_ops is None and (
-        ctx.workflow_query is not None or ctx.replay_dispatcher is not None
-    ):
+    if resolved_temporal_ops is None and ctx.replay_dispatcher is not None:
         resolved_temporal_ops = EnergyTemporalOpsAdapter(
-            workflow_query=ctx.workflow_query,
             replay_dispatcher=ctx.replay_dispatcher,
         )
     return build_energy_stage_processors(

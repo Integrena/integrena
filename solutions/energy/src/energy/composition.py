@@ -18,7 +18,11 @@ from connectors.runtime.erp_registry import build_erp_registry_from_manifest
 from connectors.runtime.manifest_loader import load_optional_connector_manifest
 from connectors.runtime.result_delivery import OutboundResultDeliveryTransport
 from connectors.runtime.webhook_push import ConnectionBackedWebhookPushTransport
-from correlation import ExpiredCorrelationHandlerFn, WorkflowLink
+from correlation import (
+    ExpiredCorrelationHandlerFn,
+    WorkflowLink,
+    dispatch_expired_links_by_workflow_type,
+)
 from energy.data.repositories import (
     DatabaseProviderBatchManifestRepository,
     DatabaseProviderConsumerRepository,
@@ -49,15 +53,12 @@ from energy.domain.models import EnergyConnectionCategory
 from energy.mappers.ingestors import build_default_entity_ingestor_registry
 from energy.mappers.zonos.profile_mapper import build_hes_profile_payload_mappers
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
+from energy.use_cases.bulk_ami_extract.response import handle_expired_extract_links
 from energy.use_cases.outage_detection.activities import OutageEscalationActivities
-from energy.use_cases.profile_read.activities import (
-    ProfileReadActivities,
-    handle_expired_profile_links,
-)
-from energy.use_cases.remote_disconnection.activities import (
-    RemoteDisconnectActivities,
-    handle_expired_disconnect_links,
-)
+from energy.use_cases.profile_read.activities import ProfileReadActivities
+from energy.use_cases.profile_read.response import handle_expired_profile_links
+from energy.use_cases.remote_disconnection.activities import RemoteDisconnectActivities
+from energy.use_cases.remote_disconnection.response import handle_expired_disconnect_links
 from energy.use_cases.replay.activities import ReplayActivities
 from ingress import InboundBindingConfig
 from runtime.worker import RuntimeContext
@@ -189,6 +190,9 @@ def build_bulk_ami_extract_activities(context: RuntimeContext) -> tuple[object, 
             mdm_registry=loaded.mdm_registry,
             max_decoded_table_bytes=context.settings.vee_max_decoded_table_bytes,
             trace_record_link_repo=context.trace_record_link_repo,
+            workflow_link_repo=context.workflow_link_repo,
+            batch_manifest_repo=DatabaseProviderBatchManifestRepository(db),
+            clock=context.clock,
         ),
     )
 
@@ -283,29 +287,38 @@ async def route_expired_energy_links(
     now_utc: datetime,
     handle_profile_links: Callable[[Sequence[WorkflowLink], datetime], Awaitable[int]],
     handle_disconnect_links: Callable[[Sequence[WorkflowLink], datetime], Awaitable[int]],
+    handle_extract_links: Callable[[Sequence[WorkflowLink], datetime], Awaitable[int]]
+    | None = None,
 ) -> int:
-    """Partition overdue Energy WorkflowLinks by child_workflow_type across Energy use cases."""
-    disconnect_response_wf = EnergyWorkflowType.REMOTE_DISCONNECT_RESPONSE.value
-    profile_links = tuple(
-        lnk for lnk in links if lnk.child_workflow_type in PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS
+    """Partition overdue Energy WorkflowLinks by child_workflow_type via Root-1 dispatcher."""
+    handlers: dict[str, ExpiredCorrelationHandlerFn] = {
+        wf_type: handle_profile_links for wf_type in PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS
+    }
+    handlers[EnergyWorkflowType.REMOTE_DISCONNECT_RESPONSE.value] = handle_disconnect_links
+    if handle_extract_links is not None:
+        handlers[EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value] = handle_extract_links
+    return await dispatch_expired_links_by_workflow_type(
+        links=links,
+        now_utc=now_utc,
+        handlers_by_child_workflow_type=handlers,
     )
-    disconnect_links = tuple(
-        lnk for lnk in links if lnk.child_workflow_type == disconnect_response_wf
-    )
-    handled = 0
-    if profile_links:
-        handled += await handle_profile_links(profile_links, now_utc)
-    if disconnect_links:
-        handled += await handle_disconnect_links(disconnect_links, now_utc)
-    return handled
 
 
 def build_energy_expiry_handler(context: RuntimeContext) -> ExpiredCorrelationHandlerFn:
-    """Route overdue Energy WorkflowLinks by child_workflow_type across Profile Read & Disconnect."""
+    """Route overdue Energy WorkflowLinks by child_workflow_type across Energy use cases."""
     db = context.db_provider
     profile_repo = DatabaseProviderProfileReadRepository(db)
     meter_asset_repo = DatabaseProviderMeterAssetRepository(db)
     disconnect_activities = _build_remote_disconnect_activities_instance(context)
+    extraction_job_repo = DatabaseProviderExtractionJobRepository(db)
+    batch_manifest_repo = DatabaseProviderBatchManifestRepository(db)
+    loaded = load_optional_connector_manifest(
+        context.connector_manifest_path,
+        http_client=context.http_client,
+        soap_client=context.soap_client,
+        claim_check_router=context.claim_check_router,
+        delivery_executor=context.delivery_executor,
+    )
 
     async def _handle_profile(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
         return await handle_expired_profile_links(
@@ -323,12 +336,26 @@ def build_energy_expiry_handler(context: RuntimeContext) -> ExpiredCorrelationHa
             now_utc=now_utc,
         )
 
+    async def _handle_extract(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        return await handle_expired_extract_links(
+            extraction_job_repo=extraction_job_repo,
+            batch_manifest_repo=batch_manifest_repo,
+            mdm_registry=loaded.mdm_registry,
+            object_storage=context.object_storage,
+            max_decoded_table_bytes=context.settings.vee_max_decoded_table_bytes,
+            expired_links=expired_links,
+            now_utc=now_utc,
+            clock=context.clock,
+            trace_record_link_repo=context.trace_record_link_repo,
+        )
+
     async def _handle(links: Sequence[WorkflowLink], now_utc: datetime) -> int:
         return await route_expired_energy_links(
             links=links,
             now_utc=now_utc,
             handle_profile_links=_handle_profile,
             handle_disconnect_links=_handle_disconnect,
+            handle_extract_links=_handle_extract,
         )
 
     return _handle

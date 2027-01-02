@@ -19,6 +19,7 @@ _NOW = datetime(2026, 6, 15, 10, 0, tzinfo=UTC)
 async def test_energy_expiry_handler_partitions_links_by_workflow_type() -> None:
     seen_profile: list[str] = []
     seen_disconnect: list[str] = []
+    seen_extract: list[str] = []
 
     async def _fake_profile_expiry(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
         _ = now_utc
@@ -30,6 +31,11 @@ async def test_energy_expiry_handler_partitions_links_by_workflow_type() -> None
     ) -> int:
         _ = now_utc
         seen_disconnect.extend(lnk.correlation_key for lnk in expired_links)
+        return len(expired_links)
+
+    async def _fake_extract_expiry(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        _ = now_utc
+        seen_extract.extend(lnk.correlation_key for lnk in expired_links)
         return len(expired_links)
 
     profile_link = WorkflowLink.create(
@@ -55,6 +61,18 @@ async def test_energy_expiry_handler_partitions_links_by_workflow_type() -> None
         expires_at_utc=_NOW - timedelta(minutes=1),
         clock=lambda: _NOW,
     )
+    extract_link = WorkflowLink.create(
+        module_name=ENERGY_MODULE_NAME,
+        root_workflow_id="mdm-extract:corr-ext-1",
+        parent_workflow_id="mdm-extract:corr-ext-1",
+        parent_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT.value,
+        child_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value,
+        correlation_key="ig_slc_1",
+        secondary_key="ig_job_1|DELIVER_PARTIAL",
+        status=WorkflowLinkStatus.EXPIRED,
+        expires_at_utc=_NOW - timedelta(minutes=1),
+        clock=lambda: _NOW,
+    )
     unknown_link = WorkflowLink.create(
         module_name=ENERGY_MODULE_NAME,
         root_workflow_id="other-wf-1",
@@ -68,11 +86,13 @@ async def test_energy_expiry_handler_partitions_links_by_workflow_type() -> None
     )
 
     handled = await route_expired_energy_links(
-        links=(profile_link, disconnect_link, unknown_link),
+        links=(profile_link, disconnect_link, extract_link, unknown_link),
         now_utc=_NOW,
         handle_profile_links=_fake_profile_expiry,
         handle_disconnect_links=_fake_disconnect_expiry,
+        handle_extract_links=_fake_extract_expiry,
     )
-    assert handled == 2
+    assert handled == 3
     assert seen_profile == ["prof-corr-1"]
     assert seen_disconnect == ["landis_gyr:hes-1"]
+    assert seen_extract == ["ig_slc_1"]

@@ -8,6 +8,15 @@ never loads ``pyarrow``, ``structlog``, or ``obstore`` into lightweight callers:
 """
 
 from storage.bronze import BronzeArchiveErrorCode, BronzeArchiveReceipt, archive_bronze_payload
+from storage.json_manifest import (
+    get_json_manifest,
+    get_json_object_shard,
+    get_json_string_list,
+    parse_json_string_list_bytes,
+    put_json_manifest,
+    read_bounded_bytes,
+    require_object_exists,
+)
 from storage.ports import (
     DEFAULT_MAX_BUFFER_DECOMPRESSED_BYTES,
     DEFAULT_MAX_COMPRESSION_RATIO,
@@ -41,4 +50,11 @@ __all__ = [
     "StoredObjectMeta",
     "archive_bronze_payload",
     "build_partitioned_key",
+    "get_json_manifest",
+    "get_json_object_shard",
+    "get_json_string_list",
+    "parse_json_string_list_bytes",
+    "put_json_manifest",
+    "read_bounded_bytes",
+    "require_object_exists",
 ]

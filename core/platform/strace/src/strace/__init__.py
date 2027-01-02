@@ -41,6 +41,7 @@ from strace.record_link_repository import (
     SqlAlchemyTraceRecordLinkRepository,
     trace_record_link_to_domain,
 )
+from strace.record_links import upsert_trace_record_links_best_effort
 from strace.repository import (
     DatabaseProviderTraceRepository,
     SqlAlchemyTraceRepository,
@@ -97,4 +98,5 @@ __all__ = [
     "trace_event_to_domain",
     "trace_event_to_record",
     "trace_record_link_to_domain",
+    "upsert_trace_record_links_best_effort",
 ]

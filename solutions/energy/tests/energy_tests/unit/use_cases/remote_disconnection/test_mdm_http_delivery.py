@@ -15,7 +15,7 @@ from connections import (
 )
 from connectors.runtime.result_delivery import OutboundResultDeliveryTransport
 from energy.domain.models import EnergyConnectionCategory
-from energy.use_cases.remote_disconnection.activities import deliver_mdm_command_result
+from energy.use_cases.remote_disconnection.response import deliver_mdm_command_result
 from http_client import HttpResponseSnapshot
 from seedwork import NotFoundError, Result
 

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-from typing import cast
-
+from audit import OperatorAuditActorPort, OperatorAuditLogAppenderPort
 from energy.data.api_state import EnergyApiState
-from energy.domain.models import ExtractionJob, ExtractionJobStatus, ExtractionSlice
-from energy.use_cases.bulk_ami_extract.queries import (
+from energy.data.bulk_ami.extraction_queries import (
     GetExtractionDetailQuery,
     GetExtractionDetailUseCase,
     ListExtractionJobsQuery,
@@ -14,7 +12,7 @@ from energy.use_cases.bulk_ami_extract.queries import (
     ReplayExtractionSliceUseCase,
     ReplaySliceCommand,
 )
-from http_api import AuthenticatedOperator, PlatformOpsStorePort
+from energy.domain.models import ExtractionJob, ExtractionJobStatus, ExtractionSlice
 from runtime import (
     ApiEndpointRequest,
     ApiEndpointResponse,
@@ -25,12 +23,13 @@ from runtime import (
     parse_query_int,
     parse_query_str,
 )
-from seedwork import JsonDict, Result, TransientError
+from seedwork import AuthenticationError, JsonDict, Result, TransientError
 
 
 def _job_to_dict(job: ExtractionJob) -> JsonDict:
     return {
         "id": job.id,
+        "trace_id": job.trace_id,
         "correlation_id": job.correlation_id,
         "temporal_workflow_id": job.temporal_workflow_id,
         "requested_by_system": job.requested_by_system,
@@ -121,7 +120,6 @@ async def get_extraction_detail(req: ApiEndpointRequest) -> ApiEndpointResult:
     job_id = req.path_params.get("job_id", "")
     res = await GetExtractionDetailUseCase(
         extraction_job_repo=state.extraction_job_repo,
-        temporal_ops=state.temporal_ops,
     ).execute(GetExtractionDetailQuery(job_id=job_id))
     if res.is_err:
         return Result.fail(res.unwrap_err())
@@ -161,7 +159,7 @@ async def replay_extraction_slice(req: ApiEndpointRequest) -> ApiEndpointResult:
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
-    if req.platform_ops_store is None or not isinstance(req.operator, AuthenticatedOperator):
+    if not isinstance(req.platform_ops_store, OperatorAuditLogAppenderPort):
         return Result.fail(
             TransientError(
                 code="PLATFORM_OPS_STORE_UNAVAILABLE",
@@ -169,12 +167,20 @@ async def replay_extraction_slice(req: ApiEndpointRequest) -> ApiEndpointResult:
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
+    if not isinstance(req.operator, OperatorAuditActorPort):
+        return Result.fail(
+            AuthenticationError(
+                code="AUTHENTICATION_REQUIRED",
+                message="Authenticated operator identity is required to replay an extraction slice.",
+                remediation_hint="Authenticate with a valid operator token before retrying.",
+            )
+        )
     reason_res = parse_body_str(req.body_json, "reason", min_length=1, max_length=500)
     if reason_res.is_err:
         return Result.fail(reason_res.unwrap_err())
     res = await ReplayExtractionSliceUseCase(
         extraction_job_repo=state.extraction_job_repo,
-        platform_ops_store=cast(PlatformOpsStorePort, req.platform_ops_store),
+        platform_ops_store=req.platform_ops_store,
         temporal_ops=state.temporal_ops,
     ).execute(
         ReplaySliceCommand(

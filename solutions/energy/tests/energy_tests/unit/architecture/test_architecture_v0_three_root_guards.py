@@ -386,24 +386,6 @@ def test_solutions_forbid_global_domain_enums_god_file() -> None:
 
 
 @pytest.mark.unit
-def test_profile_read_enforces_two_file_four_subdir_layout() -> None:
-    pr_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases" / "profile_read"
-    actual_subdirs = {p.name for p in pr_dir.iterdir() if p.is_dir() and p.name != "__pycache__"}
-    expected_subdirs = {"instantaneous", "daily_load", "delta_load", "billing"}
-    assert actual_subdirs == expected_subdirs, (
-        f"profile_read/ must contain ONLY {sorted(expected_subdirs)} (zero common/ folder); "
-        f"found: {sorted(actual_subdirs)}"
-    )
-    actual_files = {p.name for p in pr_dir.iterdir() if p.is_file()}
-    expected_files = {"__init__.py", "workflow.py", "activities.py"}
-    assert actual_files == expected_files, (
-        f"profile_read/ must follow the 2-file use-case standard {sorted(expected_files)} "
-        f"(zero slice.py/contracts.py/endpoints.py/commands.py/intake.py); "
-        f"found: {sorted(actual_files)}"
-    )
-
-
-@pytest.mark.unit
 def test_platform_command_dispatch_is_temporal_free_industry_agnostic() -> None:
     cd_src = _REPO_ROOT / "core" / "platform" / "command_dispatch" / "src" / "command_dispatch"
     solution_pkgs = _discover_solution_packages()
@@ -593,10 +575,15 @@ def test_connectors_runtime_protocol_transports_forbid_vertical_vocabulary() -> 
 
 
 @pytest.mark.unit
-def test_energy_two_file_use_cases_forbid_concrete_vendor_app_imports() -> None:
-    """Refactored 2-file Energy use cases must depend on Root-2 protocol ports, not concrete apps."""
+def test_energy_srp_use_cases_forbid_concrete_vendor_app_imports() -> None:
+    """Refactored Energy use cases must depend on Root-2 protocol ports, not concrete apps."""
     use_cases_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
-    guarded_slices = ("outage_detection", "profile_read", "remote_disconnection")
+    guarded_slices = (
+        "bulk_ami_extract",
+        "outage_detection",
+        "profile_read",
+        "remote_disconnection",
+    )
     violations: list[str] = []
     for slice_name in guarded_slices:
         slice_dir = use_cases_dir / slice_name
@@ -630,3 +617,47 @@ def test_energy_use_cases_forbid_reference_data_crud_packages() -> None:
     assert not found, (
         f"Reference-data CRUD package(s) must live under energy/data/, not energy/use_cases/: {found}"
     )
+
+
+@pytest.mark.unit
+def test_two_step_async_use_cases_enforce_srp_layout() -> None:
+    """Two-step async use cases enforce clean SRP decomposition without God-files or helper dirs."""
+    use_cases_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
+    expected_two_step = {
+        "__init__.py",
+        "activities.py",
+        "dispatch.py",
+        "response.py",
+        "response_workflow.py",
+        "workflow.py",
+    }
+    for slice_name in ("bulk_ami_extract", "remote_disconnection"):
+        slice_dir = use_cases_dir / slice_name
+        entries = {
+            p.name
+            for p in slice_dir.iterdir()
+            if p.name != "__pycache__" and not p.name.startswith(".")
+        }
+        assert entries == expected_two_step, (
+            f"use_cases/{slice_name}/ drifted from V0 SRP layout: {sorted(entries)}"
+        )
+        subdirs = [p.name for p in slice_dir.iterdir() if p.is_dir() and p.name != "__pycache__"]
+        assert not subdirs, f"use_cases/{slice_name}/ forbids subdirectories: {sorted(subdirs)}"
+
+    profile_dir = use_cases_dir / "profile_read"
+    profile_entries = {
+        p.name
+        for p in profile_dir.iterdir()
+        if p.name != "__pycache__" and not p.name.startswith(".")
+    }
+    assert profile_entries == {
+        "__init__.py",
+        "activities.py",
+        "billing",
+        "daily_load",
+        "delta_load",
+        "dispatch.py",
+        "instantaneous",
+        "response.py",
+        "workflow.py",
+    }, f"use_cases/profile_read/ drifted from V0 SRP layout: {sorted(profile_entries)}"

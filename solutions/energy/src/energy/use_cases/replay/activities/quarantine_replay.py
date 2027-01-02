@@ -6,8 +6,6 @@ import asyncio
 from collections.abc import Callable
 from datetime import datetime
 
-from temporalio import activity
-
 from energy.domain.models import (
     BatchManifest,
     BatchManifestRepositoryPort,
@@ -35,8 +33,8 @@ from energy.use_cases.replay.contracts import (
     ReplayWorkflowOutcomeDto,
 )
 from seedwork import ReplayKind, generate_id
-from storage import ObjectStoragePort, StorageLayer
-from temporal import raise_temporal_non_retryable_error
+from storage import ObjectStoragePort, StorageLayer, require_object_exists
+from temporal import safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 
@@ -53,39 +51,30 @@ async def execute_quarantine_reprocess(
 ) -> ReplayWorkflowOutcomeDto:
     """Apply optional targeted Quarantine edits and re-evaluate through ReprocessQuarantineCoordinator."""
     now_utc = clock()
-    if activity.in_activity():
-        activity.heartbeat(f"quarantine_load:{cmd.target_id}")
+    safe_heartbeat(f"quarantine_load:{cmd.target_id}")
 
     original_batch: BatchManifest | None = None
     if batch_manifest_repo is not None:
         original_batch = await batch_manifest_repo.get_by_id(cmd.target_id)
 
-    quarantine_uri = cmd.artifact_uri or (
-        original_batch.quarantine_uri if original_batch is not None else None
+    q_uri_res = await require_object_exists(
+        object_storage,
+        uri=cmd.artifact_uri
+        or (original_batch.quarantine_uri if original_batch is not None else None),
+        missing_code="NO_QUARANTINE_ARTIFACT",
+        not_found_code="REPLAY_ARTIFACT_NOT_FOUND",
+        missing_message=f"No Quarantine Parquet URI found for target '{cmd.target_id}'.",
     )
-    if not quarantine_uri or not quarantine_uri.strip():
-        raise_temporal_non_retryable_error(
-            code="NO_QUARANTINE_ARTIFACT",
-            message=f"No Quarantine Parquet URI found for target '{cmd.target_id}'.",
-        )
-    quarantine_uri = quarantine_uri.strip()
-
-    exists_res = await object_storage.exists(quarantine_uri)
-    if exists_res.is_err:
-        raise_temporal_for_domain_error(exists_res.unwrap_err())
-    if not exists_res.unwrap():
-        raise_temporal_non_retryable_error(
-            code="REPLAY_ARTIFACT_NOT_FOUND",
-            message=f"Object Storage artifact '{quarantine_uri}' does not exist.",
-        )
+    if q_uri_res.is_err:
+        raise_temporal_for_domain_error(q_uri_res.unwrap_err())
+    quarantine_uri = q_uri_res.unwrap()
 
     effective_quarantine_uri = quarantine_uri
     schema_policy = SchemaErrorPolicy.PRESERVE_SCHEMA_ERRORS
     reprocess_batch_id = generate_id(EnergyIdPrefix.BATCH_MANIFEST)
 
     if cmd.payload_override:
-        if activity.in_activity():
-            activity.heartbeat(f"quarantine_override:{reprocess_batch_id}")
+        safe_heartbeat(f"quarantine_override:{reprocess_batch_id}")
         raw_q_res = await object_storage.get_bytes(quarantine_uri)
         if raw_q_res.is_err:
             raise_temporal_for_domain_error(raw_q_res.unwrap_err())
@@ -125,8 +114,7 @@ async def execute_quarantine_reprocess(
                 raise_temporal_for_domain_error(put_res.unwrap_err())
             effective_quarantine_uri = put_res.unwrap()
 
-    if activity.in_activity():
-        activity.heartbeat(f"quarantine_commit:{reprocess_batch_id}")
+    safe_heartbeat(f"quarantine_commit:{reprocess_batch_id}")
 
     vendor_raw = (
         original_batch.hes_vendor if original_batch is not None else DEFAULT_REPLAY_HES_VENDOR

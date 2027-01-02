@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Callable
 from datetime import datetime
 
-from temporalio import activity
-
-from audit import RawEventAuditRepositoryPort, RawEventStatus
+from audit import (
+    RawEventAuditRepositoryPort,
+    RawEventStatus,
+    load_raw_event_json_payload,
+)
 from energy.mappers.ingestors import EntityRecordIngestorRegistry
 from energy.use_cases.replay.contracts import (
     ReplayWorkflowInput,
@@ -17,7 +18,7 @@ from energy.use_cases.replay.contracts import (
 from replay import merge_json_override
 from seedwork import JsonDict, ReplayKind, utc_now
 from storage import ObjectStoragePort
-from temporal import raise_temporal_non_retryable_error
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 
@@ -42,40 +43,22 @@ async def execute_raw_event_replay(
             code="RAW_EVENT_REPLAY_UNCONFIGURED",
             message="raw_event_repo and ingestor_registry are required for RAW_EVENT_REPLAY.",
         )
-    if activity.in_activity():
-        activity.heartbeat(f"raw_event_replay:{cmd.target_id}")
+    safe_heartbeat(f"raw_event_replay:{cmd.target_id}")
 
-    raw_event = await raw_event_repo.get_by_id(cmd.target_id)
+    loaded_res = await load_raw_event_json_payload(
+        raw_event_repo,
+        object_storage,
+        raw_event_id=cmd.target_id,
+        bronze_uri=cmd.artifact_uri,
+    )
+    if loaded_res.is_err:
+        raise_temporal_for_domain_error(loaded_res.unwrap_err())
+    raw_event, base_payload = loaded_res.unwrap()
     if raw_event is None:
         raise_temporal_non_retryable_error(
             code="RAW_EVENT_NOT_FOUND",
             message=f"RawEventAudit '{cmd.target_id}' was not found.",
         )
-
-    base_payload: JsonDict | None = raw_event.request_payload_json
-    if base_payload is None:
-        uri = cmd.artifact_uri or raw_event.bronze_uri
-        if not uri:
-            raise_temporal_non_retryable_error(
-                code="RAW_EVENT_PAYLOAD_MISSING",
-                message=f"RawEventAudit '{raw_event.id}' has neither inline JSON nor bronze_uri.",
-            )
-        blob_res = await object_storage.get_bytes(uri)
-        if blob_res.is_err:
-            raise_temporal_for_domain_error(blob_res.unwrap_err())
-        try:
-            decoded = json.loads(blob_res.unwrap().decode("utf-8"))
-        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise_temporal_non_retryable_error(
-                code="RAW_EVENT_JSON_INVALID",
-                message=f"Bronze artifact '{uri}' is not valid JSON: {exc}",
-            )
-        if not isinstance(decoded, dict):
-            raise_temporal_non_retryable_error(
-                code="RAW_EVENT_JSON_INVALID",
-                message=f"Bronze artifact '{uri}' must decode to a JSON object.",
-            )
-        base_payload = decoded
 
     effective_payload = merge_json_override(base_payload, cmd.payload_override)
     canonical_entity = (

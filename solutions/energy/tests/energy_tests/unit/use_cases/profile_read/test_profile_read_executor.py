@@ -22,7 +22,7 @@ from energy.domain.models import (
     ProfileReadPolicyConfig,
     ProfileReadPriority,
 )
-from energy.use_cases.profile_read.activities import execute_single_profile_command
+from energy.use_cases.profile_read.dispatch import execute_single_profile_command
 from seedwork import ConnectionProtocol, Result, TransientError
 
 from ._fakes import (

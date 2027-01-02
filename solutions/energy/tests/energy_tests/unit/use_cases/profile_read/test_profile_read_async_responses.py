@@ -27,10 +27,8 @@ from energy.domain.models import (
     ProfileReadPriority,
 )
 from energy.mappers.zonos.profile_mapper import ZONOS_VENDOR_KEY, ZonosProfilePayloadMapper
-from energy.use_cases.profile_read.activities import (
-    ProfileReadActivities,
-    execute_single_profile_command,
-)
+from energy.use_cases.profile_read.activities import ProfileReadActivities
+from energy.use_cases.profile_read.dispatch import execute_single_profile_command
 from energy.use_cases.profile_read.workflow import (
     WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
     ProcessProfileReadResponseInput,

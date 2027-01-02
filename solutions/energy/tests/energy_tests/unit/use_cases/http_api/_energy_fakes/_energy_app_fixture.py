@@ -14,6 +14,9 @@ from config import RuntimeSettings
 from connections import ConnectionRepositoryPort
 from database import DatabaseError
 from energy.data.api_state import ENERGY_STATE_KEY, EnergyApiState
+from energy.data.bulk_ami.temporal_ops import (
+    EnergyTemporalOpsPort,
+)
 from energy.data.lakehouse.interval_reader import IntervalReadingEntityReader
 from energy.data.lakehouse.quarantine_query import (
     ParquetQuarantineQueryAdapter,
@@ -38,10 +41,6 @@ from energy.domain.models import (
 from energy.domain.orphan_rules import ENERGY_ORPHAN_CHECK_RULES
 from energy.domain.vee.ports import SilverReadingsQueryPort
 from energy.manifest import build_module
-from energy.use_cases.bulk_ami_extract.temporal_ops import (
-    EnergyTemporalOpsPort,
-    LiveExtractionProgressDto,
-)
 from http_api import (
     ApiHostServices,
     ApiModuleExtensions,
@@ -239,18 +238,7 @@ def build_energy_cockpit_app() -> EnergyCockpitEnv:
     platform_store = InMemoryPlatformOpsStore(
         deliveries=(sample.delivery, sample.delivered_entry),
     )
-    temporal_ops = FakeEnergyTemporalOps(
-        {
-            sample.job.temporal_workflow_id: LiveExtractionProgressDto(
-                correlation_id=sample.job.correlation_id,
-                total_slices=2,
-                dispatched_slices=2,
-                completed_slices=1,
-                failed_slices=1,
-                timed_out_slices=0,
-            )
-        }
-    )
+    temporal_ops = FakeEnergyTemporalOps()
     harness = OidcTestHarness()
     app = build_energy_test_app(
         authz_runtime=harness.authz_runtime,

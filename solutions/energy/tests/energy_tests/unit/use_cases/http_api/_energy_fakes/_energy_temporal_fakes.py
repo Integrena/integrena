@@ -7,6 +7,9 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
 from delivery_ledger import DeliveryLedgerEntry, DeliveryStatus, DeliveryTransport
+from energy.data.bulk_ami.temporal_ops import (
+    EnergyTemporalOpsPort,
+)
 from energy.domain.models import (
     BatchManifest,
     BatchStatus,
@@ -17,42 +20,20 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from energy.use_cases.bulk_ami_extract.temporal_ops import (
-    EnergyTemporalOpsPort,
-    LiveExtractionProgressDto,
-)
 from http_api import (
     ReplayWorkflowDispatcherPort,
     TemporalWorkflowQueryPort,
 )
 from replay import ReplayAuditRecord, ReplayLedgerRepositoryPort, ReplayStatus
-from seedwork import DomainError, JsonDict, JsonValue, Result, TransientError
+from seedwork import DomainError, JsonDict, JsonValue, Result
 
 
 class FakeEnergyTemporalOps(EnergyTemporalOpsPort):
     """Typed in-memory EnergyTemporalOpsPort fake."""
 
-    def __init__(
-        self,
-        progress_by_wf: dict[str, LiveExtractionProgressDto] | None = None,
-        *,
-        fail_progress_query: bool = False,
-    ) -> None:
-        self._progress = dict(progress_by_wf or {})
-        self.fail_progress_query = fail_progress_query
-        self.progress_queries: list[str] = []
+    def __init__(self) -> None:
         self.slice_replays: list[tuple[str, str, str]] = []
         self.quarantine_reprocesses: list[tuple[str, str]] = []
-
-    async def query_extraction_progress(
-        self, workflow_id: str
-    ) -> Result[LiveExtractionProgressDto | None, DomainError]:
-        self.progress_queries.append(workflow_id)
-        if self.fail_progress_query:
-            return Result.fail(
-                TransientError(code="TEMPORAL_UNAVAILABLE", message="Temporal server unreachable")
-            )
-        return Result.ok(self._progress.get(workflow_id))
 
     async def trigger_slice_replay(
         self,

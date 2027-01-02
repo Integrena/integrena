@@ -126,10 +126,14 @@ def test_api_plugin_has_zero_worker_or_workflow_imports() -> None:
     use_cases_root = energy_src / "use_cases"
     endpoint_files = [
         p
-        for p in sorted(use_cases_root.rglob("*.py"))
-        if "__pycache__" not in p.parts and p.name in {"endpoints.py", "batch_endpoints.py"}
+        for root in (energy_src / "data", use_cases_root)
+        if root.is_dir()
+        for p in sorted(root.rglob("*endpoints.py"))
+        if "__pycache__" not in p.parts
     ]
-    assert endpoint_files, "Expected declarative endpoint modules under energy/use_cases/"
+    assert endpoint_files, (
+        "Expected declarative endpoint modules under energy/data/ or energy/use_cases/"
+    )
     for py_file in endpoint_files:
         bad_top = sorted(_extract_top_level_imports(py_file) & forbidden_top)
         assert not bad_top, (

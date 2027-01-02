@@ -14,8 +14,8 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from energy.use_cases.bulk_ami_extract.contracts import CorrelationTier
-from energy.use_cases.bulk_ami_extract.slice_matcher import resolve_inbound_batch_correlation
+from energy.domain.rules import CorrelationTier
+from energy.use_cases.bulk_ami_extract.response import resolve_inbound_batch_correlation
 from seedwork import generate_id
 
 from ._fakes import InMemoryExtractionJobRepo
@@ -42,6 +42,7 @@ def _make_job(
         status=status,
         created_at_utc=t1,
         completed_at_utc=t1 if status is not ExtractionJobStatus.RUNNING else None,
+        trace_id=f"ig_trc_{corr_id}",
     )
 
 
@@ -74,7 +75,8 @@ async def test_correlation_tier1_matches_explicit_correlation_id() -> None:
     )
     assert tier1.tier is CorrelationTier.EXPLICIT_CORRELATION_ID
     assert tier1.slice_id == slc.id
-    assert tier1.child_workflow_id == "corr-mdm-99:hes:landis_gyr"
+    assert tier1.job_id == job.id
+    assert tier1.trace_id == "ig_trc_corr-mdm-99"
 
 
 @pytest.mark.unit
@@ -135,7 +137,8 @@ async def test_correlation_tier2_matches_open_slice_window() -> None:
     )
     assert tier2.tier is CorrelationTier.OPEN_SLICE_WINDOW_MATCH
     assert tier2.slice_id == slc.id
-    assert tier2.child_workflow_id == "corr-mdm-win:hes:landis_gyr"
+    assert tier2.job_id == job.id
+    assert tier2.trace_id == "ig_trc_corr-mdm-win"
 
 
 @pytest.mark.unit

@@ -7,12 +7,14 @@ from temporalio.converter import DataConverter
 
 from energy.domain.catalog import default_energy_pipeline_specs
 from energy.domain.models import UtilityTopic
-from energy.use_cases.bulk_ami_extract.contracts import (
+from energy.use_cases.bulk_ami_extract.workflow import (
+    CompleteExtractLinkRequestDto,
     ConsolidatedDeliverRequestDto,
     DispatchSliceRequestDto,
-    FinalizeExtractJobRequestDto,
-    HesVendorExtractInput,
+    MdmExtractResponseWorkflowInput,
     PlannedSliceDto,
+    ReadySliceBatchDto,
+    ReconcileExtractJobRequestDto,
     SliceDeliverRequestDto,
 )
 from energy.use_cases.outage_detection.workflow import OutageEscalationSweepInput
@@ -53,16 +55,31 @@ def test_mdm_extract_claim_check_dtos_preserve_fields() -> None:
         meter_serials_uri="manifests/extractions/j1/itron/it-1.json",
         meter_count=5000,
     )
-    req = DispatchSliceRequestDto("c1", slc)
+    req = DispatchSliceRequestDto("c1", slc, trace_id="ig_trc_1")
     deliver = SliceDeliverRequestDto(
-        "c1", "oracle_mdm", "s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron"
+        "c1", "oracle_mdm", "s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron", "ig_trc_1"
     )
-    fin = FinalizeExtractJobRequestDto("j1", "c1", 1, 1, 0, 0)
+    reconcile = ReconcileExtractJobRequestDto("j1", "c1", failed_slice_ids=["s2"])
+    ready = ReadySliceBatchDto("s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron")
+    resp = MdmExtractResponseWorkflowInput(
+        slice_id="s1",
+        hes_vendor="itron",
+        batch_id="b1",
+        silver_uri="silver/a.parquet",
+        record_count=1,
+        payload_sha256="a" * 64,
+        trace_id="ig_trc_1",
+    )
+    complete = CompleteExtractLinkRequestDto(child_workflow_id="wf-resp-1", succeeded=True)
     assert req.slice.hes_vendor == "itron"
     assert req.slice.meter_count == 5000
+    assert req.trace_id == "ig_trc_1"
     assert deliver.requested_by_system == "oracle_mdm"
     assert deliver.batch_id == "b1"
-    assert fin.completed_slices == 1
+    assert reconcile.failed_slice_ids == ["s2"]
+    assert ready.slice_id == "s1"
+    assert resp.slice_id == "s1"
+    assert complete.child_workflow_id == "wf-resp-1"
 
 
 @pytest.mark.unit
@@ -86,17 +103,6 @@ def test_outage_escalation_sweep_input_enforces_positive_bounds() -> None:
 
 @pytest.mark.unit
 def test_mdm_extract_delivery_dtos_reject_blank_requested_by_system() -> None:
-    with pytest.raises(ValueError, match="requested_by_system"):
-        HesVendorExtractInput(
-            parent_workflow_id="wf-1",
-            job_id="j1",
-            correlation_id="c1",
-            requested_by_system="   ",
-            hes_vendor="itron",
-            slice_manifest_uri="manifests/extract/j1/slice_plan.json",
-            shard_start_index=0,
-            shard_slice_count=1,
-        )
     with pytest.raises(ValueError, match="requested_by_system"):
         SliceDeliverRequestDto("c1", "  ", "s1", "b1", "silver/a.parquet", 1, "a" * 64, "itron")
     with pytest.raises(ValueError, match="requested_by_system"):

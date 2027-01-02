@@ -24,7 +24,7 @@ from entity_sync import (
     RepositorySyncAdapter,
     SyncableEntityRecord,
 )
-from seedwork import DomainError, JsonDict, JsonValue, Result, optional_non_empty_str
+from seedwork import DomainError, JsonDict, JsonValue, Result, optional_non_empty_str, parse_enum
 
 ALL_SERVICE_POINT_SYNC_FIELDS: tuple[str, ...] = (
     "service_point_code",
@@ -47,13 +47,7 @@ SERVICE_POINT_OUTBOUND_ENDPOINTS: Mapping[str, str] = MappingProxyType(
 
 
 def parse_commodity_type(raw: JsonValue) -> CommodityType:
-    clean = optional_non_empty_str(raw)
-    if clean is not None:
-        try:
-            return CommodityType(clean.upper())
-        except ValueError:
-            return CommodityType.ELECTRIC
-    return CommodityType.ELECTRIC
+    return parse_enum(raw, CommodityType, CommodityType.ELECTRIC)
 
 
 def parse_service_point_lifecycle(
@@ -61,13 +55,7 @@ def parse_service_point_lifecycle(
 ) -> ServicePointLifecycleStatus:
     if op is GemOperation.DELETE:
         return ServicePointLifecycleStatus.RETIRED
-    clean = optional_non_empty_str(raw)
-    if clean is not None:
-        try:
-            return ServicePointLifecycleStatus(clean.upper())
-        except ValueError:
-            return ServicePointLifecycleStatus.ENERGIZED
-    return ServicePointLifecycleStatus.ENERGIZED
+    return parse_enum(raw, ServicePointLifecycleStatus, ServicePointLifecycleStatus.ENERGIZED)
 
 
 def extract_service_point_parent_ref(payload: JsonDict) -> ParentEntityRef | None:

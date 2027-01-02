@@ -21,7 +21,6 @@ _REPO_ROOT = Path(__file__).resolve().parents[7]
 _GOLDEN_HISTORY_DIR = _REPO_ROOT / "apps" / "gridtwin" / "tests" / "fixtures" / "temporal_histories"
 _EXEMPT_INTERNAL_CHILD_WORKFLOWS: frozenset[str] = frozenset(
     {
-        "energy.HesVendorExtractChildWorkflow",
         "platform.EntityInitialPushWorkflow",
     }
 )

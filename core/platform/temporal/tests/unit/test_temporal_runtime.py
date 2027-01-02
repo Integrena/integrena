@@ -21,6 +21,7 @@ from temporal import (
     raise_temporal_rate_limit_error,
     raise_temporal_retryable_error,
     replay_workflow_history_json,
+    safe_heartbeat,
     validate_temporal_payload_size,
 )
 
@@ -256,3 +257,9 @@ def test_raise_temporal_rate_limit_error_clamps_positive_infinity_to_max_delay()
             max_delay_seconds=300.0,
         )
     assert inf_exc.value.next_retry_delay == timedelta(seconds=300.0)
+
+
+@pytest.mark.unit
+def test_safe_heartbeat_is_noop_outside_activity_context() -> None:
+    safe_heartbeat("progress:1/10")
+    safe_heartbeat(("chunk", 0))

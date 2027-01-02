@@ -269,6 +269,20 @@ class DatabaseProviderExtractionJobRepository(ExtractionJobRepositoryPort):
             ),
         )
 
+    async def reconcile_job_from_slices(
+        self,
+        *,
+        job_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[tuple[ExtractionJob, tuple[ExtractionSlice, ...]], DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: self._repo(s).reconcile_job_from_slices(
+                job_id=job_id,
+                updated_at_utc=updated_at_utc,
+            ),
+        )
+
 
 __all__ = [
     "DatabaseProviderExtractionJobRepository",

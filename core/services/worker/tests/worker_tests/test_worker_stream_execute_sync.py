@@ -61,7 +61,7 @@ def test_default_cell_workflow_catalog_discovers_all_27_tiered_workflows() -> No
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.DEFAULT)} == (
         profile_workflows
         | {
-            "energy.HesVendorExtractChildWorkflow",
+            "energy.MdmHesExtractResponseWorkflow",
             "energy.MdmHesExtractWorkflow",
             "energy.RemoteDisconnectResponseWorkflow",
             "energy.RemoteDisconnectWorkflow",
@@ -229,14 +229,16 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             combined_critical,
         )
         assert default_names == [
+            "energy.complete_extract_workflow_link",
             "energy.execute_replay",
-            "energy.finalize_extraction_job",
             "energy.load_hes_extract_slice_shard",
             "energy.profile_read.execute_profile_chunk",
             "energy.profile_read.finalize_batch",
             "energy.profile_read.load_due_chunk",
             "energy.profile_read.process_inbound_response",
             "energy.profile_read.publish_expired_outcomes",
+            "energy.reconcile_extraction_job",
+            "energy.record_hes_extract_response",
             "energy.remote_disconnect.dispatch_hes_chunk",
             "energy.remote_disconnect.evaluate_window",
             "energy.remote_disconnect.finalize_batch",

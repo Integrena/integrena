@@ -44,6 +44,7 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "mappers" / "__init__.py",
         energy_pkg / "data" / "__init__.py",
         energy_pkg / "data" / "obis_catalog" / "__init__.py",
+        energy_pkg / "data" / "bulk_ami" / "__init__.py",
         energy_pkg / "use_cases" / "__init__.py",
         energy_pkg / "use_cases" / "profile_read" / "__init__.py",
         energy_pkg / "use_cases" / "profile_read" / "instantaneous" / "__init__.py",

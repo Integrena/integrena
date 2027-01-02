@@ -16,7 +16,7 @@ from energy.domain.models import (
     ProfileReadPolicyConfig,
     ProfileReadRepositoryPort,
 )
-from energy.use_cases.profile_read.activities import execute_single_profile_command
+from energy.use_cases.profile_read.dispatch import execute_single_profile_command
 from seedwork import JsonDict, JsonValue, Result, TransientError
 from storage.adapters.filesystem import FileSystemObjectStorage
 

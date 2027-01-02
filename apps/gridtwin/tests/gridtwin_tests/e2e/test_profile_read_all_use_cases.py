@@ -37,7 +37,7 @@ from energy.domain.models import (
     ProfileReadPriority,
     ProfileReadRepositoryPort,
 )
-from energy.use_cases.profile_read.activities import execute_single_profile_command
+from energy.use_cases.profile_read.dispatch import execute_single_profile_command
 from gridtwin.systems.common.asgi_transport import AsgiHttpClientAdapter
 from gridtwin.systems.hes.zonos.server import create_zonos_simulator_app
 from runtime.worker import RuntimeContext

@@ -29,98 +29,79 @@ Application workflows and outage-burst workers depend **strictly** on broker-agn
 ## 2. Temporal Payload, History-Limit & Determinism Laws
 
 1. **Claim-Check Law (2 MB Temporal Limit):** Never pass raw or normalized interval arrays inside Temporal Workflow/Activity inputs or outputs. Pass **only** lightweight typed DTOs carrying S3/Iceberg references (`bronze_s3_uri`, `iceberg_snapshot_id`, `batch_id`, row counts).
-2. **History-Size Guard (50K Event Limit):** Large multi-HES extractions (e.g., 90 days × 4 HES × meter chunks) MUST fan out via **per-HES Child Workflows** (`HesVendorExtractChildWorkflow`) — capping every workflow execution to <5,000 history events, with `workflow.continue_as_new()` guards for long-running maintenance loops.
-3. **Zero-Downtime Workflow Versioning:** Because extraction workflows stay open for hours, all workflow changes MUST use `workflow.patched("patch-id")` or Temporal Worker Versioning, verified by CI `Replayer` tests.
+2. **Short-Lived Step 1 + Step 2 Workflows (Zero Long-Sleeping Waiters):** Asynchronous MDM → HES → MDM flows (Bulk AMI Extract, Profile Read, Remote Disconnect) use a short-lived **Step 1 (`MDM → HES`)** workflow that dispatches slices and closes immediately, linked via PostgreSQL `WorkflowLink`s to short-lived **Step 2 (`HES → MDM`)** response workflows and `CorrelationExpirySweepWorkflow` for SLA expiry — zero child workflows, zero long-sleeping timers, and < 1 ms PostgreSQL live progress reads.
+3. **Zero-Downtime Workflow Versioning:** All workflow changes MUST preserve deterministic replay verified by CI `Replayer` tests against archived golden histories.
 4. **Plain Python Customer Flows:** Every utility writes readable, Git-versioned, pytest-tested Python workflows inside `utility-<customer>/src/*/flows/` — zero UI Stitch abstractions, zero raw dict bags.
 
 ---
 
-## 3. Reference Flow #1 — MDM Historical Interval Extract (Multi-HES Scatter-Gather + 3-Tier Correlation)
+## 3. Reference Flow #1 — MDM Historical Interval Extract (Step 1 + Step 2 + `WorkflowLink` + 3-Tier Correlation)
 
 ### End-to-End Sequence
 
 ```mermaid
 sequenceDiagram
     participant MDM as Oracle MDM / SAP
-    participant Parent as MdmHesExtractWorkflow<br/>(Parent Orchestrator)
-    participant Child as HesVendorExtractChildWorkflow<br/>(1 Child per HES — History Guard!)
-    participant PG as PostgreSQL<br/>(SCD-2 meter_assets + slices)
+    participant Step1 as MdmHesExtractWorkflow<br/>(Step 1: MDM -> HES)
+    participant PG as PostgreSQL<br/>(meter_assets, slices, workflow_links)
     participant HES as Landis / Itron / ZONOS / Siemens<br/>(Per-HES Rate-Limited Queues)
-    participant SFTP as SFTPGo -> Object Storage Bronze
-    participant AMI as AmiBatchIngestWorkflow<br/>(Polars -> Silver Iceberg)
-    participant Kafka as MDM Kafka / Object Storage Claim-Check
+    participant SFTP as SFTPGo / Kafka -> Object Storage Bronze
+    participant Step2 as MdmHesExtractResponseWorkflow<br/>(Step 2: HES -> MDM)
+    participant Sweep as CorrelationExpirySweepWorkflow<br/>(SLA Timeout Handler)
+    participant MDMOut as MDM Kafka / Object Storage Claim-Check
 
-    MDM->>Parent: Start extract(correlation_id, meter_serials_uri[50k], Jan 1..Jan 7)
-    Parent->>PG: Activity: resolve_and_plan_hes_slices(cmd)
-    Note over Parent,PG: Auto-splits: 30k Landis+Gyr, 15k Itron, 5k ZONOS
-    par Spawn 1 Child Workflow per HES Vendor (caps event history cleanly)
-        Parent->>Child: HesVendorExtractChildWorkflow(hes=landis_gyr, 7 daily slices)
-        Parent->>Child: HesVendorExtractChildWorkflow(hes=itron, 7 daily slices)
-        Parent->>Child: HesVendorExtractChildWorkflow(hes=zonos, 7 daily slices)
-    end
-    Child->>HES: Dispatch slices on egress.<connection_slug> Task Queue (config-driven rate limit)
-    Note over Child: Parks durably waiting on @workflow.signal<br/>Ops UI calls @workflow.query -> "19/21 slices delivered"
+    MDM->>Step1: Start extract(correlation_id, meter_serials_uri[50k], Jan 1..Jan 7)
+    Step1->>PG: Activity: resolve_and_plan_hes_slices(cmd)
+    Note over Step1,PG: Writes S3 Claim-Check slice plan + registers WAITING WorkflowLinks
+    Step1->>HES: Dispatch bounded waves on egress.<connection_slug> Task Queue
+    Note over Step1: Step 1 completes immediately (zero long-sleeping timers!)
     HES-->>SFTP: Async HES drops CMEP / MultiSpeak XML / ZONOS JSON hours later
-    SFTP->>AMI: Object Storage Bronze -> Polars Silver Iceberg + Quarantine
-    AMI->>AMI: 3-Tier Correlation Resolver:<br/>(1) Explicit correlation_id in header/path<br/>(2) Open extraction_slices half-open window match<br/>(3) Unsolicited scheduled drop -> Deliver directly to MDM!
-    AMI->>Child: Signal slice_batch_ready(slice_id, batch_id, silver_uri)
+    SFTP->>Step2: 3-Tier Correlation -> Start MdmHesExtractResponseWorkflow(slice_id, batch_id, silver_uri)
+    Step2->>PG: Activity: record_hes_extract_response (binds WorkflowLink atomically)
     alt delivery_mode == STREAMING (default)
-        Child->>Kafka: Stream Silver batch immediately to MDM on batch tier
+        Step2->>MDMOut: Deliver Silver slice immediately to MDM on batch tier
     else delivery_mode == CONSOLIDATED
-        Child->>Parent: Return ready (undelivered) slice metadata after vendor SLA
-        Parent->>Kafka: Parent evaluates PartialSlaPolicy & delivers consolidated batches on batch tier
+        Step2->>MDMOut: Final slice atomically delivers all RECEIVED slices on batch tier
     end
+    Step2->>PG: Reconcile ExtractionJob + mark WorkflowLink terminal
+    Sweep-->>PG: Marks overdue WAITING slices SLA_TIMEOUT & settles CONSOLIDATED PartialSlaPolicy
 ```
 
-### Reference Plain Python Implementation (`flows/mdm_hes_extract.py`)
+### Reference Plain Python Implementation (`use_cases/bulk_ami_extract/workflow.py`)
 
 ```python
-@workflow.defn
+@workflow.defn(name="energy.MdmHesExtractWorkflow")
 class MdmHesExtractWorkflow:
-    """Parent orchestrator spawning 1 isolated Child Workflow per HES vendor (prevents 50K history limit)."""
-
-    def __init__(self) -> None:
-        self._hes_progress: dict[str, HesVendorProgress] = {}
-
-    @workflow.query
-    def progress(self) -> ExtractJobProgress:
-        """Queried live by Energy Ops Cockpit ('19/21 slices complete')."""
-        return ExtractJobProgress.aggregate(self._hes_progress)
-
-    @workflow.signal
-    def hes_progress_updated(self, update: HesVendorProgress) -> None:
-        self._hes_progress[update.hes_vendor.value] = update
+    """Step 1 (MDM -> HES): Plan slices, register WorkflowLinks, dispatch per-HES queues, close."""
 
     @workflow.run
-    async def run(self, cmd: MdmExtractCommand) -> ExtractJobSummary:
-        # 1. Auto-split meter list by SCD-2 Meter-to-HES Asset Directory
-        plan: MultiHesSlicePlan = await workflow.execute_activity(
-            resolve_and_plan_hes_slices,
+    async def run(self, cmd: MdmExtractWorkflowInput) -> ExtractJobSummaryDto:
+        plan = await workflow.execute_activity(
+            "energy.resolve_and_plan_hes_slices",
             cmd,
+            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            start_to_close_timeout=timedelta(minutes=5),
+        )
+        # Load bounded S3 Claim-Check shards and dispatch on per-HES rate-limited egress queues.
+        ...
+        return ExtractJobSummaryDto(...)
+
+
+@workflow.defn(name="energy.MdmHesExtractResponseWorkflow")
+class MdmHesExtractResponseWorkflow:
+    """Step 2 (HES -> MDM): Bind WorkflowLink, deliver Silver slice(s) to MDM, reconcile job."""
+
+    @workflow.run
+    async def run(self, cmd: MdmExtractResponseWorkflowInput) -> MdmExtractResponseOutcomeDto:
+        rec = await workflow.execute_activity(
+            "energy.record_hes_extract_response",
+            RecordExtractResponseRequestDto(response=cmd, child_workflow_id=workflow.info().workflow_id),
             task_queue=WorkflowTaskQueue.DEFAULT.value,
             start_to_close_timeout=timedelta(minutes=2),
         )
-
-        # 2. Launch 1 isolated Child Workflow per HES vendor in parallel
-        child_tasks = [
-            workflow.execute_child_workflow(
-                HesVendorExtractChildWorkflow.run,
-                HesVendorExtractInput(
-                    parent_workflow_id=workflow.info().workflow_id,
-                    correlation_id=cmd.correlation_id,
-                    requested_by_system=cmd.requested_by_system,
-                    hes_vendor=group.hes_vendor,
-                    slices=group.slices,
-                    delivery_mode=cmd.delivery_mode,
-                    sla_timeout_hours=cmd.sla_timeout_hours,
-                ),
-                id=f"{cmd.correlation_id}:hes:{group.hes_vendor.value}",
-                task_queue=WorkflowTaskQueue.DEFAULT.value,
-            )
-            for group in plan.vendor_groups
-        ]
-        vendor_results = await asyncio.gather(*child_tasks)
-        return ExtractJobSummary.from_vendor_results(cmd.correlation_id, vendor_results)
+        # Deliver single slice (STREAMING) or atomic consolidated batches (CONSOLIDATED) on batch tier.
+        ...
+        return MdmExtractResponseOutcomeDto(...)
 ```
 
 ---

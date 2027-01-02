@@ -70,7 +70,6 @@ ENERGY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     "command_dispatch.chunk_planner",
     "energy.domain.models",
     "energy.domain.rules",
-    "energy.use_cases.bulk_ami_extract.contracts",
     "energy.use_cases.replay.contracts",
 )
 
@@ -90,10 +89,6 @@ ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
 )
 
 ENERGY_WORKFLOW_CLASSES: tuple[CallableRef, ...] = (
-    CallableRef("energy.use_cases.bulk_ami_extract.workflow", "MdmHesExtractWorkflow"),
-    CallableRef(
-        "energy.use_cases.bulk_ami_extract.child_workflow", "HesVendorExtractChildWorkflow"
-    ),
     CallableRef("energy.use_cases.replay.workflow", "ReplayWorkflow"),
 )
 
@@ -124,7 +119,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/extractions",
-        handler=CallableRef("energy.use_cases.bulk_ami_extract.endpoints", "list_extractions"),
+        handler=CallableRef("energy.data.bulk_ami.extraction_endpoints", "list_extractions"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="extraction_job",
         tag="extractions",
@@ -132,7 +127,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/extractions/{job_id}",
-        handler=CallableRef("energy.use_cases.bulk_ami_extract.endpoints", "get_extraction_detail"),
+        handler=CallableRef("energy.data.bulk_ami.extraction_endpoints", "get_extraction_detail"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="extraction_job",
         resource_id_param="job_id",
@@ -141,9 +136,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="POST",
         path="/api/v1/extractions/{job_id}/slices/{slice_id}/replay",
-        handler=CallableRef(
-            "energy.use_cases.bulk_ami_extract.endpoints", "replay_extraction_slice"
-        ),
+        handler=CallableRef("energy.data.bulk_ami.extraction_endpoints", "replay_extraction_slice"),
         capability=PlatformCapability.OPS_REPLAY_ADMIN.value,
         resource_type="extraction_slice",
         resource_id_param="slice_id",
@@ -154,7 +147,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/batches",
-        handler=CallableRef("energy.use_cases.bulk_ami_extract.batch_endpoints", "list_batches"),
+        handler=CallableRef("energy.data.bulk_ami.batch_endpoints", "list_batches"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="batch_manifest",
         tag="batches",
@@ -162,9 +155,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/batches/{batch_id}/raw-snippet",
-        handler=CallableRef(
-            "energy.use_cases.bulk_ami_extract.batch_endpoints", "get_batch_raw_snippet"
-        ),
+        handler=CallableRef("energy.data.bulk_ami.batch_endpoints", "get_batch_raw_snippet"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="batch_manifest",
         resource_id_param="batch_id",
@@ -173,9 +164,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/batches/{batch_id}/quarantine",
-        handler=CallableRef(
-            "energy.use_cases.bulk_ami_extract.batch_endpoints", "get_batch_quarantine"
-        ),
+        handler=CallableRef("energy.data.bulk_ami.batch_endpoints", "get_batch_quarantine"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="quarantine_batch",
         resource_id_param="batch_id",
@@ -184,9 +173,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="POST",
         path="/api/v1/batches/{batch_id}/quarantine/reprocess",
-        handler=CallableRef(
-            "energy.use_cases.bulk_ami_extract.batch_endpoints", "reprocess_batch_quarantine"
-        ),
+        handler=CallableRef("energy.data.bulk_ami.batch_endpoints", "reprocess_batch_quarantine"),
         capability=PlatformCapability.OPS_OPERATOR.value,
         resource_type="quarantine_batch",
         resource_id_param="batch_id",
@@ -369,6 +356,7 @@ def build_module() -> ModuleManifest:
             "energy.use_cases.profile_read",
             "energy.use_cases.remote_disconnection",
             "energy.use_cases.outage_detection",
+            "energy.use_cases.bulk_ami_extract",
         ),
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
         inbound_handlers=(

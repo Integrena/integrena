@@ -10,7 +10,7 @@ from temporalio.exceptions import ApplicationError
 from connectors.runtime.outbound import HesConnectorRegistry, MdmEgressRegistry
 from energy.domain.models import MeterHesBinding
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
-from energy.use_cases.bulk_ami_extract.contracts import (
+from energy.use_cases.bulk_ami_extract.workflow import (
     ConsolidatedDeliverRequestDto,
     LoadSliceShardRequestDto,
     MdmExtractWorkflowInput,

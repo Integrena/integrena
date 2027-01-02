@@ -16,11 +16,13 @@ from energy.domain.models import (
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
+from energy.use_cases.remote_disconnection.response_workflow import (
+    RemoteDisconnectResponseWorkflow,
+)
 from energy.use_cases.remote_disconnection.workflow import (
     DisconnectWorkflowOutcomeStatus,
     RemoteDisconnectInboundOutcome,
     RemoteDisconnectInput,
-    RemoteDisconnectResponseWorkflow,
     RemoteDisconnectResponseWorkflowInput,
     RemoteDisconnectWorkflow,
 )

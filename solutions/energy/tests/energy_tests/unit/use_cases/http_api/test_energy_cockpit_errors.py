@@ -76,7 +76,7 @@ def _build_error_env() -> tuple[TestClient, OidcTestHarness, FakeEnergyTemporalO
     )
     harness = OidcTestHarness()
     energy_store = InMemoryEnergyOpsStore(batches=(clean_batch,), jobs=(failed_job, running_job))
-    down_temporal = FakeEnergyTemporalOps(fail_progress_query=True)
+    down_temporal = FakeEnergyTemporalOps()
     app = build_energy_test_app(
         authz_runtime=harness.authz_runtime,
         energy_ops_store=energy_store,
@@ -87,8 +87,8 @@ def _build_error_env() -> tuple[TestClient, OidcTestHarness, FakeEnergyTemporalO
 
 
 @pytest.mark.unit
-def test_extractions_returns_404_missing_degrades_gracefully_on_temporal_outage() -> None:
-    client, harness, down_temporal = _build_error_env()
+def test_extractions_returns_404_missing_computes_live_progress_from_postgres() -> None:
+    client, harness, _temporal = _build_error_env()
     viewer_hdr = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
 
     assert client.get("/api/v1/extractions/ig_job_missing", headers=viewer_hdr).status_code == 404
@@ -96,12 +96,13 @@ def test_extractions_returns_404_missing_degrades_gracefully_on_temporal_outage(
     completed_detail = client.get("/api/v1/extractions/ig_job_fail", headers=viewer_hdr)
     assert completed_detail.status_code == 200
     assert completed_detail.json()["live_progress"] is None
-    assert down_temporal.progress_queries == []
 
     running_detail = client.get("/api/v1/extractions/ig_job_run", headers=viewer_hdr)
     assert running_detail.status_code == 200
-    assert running_detail.json()["live_progress"] is None
-    assert down_temporal.progress_queries == ["wf-run"]
+    lp = running_detail.json()["live_progress"]
+    assert lp is not None
+    assert lp["correlation_id"] == "corr-run"
+    assert lp["total_slices"] == 1
 
 
 @pytest.mark.unit
