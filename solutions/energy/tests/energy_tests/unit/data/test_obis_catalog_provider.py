@@ -9,7 +9,7 @@ import pytest
 from energy.data.repositories import CachedObisCatalogProvider
 from energy.domain.models import ObisCategory, ObisCodeDefinition, ObisResolutionSource
 
-from ..use_cases.obis_catalog._fakes import InMemoryObisCatalogRepo
+from .obis_catalog._fakes import InMemoryObisCatalogRepo
 
 _T0 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 

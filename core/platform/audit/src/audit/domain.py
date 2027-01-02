@@ -28,6 +28,7 @@ _EMPTY_METADATA: Mapping[str, str] = MappingProxyType({})
 INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES = 100 * 1024
 MIN_OPERATOR_REASON_LENGTH = 5
 MAX_OPERATOR_REASON_LENGTH = 500
+MAX_AUDIT_RESOURCE_ID_LENGTH = 128
 
 
 def validate_operator_reason(raw_reason: str) -> Result[str, DomainError]:
@@ -41,6 +42,31 @@ def validate_operator_reason(raw_reason: str) -> Result[str, DomainError]:
                     f"Operator audit reason must be between {MIN_OPERATOR_REASON_LENGTH} and "
                     f"{MAX_OPERATOR_REASON_LENGTH} non-whitespace characters."
                 ),
+            )
+        )
+    return Result.ok(cleaned)
+
+
+def validate_audit_resource_id(
+    raw_id: str,
+    *,
+    field_name: str,
+    code: str,
+) -> Result[str, DomainError]:
+    """Validate and trim a resource identifier so it fits ``audit_log.resource_id`` (VARCHAR 128)."""
+    cleaned = raw_id.strip()
+    if not cleaned:
+        return Result.fail(
+            ValidationError(
+                code=code,
+                message=f"{field_name} must be non-empty.",
+            )
+        )
+    if len(cleaned) > MAX_AUDIT_RESOURCE_ID_LENGTH:
+        return Result.fail(
+            ValidationError(
+                code=code,
+                message=f"{field_name} must not exceed {MAX_AUDIT_RESOURCE_ID_LENGTH} characters.",
             )
         )
     return Result.ok(cleaned)

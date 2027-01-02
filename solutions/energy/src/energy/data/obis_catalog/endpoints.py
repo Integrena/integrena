@@ -2,16 +2,13 @@
 
 from __future__ import annotations
 
-from typing import cast
-
-from energy.data.api_state import EnergyApiState
-from energy.domain.models import (
-    ObisCatalogErrorCode,
-    ObisCatalogProviderPort,
-    ObisCatalogRepositoryPort,
-    ObisCategory,
+from audit import (
+    OperatorAuditActorPort,
+    OperatorAuditLogAppenderPort,
+    validate_operator_reason,
 )
-from energy.use_cases.obis_catalog._payloads import (
+from energy.data.api_state import EnergyApiState
+from energy.data.obis_catalog._payloads import (
     CreateObisCodePayload,
     ImportObisCodesPayload,
     UpdateObisCodePayload,
@@ -20,7 +17,7 @@ from energy.use_cases.obis_catalog._payloads import (
     parse_obis_model,
     patch_non_null,
 )
-from energy.use_cases.obis_catalog.commands import (
+from energy.data.obis_catalog.commands import (
     CreateObisCodeCommand,
     CreateObisCodeUseCase,
     DeleteObisCodeCommand,
@@ -28,13 +25,13 @@ from energy.use_cases.obis_catalog.commands import (
     UpdateObisCodeCommand,
     UpdateObisCodeUseCase,
 )
-from energy.use_cases.obis_catalog.import_commands import (
+from energy.data.obis_catalog.import_commands import (
     ImportExecutionMode,
     ImportObisCodeItem,
     ImportObisCodesCommand,
     ImportObisCodesUseCase,
 )
-from energy.use_cases.obis_catalog.queries import (
+from energy.data.obis_catalog.queries import (
     ExplainObisCodeQuery,
     ExplainObisCodeUseCase,
     GetObisCodeQuery,
@@ -42,7 +39,12 @@ from energy.use_cases.obis_catalog.queries import (
     ListObisCodesQuery,
     ListObisCodesUseCase,
 )
-from http_api import AuthenticatedOperator, PlatformOpsStorePort
+from energy.domain.models import (
+    ObisCatalogErrorCode,
+    ObisCatalogProviderPort,
+    ObisCatalogRepositoryPort,
+    ObisCategory,
+)
 from runtime import (
     ApiEndpointRequest,
     ApiEndpointResponse,
@@ -52,7 +54,7 @@ from runtime import (
     parse_query_int,
     parse_query_str,
 )
-from seedwork import UNSET, DomainError, Result, TransientError, UnsetType, ValidationError
+from seedwork import UNSET, AuthenticationError, DomainError, Result, TransientError, UnsetType
 
 
 def _require_repo(
@@ -90,14 +92,19 @@ def _require_provider(req: ApiEndpointRequest) -> Result[ObisCatalogProviderPort
 def _require_write_context(
     req: ApiEndpointRequest,
 ) -> Result[
-    tuple[EnergyApiState, ObisCatalogRepositoryPort, PlatformOpsStorePort, AuthenticatedOperator],
+    tuple[
+        EnergyApiState,
+        ObisCatalogRepositoryPort,
+        OperatorAuditLogAppenderPort,
+        OperatorAuditActorPort,
+    ],
     DomainError,
 ]:
     repo_res = _require_repo(req)
     if repo_res.is_err:
         return Result.fail(repo_res.unwrap_err())
     state, repo = repo_res.unwrap()
-    if req.platform_ops_store is None or not isinstance(req.operator, AuthenticatedOperator):
+    if not isinstance(req.platform_ops_store, OperatorAuditLogAppenderPort):
         return Result.fail(
             TransientError(
                 code="PLATFORM_OPS_STORE_UNAVAILABLE",
@@ -105,9 +112,15 @@ def _require_write_context(
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
-    return Result.ok(
-        (state, repo, cast(PlatformOpsStorePort, req.platform_ops_store), req.operator)
-    )
+    if not isinstance(req.operator, OperatorAuditActorPort):
+        return Result.fail(
+            AuthenticationError(
+                code="AUTHENTICATION_REQUIRED",
+                message="Authenticated operator identity is required to modify OBIS definitions.",
+                remediation_hint="Authenticate with a valid operator token before retrying.",
+            )
+        )
+    return Result.ok((state, repo, req.platform_ops_store, req.operator))
 
 
 async def list_obis_codes(req: ApiEndpointRequest) -> ApiEndpointResult:
@@ -271,15 +284,10 @@ async def delete_obis_code(req: ApiEndpointRequest) -> ApiEndpointResult:
     reason_res = parse_query_str(req.query_params, "reason", max_length=500, required=True)
     if reason_res.is_err:
         return Result.fail(reason_res.unwrap_err())
-    reason = reason_res.unwrap() or ""
-    if len(reason.strip()) < 5:
-        return Result.fail(
-            ValidationError(
-                code="INVALID_OPERATOR_REASON",
-                message="Query parameter 'reason' must be at least 5 characters.",
-                remediation_hint="Provide an audit reason of at least 5 characters.",
-            )
-        )
+    validated_reason = validate_operator_reason(reason_res.unwrap() or "")
+    if validated_reason.is_err:
+        return Result.fail(validated_reason.unwrap_err())
+    reason = validated_reason.unwrap()
     definition_id = req.path_params.get("definition_id", "")
     res = await DeleteObisCodeUseCase(
         repo=repo, platform_ops_store=platform_ops_store, provider=state.obis_catalog_provider

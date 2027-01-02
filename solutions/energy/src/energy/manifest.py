@@ -237,7 +237,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/obis-codes",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "list_obis_codes"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "list_obis_codes"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="obis_code_definition",
         tag="obis-codes",
@@ -245,7 +245,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/obis-codes/explain",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "explain_obis_code"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "explain_obis_code"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="obis_code_definition",
         tag="obis-codes",
@@ -253,7 +253,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/obis-codes/{definition_id}",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "get_obis_code"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "get_obis_code"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="obis_code_definition",
         resource_id_param="definition_id",
@@ -262,7 +262,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="POST",
         path="/api/v1/obis-codes",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "create_obis_code"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "create_obis_code"),
         capability=PlatformCapability.OPS_OPERATOR.value,
         resource_type="obis_code_definition",
         tag="obis-codes",
@@ -272,7 +272,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="PUT",
         path="/api/v1/obis-codes/{definition_id}",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "update_obis_code"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "update_obis_code"),
         capability=PlatformCapability.OPS_OPERATOR.value,
         resource_type="obis_code_definition",
         resource_id_param="definition_id",
@@ -282,7 +282,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="DELETE",
         path="/api/v1/obis-codes/{definition_id}",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "delete_obis_code"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "delete_obis_code"),
         capability=PlatformCapability.OPS_REPLAY_ADMIN.value,
         resource_type="obis_code_definition",
         resource_id_param="definition_id",
@@ -291,7 +291,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="POST",
         path="/api/v1/obis-codes/import",
-        handler=CallableRef("energy.use_cases.obis_catalog.endpoints", "import_obis_codes"),
+        handler=CallableRef("energy.data.obis_catalog.endpoints", "import_obis_codes"),
         capability=PlatformCapability.OPS_OPERATOR.value,
         resource_type="obis_code_definition",
         tag="obis-codes",

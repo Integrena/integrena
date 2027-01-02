@@ -14,9 +14,10 @@ from audit import (
     RawEventAuditQueryPort,
     RawEventSourceScope,
     RawEventStatus,
+    append_operator_audit,
 )
 from connections import WebhookSampleMatchStatus
-from http_api import append_operator_audit, require_aware_now, utc_now
+from http_api import require_aware_now, utc_now
 from security import scrub_json_dict, scrub_string_value
 from seedwork import (
     TRACE_ID_PREFIX,

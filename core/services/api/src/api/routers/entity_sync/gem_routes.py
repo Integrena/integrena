@@ -16,6 +16,7 @@ from api.routers.entity_sync._schemas import (
     to_gem_entry_response,
 )
 from api.runtime import get_api_runtime, require_ops_store
+from audit import append_operator_audit
 from authz import PlatformCapability
 from entity_map import GemSyncStatus
 from entity_sync import (
@@ -28,7 +29,6 @@ from http_api import (
     AuthenticatedOperator,
     PiiVisibilityMode,
     RequireCapability,
-    append_operator_audit,
     mask_address,
     mask_email,
     mask_name,

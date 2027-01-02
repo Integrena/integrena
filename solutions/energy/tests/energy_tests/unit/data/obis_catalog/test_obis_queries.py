@@ -6,20 +6,20 @@ from datetime import UTC, datetime
 
 import pytest
 
-from energy.data.repositories import CachedObisCatalogProvider
-from energy.domain.models import (
-    ObisCatalogErrorCode,
-    ObisCategory,
-    ObisCodeDefinition,
-    ObisResolutionSource,
-)
-from energy.use_cases.obis_catalog.queries import (
+from energy.data.obis_catalog.queries import (
     ExplainObisCodeQuery,
     ExplainObisCodeUseCase,
     GetObisCodeQuery,
     GetObisCodeUseCase,
     ListObisCodesQuery,
     ListObisCodesUseCase,
+)
+from energy.data.repositories import CachedObisCatalogProvider
+from energy.domain.models import (
+    ObisCatalogErrorCode,
+    ObisCategory,
+    ObisCodeDefinition,
+    ObisResolutionSource,
 )
 
 from ._fakes import InMemoryObisCatalogRepo

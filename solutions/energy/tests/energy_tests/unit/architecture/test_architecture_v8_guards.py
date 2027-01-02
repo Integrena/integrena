@@ -43,6 +43,7 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "domain" / "vee" / "__init__.py",
         energy_pkg / "mappers" / "__init__.py",
         energy_pkg / "data" / "__init__.py",
+        energy_pkg / "data" / "obis_catalog" / "__init__.py",
         energy_pkg / "use_cases" / "__init__.py",
         energy_pkg / "use_cases" / "profile_read" / "__init__.py",
         energy_pkg / "use_cases" / "profile_read" / "instantaneous" / "__init__.py",
@@ -53,7 +54,6 @@ def test_solution_parent_packages_keep_empty_inits() -> None:
         energy_pkg / "use_cases" / "remote_disconnection" / "__init__.py",
         energy_pkg / "use_cases" / "bulk_ami_extract" / "__init__.py",
         energy_pkg / "use_cases" / "entity_sync" / "__init__.py",
-        energy_pkg / "use_cases" / "obis_catalog" / "__init__.py",
         energy_pkg / "use_cases" / "replay" / "__init__.py",
     )
     non_empty = [
@@ -113,11 +113,11 @@ def test_refactored_tests_forbid_test_doubles() -> None:
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "architecture",
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "domain",
         _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "mappers",
+        _REPO_ROOT / "solutions" / "energy" / "tests" / "energy_tests" / "unit" / "data",
         *(
             energy_uc_tests / name
             for name in (
                 "http_api",
-                "obis_catalog",
                 "profile_read",
                 "entity_sync",
             )

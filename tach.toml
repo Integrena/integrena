@@ -830,8 +830,12 @@ depends_on = [
 ]
 
 [[modules]]
+path = "audit.operator_audit"
+depends_on = ["seedwork", "audit.domain", "audit.ports"]
+
+[[modules]]
 path = "audit"
-depends_on = ["audit.domain", "audit.ports", "audit.models", "audit.adapters"]
+depends_on = ["audit.domain", "audit.ports", "audit.operator_audit", "audit.models", "audit.adapters"]
 
 # Entity Map (Global Entity Map cross-system identity mapping & EntitySyncRoute policies)
 [[modules]]
@@ -2795,6 +2799,56 @@ depends_on = [
     "energy.data.api_state",
 ]
 
+# Reference-data catalog: obis_catalog (CRUD, bulk import, queries & declarative endpoints)
+[[modules]]
+path = "energy.data.obis_catalog.commands"
+depends_on = [
+    "seedwork",
+    "audit",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.data.obis_catalog.import_commands"
+depends_on = [
+    "seedwork",
+    "audit",
+    "energy.domain.models",
+    "energy.data.obis_catalog.commands",
+]
+
+[[modules]]
+path = "energy.data.obis_catalog.queries"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.data.obis_catalog._payloads"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+]
+
+[[modules]]
+path = "energy.data.obis_catalog.endpoints"
+depends_on = [
+    "seedwork",
+    "audit",
+    "runtime",
+    "energy.domain.models",
+    "energy.data.api_state",
+    "energy.data.obis_catalog._payloads",
+    "energy.data.obis_catalog.commands",
+    "energy.data.obis_catalog.import_commands",
+    "energy.data.obis_catalog.queries",
+]
+
+[[modules]]
+path = "energy.data.obis_catalog"
+depends_on = []
+
 [[modules]]
 path = "energy.data.lakehouse"
 depends_on = [
@@ -3108,56 +3162,6 @@ depends_on = [
     "energy.mappers.sap_isu",
     "energy.use_cases.replay.contracts",
 ]
-
-# Slice: obis_catalog
-[[modules]]
-path = "energy.use_cases.obis_catalog.commands"
-depends_on = [
-    "seedwork",
-    "http_api",
-    "energy.domain.models",
-]
-
-[[modules]]
-path = "energy.use_cases.obis_catalog.import_commands"
-depends_on = [
-    "seedwork",
-    "http_api",
-    "energy.domain.models",
-    "energy.use_cases.obis_catalog.commands",
-]
-
-[[modules]]
-path = "energy.use_cases.obis_catalog.queries"
-depends_on = [
-    "seedwork",
-    "energy.domain.models",
-]
-
-[[modules]]
-path = "energy.use_cases.obis_catalog._payloads"
-depends_on = [
-    "seedwork",
-    "energy.domain.models",
-]
-
-[[modules]]
-path = "energy.use_cases.obis_catalog.endpoints"
-depends_on = [
-    "seedwork",
-    "http_api",
-    "runtime",
-    "energy.domain.models",
-    "energy.data.api_state",
-    "energy.use_cases.obis_catalog._payloads",
-    "energy.use_cases.obis_catalog.commands",
-    "energy.use_cases.obis_catalog.import_commands",
-    "energy.use_cases.obis_catalog.queries",
-]
-
-[[modules]]
-path = "energy.use_cases.obis_catalog"
-depends_on = []
 
 # Use case: profile_read (strictly 2 top-level files: workflow.py + activities.py + 4 business profile folders)
 [[modules]]

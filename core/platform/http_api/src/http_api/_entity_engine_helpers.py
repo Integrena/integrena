@@ -6,9 +6,9 @@ from collections.abc import Callable, Mapping
 from datetime import datetime
 from enum import StrEnum
 
-from audit import PlatformAuditAction
+from audit import PlatformAuditAction, append_operator_audit
 from connections import ConnectionRepositoryPort
-from http_api.audit_helpers import append_operator_audit, require_aware_now
+from http_api.audit_helpers import require_aware_now
 from http_api.entity_ports import EntityColumnDescriptorDto, EntityDescriptorDto
 from http_api.ports import AuthenticatedOperator, PlatformOpsStorePort
 from runtime.entity_specs import EntityTableSpec, PiiVisibilityMode

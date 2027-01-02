@@ -19,6 +19,7 @@ from audit.adapters import (
 from audit.domain import (
     ALLOWED_RAW_EVENT_TRANSITIONS,
     INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
+    MAX_AUDIT_RESOURCE_ID_LENGTH,
     MAX_OPERATOR_REASON_LENGTH,
     MIN_OPERATOR_REASON_LENGTH,
     AuditIdPrefix,
@@ -26,11 +27,15 @@ from audit.domain import (
     PlatformAuditAction,
     RawEventAudit,
     RawEventStatus,
+    validate_audit_resource_id,
     validate_operator_reason,
 )
 from audit.models import AuditLogRecord, RawEventAuditRecord
+from audit.operator_audit import append_operator_audit
 from audit.ports import (
     AuditLogRepositoryPort,
+    OperatorAuditActorPort,
+    OperatorAuditLogAppenderPort,
     RawEventAuditQueryPort,
     RawEventAuditRepositoryPort,
     RawEventSourceScope,
@@ -39,6 +44,7 @@ from audit.ports import (
 __all__ = [
     "ALLOWED_RAW_EVENT_TRANSITIONS",
     "INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES",
+    "MAX_AUDIT_RESOURCE_ID_LENGTH",
     "MAX_OPERATOR_REASON_LENGTH",
     "MIN_OPERATOR_REASON_LENGTH",
     "AuditIdPrefix",
@@ -46,7 +52,9 @@ __all__ = [
     "AuditLogRepositoryPort",
     "DatabaseProviderAuditLogRepository",
     "DatabaseProviderRawEventRepository",
+    "OperatorAuditActorPort",
     "OperatorAuditEntry",
+    "OperatorAuditLogAppenderPort",
     "PlatformAuditAction",
     "RawEventAudit",
     "RawEventAuditQueryPort",
@@ -56,6 +64,7 @@ __all__ = [
     "RawEventStatus",
     "SqlAlchemyAuditLogRepository",
     "SqlAlchemyRawEventAuditRepository",
+    "append_operator_audit",
     "apply_raw_event_update",
     "audit_log_to_domain",
     "audit_log_to_record",
@@ -65,6 +74,7 @@ __all__ = [
     "duplicate_raw_event_error",
     "raw_event_audit_to_domain",
     "raw_event_audit_to_record",
+    "validate_audit_resource_id",
     "validate_operator_reason",
     "validate_raw_event_update",
 ]

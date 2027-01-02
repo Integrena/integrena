@@ -17,6 +17,7 @@ from api.routers.entity_sync._schemas import (
     to_sync_route_response,
 )
 from api.runtime import get_api_runtime, require_ops_store
+from audit import append_operator_audit
 from authz import PlatformCapability
 from entity_map import (
     ConflictPolicy,
@@ -34,7 +35,6 @@ from entity_sync import (
 from http_api import (
     AuthenticatedOperator,
     RequireCapability,
-    append_operator_audit,
     raise_http_for_domain_error,
     require_state_dependency,
     utc_now,

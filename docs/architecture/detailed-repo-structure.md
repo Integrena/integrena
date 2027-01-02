@@ -103,14 +103,13 @@ integrena/
 │           ├── composition.py                       # Single Energy DI Composition Root wiring repositories, Root-2 connectors & use cases (zero per-use-case wiring.py)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, ports, topics, policies, rules, VEE engine, catalog & entity_specs
 │           ├── mappers/                             # 100% pure zero-I/O translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, outage_telemetry, cis, hes_commands, sap_isu, zonos, mdms_profile_kafka)
-│           ├── data/                                # ALL Energy persistence & storage adapters: tables/, repositories/, api_state.py, command_batches.py, command_intake.py, meter_events.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
+│           ├── data/                                # ALL Energy persistence, storage & reference-data CRUD: tables/, repositories/, obis_catalog/, api_state.py, command_batches.py, command_intake.py, meter_events.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero wiring.py/routes.py/fastapi/_shared/sqlalchemy)
 │               ├── outage_detection/                #   2-file use-case standard (workflow.py + activities.py) — scheduled escalation sweep + real-time Last-Gasp telemetry via Root-1 Platform Ingress (ZERO contracts.py/oms_gateway.py/queries.py/endpoints.py/stream_ingestion/)
 │               ├── remote_disconnection/            #   2-file use-case standard (workflow.py + activities.py) — Step 1 Send to HES & Step 2 Receive from HES via Root-1 WorkflowLink (ZERO contracts.py/ports.py/gateways.py/commands.py/endpoints.py)
 │               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & endpoints.py / batch_endpoints.py
 │               ├── entity_sync/                     #   Platform-driven Kafka/GEM 2-way CRUD entity sync specs (1 API-safe file/entity via Root-1 RepositorySyncAdapter; ZERO slice.py): consumer.py, premise.py, service_point.py, meter_asset.py, grid_topology.py, service_order.py, work_order.py
 │               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py
-│               ├── obis_catalog/                    #   commands.py, import_commands.py, queries.py, _payloads.py, endpoints.py (ZERO slice.py)
 │   │   │       └── profile_read/                    #   2-file use-case standard (workflow.py + activities.py) + 4 business profile folders (ZERO slice.py/contracts.py/endpoints.py/common/)
 │   │   │           ├── instantaneous/{hesdb_workflow.py,meter_workflow.py}
 │   │   │           ├── daily_load/{hesdb_workflow.py,meter_workflow.py}

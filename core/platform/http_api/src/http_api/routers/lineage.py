@@ -6,9 +6,8 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
-from audit import PlatformAuditAction
+from audit import MAX_AUDIT_RESOURCE_ID_LENGTH, PlatformAuditAction, append_operator_audit
 from authz import PlatformCapability
-from http_api.audit_helpers import MAX_AUDIT_RESOURCE_ID_LENGTH, append_operator_audit
 from http_api.auth import RequireCapability, resolve_resource_pii_visibility_mode
 from http_api.errors import raise_http_for_domain_error
 from http_api.host import get_api_host

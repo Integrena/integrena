@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 
+from audit import (
+    OperatorAuditActorPort,
+    OperatorAuditLogAppenderPort,
+    append_operator_audit,
+    validate_operator_reason,
+)
+from energy.data.obis_catalog.commands import OBIS_AUDIT_RESOURCE_TYPE
 from energy.domain.models import (
     MAX_OBIS_IMPORT_ROWS,
     STANDARD_VENDOR_SCOPE_LABEL,
@@ -16,13 +23,6 @@ from energy.domain.models import (
     ObisCatalogRepositoryPort,
     ObisCategory,
     ObisCodeDefinition,
-)
-from energy.use_cases.obis_catalog.commands import OBIS_AUDIT_RESOURCE_TYPE
-from http_api import (
-    AuthenticatedOperator,
-    PlatformOpsStorePort,
-    append_operator_audit,
-    validate_operator_reason,
 )
 from seedwork import DomainError, Result, ValidationError, parse_bounded_csv_rows, utc_now
 
@@ -138,7 +138,7 @@ class ImportObisCodesUseCase:
         self,
         *,
         repo: ObisCatalogRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         provider: ObisCatalogProviderPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -151,7 +151,7 @@ class ImportObisCodesUseCase:
         self,
         command: ImportObisCodesCommand,
         *,
-        operator: AuthenticatedOperator,
+        operator: OperatorAuditActorPort,
     ) -> Result[ImportObisCodesResultDTO, DomainError]:
         reason_res = validate_operator_reason(command.reason)
         if reason_res.is_err:

@@ -10,7 +10,7 @@
 
 ```mermaid
 flowchart LR
-    Admin["Utility Admin / Operator"] -->|"GET (OPS_VIEWER)<br/>POST/PUT/import (OPS_OPERATOR)<br/>DELETE (OPS_REPLAY_ADMIN)"| Api["energy.use_cases.obis_catalog.routes<br/>(Local PDP + NERC CIP Audit)"]
+    Admin["Utility Admin / Operator"] -->|"GET (OPS_VIEWER)<br/>POST/PUT/import (OPS_OPERATOR)<br/>DELETE (OPS_REPLAY_ADMIN)"| Api["energy.data.obis_catalog.endpoints<br/>(Local PDP + NERC CIP Audit)"]
     Api -->|"Result[T, DomainError]"| PG[("PostgreSQL 16<br/>obis_code_definitions")]
     PG -.->|"Declarative EntityTableSpec<br/>(connection_scoped=False)"| Explorer["Operations Cockpit Data Explorer<br/>(Layer-1 PlatformEntityCatalogService)"]
     PG -->|"In-process TTL Cache (60s)<br/>+ immediate local write invalidation"| Cache["ObisCatalogProviderPort<br/>(Zero per-reading DB queries)"]
@@ -84,7 +84,7 @@ erDiagram
 
 ## 4. API, AuthZ & Operations Cockpit UI Integration
 
-### 4.1 First-Class Error, Capability & Audit Contract (`use_cases/obis_catalog/`)
+### 4.1 First-Class Error, Capability & Audit Contract (`data/obis_catalog/`)
 All endpoints reuse existing `core/platform/authz` `PlatformCapability` values (zero Root-1 changes), return `Result[T, DomainError]` internally, and fail closed (`503`) on unwired AuthZ or Audit stores:
 
 | Endpoint | Required `PlatformCapability` | `EnergyAuditAction` | Behavior & Typed Errors |
@@ -115,8 +115,8 @@ All endpoints reuse existing `core/platform/authz` `PlatformCapability` values (
 flowchart LR
     DOM["energy.domain<br/>(models/obis.py, rules/obis_decoder.py,<br/>entity_specs_obis.py)"] --> SW["seedwork"] & RT["runtime.entity_specs"]
     DAT["energy.data<br/>(tables/_obis.py, repositories/obis_catalog_repository.py,<br/>migrations/0002_energy_obis_catalog.py)"] --> SW & DB["database"] & DOM
-    UC["energy.use_cases.obis_catalog<br/>(__init__.py, commands.py, queries.py, routes.py)"] --> SW & AU["authz"] & AUD["audit"] & HA["http_api"] & DOM & DAT
-    MAN["energy.manifest"] --> RT & DOM & UC
+    CAT["energy.data.obis_catalog<br/>(__init__.py, _payloads.py, commands.py, import_commands.py, queries.py, endpoints.py)"] --> SW & AUD["audit"] & RT & DOM & DAT
+    MAN["energy.manifest"] --> RT & DOM & CAT
 ```
 
 | Layer | Module Path | Target LOC | Responsibility |
@@ -127,7 +127,7 @@ flowchart LR
 | **Data** | `solutions/energy/src/energy/data/tables/_obis.py` | ~110 | SQLAlchemy 2.0 ORM table `obis_code_definitions` with `postgresql_nulls_not_distinct=True` |
 | **Data** | `solutions/energy/src/energy/data/repositories/obis_catalog_repository.py` | ~260 | PG16 CRUD + idempotent seed + bulk import + 60s TTL-cached `ObisCatalogProviderPort` implementation |
 | **Data** | `solutions/energy/src/energy/data/migrations/0002_energy_obis_catalog.py` | ~140 | Alembic migration (`revision="energy_0002"`, `down_revision="energy_0001"`) + Tier-1 seed |
-| **Use Cases** | `solutions/energy/src/energy/use_cases/obis_catalog/{__init__.py,commands.py,queries.py,routes.py}` | ~180 each | 0-byte `__init__.py`; audited CRUD/import use cases (`seedwork.UNSET`), paginated query use case, thin FastAPI router |
+| **Data (Catalog CRUD & Endpoints)** | `solutions/energy/src/energy/data/obis_catalog/{__init__.py,_payloads.py,commands.py,import_commands.py,queries.py,endpoints.py}` | ~180–350 each | 0-byte `__init__.py`; audited CRUD/import commands (`seedwork.UNSET`), paginated queries, FastAPI-free declarative HTTP handlers |
 
 ---
 
