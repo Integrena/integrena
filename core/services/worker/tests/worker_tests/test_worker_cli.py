@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 
 from config import RuntimeSettings
-from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
+from energy.domain.catalog import OUTAGE_TELEMETRY_TRIGGER_NAME
 from http_client import resolve_mtls_config_from_dir
 from pubsub import KafkaSaslMechanism, KafkaSecurityProtocol
 from worker import __main__ as worker_main

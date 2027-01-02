@@ -8,10 +8,10 @@ import pytest
 
 from connections.auth import ResolvedConnectionAuth
 from connectors.apps.landis_gyr.client import build_client as build_landis_gyr
-from connectors.apps.oms.client import build_client as build_oms
 from connectors.apps.oracle_mdm.client import build_client as build_oracle_mdm
 from connectors.apps.sensus.client import build_client as build_sensus
 from connectors.apps.siemens.client import build_client as build_siemens
+from connectors.apps.utility_oms.client import build_client as build_oms
 from connectors.apps.zonos.client import build_client as build_zonos
 from connectors.contracts import WireBatchDispatchRequest, WireOperationRequest
 from connectors.runtime import ConnectorClientBuildContext

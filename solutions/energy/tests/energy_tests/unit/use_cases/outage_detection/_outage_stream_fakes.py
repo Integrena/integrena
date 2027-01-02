@@ -16,7 +16,7 @@ from storage import (
     StoredObjectMeta,
     build_partitioned_key,
 )
-from strace import TraceEvent, TraceLineageItemDTO, TraceRecordLink, TraceStatus
+from strace import TraceRecordLink
 
 
 def make_outage_messages(
@@ -97,56 +97,6 @@ class InMemoryRawEventAuditRepo:
     ) -> Result[int, DomainError]:
         _ = attachments
         return Result.ok(0)
-
-
-class InMemoryTraceRepo:
-    """Protocol-compliant TraceRepositoryPort fake capturing emitted TraceEvents."""
-
-    def __init__(self, *, fail_save: bool = False) -> None:
-        self.events: list[TraceEvent] = []
-        self._fail_save = fail_save
-
-    async def list_trace_events(self, trace_id: str) -> list[TraceEvent]:
-        return [ev for ev in self.events if ev.trace_id == trace_id]
-
-    async def list_trace_events_by_trace_ids(
-        self, trace_ids: Sequence[str]
-    ) -> dict[str, list[TraceEvent]]:
-        return {tid: [ev for ev in self.events if ev.trace_id == tid] for tid in trace_ids}
-
-    async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]:
-        if self._fail_save:
-            raise RuntimeError("trace store offline")
-        self.events.append(event)
-        return Result.ok(None)
-
-    async def save_all_trace_events(self, events: Sequence[TraceEvent]) -> None:
-        if self._fail_save:
-            raise RuntimeError("trace store offline")
-        self.events.extend(events)
-
-    async def resolve_root_trace_id(self, trace_id: str) -> str:
-        return trace_id
-
-    async def get_trace_lineage(self, trace_id: str) -> list[TraceLineageItemDTO]:
-        _ = trace_id
-        return []
-
-    async def find_traces_by_correlation_id(
-        self, correlation_id: str, *, limit: int = 50
-    ) -> list[TraceLineageItemDTO]:
-        _ = (correlation_id, limit)
-        return []
-
-    async def list_recent_traces(
-        self,
-        *,
-        status: TraceStatus | str | None = None,
-        min_replay_count: int | None = None,
-        limit: int = 50,
-    ) -> list[TraceLineageItemDTO]:
-        _ = (status, min_replay_count, limit)
-        return []
 
 
 class InMemoryTraceRecordLinkRepo:
@@ -298,6 +248,5 @@ __all__ = [
     "InMemoryBronzeStorage",
     "InMemoryRawEventAuditRepo",
     "InMemoryTraceRecordLinkRepo",
-    "InMemoryTraceRepo",
     "make_outage_messages",
 ]

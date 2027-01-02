@@ -88,6 +88,11 @@ REMOTE_DISCONNECT_STREAM_MAX_BATCH_BYTES = 4 * 1024 * 1024
 REMOTE_DISCONNECT_STREAM_MAX_BATCH_WAIT_MS = 150
 REMOTE_DISCONNECT_SIGNAL_CANCEL_BATCH = "cancel_batch"
 
+OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY = "energy.outage_telemetry"
+OUTAGE_TELEMETRY_INBOUND_EVENT_TYPE = "energy.outage.last_gasp"
+OUTAGE_TELEMETRY_TRIGGER_NAME = "outage_telemetry"
+DEFAULT_OUTAGE_CONSUMER_GROUP = "integrena-outage-telemetry-workers"
+
 PROFILE_READ_WORKFLOW_BY_USE_CASE: Mapping[
     tuple[ProfileReadName, ProfileCommandDestination], str
 ] = MappingProxyType(

@@ -67,6 +67,7 @@ def build_inbound_stream_handler(
         workflow_index_repo=ctx.workflow_index_repo,
         stream_audit_tap=ctx.stream_audit_tap,
         trace_record_link_repo=ctx.trace_record_link_repo,
+        object_storage=ctx.object_storage,
         clock=ctx.clock,
     )
     return InboundStreamBatchAdapter(

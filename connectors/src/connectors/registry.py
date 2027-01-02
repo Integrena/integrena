@@ -12,12 +12,12 @@ from connectors.apps.ibm_maximo.manifest import MANIFEST as IBM_MAXIMO_MANIFEST
 from connectors.apps.itron.manifest import MANIFEST as ITRON_MANIFEST
 from connectors.apps.itron_ee.manifest import MANIFEST as ITRON_EE_MANIFEST
 from connectors.apps.landis_gyr.manifest import MANIFEST as LANDIS_GYR_MANIFEST
-from connectors.apps.oms.manifest import MANIFEST as OMS_MANIFEST
 from connectors.apps.oracle_ccb.manifest import MANIFEST as ORACLE_CCB_MANIFEST
 from connectors.apps.oracle_mdm.manifest import MANIFEST as ORACLE_MDM_MANIFEST
 from connectors.apps.sap_isu.manifest import MANIFEST as SAP_ISU_MANIFEST
 from connectors.apps.sensus.manifest import MANIFEST as SENSUS_MANIFEST
 from connectors.apps.siemens.manifest import MANIFEST as SIEMENS_MANIFEST
+from connectors.apps.utility_oms.manifest import MANIFEST as UTILITY_OMS_MANIFEST
 from connectors.apps.zonos.manifest import MANIFEST as ZONOS_MANIFEST
 from connectors.contracts import ConnectorManifest
 from connectors.protocols.generic_rest.manifest import MANIFEST as GENERIC_REST_MANIFEST
@@ -41,7 +41,7 @@ BUILTIN_CONNECTOR_MANIFESTS: tuple[ConnectorManifest, ...] = (
     SIEMENS_MANIFEST,
     SENSUS_MANIFEST,
     ZONOS_MANIFEST,
-    OMS_MANIFEST,
+    UTILITY_OMS_MANIFEST,
 )
 
 

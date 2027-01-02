@@ -1,4 +1,4 @@
-"""Narrow integration test verifying Direct-Ingest OutageTelemetryStreamHandler + InMemoryBatchConsumer."""
+"""Narrow integration test verifying Root-1 InboundStreamBatchAdapter + OutageEscalationActivities."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 import pytest
 
 from connectors.runtime.outbound import OutageAlertReceipt
+from energy.domain.catalog import OUTAGE_TELEMETRY_TRIGGER_NAME
 from energy.domain.models import (
     GridTopology,
     MeterAsset,
@@ -22,11 +23,12 @@ from energy.domain.models import (
     UtilityTopic,
 )
 from energy.manifest import build_module
-from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
-from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
+from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import InMemoryBatchConsumer, InMemoryEventBus, InMemoryMessagePublisher, PubSubEnvelope
-from seedwork import DomainError, NotFoundError, OpsPage, Result
+from seedwork import DomainError, JsonDict, NotFoundError, OpsPage, Result
 from temporal import StreamDispatchMode
+from worker.ingress_runtime import build_platform_inbound_stream_triggers
 
 
 class _MinimalMeterAssetRepo:
@@ -218,32 +220,37 @@ class _MinimalMeterEventRepo:
         return Result.ok(rec)
 
 
-class _StubOmsPublisher:
+class _StubOmsTransport:
     def __init__(self) -> None:
-        self.published: list[tuple[str, str | None, tuple[MeterEvent, ...]]] = []
+        self.published: list[tuple[str, str, JsonDict]] = []
 
     @property
     def target_system(self) -> str:
-        return "oms"
+        return "utility_oms"
 
-    async def publish_outages(
+    async def resolve_active_vendor(self) -> Result[str, DomainError]:
+        return Result.ok("utility_oms")
+
+    async def post_outage_payload(
         self,
-        outages: tuple[MeterEvent, ...],
         *,
+        entity_type: str,
+        entity_id: str,
+        record_count: int,
+        payload: JsonDict,
         idempotency_key: str,
         trace_id: str | None = None,
         correlation_id: str | None = None,
-        cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
-        _ = (trace_id, correlation_id)
-        self.published.append((idempotency_key, cluster_ref_id, outages))
+        _ = (entity_type, trace_id, correlation_id)
+        self.published.append((idempotency_key, entity_id, payload))
         return Result.ok(
             OutageAlertReceipt(
                 delivery_ledger_id=f"dlv-{idempotency_key[:8]}",
                 idempotency_key=idempotency_key,
                 external_ack_id=f"oms-{idempotency_key[:8]}",
-                target_system="oms",
-                published_count=len(outages),
+                target_system="utility_oms",
+                published_count=record_count,
             )
         )
 
@@ -264,14 +271,24 @@ async def test_stream_bridge_routes_valid_outages_dlqs_corrupt_messages() -> Non
         transformer_id="TX-10",
     ).unwrap()
     meter_event_repo = _MinimalMeterEventRepo()
-    oms = _StubOmsPublisher()
-    handler = OutageTelemetryStreamHandler(
+    oms = _StubOmsTransport()
+    outage_acts = OutageEscalationActivities(
         meter_asset_repo=_MinimalMeterAssetRepo(asset, topology),
         meter_event_repo=meter_event_repo,
-        oms_publisher=oms,
+        oms_transport=oms,
+    )
+    handler = InboundStreamBatchAdapter(
+        binding=outage_acts.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=None,
+            delivery_ledger_repo=None,
+            workflow_link_repo=None,
+        ),
     )
     trigger_spec = next(
-        t for t in build_module().stream_triggers if t.trigger_name == OUTAGE_TELEMETRY_TRIGGER_NAME
+        t
+        for t in build_platform_inbound_stream_triggers((build_module(),))
+        if t.trigger_name == OUTAGE_TELEMETRY_TRIGGER_NAME
     )
     assert trigger_spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
     assert trigger_spec.workflow_type_name is None
@@ -311,5 +328,8 @@ async def test_stream_bridge_routes_valid_outages_dlqs_corrupt_messages() -> Non
 
     assert consumed == 2
     assert "out-bridge-100" in meter_event_repo.records
-    assert oms.published[0][1] == "FDR-ALPHA"
+    outages_wire = oms.published[0][2]["outages"]
+    assert isinstance(outages_wire, list)
+    assert isinstance(outages_wire[0], dict)
+    assert outages_wire[0]["feederId"] == "FDR-ALPHA"
     assert len(bus.topic_messages(f"{UtilityTopic.OUTAGES_REALTIME.value}.dlq")) == 1

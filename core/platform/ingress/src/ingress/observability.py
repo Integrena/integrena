@@ -4,12 +4,18 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 
 import structlog
 
-from audit import RawEventAudit, RawEventAuditRepositoryPort, RawEventStatus
+from audit import (
+    INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
+    RawEventAudit,
+    RawEventAuditRepositoryPort,
+    RawEventStatus,
+)
 from audit.stream_archive.ports import StreamAuditTapFrame, StreamAuditTapPort
 from correlation.links_domain import WorkflowLink, WorkflowLinkStatus
 from correlation.links_ports import WorkflowLinkRepositoryPort
@@ -24,11 +30,20 @@ from ingress.contracts import (
 )
 from ingress.correlation_binder import LateLinkRecord
 from seedwork import DomainError, JsonDict, Result, TransientError
+from storage.ports import ObjectStoragePort, StorageLayer
 from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
 from temporal import WorkflowExecutionStatus, WorkflowExecutionSummary
 from temporal.index.ports import WorkflowIndexWritePort
 
 logger = structlog.get_logger(__name__)
+
+_STORAGE_SEGMENT_RE = re.compile(r"[^A-Za-z0-9._-]+")
+_INLINE_SPILL_CHECK_THRESHOLD = INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES - 16_384
+
+
+def _safe_storage_segment(raw: str, fallback: str) -> str:
+    cleaned = _STORAGE_SEGMENT_RE.sub("_", raw.strip()).strip("._-")
+    return cleaned[:120] if cleaned else fallback
 
 
 def _raw_bytes_for_message(msg: InboundMessage) -> bytes:
@@ -102,6 +117,7 @@ async def persist_inbound_observability(
     now_utc: datetime,
     record_raw_audits: bool,
     trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
+    object_storage: ObjectStoragePort | None = None,
     index_task_queue: str = INGRESS_STREAM_DIRECT_TASK_QUEUE,
     raw_bytes_override: Mapping[int, bytes] | None = None,
     child_workflow_id_override: str | None = None,
@@ -116,22 +132,73 @@ async def persist_inbound_observability(
 
     if record_raw_audits and raw_event_repo is not None:
         raw_audits: list[RawEventAudit] = []
-        for msg, outcome in zip(messages, outcomes, strict=True):
+        for idx, (msg, outcome) in enumerate(zip(messages, outcomes, strict=True)):
             hot_ref = hot_refs_by_trace.get(msg.trace_id)
             inline_fallback: JsonDict | None = msg.payload if hot_ref is None else None
+            bronze_uri = msg.bronze_uri
+            stored_bytes = msg.payload_bytes
+            if (
+                hot_ref is None
+                and bronze_uri is None
+                and msg.payload_bytes > _INLINE_SPILL_CHECK_THRESHOLD
+            ):
+                raw_bytes = (
+                    raw_bytes_override[idx]
+                    if raw_bytes_override is not None and idx in raw_bytes_override
+                    else _raw_bytes_for_message(msg)
+                )
+                inline_bytes = (
+                    len(json.dumps(inline_fallback, sort_keys=True).encode("utf-8"))
+                    if inline_fallback is not None
+                    else 0
+                )
+                effective_bytes = max(msg.payload_bytes, len(raw_bytes), inline_bytes)
+                if effective_bytes > INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES:
+                    if object_storage is not None:
+                        spill_res = await object_storage.put_partitioned(
+                            layer=StorageLayer.BRONZE,
+                            stream_name=_safe_storage_segment(
+                                binding.handler_key.replace(".", "-"), "ingress-stream"
+                            ),
+                            batch_id=_safe_storage_segment(msg.trace_id, msg.payload_sha256[:32]),
+                            data=raw_bytes,
+                            extension="json",
+                            content_type="application/json",
+                            partition_date_utc=now_utc,
+                        )
+                        if spill_res.is_ok:
+                            bronze_uri = spill_res.unwrap()
+                            inline_fallback = None
+                        else:
+                            logger.error(
+                                "platform_ingress_bronze_spill_failed",
+                                trace_id=msg.trace_id,
+                                handler_key=binding.handler_key,
+                                error_code=spill_res.unwrap_err().code,
+                            )
+                    if bronze_uri is None:
+                        inline_fallback = {
+                            "truncated": True,
+                            "originalPayloadBytes": effective_bytes,
+                            "traceId": msg.trace_id,
+                        }
+                        stored_bytes = len(
+                            json.dumps(inline_fallback, separators=(",", ":")).encode("utf-8")
+                        )
             ev_status = _status_for_disposition(outcome.disposition)
             ev_processed = now_utc if ev_status is not RawEventStatus.RECEIVED else None
             rec_res = RawEventAudit.received(
                 source_system=msg.source_system,
                 event_type=msg.event_type,
                 payload_sha256=msg.payload_sha256,
-                payload_bytes=msg.payload_bytes,
+                payload_bytes=stored_bytes,
                 received_at_utc=now_utc,
                 trace_id=msg.trace_id,
                 correlation_id=(
                     outcome.correlation_id_for_audit or msg.external_correlation_id or msg.trace_id
                 ),
                 request_payload_json=inline_fallback,
+                bronze_uri=bronze_uri,
                 payload_hot_ref=hot_ref,
                 source_stream_ref=msg.source_stream_ref,
                 remediation_hint=outcome.remediation_hint,
@@ -141,6 +208,13 @@ async def persist_inbound_observability(
             )
             if rec_res.is_ok:
                 raw_audits.append(rec_res.unwrap())
+            else:
+                logger.error(
+                    "platform_ingress_raw_audit_build_failed",
+                    trace_id=msg.trace_id,
+                    handler_key=binding.handler_key,
+                    error_code=rec_res.unwrap_err().code,
+                )
         if raw_audits:
             save_res = await raw_event_repo.save_batch(raw_audits)
             if save_res.is_err:
@@ -287,11 +361,15 @@ async def persist_inbound_observability(
         if all_links:
             link_res = await trace_record_link_repo.bulk_upsert(all_links)
             if link_res.is_err:
+                link_err = link_res.unwrap_err()
                 logger.error(
                     "platform_ingress_trace_record_links_upsert_failed",
-                    error_code=link_res.unwrap_err().code,
+                    error_code=link_err.code,
+                    retryable=link_err.retryable,
                     link_count=len(all_links),
                 )
+                if link_err.retryable:
+                    return Result.fail(link_err)
 
     return Result.ok(dlv_id_by_key)
 

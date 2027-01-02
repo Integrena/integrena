@@ -15,6 +15,7 @@ from connectors.runtime.hes_command_transport import (
 )
 from connectors.runtime.manifest_loader import load_optional_connector_manifest
 from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
+from connectors.runtime.oms_delivery import ConnectionBackedOmsTransport
 from correlation import ExpiredCorrelationHandlerFn, WorkflowLink
 from energy.data.repositories import (
     DatabaseProviderBatchManifestRepository,
@@ -50,9 +51,7 @@ from energy.mappers.zonos.profile_reader import (
     build_hes_profile_readers,
 )
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
-from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
-from energy.use_cases.outage_detection.oms_gateway import ConnectionBackedOmsPublisher
-from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
 from energy.use_cases.profile_read.activities import (
     ProfileReadActivities,
     handle_expired_profile_links,
@@ -63,45 +62,39 @@ from energy.use_cases.remote_disconnection.activities import (
 )
 from energy.use_cases.replay.activities import ReplayActivities
 from ingress import InboundBindingConfig
-from pubsub import BatchMessageHandler
 from runtime.worker import RuntimeContext
 
 
-def _build_oms_publisher(context: RuntimeContext) -> ConnectionBackedOmsPublisher:
-    return ConnectionBackedOmsPublisher(
+def _build_oms_transport(context: RuntimeContext) -> ConnectionBackedOmsTransport:
+    return ConnectionBackedOmsTransport(
         connection_repo=context.connection_repo,
         http_client=context.http_client,
         delivery_executor=context.delivery_executor,
+        oms_category=EnergyConnectionCategory.OMS.value,
         secret_provider=context.secret_provider,
         oauth2_token_manager=context.oauth2_token_manager,
         mtls_configured=context.mtls_configured,
     )
 
 
-def build_outage_activities(context: RuntimeContext) -> tuple[object, ...]:
-    """Assemble scheduled feeder escalation Temporal activities."""
-    return (
-        OutageEscalationActivities(
-            meter_event_repo=DatabaseProviderMeterEventRepository(context.db_provider),
-            oms_publisher=_build_oms_publisher(context),
-        ),
-    )
-
-
-def build_outage_stream_handler(context: RuntimeContext) -> BatchMessageHandler:
-    """Assemble direct-ingest Kafka micro-batch handler for real-time outage telemetry."""
+def _build_outage_activities_instance(context: RuntimeContext) -> OutageEscalationActivities:
     db = context.db_provider
-    handler = OutageTelemetryStreamHandler(
-        meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
+    return OutageEscalationActivities(
         meter_event_repo=DatabaseProviderMeterEventRepository(db),
-        oms_publisher=_build_oms_publisher(context),
-        raw_event_repo=context.raw_event_repo,
-        object_storage=context.object_storage,
-        trace_repo=context.trace_repo,
-        trace_record_link_repo=context.trace_record_link_repo,
+        oms_transport=_build_oms_transport(context),
+        meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
         clock=context.clock,
     )
-    return handler.handle_batch
+
+
+def build_outage_activities(context: RuntimeContext) -> tuple[object, ...]:
+    """Assemble scheduled feeder escalation Temporal activities."""
+    return (_build_outage_activities_instance(context),)
+
+
+def build_outage_inbound_binding(context: RuntimeContext) -> InboundBindingConfig:
+    """Assemble the Platform InboundBindingConfig for real-time Last-Gasp outage telemetry."""
+    return _build_outage_activities_instance(context).build_inbound_binding()
 
 
 def _build_remote_disconnect_activities_instance(
@@ -338,7 +331,7 @@ __all__ = [
     "build_bulk_ami_extract_activities",
     "build_energy_expiry_handler",
     "build_outage_activities",
-    "build_outage_stream_handler",
+    "build_outage_inbound_binding",
     "build_profile_read_activities",
     "build_profile_read_inbound_binding",
     "build_remote_disconnect_activities",

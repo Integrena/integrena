@@ -99,3 +99,8 @@ def parse_optional_iso_utc(value: JsonValue) -> datetime | None:
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
+
+
+def reject_non_standard_json_constant(token: str) -> object:
+    """``json.loads(parse_constant=...)`` callback forbidding NaN/Infinity tokens."""
+    raise ValueError(f"Non-standard JSON numeric constant '{token}' is forbidden")

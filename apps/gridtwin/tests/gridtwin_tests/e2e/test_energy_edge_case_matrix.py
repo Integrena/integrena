@@ -19,6 +19,7 @@ from connectors.apps.sap_isu.entities.operations import (
     SAP_SERVICE_ORDERS_PATH,
     SapIsuODataEntityClient,
 )
+from connectors.runtime.oms_delivery import OmsHttpTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     EnergyEntity,
@@ -49,10 +50,11 @@ from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
 from energy.mappers.parsers import default_vendor_parser_registry
 from energy.mappers.sap_isu import build_service_order_payload
-from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
-from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
-from energy.use_cases.outage_detection.escalation_workflow import OutageEscalationSweepWorkflow
-from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
+from energy.use_cases.outage_detection.workflow import (
+    OutageEscalationSweepInput,
+    OutageEscalationSweepWorkflow,
+)
 from gridtwin.benchmarks import (
     InMemoryBatchManifestStore,
     InMemoryDeliveryLedgerStore,
@@ -701,14 +703,14 @@ async def test_edge_case_10_4h_feeder_escalation_sweep_skips_resolved_outages() 
 
     oms_app, oms_state = create_oms_core_simulator_app()
     async with AsgiHttpClientAdapter(oms_app) as oms_http:
-        oms_pub = OmsHttpPublisher(
+        oms_transport = OmsHttpTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=oms_http,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
         )
         esc_acts = OutageEscalationActivities(
             meter_event_repo=meter_event_store,
-            oms_publisher=oms_pub,
+            oms_transport=oms_transport,
             clock=lambda: t_sweep,
         )
         async with await WorkflowEnvironment.start_time_skipping() as env:

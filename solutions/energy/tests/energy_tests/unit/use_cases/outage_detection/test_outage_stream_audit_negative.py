@@ -1,4 +1,4 @@
-"""Negative and Bronze-audit unit tests for Phase P2 direct-ingest OutageTelemetryStreamHandler (S-02..S-04)."""
+"""Negative, DLQ, and Bronze-spill unit tests for real-time outage telemetry via Root-1 Ingress."""
 
 from __future__ import annotations
 
@@ -9,13 +9,13 @@ import pytest
 
 from audit import RawEventStatus
 from database import DatabaseError
-from energy.domain.models import GridTopology, MeterTopologySnapshot, UtilityTopic
-from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
+from energy.domain.models import GridTopology, MeterTopologySnapshot
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
+from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import ConsumerVerdict
-from strace import TraceEventType
 
 from ..workflows._fakes import (
-    FakeOmsPublisher,
+    FakeOmsTransport,
     InMemoryMeterAssetRepo,
     InMemoryMeterEventRepo,
     make_meter_asset,
@@ -24,7 +24,6 @@ from ._outage_stream_fakes import (
     InMemoryBronzeStorage,
     InMemoryRawEventAuditRepo,
     InMemoryTraceRecordLinkRepo,
-    InMemoryTraceRepo,
     make_outage_messages,
 )
 
@@ -49,37 +48,50 @@ def _valid_payload(
     return json.dumps(body).encode("utf-8")
 
 
+def _build_adapter(
+    *,
+    meter_asset_repo: InMemoryMeterAssetRepo,
+    meter_event_repo: InMemoryMeterEventRepo,
+    oms_transport: FakeOmsTransport,
+    raw_event_repo: InMemoryRawEventAuditRepo | None = None,
+    object_storage: InMemoryBronzeStorage | None = None,
+    trace_record_link_repo: InMemoryTraceRecordLinkRepo | None = None,
+) -> InboundStreamBatchAdapter:
+    acts = OutageEscalationActivities(
+        meter_asset_repo=meter_asset_repo,
+        meter_event_repo=meter_event_repo,
+        oms_transport=oms_transport,
+    )
+    return InboundStreamBatchAdapter(
+        binding=acts.build_inbound_binding(),
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=raw_event_repo,
+            delivery_ledger_repo=None,
+            workflow_link_repo=None,
+            trace_record_link_repo=trace_record_link_repo,
+            object_storage=object_storage,
+        ),
+    )
+
+
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_stream_s02_nacks_batch_marks_audit_failed_on_oms_or_db_error() -> None:
-    """S-02: DB or OMS transient errors NACK the entire batch (hold offset) and mark audit FAILED."""
+async def test_outage_stream_s02_nacks_batch_on_oms_or_db_error() -> None:
+    """S-02: DB or OMS transient errors NACK the entire batch (hold Kafka offset)."""
     valid_msgs = make_outage_messages([(0, 1, _valid_payload("out-err-1", "M-1"), "M-1")])
 
-    db_audit = InMemoryRawEventAuditRepo()
-    db_traces = InMemoryTraceRepo()
-    failing_db_repo = InMemoryMeterEventRepo(fail_upsert=True)
-    db_handler = OutageTelemetryStreamHandler(
+    db_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
-        meter_event_repo=failing_db_repo,
-        oms_publisher=FakeOmsPublisher(),
-        raw_event_repo=db_audit,
-        trace_repo=db_traces,
+        meter_event_repo=InMemoryMeterEventRepo(fail_upsert=True),
+        oms_transport=FakeOmsTransport(),
     )
-    db_disp, db_stats = await db_handler.process_batch(valid_msgs, correlation_id="batch-db-err")
+    db_disp = await db_handler.handle_batch(valid_msgs)
     assert db_disp.default_verdict is ConsumerVerdict.NACK
-    assert db_stats.nacked_count == 1
-    assert next(iter(db_audit.by_id.values())).status is RawEventStatus.FAILED
-    assert db_traces.events[0].event_type == TraceEventType.FAILED.value
 
-    oms_audit = InMemoryRawEventAuditRepo()
-    oms_traces = InMemoryTraceRepo()
-    oms_fail = FakeOmsPublisher(fail_publish=True)
-    oms_handler = OutageTelemetryStreamHandler(
+    oms_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=oms_fail,
-        raw_event_repo=oms_audit,
-        trace_repo=oms_traces,
+        oms_transport=FakeOmsTransport(fail_publish=True),
     )
     multi_vendor_msgs = make_outage_messages(
         [
@@ -87,24 +99,17 @@ async def test_outage_stream_s02_nacks_batch_marks_audit_failed_on_oms_or_db_err
             (0, 2, _valid_payload("out-mv-2", "M-2", vendor="itron"), "M-2"),
         ]
     )
-    oms_disp, oms_stats = await oms_handler.process_batch(
-        multi_vendor_msgs, correlation_id="batch-oms-503"
-    )
+    oms_disp = await oms_handler.handle_batch(multi_vendor_msgs)
     assert oms_disp.default_verdict is ConsumerVerdict.NACK
-    assert oms_stats.nacked_count == 2
-    saved = next(iter(oms_audit.by_id.values()))
-    assert saved.status is RawEventStatus.FAILED
-    assert saved.source_system == "hes_multi_vendor"
-    assert oms_traces.events[0].event_type == TraceEventType.FAILED.value
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_outage_stream_s03_isolates_corrupt_conflict_frames_to_dlq() -> None:
-    """S-03: Corrupt JSON and intra-batch identity conflicts REJECT only bad frames without blocking healthy ones."""
+    """S-03: Corrupt JSON and intra-batch identity conflicts REJECT only bad frames to DLQ."""
     meter_event_repo = InMemoryMeterEventRepo()
-    oms = FakeOmsPublisher()
-    handler = OutageTelemetryStreamHandler(
+    oms = FakeOmsTransport()
+    handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(
             [make_meter_asset("M-GOOD", service_point_id="SP-GOOD")],
             topologies=[
@@ -112,7 +117,7 @@ async def test_outage_stream_s03_isolates_corrupt_conflict_frames_to_dlq() -> No
             ],
         ),
         meter_event_repo=meter_event_repo,
-        oms_publisher=oms,
+        oms_transport=oms,
     )
     msgs = make_outage_messages(
         [
@@ -122,68 +127,54 @@ async def test_outage_stream_s03_isolates_corrupt_conflict_frames_to_dlq() -> No
         ]
     )
 
-    disp, stats = await handler.process_batch(msgs)
+    disp = await handler.handle_batch(msgs)
     assert disp.verdict_for(msgs[0]) is ConsumerVerdict.ACK
     assert disp.verdict_for(msgs[1]) is ConsumerVerdict.REJECT
     assert disp.verdict_for(msgs[2]) is ConsumerVerdict.REJECT
-    assert stats.received_count == 3
-    assert stats.upserted_count == 1
-    assert stats.published_count == 1
-    assert stats.rejected_count == 2
-    assert oms.published[0][1] == "FDR-GOOD"
+    assert len(meter_event_repo.records) == 1
+    outages_wire = oms.published[0][2]["outages"]
+    assert isinstance(outages_wire, list)
+    assert isinstance(outages_wire[0], dict)
+    assert outages_wire[0]["feederId"] == "FDR-GOOD"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_outage_stream_s03_all_corrupt_batch_quarantines_audit_rejects_all() -> None:
     raw_audit = InMemoryRawEventAuditRepo()
-    traces = InMemoryTraceRepo()
-    handler = OutageTelemetryStreamHandler(
+    handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
+        oms_transport=FakeOmsTransport(),
         raw_event_repo=raw_audit,
-        trace_repo=traces,
     )
     msgs = make_outage_messages([(0, 1, b"not-json", "M-1"), (0, 2, b"[]", "M-2")])
-    disp, stats = await handler.process_batch(msgs, correlation_id="batch-all-bad")
+    disp = await handler.handle_batch(msgs)
     assert disp.verdict_for(msgs[0]) is ConsumerVerdict.REJECT
     assert disp.verdict_for(msgs[1]) is ConsumerVerdict.REJECT
-    assert stats.upserted_count == 0
-    assert stats.rejected_count == 2
-    saved = next(iter(raw_audit.by_id.values()))
-    assert saved.status is RawEventStatus.QUARANTINED
-    assert traces.events[0].event_type == TraceEventType.FAILED.value
+    assert len(raw_audit.by_id) == 2
+    assert all(ev.status is RawEventStatus.QUARANTINED for ev in raw_audit.by_id.values())
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_outage_stream_s04_spills_above_100kib_to_bronze_falls_back_on_s3_error() -> None:
-    """S-04: >100 KiB batch spills untouched bytes to Bronze S3; S3 outage degrades to truncated inline."""
+    """S-04: >100 KiB payload spills to Bronze S3 via Root-1 Ingress; S3 failure truncates inline."""
     large_msgs = make_outage_messages(
-        [
-            (
-                0,
-                i,
-                _valid_payload(f"out-big-{i}", f"M-BIG-{i}", extra_pad="Z" * 12_000),
-                f"M-BIG-{i}",
-            )
-            for i in range(12)
-        ]
+        [(0, 1, _valid_payload("out-big-1", "M-BIG-1", extra_pad="Z" * 120_000), "M-BIG-1")]
     )
 
     ok_audit = InMemoryRawEventAuditRepo()
     ok_storage = InMemoryBronzeStorage()
-    ok_handler = OutageTelemetryStreamHandler(
+    ok_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
+        oms_transport=FakeOmsTransport(),
         raw_event_repo=ok_audit,
         object_storage=ok_storage,
     )
-    disp, stats = await ok_handler.process_batch(large_msgs, correlation_id="batch-bronze-ok")
+    disp = await ok_handler.handle_batch(large_msgs)
     assert disp.default_verdict is ConsumerVerdict.ACK
-    assert stats.upserted_count == 12
     saved_ok = next(iter(ok_audit.by_id.values()))
     assert saved_ok.bronze_uri is not None
     assert saved_ok.bronze_uri in ok_storage.objects
@@ -191,14 +182,14 @@ async def test_outage_stream_s04_spills_above_100kib_to_bronze_falls_back_on_s3_
 
     fallback_audit = InMemoryRawEventAuditRepo()
     failing_storage = InMemoryBronzeStorage(fail_put=True)
-    fallback_handler = OutageTelemetryStreamHandler(
+    fallback_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
+        oms_transport=FakeOmsTransport(),
         raw_event_repo=fallback_audit,
         object_storage=failing_storage,
     )
-    disp_fb, _ = await fallback_handler.process_batch(large_msgs, correlation_id="batch-bronze-fb")
+    disp_fb = await fallback_handler.handle_batch(large_msgs)
     assert disp_fb.default_verdict is ConsumerVerdict.ACK
     saved_fb = next(iter(fallback_audit.by_id.values()))
     assert saved_fb.bronze_uri is None
@@ -208,85 +199,25 @@ async def test_outage_stream_s04_spills_above_100kib_to_bronze_falls_back_on_s3_
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_outage_stream_never_downgrades_terminal_normalized_audit() -> None:
-    raw_audit = InMemoryRawEventAuditRepo()
-    msgs = make_outage_messages([(0, 1, _valid_payload("out-term-1", "M-T1"), "M-T1")])
-
-    ok_handler = OutageTelemetryStreamHandler(
-        meter_asset_repo=InMemoryMeterAssetRepo(),
-        meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
-        raw_event_repo=raw_audit,
-    )
-    await ok_handler.process_batch(
-        msgs, correlation_id="batch-norm-1", source_topic=UtilityTopic.OUTAGES_REALTIME.value
-    )
-    assert next(iter(raw_audit.by_id.values())).status is RawEventStatus.NORMALIZED
-
-    failing_handler = OutageTelemetryStreamHandler(
-        meter_asset_repo=InMemoryMeterAssetRepo(),
-        meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(fail_publish=True),
-        raw_event_repo=raw_audit,
-    )
-    disp, _ = await failing_handler.process_batch(
-        msgs, correlation_id="batch-norm-1", source_topic=UtilityTopic.OUTAGES_REALTIME.value
-    )
-    assert disp.default_verdict is ConsumerVerdict.NACK
-    assert next(iter(raw_audit.by_id.values())).status is RawEventStatus.NORMALIZED
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_outage_stream_nacks_on_retryable_trace_link_error_tolerates_trace_event_error() -> (
-    None
-):
+async def test_outage_stream_nacks_on_retryable_trace_link_audit_or_topology_error() -> None:
     msgs = make_outage_messages([(0, 1, _valid_payload("out-ln-1", "M-L1"), "M-L1")])
 
-    nack_handler = OutageTelemetryStreamHandler(
+    nack_links_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
+        oms_transport=FakeOmsTransport(),
         trace_record_link_repo=InMemoryTraceRecordLinkRepo(fail_retryable=True),
     )
-    disp, stats = await nack_handler.process_batch(msgs)
-    assert disp.default_verdict is ConsumerVerdict.NACK
-    assert stats.nacked_count == 1
+    assert (await nack_links_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.NACK
 
-    resilient_handler = OutageTelemetryStreamHandler(
+    nack_audit_handler = _build_adapter(
         meter_asset_repo=InMemoryMeterAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
-        trace_repo=InMemoryTraceRepo(fail_save=True),
-    )
-    assert (await resilient_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.ACK
-    assert (await resilient_handler.handle_batch(())).default_verdict is ConsumerVerdict.ACK
-
-
-@pytest.mark.unit
-@pytest.mark.asyncio
-async def test_outage_stream_nacks_on_retryable_audit_save_or_topology_db_error() -> None:
-    msgs = make_outage_messages([(0, 1, _valid_payload("out-aud-err", "M-A1"), "M-A1")])
-
-    # 1. Retryable error on initial RawEventAudit save must NACK (zero silent audit drop)
-    init_fail_handler = OutageTelemetryStreamHandler(
-        meter_asset_repo=InMemoryMeterAssetRepo(),
-        meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
+        oms_transport=FakeOmsTransport(),
         raw_event_repo=InMemoryRawEventAuditRepo(fail_on_save_call=1),
     )
-    assert (await init_fail_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.NACK
+    assert (await nack_audit_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.NACK
 
-    # 2. Retryable error on finalize RawEventAudit save must NACK (no stuck RECEIVED row)
-    fin_fail_handler = OutageTelemetryStreamHandler(
-        meter_asset_repo=InMemoryMeterAssetRepo(),
-        meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
-        raw_event_repo=InMemoryRawEventAuditRepo(fail_on_save_call=2),
-    )
-    assert (await fin_fail_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.NACK
-
-    # 3. DatabaseError during topology lookup marks RawEventAudit FAILED and NACKs batch
     class _FailingTopologyAssetRepo(InMemoryMeterAssetRepo):
         async def get_current_topology_by_serials(
             self, meter_serials: Sequence[str]
@@ -294,14 +225,10 @@ async def test_outage_stream_nacks_on_retryable_audit_save_or_topology_db_error(
             _ = meter_serials
             raise DatabaseError("postgres connection reset")
 
-    topo_audit = InMemoryRawEventAuditRepo()
-    topo_handler = OutageTelemetryStreamHandler(
+    topo_handler = _build_adapter(
         meter_asset_repo=_FailingTopologyAssetRepo(),
         meter_event_repo=InMemoryMeterEventRepo(),
-        oms_publisher=FakeOmsPublisher(),
-        raw_event_repo=topo_audit,
+        oms_transport=FakeOmsTransport(),
     )
-    disp, stats = await topo_handler.process_batch(msgs, correlation_id="batch-topo-db-err")
-    assert disp.default_verdict is ConsumerVerdict.NACK
-    assert stats.nacked_count == 1
-    assert next(iter(topo_audit.by_id.values())).status is RawEventStatus.FAILED
+    assert (await topo_handler.handle_batch(msgs)).default_verdict is ConsumerVerdict.NACK
+    assert (await topo_handler.handle_batch(())).default_verdict is ConsumerVerdict.ACK

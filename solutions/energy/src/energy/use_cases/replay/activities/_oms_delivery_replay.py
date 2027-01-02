@@ -14,7 +14,10 @@ from connections import (
     ConnectionStatus,
     resolve_connection_auth,
 )
-from connectors.apps.oms.client import OMS_INCIDENTS_PATH, OMS_TARGET_SYSTEM
+from connectors.runtime.oms_delivery import (
+    DEFAULT_OMS_TARGET_SYSTEM,
+    resolve_oms_connection_endpoint,
+)
 from connectors.runtime.outbound import to_delivery_failure
 from delivery_ledger import (
     DeliveryExecutionRequest,
@@ -26,6 +29,7 @@ from delivery_ledger import (
     IdempotencyPayloadMismatchError,
 )
 from energy.domain.models import EnergyConnectionCategory, EnergyEntity
+from energy.mappers.oms import OMS_PAYLOAD_MAPPERS
 from energy.use_cases.replay.contracts import (
     ReplayWorkflowInput,
     ReplayWorkflowOutcomeDto,
@@ -37,7 +41,6 @@ from http_client.response_parsing import (
     is_retryable_transport_error,
     is_success_http_status,
     try_parse_json_dict,
-    validate_endpoint_url_format,
 )
 from replay import REPLAY_ID_PREFIX, merge_json_override
 from seedwork import ReplayKind, Result, generate_id
@@ -73,7 +76,7 @@ class OmsEgressReplayHandler:
         return "oms"
 
     def can_handle(self, entry: DeliveryLedgerEntry) -> bool:
-        return entry.target_system.strip().lower() == OMS_TARGET_SYSTEM
+        return entry.target_system.strip().lower() in OMS_PAYLOAD_MAPPERS
 
     async def replay_entry(
         self, entry: DeliveryLedgerEntry, cmd: ReplayWorkflowInput
@@ -145,14 +148,8 @@ class OmsEgressReplayHandler:
             else f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
         )
 
-        cleaned_url = validate_endpoint_url_format(
-            oms_conn.endpoint_url, field_name="endpoint_url"
-        ).rstrip("/")
-        target_url = (
-            cleaned_url
-            if cleaned_url.endswith(OMS_INCIDENTS_PATH)
-            else f"{cleaned_url}{OMS_INCIDENTS_PATH}"
-        )
+        target_url = resolve_oms_connection_endpoint(oms_conn)
+        target_system = oms_conn.vendor.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM
         effective_corr = cmd.correlation_id or entry.correlation_id or cmd.trace_id
         headers: dict[str, str] = {
             **resolved_auth.headers,
@@ -198,7 +195,7 @@ class OmsEgressReplayHandler:
         def _build_req(key: str) -> DeliveryExecutionRequest:
             return DeliveryExecutionRequest(
                 idempotency_key=key,
-                target_system=OMS_TARGET_SYSTEM,
+                target_system=target_system,
                 transport=DeliveryTransport.REST,
                 record_count=max(1, entry.record_count),
                 payload_bytes=payload_bytes,
@@ -232,4 +229,4 @@ class OmsEgressReplayHandler:
         )
 
 
-__all__ = ["OMS_TARGET_SYSTEM", "OmsEgressReplayHandler"]
+__all__ = ["OmsEgressReplayHandler"]

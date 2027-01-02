@@ -151,6 +151,7 @@ class InboundBindingConfig:
         "Verify the outbound request succeeded or replay after resolving correlation."
     )
     record_raw_event_audit_on_stream: bool = True
+    reject_quarantined_on_stream: bool = False
     workflow_type_resolver: Callable[[InboundMessage], str | None] | None = None
     extra_metadata: Mapping[str, str] = field(default_factory=dict)
 

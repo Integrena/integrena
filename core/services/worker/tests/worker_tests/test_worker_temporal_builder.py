@@ -10,7 +10,7 @@ import pytest
 from temporalio.client import Client
 
 from config import RuntimeSettings
-from energy.use_cases.outage_detection.oms_gateway import ConnectionBackedOmsPublisher
+from connectors.runtime.oms_delivery import ConnectionBackedOmsTransport
 from notification import AlertCategory, NotificationSeverity, notify
 from seedwork import DomainError, Result
 from temporal import WorkflowTaskQueue, WorkflowTenantScopePort
@@ -29,13 +29,20 @@ from ._worker_test_fakes import (
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_connection_backed_oms_publisher_fails_closed_when_no_active_oms_connection() -> None:
-    publisher = ConnectionBackedOmsPublisher(
+async def test_connection_backed_oms_transport_fails_closed_when_no_active_oms_connection() -> None:
+    transport = ConnectionBackedOmsTransport(
         connection_repo=_StubConnectionRepo(()),
         http_client=_RecordingHttpClient(),
         delivery_executor=_PassThroughDeliveryExecutor(),
     )
-    res = await publisher.publish_outages((_sample_outage_record(),), idempotency_key="idem-1")
+    sample = _sample_outage_record()
+    res = await transport.post_outage_payload(
+        entity_type="meter_event",
+        entity_id=sample.id,
+        record_count=1,
+        payload={"count": 1, "outages": [{"outageId": sample.id}]},
+        idempotency_key="idem-1",
+    )
     assert res.is_err
     assert res.unwrap_err().code == "OMS_CONNECTION_NOT_CONFIGURED"
 

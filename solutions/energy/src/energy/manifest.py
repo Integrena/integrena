@@ -6,6 +6,7 @@ from pathlib import Path
 
 from authz import PlatformCapability
 from energy.domain.catalog import (
+    DEFAULT_OUTAGE_CONSUMER_GROUP,
     ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
     ENERGY_DELIVERY_WORKFLOW_ID_RULES,
     ENERGY_GROUP_SIGNAL_NAMES,
@@ -13,6 +14,8 @@ from energy.domain.catalog import (
     ENERGY_WEBHOOK_COMMAND_WORKFLOWS,
     ENERGY_WORKFLOW_CATALOG,
     ENERGY_WORKFLOW_PRESENTATION_RULES,
+    OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
+    OUTAGE_TELEMETRY_TRIGGER_NAME,
     PROFILE_READ_INBOUND_HANDLER_KEY,
     PROFILE_READ_STREAM_CONSUMER_GROUP,
     PROFILE_READ_STREAM_DEFAULT_TOPIC,
@@ -49,10 +52,6 @@ from energy.domain.policies.profile_read import build_profile_read_policy_descri
 from energy.domain.policies.remote_disconnect import build_remote_disconnect_policy_descriptor
 from energy.domain.tenant_overlays import ENERGY_TENANT_OVERLAY_SPECS
 from energy.mappers.registry import ENERGY_SOURCE_ENTITY_MAPPINGS
-from energy.use_cases.outage_detection.contracts import (
-    DEFAULT_OUTAGE_CONSUMER_GROUP,
-    OUTAGE_TELEMETRY_TRIGGER_NAME,
-)
 from runtime import (
     ActivityRegistrationSpec,
     ApiEndpointSpec,
@@ -71,7 +70,6 @@ ENERGY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     "command_dispatch.chunk_planner",
     "energy.domain.models",
     "energy.domain.rules",
-    "energy.use_cases.outage_detection.contracts",
     "energy.use_cases.bulk_ami_extract.contracts",
     "energy.use_cases.replay.contracts",
 )
@@ -81,15 +79,6 @@ ENERGY_ALLOWED_CONNECTION_CATEGORIES: frozenset[str] = frozenset(
 )
 
 ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
-    StreamTriggerSpec(
-        trigger_name=OUTAGE_TELEMETRY_TRIGGER_NAME,
-        topic=UtilityTopic.OUTAGES_REALTIME.value,
-        consumer_group=DEFAULT_OUTAGE_CONSUMER_GROUP,
-        dispatch_mode=StreamDispatchMode.DIRECT_INGEST,
-        direct_handler_factory=CallableRef("energy.composition", "build_outage_stream_handler"),
-        max_batch_size=1000,
-        max_batch_wait_ms=250,
-    ),
     StreamTriggerSpec(
         trigger_name=REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME,
         topic=UtilityTopic.COMMANDS_INBOUND.value,
@@ -101,9 +90,6 @@ ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
 )
 
 ENERGY_WORKFLOW_CLASSES: tuple[CallableRef, ...] = (
-    CallableRef(
-        "energy.use_cases.outage_detection.escalation_workflow", "OutageEscalationSweepWorkflow"
-    ),
     CallableRef("energy.use_cases.bulk_ami_extract.workflow", "MdmHesExtractWorkflow"),
     CallableRef(
         "energy.use_cases.bulk_ami_extract.child_workflow", "HesVendorExtractChildWorkflow"
@@ -229,7 +215,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/meter-events",
-        handler=CallableRef("energy.use_cases.outage_detection.endpoints", "list_meter_events"),
+        handler=CallableRef("energy.data.meter_events", "list_meter_events"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="meter_event",
         tag="meter_events",
@@ -382,9 +368,19 @@ def build_module() -> ModuleManifest:
         workflow_packages=(
             "energy.use_cases.profile_read",
             "energy.use_cases.remote_disconnection",
+            "energy.use_cases.outage_detection",
         ),
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
         inbound_handlers=(
+            InboundHandlerSpec(
+                handler_key=OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
+                factory=CallableRef("energy.composition", "build_outage_inbound_binding"),
+                stream_trigger_name=OUTAGE_TELEMETRY_TRIGGER_NAME,
+                stream_topic=UtilityTopic.OUTAGES_REALTIME.value,
+                stream_consumer_group=DEFAULT_OUTAGE_CONSUMER_GROUP,
+                max_batch_size=1_000,
+                max_batch_wait_ms=250,
+            ),
             InboundHandlerSpec(
                 handler_key=PROFILE_READ_INBOUND_HANDLER_KEY,
                 factory=CallableRef("energy.composition", "build_profile_read_inbound_binding"),

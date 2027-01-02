@@ -18,12 +18,15 @@ from connections import (
     ConnectionStatus,
     DatabaseProviderConnectionRepository,
 )
-from energy.domain.models import EnergyConnectionCategory
-from energy.use_cases.outage_detection.contracts import OUTAGE_TELEMETRY_TRIGGER_NAME
-from energy.use_cases.outage_detection.oms_gateway import (
-    ConnectionBackedOmsPublisher,
+from connectors.runtime.oms_delivery import (
+    ConnectionBackedOmsTransport,
     resolve_oms_outages_endpoint,
 )
+from energy.domain.catalog import (
+    OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
+    OUTAGE_TELEMETRY_TRIGGER_NAME,
+)
+from energy.domain.models import EnergyConnectionCategory
 from storage.adapters import ObstoreObjectStorage
 from temporal import StreamDispatchMode
 from worker.catalog import default_cell_stream_triggers
@@ -61,7 +64,7 @@ async def test_build_worker_dependencies_constructs_valid_adapters() -> None:
         assert trigger_spec is not None
         assert trigger_spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
         assert trigger_spec.workflow_type_name is None
-        assert trigger_spec.direct_handler_factory is not None
+        assert trigger_spec.inbound_handler_key == OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY
     finally:
         await deps.aclose()
 
@@ -265,7 +268,7 @@ async def test_worker_dependencies_aclose_completes_lifo_cleanup_on_keyboard_int
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_connection_backed_oms_publisher_resolves_active_connection_api_key() -> None:
+async def test_connection_backed_oms_transport_resolves_active_connection_api_key() -> None:
     now = datetime(2026, 12, 15, 10, 0, tzinfo=UTC)
     oms_conn = ConnectionSpec(
         id="ig_con_oms_1",
@@ -282,13 +285,20 @@ async def test_connection_backed_oms_publisher_resolves_active_connection_api_ke
         updated_at_utc=now,
     )
     http = _RecordingHttpClient()
-    publisher = ConnectionBackedOmsPublisher(
+    transport = ConnectionBackedOmsTransport(
         connection_repo=_StubConnectionRepo((oms_conn,)),
         http_client=http,
         delivery_executor=_PassThroughDeliveryExecutor(),
         secret_provider=_StubSecretProvider({"oms_api_key": "secret-oms-token"}),
     )
-    res = await publisher.publish_outages((_sample_outage_record(),), idempotency_key="idem-2")
+    sample = _sample_outage_record()
+    res = await transport.post_outage_payload(
+        entity_type="meter_event",
+        entity_id=sample.id,
+        record_count=1,
+        payload={"count": 1, "outages": [{"outageId": sample.id}]},
+        idempotency_key="idem-2",
+    )
     assert res.is_ok
     assert res.unwrap().external_ack_id == "OMS-ACK-001"
     assert len(http.calls) == 1
