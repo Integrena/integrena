@@ -2261,6 +2261,7 @@ depends_on = [
     "connectors.apps.sap_isu._odata",
     "connectors.runtime.http_delivery",
     "connectors.runtime.outbound",
+    "connectors.runtime.rest_query",
 ]
 
 [[modules]]
@@ -2351,6 +2352,7 @@ depends_on = ["seedwork", "connectors.contracts", "connectors.runtime.xml_parser
 path = "connectors.apps.zonos.entities.profiles"
 depends_on = [
     "seedwork",
+    "connectors.runtime.rest_query",
     "http_client",
     "http_client.response_parsing",
 ]
@@ -2477,7 +2479,11 @@ depends_on = [
 ]
 
 [[modules]]
-path = "connectors.runtime._mdm_http_target"
+path = "connectors.runtime.rest_query"
+depends_on = ["seedwork"]
+
+[[modules]]
+path = "connectors.runtime._result_http_target"
 depends_on = [
     "seedwork",
     "security",
@@ -2486,7 +2492,7 @@ depends_on = [
 ]
 
 [[modules]]
-path = "connectors.runtime.mdm_delivery"
+path = "connectors.runtime.result_delivery"
 depends_on = [
     "seedwork",
     "security",
@@ -2494,39 +2500,39 @@ depends_on = [
     "delivery_ledger",
     "http_client",
     "http_client.response_parsing",
-    "connectors.runtime._mdm_http_target",
+    "connectors.runtime._result_http_target",
     "connectors.runtime.http_delivery",
 ]
 
 [[modules]]
-path = "connectors.runtime._hes_command_contracts"
+path = "connectors.runtime.command_contracts"
 depends_on = [
     "seedwork",
     "connections",
 ]
 
 [[modules]]
-path = "connectors.runtime.hes_command_transport"
+path = "connectors.runtime.command_transport"
 depends_on = [
     "seedwork",
     "connections",
     "delivery_ledger",
     "http_client",
     "http_client.response_parsing",
-    "connectors.runtime._hes_command_contracts",
+    "connectors.runtime.command_contracts",
     "connectors.runtime.http_delivery",
 ]
 
 [[modules]]
-path = "connectors.runtime.hes_command_router"
+path = "connectors.runtime.command_router"
 depends_on = [
     "seedwork",
     "connections",
-    "connectors.runtime._hes_command_contracts",
+    "connectors.runtime.command_contracts",
 ]
 
 [[modules]]
-path = "connectors.runtime.oms_delivery"
+path = "connectors.runtime.webhook_push"
 depends_on = [
     "seedwork",
     "connections",
@@ -2534,7 +2540,6 @@ depends_on = [
     "http_client",
     "http_client.response_parsing",
     "connectors.runtime.http_delivery",
-    "connectors.runtime.outbound",
 ]
 
 [[modules]]
@@ -2544,7 +2549,6 @@ depends_on = [
     "connectors.contracts",
     "connectors.runtime",
     "connectors.runtime.context",
-    "connectors.runtime.oms_delivery",
 ]
 
 [[modules]]
@@ -2662,24 +2666,8 @@ depends_on = ["seedwork", "energy.domain.models"]
 [[modules]]
 path = "energy.mappers.cis"
 depends_on = [
-    "connectors.apps.sap_isu.entities",
-    "energy.domain.rules",
-]
-
-[[modules]]
-path = "energy.mappers.command_adapters"
-depends_on = [
     "seedwork",
-    "connections",
-    "delivery_ledger",
-    "connectors.apps.sap_isu.entities",
-    "connectors.runtime.hes_command_router",
-    "connectors.runtime.mdm_delivery",
-    "energy.domain.models",
     "energy.domain.rules",
-    "energy.mappers.cis",
-    "energy.mappers.hes_commands",
-    "energy.mappers.mdms_profile_kafka",
 ]
 
 [[modules]]
@@ -2687,7 +2675,6 @@ path = "energy.mappers.hes_commands"
 depends_on = [
     "seedwork",
     "connections",
-    "connectors.runtime._hes_command_contracts",
     "energy.domain.models",
     "energy.domain.rules",
 ]
@@ -2710,8 +2697,6 @@ depends_on = [
 path = "energy.mappers.zonos"
 depends_on = [
     "seedwork",
-    "http_client",
-    "connectors.apps.zonos.entities.profiles",
     "energy.domain.models",
 ]
 
@@ -2721,8 +2706,6 @@ depends_on = [
     "seedwork",
     "security",
     "correlation",
-    "connectors.runtime.http_delivery",
-    "connectors.runtime.mdm_delivery",
     "energy.domain.models",
     "energy.domain.rules",
 ]
@@ -2833,7 +2816,6 @@ depends_on = [
     "connections",
     "runtime.worker",
     "energy.data.repositories",
-    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
 ]
 
@@ -2867,7 +2849,7 @@ depends_on = [
     "temporal",
     "temporal.errors",
     "notification",
-    "connectors.runtime.oms_delivery",
+    "connectors.runtime.webhook_push",
     "energy.domain.catalog",
     "energy.domain.models",
     "energy.mappers.oms",
@@ -2899,14 +2881,20 @@ depends_on = [
     "calendars",
     "calendars.domain",
     "connections",
+    "connectors.runtime.command_contracts",
+    "connectors.runtime.rest_query",
+    "connectors.runtime.result_delivery",
     "correlation",
     "delivery_ledger",
     "ingress",
     "storage.ports",
     "strace",
+    "energy.domain.catalog",
     "energy.domain.models",
     "energy.domain.rules",
-    "energy.mappers.command_adapters",
+    "energy.mappers.cis",
+    "energy.mappers.hes_commands",
+    "energy.mappers.mdms_profile_kafka",
     "energy.use_cases.remote_disconnection.workflow",
 ]
 
@@ -3106,14 +3094,14 @@ depends_on = [
     "connectors.apps.sap_isu.entities",
     "connectors.runtime.erp_registry",
     "connectors.runtime.manifest_loader",
-    "connectors.runtime.oms_delivery",
+    "connectors.runtime.webhook_push",
     "connectors.runtime.outbound",
+    "energy.domain.catalog",
     "energy.domain.models",
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
     "energy.data.repositories",
-    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
     "energy.mappers.oms",
     "energy.mappers.parsers",
@@ -3187,7 +3175,8 @@ depends_on = [
     "security",
     "command_dispatch",
     "connections",
-    "connectors.runtime.mdm_delivery",
+    "connectors.runtime.rest_query",
+    "connectors.runtime.result_delivery",
     "correlation",
     "delivery_ledger",
     "ingress",
@@ -3200,6 +3189,7 @@ depends_on = [
     "energy.domain.policies",
     "energy.domain.rules",
     "energy.mappers.mdms_profile_kafka",
+    "energy.mappers.zonos",
     "energy.use_cases.profile_read.workflow",
 ]
 
@@ -3248,19 +3238,19 @@ path = "energy.composition"
 depends_on = [
     "calendars.adapters",
     "connectors.apps.sap_isu.entities",
+    "connectors.apps.zonos.entities.profiles",
+    "connectors.runtime.command_router",
+    "connectors.runtime.command_transport",
     "connectors.runtime.erp_registry",
-    "connectors.runtime.hes_command_router",
-    "connectors.runtime.hes_command_transport",
     "connectors.runtime.manifest_loader",
-    "connectors.runtime.mdm_delivery",
-    "connectors.runtime.oms_delivery",
+    "connectors.runtime.result_delivery",
+    "connectors.runtime.webhook_push",
     "correlation",
     "ingress",
     "runtime.worker",
     "energy.domain.catalog",
     "energy.domain.models",
     "energy.data.repositories",
-    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
     "energy.mappers.zonos",
     "energy.use_cases.bulk_ami_extract",
@@ -3587,7 +3577,7 @@ depends_on = [
     "storage.adapters",
     "pubsub",
     "temporal",
-    "connectors.runtime.oms_delivery",
+    "connectors.runtime.webhook_push",
     "connectors.runtime.outbound",
     "energy.domain.models",
     "energy.domain.vee",

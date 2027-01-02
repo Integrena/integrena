@@ -88,7 +88,7 @@ integrena/
 │   └── src/connectors/
 │       ├── contracts/                               # Container-safe manifest, pagination, webhook & client protocol contracts
 │       ├── registry.py                              # Built-in 16-connector manifest catalog (API-safe, zero heavy SDK imports)
-│       ├── runtime/                                 # Worker-only transports (http_delivery, erp_registry, mdm_delivery, hes_command_transport/router, outbound registries, manifest loader)
+│       ├── runtime/                                 # Worker-only protocol transports (http_delivery, rest_query, command_transport/router, result_delivery, webhook_push, erp_registry, outbound registries, manifest loader)
 │       ├── protocols/{generic_rest,kafka,sftp,webhook}/
 │       └── apps/{esri,ibm_maximo,itron,itron_ee,landis_gyr,oms,oracle_ccb,oracle_mdm,sap_isu,sensus,siemens,zonos}/
 │           ├── manifest.py                          #   API-safe connector metadata & entity catalog
@@ -102,7 +102,7 @@ integrena/
 │           ├── manifest.py                          # Pure declarative ModuleManifest (entity_table_specs, orphan_check_rules, lazy ApiEndpointSpec & CallableRefs ONLY)
 │           ├── composition.py                       # Single Energy DI Composition Root wiring repositories, Root-2 connectors & use cases (zero per-use-case wiring.py)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, ports, topics, policies, rules, VEE engine, catalog & entity_specs
-│           ├── mappers/                             # Pure translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, outage_telemetry, cis, hes_commands, command_adapters, sap_isu, zonos, mdms_profile_kafka)
+│           ├── mappers/                             # 100% pure zero-I/O translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, outage_telemetry, cis, hes_commands, sap_isu, zonos, mdms_profile_kafka)
 │           ├── data/                                # ALL Energy persistence & storage adapters: tables/, repositories/, api_state.py, command_batches.py, command_intake.py, meter_events.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero wiring.py/routes.py/fastapi/_shared/sqlalchemy)
 │               ├── outage_detection/                #   2-file use-case standard (workflow.py + activities.py) — scheduled escalation sweep + real-time Last-Gasp telemetry via Root-1 Platform Ingress (ZERO contracts.py/oms_gateway.py/queries.py/endpoints.py/stream_ingestion/)

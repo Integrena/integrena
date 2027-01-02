@@ -7,17 +7,20 @@ from datetime import UTC, datetime
 import pytest
 
 from connections import ConnectionProtocol
-from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
-from connectors.runtime.hes_command_transport import (
-    KafkaHesCommandTransport,
-    RestHesCommandTransport,
+from connectors.runtime.command_router import ConnectionRoutedCommandTransport
+from connectors.runtime.command_transport import (
+    KafkaCommandTransport,
+    RestCommandTransport,
 )
 from energy.domain.models import (
     DeviceCommandType,
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.mappers.command_adapters import ConnectionHesDeviceCommandAdapter
+from energy.use_cases.remote_disconnection.activities import (
+    cancel_hes_device_command,
+    dispatch_hes_device_command,
+)
 from http_client import HttpResponseSnapshot
 from seedwork import NotFoundError, Result
 
@@ -44,18 +47,18 @@ async def test_kafka_hes_adapter_publishes_dispatch() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=FakeHttpClient([]), delivery_executor=executor
-            ),
-            kafka_transport=KafkaHesCommandTransport(publisher=pub, delivery_executor=executor),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=FakeHttpClient([]), delivery_executor=executor
+        ),
+        kafka_transport=KafkaCommandTransport(publisher=pub, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmb_5")
 
-    res = await gateway.dispatch_device_command(
+    res = await dispatch_hes_device_command(
+        transport,
         batch_id="ig_cmb_5",
         command=cmd,
         hes_vendor="siemens",
@@ -86,14 +89,13 @@ async def test_kafka_hes_adapter_publishes_cancel() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=FakeHttpClient([]), delivery_executor=executor
-            ),
-            kafka_transport=KafkaHesCommandTransport(publisher=pub, delivery_executor=executor),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=FakeHttpClient([]), delivery_executor=executor
+        ),
+        kafka_transport=KafkaCommandTransport(publisher=pub, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = (
         make_cmd("ig_cmb_5c")
@@ -109,7 +111,8 @@ async def test_kafka_hes_adapter_publishes_cancel() -> None:
         .unwrap()
     )
 
-    cancel_res = await gateway.cancel_device_command(
+    cancel_res = await cancel_hes_device_command(
+        transport,
         batch_id="ig_cmb_5c",
         command=cmd,
         reason="Operator cancelled",
@@ -133,17 +136,17 @@ async def test_kafka_hes_adapter_forwards_connection_on_dispatch_cancel() -> Non
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((hes_conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=FakeHttpClient([]), delivery_executor=executor
-            ),
-            kafka_transport=KafkaHesCommandTransport(publisher=pub, delivery_executor=executor),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((hes_conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=FakeHttpClient([]), delivery_executor=executor
+        ),
+        kafka_transport=KafkaCommandTransport(publisher=pub, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmdb_1", "M-100")
-    disp_res = await gateway.dispatch_device_command(
+    disp_res = await dispatch_hes_device_command(
+        transport,
         batch_id="ig_cmdb_1",
         command=cmd,
         hes_vendor="itron",
@@ -163,7 +166,8 @@ async def test_kafka_hes_adapter_forwards_connection_on_dispatch_cancel() -> Non
         hes_delivery_ledger_id="ig_dlv_1",
         dispatched_at_utc=datetime(2026, 6, 15, 10, 5, tzinfo=UTC),
     ).unwrap()
-    cancel_res = await gateway.cancel_device_command(
+    cancel_res = await cancel_hes_device_command(
+        transport,
         batch_id="ig_cmdb_1",
         command=dispatched,
         reason="expired",
@@ -207,16 +211,16 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    routed = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((rest_conn, kafka_conn)),
-            rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),
-            kafka_transport=KafkaHesCommandTransport(publisher=pub, delivery_executor=executor),
-        )
+    routed = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((rest_conn, kafka_conn)),
+        rest_transport=RestCommandTransport(http_client=http, delivery_executor=executor),
+        kafka_transport=KafkaCommandTransport(publisher=pub, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
 
     cmd_rest = make_cmd("ig_cmb_6", "M-REST")
-    r1 = await routed.dispatch_device_command(
+    r1 = await dispatch_hes_device_command(
+        routed,
         batch_id="ig_cmb_6",
         command=cmd_rest,
         hes_vendor="landis_gyr",
@@ -229,7 +233,8 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     assert r1.is_ok and r1.unwrap().hes_transport is ConnectionProtocol.REST
 
     cmd_kafka = make_cmd("ig_cmb_6", "M-KAFKA")
-    r2 = await routed.dispatch_device_command(
+    r2 = await dispatch_hes_device_command(
+        routed,
         batch_id="ig_cmb_6",
         command=cmd_kafka,
         hes_vendor="siemens",
@@ -241,7 +246,8 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     )
     assert r2.is_ok and r2.unwrap().hes_transport is ConnectionProtocol.KAFKA
 
-    r_missing = await routed.dispatch_device_command(
+    r_missing = await dispatch_hes_device_command(
+        routed,
         batch_id="ig_cmb_6",
         command=cmd_kafka,
         hes_vendor="unknown_vendor",

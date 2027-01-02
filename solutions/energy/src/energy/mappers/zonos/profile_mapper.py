@@ -2,17 +2,21 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
+from types import MappingProxyType
 
 from energy.domain.models import (
     DEFAULT_DIAGNOSTIC_SENTINEL_OBIS_CANONICAL,
     CanonicalProfileCapture,
     CanonicalRegisterValue,
+    HesProfilePayloadMapperPort,
     ObisCode,
     ProfileReadErrorCode,
 )
 from seedwork import DomainError, JsonDict, JsonPrimitive, Result, UpstreamFailureError
+
+ZONOS_VENDOR_KEY = "zonos"
 
 
 def _parse_utc_iso(raw: object, *, field_name: str) -> Result[datetime, DomainError]:
@@ -184,4 +188,39 @@ def map_zonos_profile_envelopes(
     return Result.ok(tuple(captures))
 
 
-__all__ = ["map_zonos_profile_envelopes"]
+class ZonosProfilePayloadMapper(HesProfilePayloadMapperPort):
+    """OCP mapper translating raw ZONOS profile envelopes to canonical captures."""
+
+    @property
+    def vendor_key(self) -> str:
+        return ZONOS_VENDOR_KEY
+
+    def map_envelopes(
+        self,
+        envelopes: Sequence[JsonDict],
+        *,
+        start_utc: datetime | None,
+        end_utc: datetime | None,
+        sentinel_canonical_codes: frozenset[str],
+        include_vendor_diagnostic_registers: bool,
+    ) -> Result[tuple[CanonicalProfileCapture, ...], DomainError]:
+        return map_zonos_profile_envelopes(
+            envelopes,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            sentinel_canonical_codes=sentinel_canonical_codes,
+            include_vendor_diagnostic_registers=include_vendor_diagnostic_registers,
+        )
+
+
+def build_hes_profile_payload_mappers() -> Mapping[str, HesProfilePayloadMapperPort]:
+    """Return the immutable OCP registry of pure vendor HES profile payload mappers."""
+    return MappingProxyType({ZONOS_VENDOR_KEY: ZonosProfilePayloadMapper()})
+
+
+__all__ = [
+    "ZONOS_VENDOR_KEY",
+    "ZonosProfilePayloadMapper",
+    "build_hes_profile_payload_mappers",
+    "map_zonos_profile_envelopes",
+]

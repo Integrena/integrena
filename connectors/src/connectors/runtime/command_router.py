@@ -1,4 +1,4 @@
-"""Protocol-dispatched HES wire command router selecting REST or Kafka by ConnectionSpec."""
+"""Protocol-dispatched outbound command router selecting REST or Kafka by ConnectionSpec."""
 
 from __future__ import annotations
 
@@ -10,30 +10,31 @@ from connections import (
     ConnectionSpec,
     ConnectionStatus,
 )
-from connectors.runtime._hes_command_contracts import (
-    HesWireCommandCancelOutcome,
-    HesWireCommandCancelRequest,
-    HesWireCommandDispatchOutcome,
-    HesWireCommandDispatchRequest,
-    HesWireTransportPort,
+from connectors.runtime.command_contracts import (
+    CommandRouterPort,
+    WireCommandCancelOutcome,
+    WireCommandCancelRequest,
+    WireCommandDispatchOutcome,
+    WireCommandDispatchRequest,
+    WireCommandTransportPort,
 )
 from seedwork import DomainError, NotFoundError, Result, TransientError, ValidationError
 
 
-class ConnectionRoutedHesCommandTransport:
-    """Routes HES device command/cancel requests to REST or Kafka by active ConnectionSpec."""
+class ConnectionRoutedCommandTransport(CommandRouterPort):
+    """Routes outbound command/cancel requests to REST or Kafka by active ConnectionSpec."""
 
     def __init__(
         self,
         *,
         connection_repo: ConnectionRepositoryPort,
-        rest_transport: HesWireTransportPort,
-        kafka_transport: HesWireTransportPort | None = None,
-        hes_category: str = "HES",
+        rest_transport: WireCommandTransportPort,
+        kafka_transport: WireCommandTransportPort | None = None,
+        connection_category: str = "INTEGRATION",
     ) -> None:
         self._connections = connection_repo
-        self._hes_category = hes_category.strip().upper()
-        self._transports: MappingProxyType[ConnectionProtocol, HesWireTransportPort | None] = (
+        self._category = connection_category.strip().upper()
+        self._transports: MappingProxyType[ConnectionProtocol, WireCommandTransportPort | None] = (
             MappingProxyType(
                 {
                     ConnectionProtocol.REST: rest_transport,
@@ -43,32 +44,32 @@ class ConnectionRoutedHesCommandTransport:
         )
 
     async def _resolve_connection(
-        self, *, hes_vendor: str, hes_connection_id: str | None
+        self, *, vendor: str, connection_id: str | None
     ) -> Result[ConnectionSpec, DomainError]:
-        if hes_connection_id and hes_connection_id.strip():
-            conn = await self._connections.get_by_id(hes_connection_id.strip())
+        if connection_id and connection_id.strip():
+            conn = await self._connections.get_by_id(connection_id.strip())
             if conn is None or conn.status is not ConnectionStatus.ACTIVE:
                 return Result.fail(
                     NotFoundError(
-                        code="HES_CONNECTION_NOT_FOUND",
+                        code="COMMAND_CONNECTION_NOT_FOUND",
                         message=(
-                            f"Explicit HES connection '{hes_connection_id}' is missing or inactive "
-                            f"for vendor '{hes_vendor}'."
+                            f"Explicit {self._category} connection '{connection_id}' is missing or "
+                            f"inactive for vendor '{vendor}'."
                         ),
                         remediation_hint=(
-                            "Re-activate the bound HES connection or update meter bindings."
+                            "Re-activate the bound connection or update target bindings."
                         ),
                     )
                 )
             return Result.ok(conn)
         all_conns = await self._connections.list_connections()
-        vendor_norm = hes_vendor.strip().lower()
+        vendor_norm = vendor.strip().lower()
         conn = next(
             (
                 c
                 for c in all_conns
                 if c.status is ConnectionStatus.ACTIVE
-                and c.category == self._hes_category
+                and c.category == self._category
                 and c.vendor.strip().lower() == vendor_norm
             ),
             None,
@@ -76,10 +77,10 @@ class ConnectionRoutedHesCommandTransport:
         if conn is None:
             return Result.fail(
                 NotFoundError(
-                    code="HES_CONNECTION_NOT_FOUND",
-                    message=f"No active HES connection found for vendor '{hes_vendor}'.",
+                    code="COMMAND_CONNECTION_NOT_FOUND",
+                    message=f"No active {self._category} connection found for vendor '{vendor}'.",
                     remediation_hint=(
-                        "Configure an active REST or KAFKA connection for this HES vendor."
+                        "Configure an active REST or KAFKA connection for this vendor."
                     ),
                 )
             )
@@ -87,57 +88,57 @@ class ConnectionRoutedHesCommandTransport:
 
     def _resolve_transport(
         self, conn: ConnectionSpec, *, operation_label: str
-    ) -> Result[HesWireTransportPort, DomainError]:
+    ) -> Result[WireCommandTransportPort, DomainError]:
         if conn.protocol not in self._transports:
             return Result.fail(
                 ValidationError(
-                    code="UNSUPPORTED_HES_COMMAND_PROTOCOL",
+                    code="UNSUPPORTED_COMMAND_PROTOCOL",
                     message=(
-                        f"HES connection '{conn.slug}' uses unsupported protocol "
+                        f"{self._category} connection '{conn.slug}' uses unsupported protocol "
                         f"'{conn.protocol.value}' for {operation_label}."
                     ),
-                    remediation_hint="Use REST or KAFKA protocol on HES connections.",
+                    remediation_hint="Use REST or KAFKA protocol on outbound command connections.",
                 )
             )
         transport = self._transports[conn.protocol]
         if transport is None:
             return Result.fail(
                 TransientError(
-                    code="KAFKA_HES_PUBLISHER_UNAVAILABLE",
-                    message=f"Kafka publisher is not configured for HES '{conn.slug}'.",
+                    code="KAFKA_COMMAND_PUBLISHER_UNAVAILABLE",
+                    message=f"Kafka publisher is not configured for connection '{conn.slug}'.",
                     remediation_hint="Wire MessagePublisherPort on worker dependencies.",
                 )
             )
         return Result.ok(transport)
 
     async def dispatch_command(
-        self, request: HesWireCommandDispatchRequest
-    ) -> Result[HesWireCommandDispatchOutcome, DomainError]:
+        self, request: WireCommandDispatchRequest
+    ) -> Result[WireCommandDispatchOutcome, DomainError]:
         conn_res = await self._resolve_connection(
-            hes_vendor=request.hes_vendor, hes_connection_id=request.hes_connection_id
+            vendor=request.vendor, connection_id=request.connection_id
         )
         if conn_res.is_err:
             return Result.fail(conn_res.unwrap_err())
         conn = conn_res.unwrap()
-        t_res = self._resolve_transport(conn, operation_label="device commands")
+        t_res = self._resolve_transport(conn, operation_label="command dispatch")
         if t_res.is_err:
             return Result.fail(t_res.unwrap_err())
         return await t_res.unwrap().dispatch_to_connection(connection=conn, request=request)
 
     async def cancel_command(
-        self, request: HesWireCommandCancelRequest
-    ) -> Result[HesWireCommandCancelOutcome, DomainError]:
-        hes_vendor = request.hes_vendor.strip().lower()
-        if not hes_vendor:
+        self, request: WireCommandCancelRequest
+    ) -> Result[WireCommandCancelOutcome, DomainError]:
+        vendor = request.vendor.strip().lower()
+        if not vendor:
             return Result.fail(
                 ValidationError(
-                    code="MISSING_HES_VENDOR",
-                    message=f"Command '{request.command_id}' has no assigned hes_vendor to cancel.",
-                    remediation_hint="Only cancel commands that were dispatched to a vendor HES.",
+                    code="MISSING_COMMAND_VENDOR",
+                    message=f"Command '{request.command_id}' has no assigned vendor to cancel.",
+                    remediation_hint="Only cancel commands that were dispatched to a vendor.",
                 )
             )
         conn_res = await self._resolve_connection(
-            hes_vendor=hes_vendor, hes_connection_id=request.hes_connection_id
+            vendor=vendor, connection_id=request.connection_id
         )
         if conn_res.is_err:
             return Result.fail(conn_res.unwrap_err())
@@ -148,4 +149,4 @@ class ConnectionRoutedHesCommandTransport:
         return await t_res.unwrap().cancel_on_connection(connection=conn, request=request)
 
 
-__all__ = ["ConnectionRoutedHesCommandTransport"]
+__all__ = ["CommandRouterPort", "ConnectionRoutedCommandTransport"]

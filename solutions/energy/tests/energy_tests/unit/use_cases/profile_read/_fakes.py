@@ -14,6 +14,11 @@ from connections import (
     JsonBatchMessage,
     ResolvedConnectionAuth,
 )
+from connectors.runtime.rest_query import (
+    RestWireQueryClientPort,
+    WireQueryRequest,
+    WireQueryResponse,
+)
 from correlation import (
     WorkflowLink,
     WorkflowLinkErrorCode,
@@ -23,11 +28,8 @@ from correlation import (
 )
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from energy.domain.models import (
-    HesProfileReaderPort,
-    HesProfileReadResult,
     MeterAsset,
     MeterHesBinding,
-    ProfileCommandDestination,
 )
 from policies.domain import Policy
 from runtime.worker import RuntimeContext
@@ -260,14 +262,14 @@ class FakeProfileRuntimeContext:
         return res
 
 
-class FakeHesProfileReader(HesProfileReaderPort):
-    """Deterministic fake implementing ``HesProfileReaderPort``."""
+class FakeHesProfileClient(RestWireQueryClientPort):
+    """Deterministic fake implementing Root-2 ``RestWireQueryClientPort``."""
 
     def __init__(
         self,
         *,
         vendor_key: str = "zonos",
-        outcome: Result[HesProfileReadResult, DomainError],
+        outcome: Result[WireQueryResponse, DomainError],
         on_call: Callable[[], None] | None = None,
     ) -> None:
         self._vendor_key = vendor_key
@@ -279,37 +281,49 @@ class FakeHesProfileReader(HesProfileReaderPort):
     def vendor_key(self) -> str:
         return self._vendor_key
 
-    async def read_profile(
+    async def execute_query(
         self,
         *,
         base_url: str,
-        destination: ProfileCommandDestination,
-        hes_device_id: str,
-        profile_obis_canonical: str,
-        start_utc: datetime | None,
-        end_utc: datetime | None,
-        timeout_seconds: float,
-        auth_headers: Mapping[str, str] | None,
-        sentinel_canonical_codes: frozenset[str],
-        include_vendor_diagnostic_registers: bool,
-    ) -> Result[HesProfileReadResult, DomainError]:
+        request: WireQueryRequest,
+    ) -> Result[WireQueryResponse, DomainError]:
         self.calls.append(
             {
                 "base_url": base_url,
-                "destination": destination,
-                "hes_device_id": hes_device_id,
-                "profile_obis_canonical": profile_obis_canonical,
-                "start_utc": start_utc,
-                "end_utc": end_utc,
-                "timeout_seconds": timeout_seconds,
-                "auth_headers": auth_headers,
-                "sentinel_canonical_codes": sentinel_canonical_codes,
-                "include_vendor_diagnostic_registers": include_vendor_diagnostic_registers,
+                "destination": request.destination,
+                "hes_device_id": request.target_id,
+                "profile_obis_canonical": request.resource_code,
+                "start_utc": request.start_utc,
+                "end_utc": request.end_utc,
+                "timeout_seconds": request.timeout_seconds,
+                "auth_headers": request.auth_headers,
             }
         )
         if self._on_call is not None:
             self._on_call()
         return self._outcome
+
+
+def sample_zonos_envelope(
+    *, captured_at: str = "2026-10-14T12:00:00Z", value: float = 1234.5
+) -> JsonDict:
+    """Return a valid ZONOS wire envelope accepted by pure ZonosProfilePayloadMapper."""
+    return {
+        "success": True,
+        "value": [
+            {
+                "capturedAt": captured_at,
+                "meteredValues": [
+                    {
+                        "registerId": "1-0:1.8.0*255",
+                        "value": value,
+                        "unit": "kWh",
+                        "measuredAt": captured_at,
+                    }
+                ],
+            }
+        ],
+    }
 
 
 class StubPolicyRepo:
@@ -361,7 +375,7 @@ def sample_valid_request_body(**overrides: JsonValue) -> JsonDict:
 
 __all__ = [
     "T0_UTC",
-    "FakeHesProfileReader",
+    "FakeHesProfileClient",
     "FakeProfileRuntimeContext",
     "InMemoryProfileReadRepo",
     "PublishedKafkaRecord",
@@ -369,4 +383,5 @@ __all__ = [
     "StubBindingRepo",
     "StubPolicyRepo",
     "sample_valid_request_body",
+    "sample_zonos_envelope",
 ]

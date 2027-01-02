@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
-import json
+from dataclasses import dataclass
 
-from connectors.runtime.http_delivery import encode_json_bytes
-from connectors.runtime.mdm_delivery import MdmResultPayloadPart
 from energy.domain.models import DeviceCommand, DeviceCommandBatch
-from seedwork import JsonDict, JsonValue
+from seedwork import JsonDict, JsonValue, canonical_json_bytes
 
 MDM_RESULT_MAX_BYTES = 750_000
+
+
+@dataclass(frozen=True)
+class SerializedMdmPayloadPart:
+    """Pure size-bounded JSON payload part produced by the MDM result mapper."""
+
+    payload_dict: JsonDict
+    payload_bytes: bytes
+    record_count: int
 
 
 def serialize_command_for_mdm(cmd: DeviceCommand) -> JsonDict:
@@ -42,7 +49,7 @@ def build_mdm_result_parts(
     commands: tuple[DeviceCommand, ...],
     event_kind: str,
     correlation_id: str,
-) -> tuple[MdmResultPayloadPart, ...]:
+) -> tuple[SerializedMdmPayloadPart, ...]:
     """Build size-bounded JSON payload parts for MDM result delivery."""
     serialized_cmds: list[JsonValue] = [serialize_command_for_mdm(c) for c in commands]
     base_envelope: JsonDict = {
@@ -63,10 +70,10 @@ def build_mdm_result_parts(
         "correlation_id": correlation_id,
     }
     full_dict: JsonDict = {**base_envelope, "commands": serialized_cmds}
-    full_bytes = encode_json_bytes(full_dict)
+    full_bytes = canonical_json_bytes(full_dict)
     if len(full_bytes) <= MDM_RESULT_MAX_BYTES or len(serialized_cmds) <= 1:
         return (
-            MdmResultPayloadPart(
+            SerializedMdmPayloadPart(
                 payload_dict=full_dict,
                 payload_bytes=full_bytes,
                 record_count=max(1, len(serialized_cmds)),
@@ -75,10 +82,10 @@ def build_mdm_result_parts(
 
     chunks: list[list[JsonValue]] = []
     current: list[JsonValue] = []
-    base_overhead = len(encode_json_bytes({**base_envelope, "commands": []})) + 64
+    base_overhead = len(canonical_json_bytes({**base_envelope, "commands": []})) + 64
     current_size = base_overhead
     for item in serialized_cmds:
-        item_size = len(json.dumps(item, separators=(",", ":"), sort_keys=True).encode("utf-8")) + 1
+        item_size = len(canonical_json_bytes(item)) + 1
         if current and current_size + item_size > MDM_RESULT_MAX_BYTES:
             chunks.append(current)
             current = [item]
@@ -90,7 +97,7 @@ def build_mdm_result_parts(
         chunks.append(current)
 
     total_parts = len(chunks)
-    parts: list[MdmResultPayloadPart] = []
+    parts: list[SerializedMdmPayloadPart] = []
     for idx, chunk_cmds in enumerate(chunks, start=1):
         part_dict: JsonDict = {
             **base_envelope,
@@ -99,9 +106,9 @@ def build_mdm_result_parts(
             "commands": chunk_cmds,
         }
         parts.append(
-            MdmResultPayloadPart(
+            SerializedMdmPayloadPart(
                 payload_dict=part_dict,
-                payload_bytes=encode_json_bytes(part_dict),
+                payload_bytes=canonical_json_bytes(part_dict),
                 record_count=len(chunk_cmds),
             )
         )
@@ -110,6 +117,7 @@ def build_mdm_result_parts(
 
 __all__ = [
     "MDM_RESULT_MAX_BYTES",
+    "SerializedMdmPayloadPart",
     "build_mdm_result_parts",
     "serialize_command_for_mdm",
 ]

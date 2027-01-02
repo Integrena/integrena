@@ -22,7 +22,7 @@ from energy.domain.models import (
     MeterAssetRepositoryPort,
     ProfileReadRepositoryPort,
 )
-from energy.mappers.zonos.profile_reader import build_hes_profile_payload_mappers
+from energy.mappers.zonos.profile_mapper import build_hes_profile_payload_mappers
 from energy.use_cases.profile_read.activities import ProfileReadActivities
 from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import (

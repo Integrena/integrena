@@ -8,8 +8,8 @@ from datetime import UTC, datetime
 import pytest
 
 from connections import ConnectionProtocol
-from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
-from connectors.runtime.hes_command_transport import RestHesCommandTransport
+from connectors.runtime.command_router import ConnectionRoutedCommandTransport
+from connectors.runtime.command_transport import RestCommandTransport
 from energy.domain.models import (
     DeviceCommandStatus,
     DeviceCommandType,
@@ -17,7 +17,10 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.mappers.command_adapters import ConnectionHesDeviceCommandAdapter
+from energy.use_cases.remote_disconnection.activities import (
+    cancel_hes_device_command,
+    dispatch_hes_device_command,
+)
 from http_client import HttpResponseSnapshot
 from seedwork import Result
 
@@ -56,15 +59,15 @@ async def test_rest_hes_adapter_returns_sync_terminal_on_http_200() -> None:
         ]
     )
     executor = StubDeliveryExecutor()
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(http_client=http, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmb_1")
 
-    res = await gateway.dispatch_device_command(
+    res = await dispatch_hes_device_command(
+        transport,
         batch_id="ig_cmb_1",
         command=cmd,
         hes_vendor="landis_gyr",
@@ -107,17 +110,17 @@ async def test_rest_hes_adapter_returns_async_accepted_on_http_202() -> None:
             )
         ]
     )
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=http, delivery_executor=StubDeliveryExecutor()
-            ),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=http, delivery_executor=StubDeliveryExecutor()
+        ),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmb_2")
 
-    res = await gateway.dispatch_device_command(
+    res = await dispatch_hes_device_command(
+        transport,
         batch_id="ig_cmb_2",
         command=cmd,
         hes_vendor="itron",
@@ -164,17 +167,17 @@ async def test_rest_hes_adapter_maps_sync_relay_fault_failure() -> None:
             )
         ]
     )
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=http, delivery_executor=StubDeliveryExecutor()
-            ),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=http, delivery_executor=StubDeliveryExecutor()
+        ),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmb_3")
 
-    res = await gateway.dispatch_device_command(
+    res = await dispatch_hes_device_command(
+        transport,
         batch_id="ig_cmb_3",
         command=cmd,
         hes_vendor="landis_gyr",
@@ -214,13 +217,12 @@ async def test_rest_hes_adapter_cancels_command_on_connection() -> None:
             )
         ]
     )
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(
-                http_client=http, delivery_executor=StubDeliveryExecutor()
-            ),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(
+            http_client=http, delivery_executor=StubDeliveryExecutor()
+        ),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     base_cmd = make_cmd("ig_cmb_4")
     dispatched = base_cmd.mark_dispatched_async(
@@ -233,7 +235,8 @@ async def test_rest_hes_adapter_cancels_command_on_connection() -> None:
         dispatched_at_utc=datetime(2026, 6, 15, 10, 5, tzinfo=UTC),
     ).unwrap()
 
-    res = await gateway.cancel_device_command(
+    res = await cancel_hes_device_command(
+        transport,
         batch_id="ig_cmb_4",
         command=dispatched,
         reason="TTL expired",
@@ -275,16 +278,16 @@ async def test_rest_hes_adapter_preserves_no_relay_failure_on_idempotent_replay(
         ]
     )
     executor = StubDeliveryExecutor()
-    gateway = ConnectionHesDeviceCommandAdapter(
-        transport=ConnectionRoutedHesCommandTransport(
-            connection_repo=FakeConnectionRepo((conn,)),
-            rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),
-        )
+    transport = ConnectionRoutedCommandTransport(
+        connection_repo=FakeConnectionRepo((conn,)),
+        rest_transport=RestCommandTransport(http_client=http, delivery_executor=executor),
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cmd = make_cmd("ig_cmb_nr")
 
     first = (
-        await gateway.dispatch_device_command(
+        await dispatch_hes_device_command(
+            transport,
             batch_id="ig_cmb_nr",
             command=cmd,
             hes_vendor="itron",
@@ -300,7 +303,8 @@ async def test_rest_hes_adapter_preserves_no_relay_failure_on_idempotent_replay(
     assert first.outcome_reason_code is DisconnectReasonCode.REJECTED_NO_DISCONNECT_RELAY
 
     replay = (
-        await gateway.dispatch_device_command(
+        await dispatch_hes_device_command(
+            transport,
             batch_id="ig_cmb_nr",
             command=cmd,
             hes_vendor="itron",

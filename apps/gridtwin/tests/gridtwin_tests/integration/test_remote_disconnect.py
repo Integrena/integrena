@@ -16,9 +16,9 @@ from connections import (
     PlatformConnectionCategory,
 )
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
-from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
-from connectors.runtime.hes_command_transport import RestHesCommandTransport
-from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
+from connectors.runtime.command_router import ConnectionRoutedCommandTransport
+from connectors.runtime.command_transport import RestCommandTransport
+from connectors.runtime.result_delivery import OutboundResultDeliveryTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     CommandResponseMode,
@@ -31,10 +31,11 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.mappers.command_adapters import (
-    CisBillingStatusAdapter,
-    ConnectionHesDeviceCommandAdapter,
-    MdmCommandResultAdapter,
+from energy.use_cases.remote_disconnection.activities import (
+    cancel_hes_device_command,
+    deliver_mdm_command_result,
+    dispatch_hes_device_command,
+    fetch_cis_billing_snapshots,
 )
 from gridtwin.benchmarks import InMemoryDeliveryLedgerStore
 from gridtwin.systems.cis.sap_isu import (
@@ -178,13 +179,12 @@ async def test_cis_simulator_returns_live_billing_overrides() -> None:
     )
 
     async with AsgiHttpClientAdapter(sap_app) as http_client:
-        adapter = CisBillingStatusAdapter(
-            client=CisBillingStatusClient(
-                connection_repo=_StaticConnectionRepo((cis_conn,)),
-                http_client=http_client,
-            )
+        cis_client = CisBillingStatusClient(
+            connection_repo=_StaticConnectionRepo((cis_conn,)),
+            http_client=http_client,
         )
-        res = await adapter.fetch_billing_status(
+        res = await fetch_cis_billing_snapshots(
+            cis_client,
             ("ACCT-PAID", "ACCT-LIFE", "ACCT-UNPAID"),
             correlation_id="corr-cis-001",
         )
@@ -245,18 +245,18 @@ async def test_hes_itron_simulator_executes_sync_terminal_disconnect() -> None:
     )
 
     async with AsgiHttpClientAdapter(itron_sim.app) as http_client:
-        adapter = ConnectionHesDeviceCommandAdapter(
-            transport=ConnectionRoutedHesCommandTransport(
-                connection_repo=_StaticConnectionRepo((hes_conn,)),
-                rest_transport=RestHesCommandTransport(
-                    http_client=http_client,
-                    delivery_executor=TwoPhaseDeliveryExecutor(
-                        ledger_repo=InMemoryDeliveryLedgerStore()
-                    ),
+        transport = ConnectionRoutedCommandTransport(
+            connection_repo=_StaticConnectionRepo((hes_conn,)),
+            rest_transport=RestCommandTransport(
+                http_client=http_client,
+                delivery_executor=TwoPhaseDeliveryExecutor(
+                    ledger_repo=InMemoryDeliveryLedgerStore()
                 ),
-            )
+            ),
+            connection_category=EnergyConnectionCategory.HES.value,
         )
-        res = await adapter.dispatch_device_command(
+        res = await dispatch_hes_device_command(
+            transport,
             batch_id="dbat_001",
             command=_make_command(hes_vendor="itron"),
             hes_vendor="itron",
@@ -287,19 +287,19 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = ConnectionHesDeviceCommandAdapter(
-            transport=ConnectionRoutedHesCommandTransport(
-                connection_repo=_StaticConnectionRepo((hes_conn,)),
-                rest_transport=RestHesCommandTransport(
-                    http_client=http_client,
-                    delivery_executor=TwoPhaseDeliveryExecutor(
-                        ledger_repo=InMemoryDeliveryLedgerStore()
-                    ),
+        transport = ConnectionRoutedCommandTransport(
+            connection_repo=_StaticConnectionRepo((hes_conn,)),
+            rest_transport=RestCommandTransport(
+                http_client=http_client,
+                delivery_executor=TwoPhaseDeliveryExecutor(
+                    ledger_repo=InMemoryDeliveryLedgerStore()
                 ),
-            )
+            ),
+            connection_category=EnergyConnectionCategory.HES.value,
         )
         async_cmd = _make_command(cmd_id="dcmd_async", meter_serial="MTR-ASYNC")
-        async_res = await adapter.dispatch_device_command(
+        async_res = await dispatch_hes_device_command(
+            transport,
             batch_id="dbat_002",
             command=async_cmd,
             hes_vendor="landis_gyr",
@@ -321,7 +321,8 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
         assert cb_payload is not None
         assert cb_payload["command_id"] == "dcmd_async"
 
-        cancel_res = await adapter.cancel_device_command(
+        cancel_res = await cancel_hes_device_command(
+            transport,
             batch_id="dbat_002",
             command=_make_command(
                 cmd_id="dcmd_async",
@@ -351,18 +352,18 @@ async def test_hes_landis_simulator_reports_sync_relay_fault() -> None:
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = ConnectionHesDeviceCommandAdapter(
-            transport=ConnectionRoutedHesCommandTransport(
-                connection_repo=_StaticConnectionRepo((hes_conn,)),
-                rest_transport=RestHesCommandTransport(
-                    http_client=http_client,
-                    delivery_executor=TwoPhaseDeliveryExecutor(
-                        ledger_repo=InMemoryDeliveryLedgerStore()
-                    ),
+        transport = ConnectionRoutedCommandTransport(
+            connection_repo=_StaticConnectionRepo((hes_conn,)),
+            rest_transport=RestCommandTransport(
+                http_client=http_client,
+                delivery_executor=TwoPhaseDeliveryExecutor(
+                    ledger_repo=InMemoryDeliveryLedgerStore()
                 ),
-            )
+            ),
+            connection_category=EnergyConnectionCategory.HES.value,
         )
-        fault_res = await adapter.dispatch_device_command(
+        fault_res = await dispatch_hes_device_command(
+            transport,
             batch_id="dbat_002",
             command=_make_command(cmd_id="dcmd_fault", meter_serial="MTR-FAULT"),
             hes_vendor="landis_gyr",
@@ -411,16 +412,13 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
     cmd = _make_command(cmd_id="dcmd_cb001", batch_id="dbat_cb001")
 
     async with AsgiHttpClientAdapter(mdm_app) as http_client:
-        adapter = MdmCommandResultAdapter(
-            transport=MdmOutboundDeliveryTransport(
-                connection_repo=_StaticConnectionRepo((mdm_conn,)),
-                http_client=http_client,
-                delivery_executor=TwoPhaseDeliveryExecutor(
-                    ledger_repo=InMemoryDeliveryLedgerStore()
-                ),
-            )
+        mdm_transport = OutboundResultDeliveryTransport(
+            connection_repo=_StaticConnectionRepo((mdm_conn,)),
+            http_client=http_client,
+            delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
         )
-        first = await adapter.deliver_command_result(
+        first = await deliver_mdm_command_result(
+            mdm_transport,
             batch=batch,
             commands=(cmd,),
             event_kind="AGGREGATED_FINAL",
@@ -434,7 +432,8 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
         assert rec.batch_id == "dbat_cb001"
         assert rec.command_count == 1
 
-        replay = await adapter.deliver_command_result(
+        replay = await deliver_mdm_command_result(
+            mdm_transport,
             batch=batch,
             commands=(cmd,),
             event_kind="AGGREGATED_FINAL",

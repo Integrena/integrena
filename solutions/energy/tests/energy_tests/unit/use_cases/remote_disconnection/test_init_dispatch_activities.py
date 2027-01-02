@@ -8,6 +8,10 @@ import pytest
 from temporalio.exceptions import ApplicationError
 
 from connections.domain import ConnectionProtocol
+from connectors.runtime.command_contracts import (
+    WireCommandDispatchOutcome,
+    WireCommandDispatchRequest,
+)
 from energy.domain.models import (
     CommandResponseMode,
     DeviceCommand,
@@ -16,7 +20,6 @@ from energy.domain.models import (
     DeviceCommandType,
     HesDispatchMode,
 )
-from energy.mappers.command_adapters import HesCommandDispatchResult
 from energy.use_cases.remote_disconnection.workflow import (
     WORKFLOW_REMOTE_DISCONNECT_RESPONSE,
     DispatchHesChunkRequestDto,
@@ -46,28 +49,11 @@ class _ConflictHesPort(FakeHesCommandPort):
         self._message = message
         self._remediation_hint = remediation_hint
 
-    async def dispatch_device_command(
+    async def dispatch_command(
         self,
-        *,
-        batch_id: str,
-        command: DeviceCommand,
-        hes_vendor: str,
-        hes_device_id: str,
-        hes_connection_id: str | None,
-        command_type: DeviceCommandType,
-        correlation_id: str,
-        expires_at_utc: datetime,
-    ) -> Result[HesCommandDispatchResult, DomainError]:
-        _ = (
-            batch_id,
-            command,
-            hes_vendor,
-            hes_device_id,
-            hes_connection_id,
-            command_type,
-            correlation_id,
-            expires_at_utc,
-        )
+        request: WireCommandDispatchRequest,
+    ) -> Result[WireCommandDispatchOutcome, DomainError]:
+        _ = request
         return Result.fail(
             ConflictError(
                 code=self._code,

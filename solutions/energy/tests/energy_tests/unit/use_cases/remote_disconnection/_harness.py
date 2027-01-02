@@ -9,15 +9,17 @@ from datetime import UTC, datetime
 from temporalio.client import Client
 
 from connections.domain import ConnectionProtocol
+from connectors.runtime.command_contracts import (
+    WireCommandCancelOutcome,
+    WireCommandCancelRequest,
+    WireCommandDispatchOutcome,
+    WireCommandDispatchRequest,
+)
+from connectors.runtime.result_delivery import ResultDeliveryRequest, ResultPayloadPart
 from correlation import CorrelationRepositoryPort, WorkflowLinkRepositoryPort
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from energy.domain.models import (
-    DeviceCommand,
-    DeviceCommandBatch,
-    DeviceCommandStatus,
-    DeviceCommandType,
     DisconnectPolicy,
-    DisconnectReasonCode,
     HappyHourBlackout,
     HesDispatchMode,
     MeterAsset,
@@ -26,12 +28,8 @@ from energy.domain.models import (
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
-from energy.mappers.command_adapters import (
-    HesCommandCancelResult,
-    HesCommandDispatchResult,
-)
 from energy.use_cases.remote_disconnection.activities import RemoteDisconnectActivities
-from seedwork import DomainError, Result, TransientError
+from seedwork import DomainError, JsonDict, Result, TransientError
 from temporal import (
     WorkflowCatalog,
     build_default_worker,
@@ -88,65 +86,54 @@ class FakeHesCommandPort:
     ) -> None:
         self.mode = mode
         self.transport = transport
-        self.dispatched: list[DeviceCommand] = []
+        self.dispatched: list[WireCommandDispatchRequest] = []
         self.cancelled: list[tuple[str, str]] = []
 
-    async def dispatch_device_command(
+    async def dispatch_command(
         self,
-        *,
-        batch_id: str,
-        command: DeviceCommand,
-        hes_vendor: str,
-        hes_device_id: str,
-        hes_connection_id: str | None,
-        command_type: DeviceCommandType,
-        correlation_id: str,
-        expires_at_utc: datetime,
-    ) -> Result[HesCommandDispatchResult, DomainError]:
-        _ = (batch_id, hes_device_id, command_type, correlation_id, expires_at_utc)
-        self.dispatched.append(command)
+        request: WireCommandDispatchRequest,
+    ) -> Result[WireCommandDispatchOutcome, DomainError]:
+        self.dispatched.append(request)
         now = datetime.now(UTC)
         if self.mode is HesDispatchMode.SYNC_TERMINAL:
             return Result.ok(
-                HesCommandDispatchResult(
-                    hes_vendor=hes_vendor,
-                    hes_connection_id=hes_connection_id,
-                    hes_transport=self.transport,
-                    hes_command_id=f"hes-{command.meter_serial}",
-                    dispatch_mode=HesDispatchMode.SYNC_TERMINAL,
+                WireCommandDispatchOutcome(
+                    vendor=request.vendor,
+                    connection_id=request.connection_id or "ig_con_fake_hes",
+                    transport=self.transport,
+                    external_command_id=f"hes-{request.partition_key}",
+                    http_status_code=200,
+                    response_payload_json={
+                        "status": "SUCCEEDED",
+                        "detail": "Meter contactor opened synchronously",
+                    },
                     dispatched_at_utc=now,
-                    terminal_status=DeviceCommandStatus.SUCCEEDED,
-                    outcome_reason_code=DisconnectReasonCode.HES_DISCONNECTED,
-                    outcome_detail="Meter contactor opened synchronously",
                     delivery_ledger_id=f"ig_dlv_{len(self.dispatched):04d}",
                 )
             )
         return Result.ok(
-            HesCommandDispatchResult(
-                hes_vendor=hes_vendor,
-                hes_connection_id=hes_connection_id,
-                hes_transport=self.transport,
-                hes_command_id=f"hes-async-{command.meter_serial}",
-                dispatch_mode=HesDispatchMode.ASYNC_ACCEPTED,
+            WireCommandDispatchOutcome(
+                vendor=request.vendor,
+                connection_id=request.connection_id or "ig_con_fake_hes",
+                transport=self.transport,
+                external_command_id=f"hes-async-{request.partition_key}",
+                http_status_code=202,
+                response_payload_json={"dispatch_mode": "ASYNC_ACCEPTED"},
                 dispatched_at_utc=now,
                 delivery_ledger_id=f"ig_dlv_{len(self.dispatched):04d}",
             )
         )
 
-    async def cancel_device_command(
+    async def cancel_command(
         self,
-        *,
-        batch_id: str,
-        command: DeviceCommand,
-        reason: str,
-        correlation_id: str,
-    ) -> Result[HesCommandCancelResult, DomainError]:
-        _ = (batch_id, correlation_id)
-        self.cancelled.append((command.id, reason))
+        request: WireCommandCancelRequest,
+    ) -> Result[WireCommandCancelOutcome, DomainError]:
+        reason = str(request.rest_payload.get("reason") or "")
+        self.cancelled.append((request.command_id, reason))
         return Result.ok(
-            HesCommandCancelResult(
-                hes_vendor=command.hes_vendor or "landis_gyr",
-                hes_command_id=command.hes_command_id or command.id,
+            WireCommandCancelOutcome(
+                vendor=request.vendor or "landis_gyr",
+                external_command_id=request.external_command_id or request.command_id,
                 cancelled=True,
                 detail="Cancelled",
             )
@@ -163,40 +150,44 @@ class FakeCisBillingPort:
         self._snapshots = snapshots or {}
         self.fail = fail
 
-    async def fetch_billing_status(
+    async def fetch_records_by_keys(
         self,
-        account_numbers: tuple[str, ...],
+        keys: tuple[str, ...],
         *,
         correlation_id: str,
-    ) -> Result[dict[str, MeterBillingStatusSnapshot], DomainError]:
+    ) -> Result[dict[str, JsonDict], DomainError]:
         _ = correlation_id
         if self.fail:
             return Result.fail(TransientError(code="CIS_DOWN", message="CIS unreachable"))
         return Result.ok(
-            {acct: self._snapshots[acct] for acct in account_numbers if acct in self._snapshots}
+            {
+                acct: {
+                    "account_number": snap.account_number,
+                    "is_paid_in_full": snap.is_paid_in_full,
+                    "is_life_support": snap.is_life_support,
+                    "is_critical_infrastructure": snap.is_critical_infrastructure,
+                    "has_active_dispute_or_payment_plan": snap.has_active_dispute_or_payment_plan,
+                }
+                for acct in keys
+                if (snap := self._snapshots.get(acct)) is not None
+            }
         )
 
 
 class FakeMdmResultPort:
     def __init__(self) -> None:
-        self.deliveries: list[tuple[str, str, tuple[DeviceCommand, ...]]] = []
+        self.deliveries: list[tuple[str, str, tuple[ResultPayloadPart, ...]]] = []
 
-    async def deliver_command_result(
+    async def deliver(
         self,
-        *,
-        batch: DeviceCommandBatch,
-        commands: tuple[DeviceCommand, ...],
-        event_kind: str,
-        idempotency_key: str,
-        correlation_id: str,
+        req: ResultDeliveryRequest,
     ) -> Result[DeliveryReceipt, DomainError]:
-        _ = (batch, correlation_id)
-        self.deliveries.append((event_kind, idempotency_key, commands))
+        self.deliveries.append((req.event_kind, req.idempotency_key, req.parts))
         return Result.ok(
             DeliveryReceipt(
                 delivery_ledger_id=f"ig_dlv_cb_{len(self.deliveries):04d}",
-                idempotency_key=idempotency_key,
-                target_system=batch.source_system,
+                idempotency_key=req.idempotency_key,
+                target_system=req.source_system,
                 transport=DeliveryTransport.REST,
                 http_status_code=200,
                 external_ack_id=f"mdm-ack-{len(self.deliveries)}",
@@ -289,13 +280,15 @@ def build_disconnect_activities(
         meter_event_repo=(
             meter_event_repo if meter_event_repo is not None else InMemoryMeterEventRepo()
         ),
-        hes_command_port=(
+        hes_command_transport=(
             hes_command_port if hes_command_port is not None else FakeHesCommandPort()
         ),
-        cis_billing_port=(
+        cis_billing_client=(
             cis_billing_port if cis_billing_port is not None else FakeCisBillingPort()
         ),
-        mdm_result_port=(mdm_result_port if mdm_result_port is not None else FakeMdmResultPort()),
+        mdm_result_transport=(
+            mdm_result_port if mdm_result_port is not None else FakeMdmResultPort()
+        ),
         correlation_repo=correlation_repo,
         workflow_link_repo=workflow_link_repo,
         clock=clock,

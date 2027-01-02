@@ -11,12 +11,12 @@ from connections import (
     ConnectionSpec,
     ConnectionStatus,
 )
-from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
+from connectors.runtime.result_delivery import OutboundResultDeliveryTransport
 from energy.domain.models import (
     CommandResponseMode,
     EnergyConnectionCategory,
 )
-from energy.mappers.command_adapters import MdmCommandResultAdapter
+from energy.use_cases.remote_disconnection.activities import deliver_mdm_command_result
 
 from ._fakes import (
     FakeConnectionRepo,
@@ -42,13 +42,11 @@ async def test_mdm_callback_adapter_delivers_kafka_payload() -> None:
         auth_type=ConnectionAuthType.NONE,
         public_config_json={"result_topic": "energy.mdm.command_results"},
     ).unwrap()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((mdm_kafka,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((mdm_kafka,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         response_mode=CommandResponseMode.STREAMING,
@@ -56,7 +54,8 @@ async def test_mdm_callback_adapter_delivers_kafka_payload() -> None:
         callback_target="energy.mdm.command_results",
     )
     cmd = make_cmd(batch.id)
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(cmd,),
         event_kind="COMMAND_RESULT",
@@ -71,20 +70,19 @@ async def test_mdm_callback_adapter_delivers_kafka_payload() -> None:
 @pytest.mark.unit
 async def test_mdm_callback_adapter_blocks_unallowlisted_kafka_topic() -> None:
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo(()),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo(()),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     for evil_topic in ("energy.hes.commands.landis_gyr", "memory://internal-bus"):
         batch = make_batch(
             callback_transport=ConnectionProtocol.KAFKA,
             callback_target=evil_topic,
         )
-        res = await adapter.deliver_command_result(
+        res = await deliver_mdm_command_result(
+            transport,
             batch=batch,
             commands=(make_cmd(batch.id),),
             event_kind="AGGREGATED_FINAL",
@@ -108,19 +106,18 @@ async def test_mdm_callback_kafka_fails_closed_when_slug_connection_inactive() -
         status=ConnectionStatus.DISABLED,
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((inactive_conn,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((inactive_conn,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",
@@ -151,19 +148,18 @@ async def test_mdm_callback_kafka_fails_closed_when_multiple_active_ambiguous() 
         endpoint_url="mdm-west.utility.example:9093",
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((mdm_a, mdm_b)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((mdm_a, mdm_b)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",
@@ -187,19 +183,18 @@ async def test_mdm_callback_kafka_forwards_active_connection_to_publisher() -> N
         public_config_json={"result_topic": "mdm.disconnect.results"},
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((mdm_conn,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((mdm_conn,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target="mdm.disconnect.results",
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",
@@ -222,19 +217,18 @@ async def test_mdm_result_kafka_defaults_topic_to_connection_result_topic() -> N
         public_config_json={"result_topic": "mdm.custom.results"},
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((mdm_conn,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((mdm_conn,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",
@@ -257,19 +251,18 @@ async def test_mdm_callback_kafka_fails_closed_on_single_active_vendor_mismatch(
         endpoint_url="itron-mdm.utility.example:9093",
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((other_mdm,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((other_mdm,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",
@@ -293,19 +286,18 @@ async def test_mdm_callback_kafka_fails_closed_when_all_non_matching_connections
         status=ConnectionStatus.DISABLED,
     )
     pub = FakeKafkaPublisher()
-    adapter = MdmCommandResultAdapter(
-        transport=MdmOutboundDeliveryTransport(
-            connection_repo=FakeConnectionRepo((inactive_other,)),
-            http_client=FakeHttpClient([]),
-            delivery_executor=StubDeliveryExecutor(),
-            kafka_publisher=pub,
-        )
+    transport = OutboundResultDeliveryTransport(
+        connection_repo=FakeConnectionRepo((inactive_other,)),
+        http_client=FakeHttpClient([]),
+        delivery_executor=StubDeliveryExecutor(),
+        kafka_publisher=pub,
     )
     batch = make_batch(
         callback_transport=ConnectionProtocol.KAFKA,
         callback_target=None,
     )
-    res = await adapter.deliver_command_result(
+    res = await deliver_mdm_command_result(
+        transport,
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",

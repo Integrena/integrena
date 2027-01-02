@@ -166,18 +166,6 @@ class ErpSyncResult:
     skipped_unchanged: bool = False
 
 
-@dataclass(frozen=True)
-class OutageAlertReceipt:
-    """Receipt from publishing real-time outage or feeder cluster alerts to OMS."""
-
-    delivery_ledger_id: str
-    idempotency_key: str
-    target_system: str
-    published_count: int
-    external_ack_id: str | None = None
-    was_idempotent_replay: bool = False
-
-
 class HesConnectorRegistry:
     """Extensible registry mapping HES vendor keys to concrete HesConnectorPort adapters."""
 
@@ -247,6 +235,5 @@ __all__ = [
     "KeyedAdapterRegistry",
     "MdmEgressPort",
     "MdmEgressRegistry",
-    "OutageAlertReceipt",
     "to_delivery_failure",
 ]

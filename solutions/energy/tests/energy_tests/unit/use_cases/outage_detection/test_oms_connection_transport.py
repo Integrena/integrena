@@ -1,4 +1,4 @@
-"""Unit tests for ConnectionBackedOmsTransport multi-auth, fail-closed checks, and multi-vendor routing."""
+"""Unit tests for ConnectionBackedWebhookPushTransport multi-auth, fail-closed checks, and multi-vendor routing."""
 
 from __future__ import annotations
 
@@ -14,9 +14,9 @@ from connections import (
     ResolvedConnectionAuth,
     resolve_connection_auth,
 )
-from connectors.runtime.oms_delivery import (
-    ConnectionBackedOmsTransport,
-    OmsHttpTransport,
+from connectors.runtime.webhook_push import (
+    ConnectionBackedWebhookPushTransport,
+    HttpWebhookPushTransport,
 )
 from delivery_ledger import (
     DeliveryExecutionRequest,
@@ -24,6 +24,12 @@ from delivery_ledger import (
     DeliveryReceipt,
     DeliveryTransportFailure,
     DeliveryTransportOutcome,
+)
+from energy.domain.catalog import (
+    ENERGY_OMS_DEFAULT_VENDOR,
+    ENERGY_OMS_INCIDENTS_PATH,
+    ENERGY_OMS_PATH_CONFIG_KEY,
+    ENERGY_OMS_VENDOR_PATHS,
 )
 from energy.domain.models import (
     EnergyConnectionCategory,
@@ -150,10 +156,18 @@ async def test_oms_transport_sends_bearer_token_strips_secret_caches_connection(
     ).unwrap()
     lookup = _CountingConnLookup((conn,))
     http = _CapturingHttp()
-    pub = ConnectionBackedOmsTransport(
+    pub = ConnectionBackedWebhookPushTransport(
         connection_repo=lookup,
         http_client=http,
         delivery_executor=_PassThroughDelivery(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
         secret_provider=_StubSecrets({"oms_bearer": "  tok-123\n"}),
         cache_ttl_seconds=10.0,
     )
@@ -187,10 +201,18 @@ async def test_oms_transport_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms-b.utility.internal",
     ).unwrap()
-    pub_multi = ConnectionBackedOmsTransport(
+    pub_multi = ConnectionBackedWebhookPushTransport(
         connection_repo=_CountingConnLookup((c1, c2)),
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
     )
     res_multi = await dispatch_outage_batch_to_oms(
         (_sample_outage(),), oms_transport=pub_multi, idempotency_key="k-multi"
@@ -205,10 +227,18 @@ async def test_oms_transport_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="redpanda:9092",
     ).unwrap()
-    pub_proto = ConnectionBackedOmsTransport(
+    pub_proto = ConnectionBackedWebhookPushTransport(
         connection_repo=_CountingConnLookup((kafka_oms,)),
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
     )
     res_proto = await dispatch_outage_batch_to_oms(
         (_sample_outage(),), oms_transport=pub_proto, idempotency_key="k-proto"
@@ -264,10 +294,14 @@ async def test_oms_oauth2_401_rotation_failure_propagates_retryable_idp_error() 
         oauth2_config=oauth2_cfg,
         access_token="expired-tok",
     )
-    pub = OmsHttpTransport(
+    pub = HttpWebhookPushTransport(
         endpoint_url="https://oms.utility.internal/oms/v1/outages",
         http_client=http,
         delivery_executor=executor,
+        target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
         extra_headers=resolved_auth.headers,
         resolved_auth=resolved_auth,
         oauth2_token_manager=_FailingOAuth2Manager(idp_err),
@@ -314,10 +348,18 @@ async def test_resolve_connection_auth_rejects_empty_control_chars_unconfigured_
 @pytest.mark.asyncio
 async def test_oms_transport_skips_missing_connection_cache_invalidates_on_error() -> None:
     lookup = _CountingConnLookup(())
-    pub = ConnectionBackedOmsTransport(
+    pub = ConnectionBackedWebhookPushTransport(
         connection_repo=lookup,
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
         cache_ttl_seconds=60.0,
     )
     first = await dispatch_outage_batch_to_oms(
@@ -359,10 +401,18 @@ async def test_oms_transport_skips_missing_connection_cache_invalidates_on_error
         now_utc=datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC) + timedelta(seconds=2),
     ).unwrap()
     http_custom = _CapturingHttp()
-    custom_transport = ConnectionBackedOmsTransport(
+    custom_transport = ConnectionBackedWebhookPushTransport(
         connection_repo=_CountingConnLookup((custom_oms,)),
         http_client=http_custom,
         delivery_executor=_PassThroughDelivery(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
     )
     unsupported = await dispatch_outage_batch_to_oms(
         (_sample_outage(),), oms_transport=custom_transport, idempotency_key="k-nms-unreg"

@@ -4,18 +4,20 @@ from __future__ import annotations
 
 from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
+from types import MappingProxyType
 
 from calendars.adapters import DatabaseProviderCalendarRepository
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
-from connectors.runtime.erp_registry import build_erp_registry_from_manifest
-from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
-from connectors.runtime.hes_command_transport import (
-    KafkaHesCommandTransport,
-    RestHesCommandTransport,
+from connectors.apps.zonos.entities.profiles import ZONOS_VENDOR_KEY, ZonosProfileClient
+from connectors.runtime.command_router import ConnectionRoutedCommandTransport
+from connectors.runtime.command_transport import (
+    KafkaCommandTransport,
+    RestCommandTransport,
 )
+from connectors.runtime.erp_registry import build_erp_registry_from_manifest
 from connectors.runtime.manifest_loader import load_optional_connector_manifest
-from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
-from connectors.runtime.oms_delivery import ConnectionBackedOmsTransport
+from connectors.runtime.result_delivery import OutboundResultDeliveryTransport
+from connectors.runtime.webhook_push import ConnectionBackedWebhookPushTransport
 from correlation import ExpiredCorrelationHandlerFn, WorkflowLink
 from energy.data.repositories import (
     DatabaseProviderBatchManifestRepository,
@@ -35,21 +37,17 @@ from energy.data.repositories import (
     DatabaseProviderWorkOrderRepository,
 )
 from energy.domain.catalog import (
+    ENERGY_HES_COMMANDS_TOPIC_PREFIX,
+    ENERGY_OMS_DEFAULT_VENDOR,
+    ENERGY_OMS_INCIDENTS_PATH,
+    ENERGY_OMS_PATH_CONFIG_KEY,
+    ENERGY_OMS_VENDOR_PATHS,
     PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS,
     EnergyWorkflowType,
 )
 from energy.domain.models import EnergyConnectionCategory
-from energy.mappers.command_adapters import (
-    ENERGY_HES_COMMANDS_TOPIC_PREFIX,
-    CisBillingStatusAdapter,
-    ConnectionHesDeviceCommandAdapter,
-    MdmCommandResultAdapter,
-)
 from energy.mappers.ingestors import build_default_entity_ingestor_registry
-from energy.mappers.zonos.profile_reader import (
-    build_hes_profile_payload_mappers,
-    build_hes_profile_readers,
-)
+from energy.mappers.zonos.profile_mapper import build_hes_profile_payload_mappers
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
 from energy.use_cases.outage_detection.activities import OutageEscalationActivities
 from energy.use_cases.profile_read.activities import (
@@ -65,12 +63,19 @@ from ingress import InboundBindingConfig
 from runtime.worker import RuntimeContext
 
 
-def _build_oms_transport(context: RuntimeContext) -> ConnectionBackedOmsTransport:
-    return ConnectionBackedOmsTransport(
+def _build_oms_transport(context: RuntimeContext) -> ConnectionBackedWebhookPushTransport:
+    return ConnectionBackedWebhookPushTransport(
         connection_repo=context.connection_repo,
         http_client=context.http_client,
         delivery_executor=context.delivery_executor,
-        oms_category=EnergyConnectionCategory.OMS.value,
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
         secret_provider=context.secret_provider,
         oauth2_token_manager=context.oauth2_token_manager,
         mtls_configured=context.mtls_configured,
@@ -101,21 +106,21 @@ def _build_remote_disconnect_activities_instance(
     context: RuntimeContext,
 ) -> RemoteDisconnectActivities:
     db = context.db_provider
-    hes_transport = ConnectionRoutedHesCommandTransport(
+    hes_transport = ConnectionRoutedCommandTransport(
         connection_repo=context.connection_repo,
-        rest_transport=RestHesCommandTransport(
+        rest_transport=RestCommandTransport(
             http_client=context.http_client,
             delivery_executor=context.delivery_executor,
             secret_provider=context.secret_provider,
             oauth2_token_manager=context.oauth2_token_manager,
             mtls_configured=context.mtls_configured,
         ),
-        kafka_transport=KafkaHesCommandTransport(
+        kafka_transport=KafkaCommandTransport(
             publisher=context.message_publisher,
             delivery_executor=context.delivery_executor,
             default_topic_prefix=ENERGY_HES_COMMANDS_TOPIC_PREFIX,
         ),
-        hes_category=EnergyConnectionCategory.HES.value,
+        connection_category=EnergyConnectionCategory.HES.value,
     )
     cis_client = CisBillingStatusClient(
         connection_repo=context.connection_repo,
@@ -124,7 +129,7 @@ def _build_remote_disconnect_activities_instance(
         oauth2_token_manager=context.oauth2_token_manager,
         mtls_configured=context.mtls_configured,
     )
-    mdm_transport = MdmOutboundDeliveryTransport(
+    mdm_transport = OutboundResultDeliveryTransport(
         connection_repo=context.connection_repo,
         http_client=context.http_client,
         kafka_publisher=context.message_publisher,
@@ -143,9 +148,9 @@ def _build_remote_disconnect_activities_instance(
         consumer_repo=DatabaseProviderConsumerRepository(db),
         meter_event_repo=DatabaseProviderMeterEventRepository(db),
         meter_hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
-        cis_billing_port=CisBillingStatusAdapter(client=cis_client),
-        hes_command_port=ConnectionHesDeviceCommandAdapter(transport=hes_transport),
-        mdm_result_port=MdmCommandResultAdapter(transport=mdm_transport),
+        cis_billing_client=cis_client,
+        hes_command_transport=hes_transport,
+        mdm_result_transport=mdm_transport,
         raw_event_repo=context.raw_event_repo,
         object_storage=context.object_storage,
         correlation_repo=context.correlation_repo,
@@ -255,7 +260,9 @@ def _build_profile_read_activities_instance(context: RuntimeContext) -> ProfileR
         meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
         meter_hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
         obis_catalog_repo=DatabaseProviderObisCatalogRepository(db),
-        readers=build_hes_profile_readers(http_client=context.http_client),
+        profile_clients=MappingProxyType(
+            {ZONOS_VENDOR_KEY: ZonosProfileClient(http_client=context.http_client)}
+        ),
         payload_mappers=build_hes_profile_payload_mappers(),
     )
 

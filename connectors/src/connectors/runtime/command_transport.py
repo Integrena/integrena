@@ -1,4 +1,4 @@
-"""Domain-agnostic HES REST & Kafka device-command wire transports (Root 2)."""
+"""Industry-agnostic REST & Kafka outbound command wire transports (Root 2)."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from connections import (
     JsonMessagePublisherPort,
     resolve_connection_auth,
 )
-from connectors.runtime._hes_command_contracts import (
-    HesWireCommandCancelOutcome,
-    HesWireCommandCancelRequest,
-    HesWireCommandDispatchOutcome,
-    HesWireCommandDispatchRequest,
-    HesWireTransportPort,
+from connectors.runtime.command_contracts import (
+    WireCommandCancelOutcome,
+    WireCommandCancelRequest,
+    WireCommandDispatchOutcome,
+    WireCommandDispatchRequest,
+    WireCommandTransportPort,
 )
 from connectors.runtime.http_delivery import (
     encode_json_bytes,
@@ -35,42 +35,43 @@ from http_client import HttpClientPort, OAuth2TokenManagerPort
 from http_client.response_parsing import extract_ack_id, is_retryable_transport_error
 from seedwork import DomainError, JsonDict, Result
 
-_DEFAULT_HES_COMMANDS_TOPIC_PREFIX = "hes.commands"
-_HES_COMMAND_REQUESTED_EVENT_TYPE = "hes.device_command.requested"
-_HES_COMMAND_CANCEL_EVENT_TYPE = "hes.device_command.cancel"
+_DEFAULT_COMMANDS_TOPIC_PREFIX = "outbound.commands"
 
 
-def _resolve_hes_command_endpoint(base_url: str) -> str:
+def _resolve_command_endpoint(base_url: str) -> str:
     trimmed = base_url.strip().rstrip("/")
     return trimmed if trimmed.endswith("/commands") else f"{trimmed}/commands"
 
 
-def _resolve_hes_cancel_endpoint(base_url: str, hes_command_id: str) -> str:
-    commands_url = _resolve_hes_command_endpoint(base_url)
-    return f"{commands_url}/{quote(hes_command_id.strip(), safe='')}/cancel"
+def _resolve_cancel_endpoint(base_url: str, external_command_id: str) -> str:
+    commands_url = _resolve_command_endpoint(base_url)
+    return f"{commands_url}/{quote(external_command_id.strip(), safe='')}/cancel"
 
 
-def _extract_hes_command_ack_id(resp_json: JsonDict, *, fallback: str) -> str:
-    explicit = resp_json.get("hes_command_id")
-    if isinstance(explicit, str) and explicit.strip():
-        return explicit.strip()
+def _extract_command_ack_id(
+    resp_json: JsonDict, *, fallback: str, ack_id_field: str | None = None
+) -> str:
+    if ack_id_field:
+        explicit = resp_json.get(ack_id_field)
+        if isinstance(explicit, str) and explicit.strip():
+            return explicit.strip()
     return extract_ack_id(resp_json, fallback=fallback)
 
 
-def _resolve_hes_kafka_topic(
+def _resolve_kafka_command_topic(
     connection: ConnectionSpec,
-    hes_vendor: str,
+    vendor: str,
     *,
-    default_prefix: str = _DEFAULT_HES_COMMANDS_TOPIC_PREFIX,
+    default_prefix: str = _DEFAULT_COMMANDS_TOPIC_PREFIX,
 ) -> str:
     configured = connection.public_config_json.get("command_topic")
     if isinstance(configured, str) and configured.strip():
         return configured.strip()
-    return f"{default_prefix}.{hes_vendor.strip().lower()}"
+    return f"{default_prefix}.{vendor.strip().lower()}"
 
 
-class RestHesCommandTransport(HesWireTransportPort):
-    """REST HES wire transport for ``POST /commands`` and ``POST /commands/{id}/cancel``."""
+class RestCommandTransport(WireCommandTransportPort):
+    """REST command wire transport for ``POST /commands`` and ``POST /commands/{id}/cancel``."""
 
     def __init__(
         self,
@@ -144,31 +145,33 @@ class RestHesCommandTransport(HesWireTransportPort):
         self,
         *,
         connection: ConnectionSpec,
-        request: HesWireCommandDispatchRequest,
-    ) -> Result[HesWireCommandDispatchOutcome, DomainError]:
-        clean_vendor = request.hes_vendor.strip().lower()
+        request: WireCommandDispatchRequest,
+    ) -> Result[WireCommandDispatchOutcome, DomainError]:
+        clean_vendor = request.vendor.strip().lower()
         exec_res = await self._post_ledger(
             connection=connection,
-            endpoint_url=_resolve_hes_command_endpoint(connection.endpoint_url),
-            idempotency_key=f"hes_cmd:{clean_vendor}:{request.command_id}",
+            endpoint_url=_resolve_command_endpoint(connection.endpoint_url),
+            idempotency_key=f"{request.idempotency_prefix}:{clean_vendor}:{request.command_id}",
             target_system=clean_vendor,
             entity_type=request.entity_type,
             batch_id=request.batch_id,
             correlation_id=request.correlation_id,
             payload_dict=request.rest_payload,
-            error_code_prefix="HES_CMD",
-            target_label=f"HES {request.hes_vendor}",
-            extract_ack=lambda body: _extract_hes_command_ack_id(body, fallback=request.command_id),
+            error_code_prefix=request.error_code_prefix,
+            target_label=f"{request.target_label_prefix} {request.vendor}",
+            extract_ack=lambda body: _extract_command_ack_id(
+                body, fallback=request.command_id, ack_id_field=request.ack_id_field
+            ),
         )
         if exec_res.is_err:
             return Result.fail(exec_res.unwrap_err())
         receipt = exec_res.unwrap()
         return Result.ok(
-            HesWireCommandDispatchOutcome(
-                hes_vendor=clean_vendor,
-                hes_connection_id=connection.id,
-                hes_transport=ConnectionProtocol.REST,
-                hes_command_id=receipt.external_ack_id or request.command_id,
+            WireCommandDispatchOutcome(
+                vendor=clean_vendor,
+                connection_id=connection.id,
+                transport=ConnectionProtocol.REST,
+                external_command_id=receipt.external_ack_id or request.command_id,
                 http_status_code=receipt.http_status_code,
                 response_payload_json=receipt.response_payload_json,
                 dispatched_at_utc=self._clock().astimezone(UTC),
@@ -181,22 +184,22 @@ class RestHesCommandTransport(HesWireTransportPort):
         self,
         *,
         connection: ConnectionSpec,
-        request: HesWireCommandCancelRequest,
-    ) -> Result[HesWireCommandCancelOutcome, DomainError]:
-        clean_vendor = (request.hes_vendor or connection.vendor).strip().lower()
-        hes_cmd_id = request.hes_command_id.strip() or request.command_id
+        request: WireCommandCancelRequest,
+    ) -> Result[WireCommandCancelOutcome, DomainError]:
+        clean_vendor = (request.vendor or connection.vendor).strip().lower()
+        ext_cmd_id = request.external_command_id.strip() or request.command_id
         exec_res = await self._post_ledger(
             connection=connection,
-            endpoint_url=_resolve_hes_cancel_endpoint(connection.endpoint_url, hes_cmd_id),
-            idempotency_key=f"hes_cancel:{clean_vendor}:{request.command_id}",
+            endpoint_url=_resolve_cancel_endpoint(connection.endpoint_url, ext_cmd_id),
+            idempotency_key=f"{request.idempotency_prefix}:{clean_vendor}:{request.command_id}",
             target_system=clean_vendor,
             entity_type=request.entity_type,
             batch_id=request.batch_id,
             correlation_id=request.correlation_id,
             payload_dict=request.rest_payload,
-            error_code_prefix="HES_CANCEL",
-            target_label=f"HES {clean_vendor} cancel",
-            extract_ack=lambda body: extract_ack_id(body, fallback=f"cancel:{hes_cmd_id}"),
+            error_code_prefix=request.error_code_prefix,
+            target_label=f"{request.target_label_prefix} {clean_vendor} cancel",
+            extract_ack=lambda body: extract_ack_id(body, fallback=f"cancel:{ext_cmd_id}"),
         )
         if exec_res.is_err:
             return Result.fail(exec_res.unwrap_err())
@@ -209,15 +212,15 @@ class RestHesCommandTransport(HesWireTransportPort):
             raw_detail.strip()
             if isinstance(raw_detail, str) and raw_detail.strip()
             else (
-                "Best-effort REST cancel delivered to HES."
+                "Best-effort REST cancel delivered."
                 if cancelled
-                else "HES reported command could not be cancelled (already terminal or unknown)."
+                else "Upstream reported command could not be cancelled (already terminal or unknown)."
             )
         )
         return Result.ok(
-            HesWireCommandCancelOutcome(
-                hes_vendor=clean_vendor,
-                hes_command_id=hes_cmd_id,
+            WireCommandCancelOutcome(
+                vendor=clean_vendor,
+                external_command_id=ext_cmd_id,
                 cancelled=cancelled,
                 detail=detail,
                 delivery_ledger_id=receipt.delivery_ledger_id,
@@ -225,21 +228,21 @@ class RestHesCommandTransport(HesWireTransportPort):
         )
 
 
-class KafkaHesCommandTransport(HesWireTransportPort):
-    """Kafka HES command publisher reusing platform/pubsub via JsonMessagePublisherPort."""
+class KafkaCommandTransport(WireCommandTransportPort):
+    """Kafka command publisher reusing platform/pubsub via JsonMessagePublisherPort."""
 
     def __init__(
         self,
         *,
         publisher: JsonMessagePublisherPort,
         delivery_executor: DeliveryExecutorPort,
-        default_topic_prefix: str = _DEFAULT_HES_COMMANDS_TOPIC_PREFIX,
+        default_topic_prefix: str = _DEFAULT_COMMANDS_TOPIC_PREFIX,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._publisher = publisher
         self._delivery = delivery_executor
         self._default_topic_prefix = default_topic_prefix.strip().rstrip(".") or (
-            _DEFAULT_HES_COMMANDS_TOPIC_PREFIX
+            _DEFAULT_COMMANDS_TOPIC_PREFIX
         )
         self._clock = clock
 
@@ -247,10 +250,10 @@ class KafkaHesCommandTransport(HesWireTransportPort):
         self,
         *,
         connection: ConnectionSpec,
-        request: HesWireCommandDispatchRequest,
-    ) -> Result[HesWireCommandDispatchOutcome, DomainError]:
-        clean_vendor = request.hes_vendor.strip().lower()
-        topic = _resolve_hes_kafka_topic(
+        request: WireCommandDispatchRequest,
+    ) -> Result[WireCommandDispatchOutcome, DomainError]:
+        clean_vendor = request.vendor.strip().lower()
+        topic = _resolve_kafka_command_topic(
             connection, clean_vendor, default_prefix=self._default_topic_prefix
         )
         exec_res = await execute_kafka_ledger_delivery(
@@ -258,13 +261,13 @@ class KafkaHesCommandTransport(HesWireTransportPort):
             delivery_executor=self._delivery,
             connection=connection,
             topic=topic,
-            key=request.meter_serial,
-            event_type=_HES_COMMAND_REQUESTED_EVENT_TYPE,
+            key=request.partition_key,
+            event_type=request.event_type,
             headers={
-                "event_type": _HES_COMMAND_REQUESTED_EVENT_TYPE,
+                "event_type": request.event_type,
                 "command_id": request.command_id,
             },
-            idempotency_key=f"hes_cmd:{clean_vendor}:{request.command_id}",
+            idempotency_key=f"{request.idempotency_prefix}:{clean_vendor}:{request.command_id}",
             target_system=clean_vendor,
             entity_type=request.entity_type,
             entity_id=request.batch_id,
@@ -280,11 +283,11 @@ class KafkaHesCommandTransport(HesWireTransportPort):
             return Result.fail(exec_res.unwrap_err())
         receipt = exec_res.unwrap()
         return Result.ok(
-            HesWireCommandDispatchOutcome(
-                hes_vendor=clean_vendor,
-                hes_connection_id=connection.id,
-                hes_transport=ConnectionProtocol.KAFKA,
-                hes_command_id=request.command_id,
+            WireCommandDispatchOutcome(
+                vendor=clean_vendor,
+                connection_id=connection.id,
+                transport=ConnectionProtocol.KAFKA,
+                external_command_id=request.command_id,
                 http_status_code=202,
                 response_payload_json=None,
                 dispatched_at_utc=self._clock().astimezone(UTC),
@@ -297,11 +300,11 @@ class KafkaHesCommandTransport(HesWireTransportPort):
         self,
         *,
         connection: ConnectionSpec,
-        request: HesWireCommandCancelRequest,
-    ) -> Result[HesWireCommandCancelOutcome, DomainError]:
-        clean_vendor = (request.hes_vendor or connection.vendor).strip().lower()
-        hes_cmd_id = request.hes_command_id.strip() or request.command_id
-        topic = _resolve_hes_kafka_topic(
+        request: WireCommandCancelRequest,
+    ) -> Result[WireCommandCancelOutcome, DomainError]:
+        clean_vendor = (request.vendor or connection.vendor).strip().lower()
+        ext_cmd_id = request.external_command_id.strip() or request.command_id
+        topic = _resolve_kafka_command_topic(
             connection, clean_vendor, default_prefix=self._default_topic_prefix
         )
         exec_res = await execute_kafka_ledger_delivery(
@@ -309,13 +312,13 @@ class KafkaHesCommandTransport(HesWireTransportPort):
             delivery_executor=self._delivery,
             connection=connection,
             topic=topic,
-            key=request.meter_serial,
-            event_type=_HES_COMMAND_CANCEL_EVENT_TYPE,
+            key=request.partition_key,
+            event_type=request.event_type,
             headers={
-                "event_type": _HES_COMMAND_CANCEL_EVENT_TYPE,
+                "event_type": request.event_type,
                 "command_id": request.command_id,
             },
-            idempotency_key=f"hes_cancel:{clean_vendor}:{request.command_id}",
+            idempotency_key=f"{request.idempotency_prefix}:{clean_vendor}:{request.command_id}",
             target_system=clean_vendor,
             entity_type=request.entity_type,
             entity_id=request.batch_id,
@@ -324,29 +327,29 @@ class KafkaHesCommandTransport(HesWireTransportPort):
             audit_payload_json=request.kafka_payload,
             payload_bytes=encode_json_bytes(request.kafka_payload),
             correlation_id=request.correlation_id,
-            fallback_ack_id=f"cancel:{hes_cmd_id}",
+            fallback_ack_id=f"cancel:{ext_cmd_id}",
             is_retryable_fn=is_retryable_transport_error,
         )
         if exec_res.is_err:
             return Result.fail(exec_res.unwrap_err())
         receipt = exec_res.unwrap()
         return Result.ok(
-            HesWireCommandCancelOutcome(
-                hes_vendor=clean_vendor,
-                hes_command_id=hes_cmd_id,
+            WireCommandCancelOutcome(
+                vendor=clean_vendor,
+                external_command_id=ext_cmd_id,
                 cancelled=True,
-                detail="Best-effort Kafka cancel published to HES.",
+                detail="Best-effort Kafka cancel published.",
                 delivery_ledger_id=receipt.delivery_ledger_id,
             )
         )
 
 
 __all__ = [
-    "HesWireCommandCancelOutcome",
-    "HesWireCommandCancelRequest",
-    "HesWireCommandDispatchOutcome",
-    "HesWireCommandDispatchRequest",
-    "HesWireTransportPort",
-    "KafkaHesCommandTransport",
-    "RestHesCommandTransport",
+    "KafkaCommandTransport",
+    "RestCommandTransport",
+    "WireCommandCancelOutcome",
+    "WireCommandCancelRequest",
+    "WireCommandDispatchOutcome",
+    "WireCommandDispatchRequest",
+    "WireCommandTransportPort",
 ]

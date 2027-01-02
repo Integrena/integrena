@@ -14,6 +14,7 @@ from connections import (
     resolve_connection_auth,
 )
 from connectors.runtime.http_delivery import encode_json_bytes, sanitize_header_value
+from connectors.runtime.rest_query import BatchKeyLookupClientPort
 from http_client import HttpClientPort, OAuth2TokenManagerPort
 from http_client.response_parsing import (
     build_http_status_failure,
@@ -27,13 +28,23 @@ _CIS_BILLING_CHUNK_SIZE = 250
 
 @dataclass(frozen=True)
 class CisBillingAccountWireDto:
-    """Domain-agnostic wire snapshot returned by a CIS/ERP ``/accounts/billing-status`` API."""
+    """Wire snapshot returned by a SAP IS-U / CIS ``/accounts/billing-status`` API."""
 
     account_number: str
     is_paid_in_full: bool
     is_life_support: bool
     is_critical_infrastructure: bool
     has_active_dispute_or_payment_plan: bool
+
+    def to_wire_dict(self) -> JsonDict:
+        """Convert wire DTO to a plain JSON dict for pure downstream mappers."""
+        return {
+            "account_number": self.account_number,
+            "is_paid_in_full": self.is_paid_in_full,
+            "is_life_support": self.is_life_support,
+            "is_critical_infrastructure": self.is_critical_infrastructure,
+            "has_active_dispute_or_payment_plan": self.has_active_dispute_or_payment_plan,
+        }
 
 
 def _strict_cis_bool(item: JsonDict, key: str) -> bool | None:
@@ -109,7 +120,7 @@ def _select_cis_connection(
     )
 
 
-class CisBillingStatusClient:
+class CisBillingStatusClient(BatchKeyLookupClientPort):
     """Fail-closed live CIS/ERP billing-status REST client (zero vertical domain imports)."""
 
     def __init__(
@@ -223,6 +234,18 @@ class CisBillingStatusClient:
                     has_active_dispute_or_payment_plan=has_dispute,
                 )
         return Result.ok(snapshots)
+
+    async def fetch_records_by_keys(
+        self,
+        keys: tuple[str, ...],
+        *,
+        correlation_id: str,
+    ) -> Result[dict[str, JsonDict], DomainError]:
+        """BatchKeyLookupClientPort implementation returning plain JSON dicts by account number."""
+        res = await self.fetch_billing_status_wire(keys, correlation_id=correlation_id)
+        if res.is_err:
+            return Result.fail(res.unwrap_err())
+        return Result.ok({acct: dto.to_wire_dict() for acct, dto in res.unwrap().items()})
 
 
 __all__ = [

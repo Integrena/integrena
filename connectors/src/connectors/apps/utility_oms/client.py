@@ -6,12 +6,11 @@ from types import MappingProxyType
 
 from connectors.contracts import ConnectorClientPort
 from connectors.runtime.context import ConnectorClientBuildContext
-from connectors.runtime.oms_delivery import DEFAULT_OMS_INCIDENTS_PATH, DEFAULT_OMS_TARGET_SYSTEM
 from connectors.runtime.rest_client import RestProtocolConnectorClient
 from seedwork import DomainError, Result
 
-UTILITY_OMS_VENDOR = DEFAULT_OMS_TARGET_SYSTEM
-OMS_INCIDENTS_PATH = DEFAULT_OMS_INCIDENTS_PATH
+UTILITY_OMS_VENDOR = "utility_oms"
+OMS_INCIDENTS_PATH = "/oms/v1/outages"
 
 _OMS_OPERATIONS = MappingProxyType(
     {

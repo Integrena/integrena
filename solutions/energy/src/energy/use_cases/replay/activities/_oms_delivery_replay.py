@@ -14,11 +14,8 @@ from connections import (
     ConnectionStatus,
     resolve_connection_auth,
 )
-from connectors.runtime.oms_delivery import (
-    DEFAULT_OMS_TARGET_SYSTEM,
-    resolve_oms_connection_endpoint,
-)
 from connectors.runtime.outbound import to_delivery_failure
+from connectors.runtime.webhook_push import resolve_webhook_connection_endpoint
 from delivery_ledger import (
     DeliveryExecutionRequest,
     DeliveryExecutorPort,
@@ -27,6 +24,12 @@ from delivery_ledger import (
     DeliveryTransportFailure,
     DeliveryTransportOutcome,
     IdempotencyPayloadMismatchError,
+)
+from energy.domain.catalog import (
+    ENERGY_OMS_DEFAULT_VENDOR,
+    ENERGY_OMS_INCIDENTS_PATH,
+    ENERGY_OMS_PATH_CONFIG_KEY,
+    ENERGY_OMS_VENDOR_PATHS,
 )
 from energy.domain.models import EnergyConnectionCategory, EnergyEntity
 from energy.mappers.oms import OMS_PAYLOAD_MAPPERS
@@ -148,8 +151,13 @@ class OmsEgressReplayHandler:
             else f"{entry.idempotency_key}:replay:{replay_suffix}"[:256]
         )
 
-        target_url = resolve_oms_connection_endpoint(oms_conn)
-        target_system = oms_conn.vendor.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM
+        target_url = resolve_webhook_connection_endpoint(
+            oms_conn,
+            default_path=ENERGY_OMS_INCIDENTS_PATH,
+            path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+            vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        )
+        target_system = oms_conn.vendor.strip().lower() or ENERGY_OMS_DEFAULT_VENDOR
         effective_corr = cmd.correlation_id or entry.correlation_id or cmd.trace_id
         headers: dict[str, str] = {
             **resolved_auth.headers,

@@ -1,11 +1,11 @@
-"""SRP unit tests for dispatch_outage_batch_to_oms + OmsHttpTransport batching and guards."""
+"""SRP unit tests for dispatch_outage_batch_to_oms + HttpWebhookPushTransport batching and guards."""
 
 from __future__ import annotations
 
 import httpx
 import pytest
 
-from connectors.runtime.oms_delivery import OmsHttpTransport
+from connectors.runtime.webhook_push import HttpWebhookPushTransport
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     EnergyEntity,
@@ -72,10 +72,14 @@ async def test_oms_dispatch_handles_empty_single_cluster_digest_http_errors() ->
         retry_policy=HttpRetryPolicy(max_retries=0),
         transport=httpx.MockTransport(_oms_handler),
     ) as http_client:
-        oms = OmsHttpTransport(
+        oms = HttpWebhookPushTransport(
             endpoint_url="https://oms.utility.example/api/outages",
             http_client=http_client,
             delivery_executor=executor,
+            target_system="utility_oms",
+            error_code_prefix="OMS",
+            target_label="OMS",
+            fallback_ack_prefix="oms",
         )
         # Empty tuple rejected
         assert (
@@ -113,10 +117,14 @@ async def test_oms_dispatch_handles_empty_single_cluster_digest_http_errors() ->
         assert r1.entity_id != r2.entity_id
 
         # HTTP 503 surfaces retryable OMS_HTTP_ERROR
-        oms_err = OmsHttpTransport(
+        oms_err = HttpWebhookPushTransport(
             endpoint_url="https://err.oms.utility.example/api/outages",
             http_client=http_client,
             delivery_executor=executor,
+            target_system="utility_oms",
+            error_code_prefix="OMS",
+            target_label="OMS",
+            fallback_ack_prefix="oms",
         )
         assert (
             await dispatch_outage_batch_to_oms(

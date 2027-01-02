@@ -7,12 +7,10 @@ from datetime import timedelta
 
 import pytest
 
+from connectors.runtime.rest_query import WireQueryResponse
 from energy.domain.models import (
     DEFAULT_DIAGNOSTIC_SENTINEL_OBIS_CANONICAL,
-    CanonicalProfileCapture,
-    CanonicalRegisterValue,
     EnergyEntity,
-    HesProfileReadResult,
     MeterHesBinding,
     ProfileCommandDestination,
     ProfileReadBatch,
@@ -29,9 +27,10 @@ from seedwork import ConnectionProtocol, Result, TransientError
 
 from ._fakes import (
     T0_UTC,
-    FakeHesProfileReader,
+    FakeHesProfileClient,
     FakeProfileRuntimeContext,
     InMemoryProfileReadRepo,
+    sample_zonos_envelope,
 )
 
 
@@ -108,21 +107,6 @@ def _binding() -> MeterHesBinding:
     ).unwrap()
 
 
-def _sample_capture() -> CanonicalProfileCapture:
-    return CanonicalProfileCapture(
-        meter_at_utc=T0_UTC,
-        values=(
-            CanonicalRegisterValue(
-                obis_dotted="1.0.1.8.0.255",
-                obis_canonical="1-0:1.8.0*255",
-                value=42.5,
-                unit="kWh",
-                captured_at_utc=T0_UTC,
-            ),
-        ),
-    )
-
-
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_executor_archives_bronze_publishes_kafka_delivery_on_success() -> None:
@@ -131,16 +115,16 @@ async def test_executor_archives_bronze_publishes_kafka_delivery_on_success() ->
     repo.batches[batch.id] = batch
     repo.commands[cmd.id] = cmd
     ctx = FakeProfileRuntimeContext()
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.ok(
-            HesProfileReadResult(raw_bytes=b'[{"success":true}]', captures=(_sample_capture(),))
+            WireQueryResponse(raw_bytes=b'[{"success":true}]', records=(sample_zonos_envelope(),))
         )
     )
 
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=_binding(),
@@ -180,7 +164,7 @@ async def test_executor_fails_fast_when_device_has_no_hes_binding() -> None:
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={},
+        profile_clients={},
         batch=batch,
         command=cmd,
         binding=None,
@@ -203,14 +187,14 @@ async def test_executor_schedules_retry_on_transient_timeout() -> None:
     repo.batches[batch.id] = batch
     repo.commands[cmd.id] = cmd
     ctx = FakeProfileRuntimeContext()
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.fail(TransientError(code="ZONOS_PROFILE_READ_TIMEOUT", message="timed out"))
     )
 
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=_binding(),
@@ -241,15 +225,15 @@ async def test_executor_suppresses_stale_result_when_expiry_elapsed_during_call(
         clock_state[0] = T0_UTC + timedelta(seconds=15)
 
     ctx = FakeProfileRuntimeContext(clock=lambda: clock_state[0])
-    reader = FakeHesProfileReader(
-        outcome=Result.ok(HesProfileReadResult(raw_bytes=b"[]", captures=(_sample_capture(),))),
+    client = FakeHesProfileClient(
+        outcome=Result.ok(WireQueryResponse(raw_bytes=b"[]", records=(sample_zonos_envelope(),))),
         on_call=_advance_past_expiry,
     )
 
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=_binding(),
@@ -275,14 +259,14 @@ async def test_executor_fails_closed_without_marking_terminal_when_kafka_publish
     ctx = FakeProfileRuntimeContext(
         publish_error=TransientError(code="KAFKA_UNAVAILABLE", message="broker unreachable")
     )
-    reader = FakeHesProfileReader(
-        outcome=Result.ok(HesProfileReadResult(raw_bytes=b"[]", captures=(_sample_capture(),)))
+    client = FakeHesProfileClient(
+        outcome=Result.ok(WireQueryResponse(raw_bytes=b"[]", records=(sample_zonos_envelope(),)))
     )
 
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=_binding(),
@@ -304,7 +288,7 @@ async def test_executor_scrubs_secrets_from_upstream_error_messages() -> None:
     repo.batches[batch.id] = batch
     repo.commands[cmd.id] = cmd
     ctx = FakeProfileRuntimeContext()
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.fail(
             TransientError(
                 code="ZONOS_PROFILE_READ_TIMEOUT",
@@ -316,7 +300,7 @@ async def test_executor_scrubs_secrets_from_upstream_error_messages() -> None:
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=_binding(),

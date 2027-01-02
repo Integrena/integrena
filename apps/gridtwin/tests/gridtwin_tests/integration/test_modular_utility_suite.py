@@ -14,8 +14,8 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from connectors.apps.itron_ee.entities.batches import ItronEeMdmEgressAdapter
-from connectors.runtime.oms_delivery import OmsHttpTransport
 from connectors.runtime.outbound import BatchDeliveryMetadata
+from connectors.runtime.webhook_push import HttpWebhookPushTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     MeterAsset,
@@ -218,10 +218,14 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
     ledger_repo = InMemoryDeliveryLedgerStore()
 
     async with AsgiHttpClientAdapter(oms_entry.app) as oms_http:
-        oms_transport = OmsHttpTransport(
+        oms_transport = HttpWebhookPushTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=oms_http,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=ledger_repo),
+            target_system="utility_oms",
+            error_code_prefix="OMS",
+            target_label="OMS",
+            fallback_ack_prefix="oms",
         )
         outage_acts = OutageEscalationActivities(
             meter_asset_repo=meter_repo,

@@ -9,10 +9,12 @@ from typing import cast
 
 import pytest
 
+from connectors.runtime.rest_query import (
+    WireQueryResponse,
+    WireQueryResponseKind,
+)
 from correlation import WorkflowLink, WorkflowLinkKind, WorkflowLinkStatus
 from energy.domain.models import (
-    HesProfileReadOutcomeKind,
-    HesProfileReadResult,
     MeterAssetRepositoryPort,
     MeterHesBinding,
     ProfileCommandDestination,
@@ -24,7 +26,7 @@ from energy.domain.models import (
     ProfileReadPolicyConfig,
     ProfileReadPriority,
 )
-from energy.mappers.zonos.profile_reader import ZONOS_VENDOR_KEY, ZonosProfilePayloadMapper
+from energy.mappers.zonos.profile_mapper import ZONOS_VENDOR_KEY, ZonosProfilePayloadMapper
 from energy.use_cases.profile_read.activities import (
     ProfileReadActivities,
     execute_single_profile_command,
@@ -39,7 +41,7 @@ from seedwork import ConnectionProtocol, Result
 
 from ._fakes import (
     T0_UTC,
-    FakeHesProfileReader,
+    FakeHesProfileClient,
     FakeProfileRuntimeContext,
     InMemoryProfileReadRepo,
     StubAssetRepo,
@@ -153,13 +155,13 @@ async def test_async_202_dispatch_registers_waiting_link_then_callback_publishes
         ),
         object_storage=FakeObjectStorage({bronze_uri: _sample_zonos_callback_bytes("hes-job-99")}),
     )
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.ok(
-            HesProfileReadResult(
+            WireQueryResponse(
                 raw_bytes=b'{"hesJobId":"hes-job-99"}',
-                captures=(),
-                outcome_kind=HesProfileReadOutcomeKind.ASYNC_ACCEPTED,
-                hes_job_id="hes-job-99",
+                records=(),
+                response_kind=WireQueryResponseKind.ASYNC_ACCEPTED,
+                async_job_id="hes-job-99",
             )
         )
     )
@@ -173,7 +175,7 @@ async def test_async_202_dispatch_registers_waiting_link_then_callback_publishes
     exec_res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=cmd,
         binding=binding,

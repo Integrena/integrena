@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable, Sequence
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from enum import StrEnum
 from typing import NoReturn
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,17 @@ from audit import RawEventAudit, RawEventAuditRepositoryPort, RawEventStatus
 from calendars import CalendarRepositoryPort
 from calendars.domain import BLACKOUT_CALENDAR_KINDS
 from connections import ConnectionProtocol
+from connectors.runtime.command_contracts import (
+    CommandRouterPort,
+    WireCommandCancelRequest,
+    WireCommandDispatchRequest,
+)
+from connectors.runtime.rest_query import BatchKeyLookupClientPort
+from connectors.runtime.result_delivery import (
+    ResultDeliveryRequest,
+    ResultDeliveryTransportPort,
+    ResultPayloadPart,
+)
 from correlation import (
     CorrelationRepositoryPort,
     WorkflowCorrelation,
@@ -24,7 +36,8 @@ from correlation import (
     WorkflowLinkRepositoryPort,
     WorkflowLinkStatus,
 )
-from delivery_ledger import DeliveryStatus
+from delivery_ledger import DeliveryReceipt, DeliveryStatus
+from energy.domain.catalog import ENERGY_MDM_RESULT_TOPIC
 from energy.domain.models import (
     ENERGY_MODULE_NAME,
     CommandResponseMode,
@@ -39,6 +52,7 @@ from energy.domain.models import (
     DisconnectPolicy,
     DisconnectPolicyRepositoryPort,
     DisconnectReasonCode,
+    EnergyConnectionCategory,
     EnergyEntity,
     HesDispatchMode,
     MeterAsset,
@@ -55,12 +69,15 @@ from energy.domain.rules import (
     evaluate_batch_commands,
     evaluate_window_policy,
 )
-from energy.mappers.command_adapters import (
-    CisBillingPort,
-    HesDeviceCommandPort,
-    MdmCommandResultPort,
-    MdmResultEventKind,
+from energy.mappers.cis import map_cis_wire_to_billing_snapshots
+from energy.mappers.hes_commands import (
+    HES_COMMAND_CANCEL_EVENT_TYPE,
+    HES_COMMAND_REQUESTED_EVENT_TYPE,
+    build_hes_cancel_payloads,
+    build_hes_dispatch_payloads,
+    classify_hes_wire_dispatch_outcome,
 )
+from energy.mappers.mdms_profile_kafka.command_payloads import build_mdm_result_parts
 from energy.use_cases.remote_disconnection.workflow import (
     ACTIVITY_DISPATCH_HES_CHUNK,
     ACTIVITY_EVALUATE_DISCONNECT_WINDOW,
@@ -134,6 +151,15 @@ _DELIVERY_ALREADY_IN_FLIGHT_CODE = "DELIVERY_ALREADY_IN_FLIGHT"
 _DELIVERY_STALE_IN_FLIGHT_CODE = "DELIVERY_STALE_IN_FLIGHT_REQUIRES_RECONCILIATION"
 _DEFAULT_MDM_SOURCE_SYSTEM = "oracle_mdm"
 _ORPHAN_DISCONNECT_RESPONSE_CODE = "DISCONNECT_RESPONSE_ORPHAN_COMMAND"
+_HES_CMD_IDEMPOTENCY_PREFIX = "hes_cmd"
+_HES_CANCEL_IDEMPOTENCY_PREFIX = "hes_cancel"
+_HES_CMD_ERROR_PREFIX = "HES_CMD"
+_HES_CANCEL_ERROR_PREFIX = "HES_CANCEL"
+_HES_TARGET_LABEL = "HES"
+_HES_ACK_ID_FIELD = "hes_command_id"
+_MDM_RESULT_ERROR_PREFIX = "MDM_RESULT"
+_MDM_RESULT_TARGET_LABEL = "MDM"
+_MDM_RESULT_EVENT_TYPE_PREFIX = "mdm.command"
 
 
 # ---------------------------------------------------------------------------
@@ -332,6 +358,221 @@ def _parse_vendor_key(correlation_key: str) -> tuple[str, str] | None:
     return None
 
 
+class MdmResultEventKind(StrEnum):
+    """Canonical outbound MDM result event kinds emitted by remote disconnect activities."""
+
+    COMMAND_RESULT = "COMMAND_RESULT"
+    BATCH_COMPLETED = "BATCH_COMPLETED"
+    AGGREGATED_FINAL = "AGGREGATED_FINAL"
+
+
+def _require_aware_utc(dt: datetime, name: str) -> None:
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(f"{name} must be timezone-aware UTC")
+
+
+@dataclass(frozen=True)
+class HesCommandDispatchResult:
+    """Typed result returned when dispatching a remote meter command to a vendor HES."""
+
+    hes_vendor: str
+    hes_connection_id: str | None
+    hes_transport: ConnectionProtocol
+    hes_command_id: str
+    dispatch_mode: HesDispatchMode
+    dispatched_at_utc: datetime
+    terminal_status: DeviceCommandStatus | None = None
+    outcome_reason_code: DisconnectReasonCode | None = None
+    outcome_detail: str | None = None
+    delivery_ledger_id: str | None = None
+    was_idempotent_replay: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.hes_vendor.strip() or not self.hes_command_id.strip():
+            raise ValueError("hes_vendor and hes_command_id must be non-empty")
+        _require_aware_utc(self.dispatched_at_utc, "dispatched_at_utc")
+
+
+@dataclass(frozen=True)
+class HesCommandCancelResult:
+    """Best-effort HES command cancellation receipt on TTL expiry or operator cancel."""
+
+    hes_vendor: str
+    hes_command_id: str
+    cancelled: bool
+    detail: str
+    delivery_ledger_id: str | None = None
+
+
+async def fetch_cis_billing_snapshots(
+    client: BatchKeyLookupClientPort,
+    account_numbers: tuple[str, ...],
+    *,
+    correlation_id: str,
+) -> Result[dict[str, MeterBillingStatusSnapshot], DomainError]:
+    """Fetch CIS wire records via Root-2 lookup client and map via pure Energy CIS mapper."""
+    res = await client.fetch_records_by_keys(account_numbers, correlation_id=correlation_id)
+    if res.is_err:
+        return Result.fail(res.unwrap_err())
+    return Result.ok(map_cis_wire_to_billing_snapshots(res.unwrap()))
+
+
+async def dispatch_hes_device_command(
+    transport: CommandRouterPort,
+    *,
+    batch_id: str,
+    command: DeviceCommand,
+    hes_vendor: str,
+    hes_device_id: str,
+    hes_connection_id: str | None,
+    command_type: DeviceCommandType,
+    correlation_id: str,
+    expires_at_utc: datetime,
+) -> Result[HesCommandDispatchResult, DomainError]:
+    """Map DeviceCommand -> pure payloads -> Root-2 command transport and classify outcome."""
+    rest_payload, kafka_payload = build_hes_dispatch_payloads(
+        batch_id=batch_id,
+        command=command,
+        hes_vendor=hes_vendor,
+        hes_device_id=hes_device_id,
+        command_type=command_type,
+        correlation_id=correlation_id,
+        expires_at_utc=expires_at_utc,
+    )
+    wire_req = WireCommandDispatchRequest(
+        batch_id=batch_id,
+        command_id=command.id,
+        partition_key=command.meter_serial,
+        vendor=hes_vendor.strip().lower(),
+        connection_id=hes_connection_id,
+        entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
+        correlation_id=correlation_id,
+        rest_payload=rest_payload,
+        kafka_payload=kafka_payload,
+        idempotency_prefix=_HES_CMD_IDEMPOTENCY_PREFIX,
+        event_type=HES_COMMAND_REQUESTED_EVENT_TYPE,
+        error_code_prefix=_HES_CMD_ERROR_PREFIX,
+        target_label_prefix=_HES_TARGET_LABEL,
+        ack_id_field=_HES_ACK_ID_FIELD,
+    )
+    res = await transport.dispatch_command(wire_req)
+    if res.is_err:
+        return Result.fail(res.unwrap_err())
+    out = res.unwrap()
+    dispatch_mode, terminal_tuple = classify_hes_wire_dispatch_outcome(
+        hes_transport=out.transport,
+        http_status_code=out.http_status_code,
+        response_payload_json=out.response_payload_json,
+    )
+    return Result.ok(
+        HesCommandDispatchResult(
+            hes_vendor=out.vendor,
+            hes_connection_id=out.connection_id,
+            hes_transport=out.transport,
+            hes_command_id=out.external_command_id,
+            dispatch_mode=dispatch_mode,
+            dispatched_at_utc=out.dispatched_at_utc,
+            terminal_status=terminal_tuple[0] if terminal_tuple is not None else None,
+            outcome_reason_code=terminal_tuple[1] if terminal_tuple is not None else None,
+            outcome_detail=terminal_tuple[2] if terminal_tuple is not None else None,
+            delivery_ledger_id=out.delivery_ledger_id,
+            was_idempotent_replay=out.was_idempotent_replay,
+        )
+    )
+
+
+async def cancel_hes_device_command(
+    transport: CommandRouterPort,
+    *,
+    batch_id: str,
+    command: DeviceCommand,
+    reason: str,
+    correlation_id: str,
+) -> Result[HesCommandCancelResult, DomainError]:
+    """Map DeviceCommand -> pure cancel payloads -> Root-2 command transport."""
+    rest_payload, kafka_payload = build_hes_cancel_payloads(
+        batch_id=batch_id,
+        command=command,
+        reason=reason,
+        correlation_id=correlation_id,
+    )
+    wire_req = WireCommandCancelRequest(
+        batch_id=batch_id,
+        command_id=command.id,
+        external_command_id=(command.hes_command_id or command.id).strip(),
+        partition_key=command.meter_serial,
+        vendor=(command.hes_vendor or "").strip().lower(),
+        connection_id=command.hes_connection_id,
+        entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
+        correlation_id=correlation_id,
+        rest_payload=rest_payload,
+        kafka_payload=kafka_payload,
+        idempotency_prefix=_HES_CANCEL_IDEMPOTENCY_PREFIX,
+        event_type=HES_COMMAND_CANCEL_EVENT_TYPE,
+        error_code_prefix=_HES_CANCEL_ERROR_PREFIX,
+        target_label_prefix=_HES_TARGET_LABEL,
+    )
+    res = await transport.cancel_command(wire_req)
+    if res.is_err:
+        return Result.fail(res.unwrap_err())
+    out = res.unwrap()
+    return Result.ok(
+        HesCommandCancelResult(
+            hes_vendor=out.vendor,
+            hes_command_id=out.external_command_id,
+            cancelled=out.cancelled,
+            detail=out.detail,
+            delivery_ledger_id=out.delivery_ledger_id,
+        )
+    )
+
+
+async def deliver_mdm_command_result(
+    transport: ResultDeliveryTransportPort,
+    *,
+    batch: DeviceCommandBatch,
+    commands: tuple[DeviceCommand, ...],
+    event_kind: str,
+    idempotency_key: str,
+    correlation_id: str,
+) -> Result[DeliveryReceipt, DomainError]:
+    """Serialize DeviceCommandBatch via pure mapper and deliver through Root-2 result transport."""
+    serialized_parts = build_mdm_result_parts(
+        batch=batch,
+        commands=commands,
+        event_kind=event_kind,
+        correlation_id=correlation_id,
+    )
+    wire_parts = tuple(
+        ResultPayloadPart(
+            payload_dict=p.payload_dict,
+            payload_bytes=p.payload_bytes,
+            record_count=p.record_count,
+        )
+        for p in serialized_parts
+    )
+    return await transport.deliver(
+        ResultDeliveryRequest(
+            batch_id=batch.id,
+            external_batch_id=batch.external_batch_id,
+            source_system=batch.source_system,
+            result_transport=batch.callback_transport,
+            result_target=batch.callback_target,
+            entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
+            event_kind=event_kind,
+            idempotency_key=idempotency_key,
+            correlation_id=correlation_id,
+            command_count=len(commands),
+            parts=wire_parts,
+            connection_category=EnergyConnectionCategory.MDM.value,
+            default_kafka_topic=ENERGY_MDM_RESULT_TOPIC,
+            error_code_prefix=_MDM_RESULT_ERROR_PREFIX,
+            target_label=_MDM_RESULT_TARGET_LABEL,
+            event_type_prefix=_MDM_RESULT_EVENT_TYPE_PREFIX,
+        )
+    )
+
+
 # ---------------------------------------------------------------------------
 # Activities & Inbound Response Processor
 # ---------------------------------------------------------------------------
@@ -354,9 +595,9 @@ class RemoteDisconnectActivities:
         service_point_repo: ServicePointRepositoryPort,
         consumer_repo: ConsumerRepositoryPort,
         meter_event_repo: MeterEventRepositoryPort,
-        hes_command_port: HesDeviceCommandPort,
-        cis_billing_port: CisBillingPort,
-        mdm_result_port: MdmCommandResultPort,
+        hes_command_transport: CommandRouterPort,
+        cis_billing_client: BatchKeyLookupClientPort,
+        mdm_result_transport: ResultDeliveryTransportPort,
         correlation_repo: CorrelationRepositoryPort | None = None,
         workflow_link_repo: WorkflowLinkRepositoryPort | None = None,
         trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
@@ -373,9 +614,9 @@ class RemoteDisconnectActivities:
         self._service_point_repo = service_point_repo
         self._consumer_repo = consumer_repo
         self._meter_event_repo = meter_event_repo
-        self._hes_command_port = hes_command_port
-        self._cis_billing_port = cis_billing_port
-        self._mdm_result_port = mdm_result_port
+        self._hes_command_transport = hes_command_transport
+        self._cis_billing_client = cis_billing_client
+        self._mdm_result_transport = mdm_result_transport
         self._correlation_repo = (
             correlation_repo
             if correlation_repo is not None
@@ -528,7 +769,8 @@ class RemoteDisconnectActivities:
             or cmd.mdm_callback_delivery_id is not None
         ):
             return cmd
-        cb_res = await self._mdm_result_port.deliver_command_result(
+        cb_res = await deliver_mdm_command_result(
+            self._mdm_result_transport,
             batch=batch,
             commands=(cmd,),
             event_kind=MdmResultEventKind.COMMAND_RESULT.value,
@@ -566,7 +808,8 @@ class RemoteDisconnectActivities:
             if batch.response_mode is CommandResponseMode.STREAMING
             else MdmResultEventKind.AGGREGATED_FINAL.value
         )
-        cb_res = await self._mdm_result_port.deliver_command_result(
+        cb_res = await deliver_mdm_command_result(
+            self._mdm_result_transport,
             batch=batch,
             commands=tuple(commands),
             event_kind=event_kind,
@@ -763,8 +1006,12 @@ class RemoteDisconnectActivities:
     async def _best_effort_hes_cancel(
         self, *, batch_id: str, cmd: DeviceCommand, reason: str, correlation_id: str
     ) -> None:
-        cancel_res = await self._hes_command_port.cancel_device_command(
-            batch_id=batch_id, command=cmd, reason=reason, correlation_id=correlation_id
+        cancel_res = await cancel_hes_device_command(
+            self._hes_command_transport,
+            batch_id=batch_id,
+            command=cmd,
+            reason=reason,
+            correlation_id=correlation_id,
         )
         if cancel_res.is_err:
             logger.error(
@@ -1099,8 +1346,10 @@ class RemoteDisconnectActivities:
         billing_by_account: dict[str, MeterBillingStatusSnapshot] = {}
         if policy.require_payment_recheck and unique_accounts:
             _heartbeat(("plan_cis_billing", len(unique_accounts)))
-            cis_res = await self._cis_billing_port.fetch_billing_status(
-                unique_accounts, correlation_id=req.correlation_id
+            cis_res = await fetch_cis_billing_snapshots(
+                self._cis_billing_client,
+                unique_accounts,
+                correlation_id=req.correlation_id,
             )
             if cis_res.is_ok:
                 billing_by_account = cis_res.unwrap()
@@ -1266,7 +1515,8 @@ class RemoteDisconnectActivities:
                 hes_vendor = binding.hes_vendor
                 hes_connection_id = hes_connection_id or binding.source_connection_id
 
-            dispatch_res = await self._hes_command_port.dispatch_device_command(
+            dispatch_res = await dispatch_hes_device_command(
+                self._hes_command_transport,
                 batch_id=batch.id,
                 command=cmd,
                 hes_vendor=hes_vendor,
@@ -2126,9 +2376,16 @@ async def handle_expired_disconnect_links(
 
 
 __all__ = [
+    "HesCommandCancelResult",
+    "HesCommandDispatchResult",
+    "MdmResultEventKind",
     "RemoteDisconnectActivities",
+    "cancel_hes_device_command",
+    "deliver_mdm_command_result",
+    "dispatch_hes_device_command",
     "extract_disconnect_correlation_key",
     "extract_disconnect_vendor",
+    "fetch_cis_billing_snapshots",
     "handle_expired_disconnect_links",
     "parse_hes_response_payload",
 ]
