@@ -270,12 +270,20 @@ export const GemSyncStatus = {
 
 export type GemSyncStatusValue = (typeof GemSyncStatus)[keyof typeof GemSyncStatus];
 
+export const WorkflowRecordsTabMode = {
+  HIDDEN: 'hidden',
+  SYNCED: 'synced',
+  ITEMS: 'items',
+} as const;
+export type WorkflowRecordsTabModeValue =
+  (typeof WorkflowRecordsTabMode)[keyof typeof WorkflowRecordsTabMode];
+
 export const WorkflowLinkKind = {
-  ASYNC_CALLBACK: 'ASYNC_CALLBACK',
+  ASYNC_RESPONSE: 'ASYNC_RESPONSE',
   CHILD_WORKFLOW: 'CHILD_WORKFLOW',
   CONTINUATION: 'CONTINUATION',
   EXPIRY_SWEEP: 'EXPIRY_SWEEP',
-  LATE_CALLBACK_SUPPRESSED: 'LATE_CALLBACK_SUPPRESSED',
+  LATE_RESPONSE_SUPPRESSED: 'LATE_RESPONSE_SUPPRESSED',
   REPLAY: 'REPLAY',
 } as const;
 
@@ -287,6 +295,7 @@ export const WorkflowLinkStatus = {
   COMPLETED: 'COMPLETED',
   FAILED: 'FAILED',
   EXPIRED: 'EXPIRED',
+  CANCELLED: 'CANCELLED',
   LATE_SUPPRESSED: 'LATE_SUPPRESSED',
 } as const;
 

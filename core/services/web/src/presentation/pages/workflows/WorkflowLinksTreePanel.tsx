@@ -16,13 +16,21 @@ const LINK_TREE_PAGE_SIZE = 20;
 const LINK_STATUS_OPTIONS: readonly {
   readonly status: WorkflowLinkStatusValue;
   readonly label: string;
-  readonly countKey: 'waiting' | 'running' | 'completed' | 'failed' | 'expired' | 'lateSuppressed';
+  readonly countKey:
+    | 'waiting'
+    | 'running'
+    | 'completed'
+    | 'failed'
+    | 'expired'
+    | 'cancelled'
+    | 'lateSuppressed';
 }[] = [
   { status: WorkflowLinkStatus.WAITING, label: 'Waiting', countKey: 'waiting' },
   { status: WorkflowLinkStatus.RUNNING, label: 'Running', countKey: 'running' },
   { status: WorkflowLinkStatus.COMPLETED, label: 'Completed', countKey: 'completed' },
   { status: WorkflowLinkStatus.FAILED, label: 'Failed', countKey: 'failed' },
   { status: WorkflowLinkStatus.EXPIRED, label: 'Expired', countKey: 'expired' },
+  { status: WorkflowLinkStatus.CANCELLED, label: 'Cancelled', countKey: 'cancelled' },
   {
     status: WorkflowLinkStatus.LATE_SUPPRESSED,
     label: 'Late Suppressed',
@@ -118,7 +126,7 @@ export function WorkflowLinksTreePanel({
           setSearchQuery('');
         }}
         emptyTitle="No linked runs"
-        emptyDescription="Linked parent, callback, and replay runs will appear here."
+        emptyDescription="Linked parent, response, and replay runs will appear here."
         noMatchesTitle="No linked runs matched."
         onNavigate={onNavigate}
       />

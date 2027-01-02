@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import Text, bindparam, select, text
+from sqlalchemy import Text, bindparam, or_, select, text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -23,7 +23,7 @@ from correlation.links_models import WorkflowLinkRecord
 
 _BIND_CHUNK_SIZE = 1000
 _NON_PRIMARY_KINDS = (
-    WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED.value,
+    WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED.value,
     WorkflowLinkKind.REPLAY.value,
 )
 
@@ -64,8 +64,8 @@ async def bind_children_by_correlation_keys_in_session(
         "FROM unnest(:corr_keys, :child_wf_ids, :child_wf_types, :child_trace_ids, :conn_ids, :vendors) "
         "  AS v(corr_key, child_wf_id, child_wf_type, child_trace_id, conn_id, vendor) "
         "WHERE p.module_name = :module_name "
-        "  AND p.correlation_key = v.corr_key "
-        "  AND p.link_kind NOT IN ('LATE_CALLBACK_SUPPRESSED', 'REPLAY') "
+        "  AND (p.correlation_key = v.corr_key OR p.secondary_key = v.corr_key) "
+        "  AND p.link_kind NOT IN ('LATE_RESPONSE_SUPPRESSED', 'REPLAY') "
         "  AND p.status = :waiting_status "
         "  AND (p.expires_at_utc IS NULL OR p.expires_at_utc > :now_utc) "
         "  AND (v.conn_id = '' OR p.connection_id = v.conn_id) "
@@ -114,6 +114,8 @@ async def bind_children_by_correlation_keys_in_session(
         for rec in bound_rows:
             dom = workflow_link_to_domain(rec)
             bound_by_key[dom.correlation_key] = dom
+            if dom.secondary_key:
+                bound_by_key[dom.secondary_key] = dom
 
     missing_keys = [k for k in first_by_key if k not in bound_by_key]
     existing_by_key: dict[str, WorkflowLink] = {}
@@ -124,7 +126,10 @@ async def bind_children_by_correlation_keys_in_session(
                 await session.execute(
                     select(WorkflowLinkRecord).where(
                         WorkflowLinkRecord.module_name == clean_mod,
-                        WorkflowLinkRecord.correlation_key.in_(key_chunk),
+                        or_(
+                            WorkflowLinkRecord.correlation_key.in_(key_chunk),
+                            WorkflowLinkRecord.secondary_key.in_(key_chunk),
+                        ),
                         WorkflowLinkRecord.link_kind.not_in(_NON_PRIMARY_KINDS),
                     )
                 )
@@ -135,6 +140,8 @@ async def bind_children_by_correlation_keys_in_session(
         for rec in rows:
             dom = workflow_link_to_domain(rec)
             existing_by_key[dom.correlation_key] = dom
+            if dom.secondary_key:
+                existing_by_key[dom.secondary_key] = dom
 
     outcomes: list[WorkflowLinkBindOutcome] = []
     for idx, req in enumerate(requests):
@@ -148,7 +155,7 @@ async def bind_children_by_correlation_keys_in_session(
             outcomes.append(
                 WorkflowLinkBindOutcome(
                     status=(
-                        WorkflowLinkBindStatus.DUPLICATE_CALLBACK
+                        WorkflowLinkBindStatus.DUPLICATE_RESPONSE
                         if parent_ref is not None
                         else WorkflowLinkBindStatus.NOT_FOUND
                     ),
@@ -173,7 +180,7 @@ async def bind_children_by_correlation_keys_in_session(
                 WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.RESUMED_SELF, link=existing)
             )
             continue
-        if existing.status is WorkflowLinkStatus.EXPIRED or (
+        if existing.status in (WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.CANCELLED) or (
             existing.status is WorkflowLinkStatus.WAITING
             and existing.expires_at_utc is not None
             and existing.expires_at_utc <= now_utc
@@ -185,7 +192,7 @@ async def bind_children_by_correlation_keys_in_session(
             )
             continue
         outcomes.append(
-            WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK, link=existing)
+            WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.DUPLICATE_RESPONSE, link=existing)
         )
     return tuple(outcomes)
 
@@ -234,20 +241,20 @@ async def _insert_derived_links_batch_in_session(
     return inserted
 
 
-async def record_late_callback_links_batch_in_session(
+async def record_late_response_links_batch_in_session(
     session: AsyncSession,
     *,
     entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
     now_utc: datetime,
 ) -> int:
-    """Bulk-insert LATE_CALLBACK_SUPPRESSED link rows in one statement."""
+    """Bulk-insert LATE_RESPONSE_SUPPRESSED link rows in one statement."""
     return await _insert_derived_links_batch_in_session(
         session,
         entries=[
             (p, cid, ctype, ctrace, WorkflowLinkStatus.LATE_SUPPRESSED)
             for p, cid, ctype, ctrace in entries
         ],
-        link_kind=WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+        link_kind=WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED,
         now_utc=now_utc,
     )
 
@@ -287,7 +294,7 @@ async def register_links_in_session(
 
 __all__ = [
     "bind_children_by_correlation_keys_in_session",
-    "record_late_callback_links_batch_in_session",
+    "record_late_response_links_batch_in_session",
     "record_replay_links_batch_in_session",
     "register_links_in_session",
 ]

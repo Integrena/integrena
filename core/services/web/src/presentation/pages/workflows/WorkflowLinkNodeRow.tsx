@@ -38,7 +38,7 @@ export function formatWorkflowLinkDisplayName(
 
 function formatLinkHeadline(link: WorkflowLinkNode): string {
   if (link.status === WorkflowLinkStatus.WAITING) {
-    return link.waitingOnLabel ? `Waiting on ${link.waitingOnLabel}` : 'Waiting for async callback';
+    return link.waitingOnLabel ? `Waiting on ${link.waitingOnLabel}` : 'Waiting for async response';
   }
   return formatWorkflowLinkDisplayName(
     link.childDisplayName ?? link.parentDisplayName,

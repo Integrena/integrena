@@ -1694,13 +1694,13 @@ async def _seed_postgres(session: AsyncSession, digests: dict[str, tuple[str, in
             "created_at_utc": now - timedelta(days=7),
         },
         {
-            # Staged inactive until energy.RemoteDisconnectBatchWorkflow is registered in UC-02 Phase 2.
+            # Staged inactive for Step-1 RemoteDisconnectWorkflow.
             "id": "ig_whr_local_mdm_disconnect",
             "endpoint_id": "ig_whk_local_oracle_mdm",
             "event_pattern": "meter.remote_disconnect",
             "payload_semantic": PayloadSemantic.COMMAND.value,
             "dispatch_mode": WebhookDispatchMode.START_WORKFLOW.value,
-            "target_ref": "energy.RemoteDisconnectBatchWorkflow",
+            "target_ref": "energy.RemoteDisconnectWorkflow",
             "correlation_key_path": None,
             "priority": 10,
             "is_active": False,

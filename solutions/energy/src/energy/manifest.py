@@ -20,6 +20,15 @@ from energy.domain.catalog import (
     PROFILE_READ_STREAM_MAX_BATCH_SIZE,
     PROFILE_READ_STREAM_MAX_BATCH_WAIT_MS,
     PROFILE_READ_STREAM_TRIGGER_NAME,
+    REMOTE_DISCONNECT_COMMANDS_CONSUMER_GROUP,
+    REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME,
+    REMOTE_DISCONNECT_INBOUND_HANDLER_KEY,
+    REMOTE_DISCONNECT_RESPONSES_CONSUMER_GROUP,
+    REMOTE_DISCONNECT_RESPONSES_TRIGGER_NAME,
+    REMOTE_DISCONNECT_STREAM_MAX_BATCH_BYTES,
+    REMOTE_DISCONNECT_STREAM_MAX_BATCH_SIZE,
+    REMOTE_DISCONNECT_STREAM_MAX_BATCH_WAIT_MS,
+    EnergyWorkflowType,
     default_energy_pipeline_specs,
 )
 from energy.domain.entity_specs import ENERGY_ENTITY_TABLE_SPECS
@@ -44,14 +53,6 @@ from energy.use_cases.outage_detection.contracts import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
-from energy.use_cases.remote_disconnection.contracts import (
-    DEFAULT_HES_RESPONSES_CONSUMER_GROUP,
-    DEFAULT_REMOTE_DISCONNECT_CONSUMER_GROUP,
-    HES_COMMAND_RESPONSES_TRIGGER_NAME,
-    REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME,
-    REMOTE_DISCONNECT_WORKFLOW_NAME,
-    SIGNAL_HES_COMMAND_RESULT,
-)
 from runtime import (
     ActivityRegistrationSpec,
     ApiEndpointSpec,
@@ -71,7 +72,6 @@ ENERGY_PASSTHROUGH_MODULES: tuple[str, ...] = (
     "energy.domain.models",
     "energy.domain.rules",
     "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.remote_disconnection.contracts",
     "energy.use_cases.bulk_ami_extract.contracts",
     "energy.use_cases.replay.contracts",
 )
@@ -93,22 +93,10 @@ ENERGY_STREAM_TRIGGERS: tuple[StreamTriggerSpec, ...] = (
     StreamTriggerSpec(
         trigger_name=REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME,
         topic=UtilityTopic.COMMANDS_INBOUND.value,
-        consumer_group=DEFAULT_REMOTE_DISCONNECT_CONSUMER_GROUP,
-        workflow_type_name=REMOTE_DISCONNECT_WORKFLOW_NAME,
+        consumer_group=REMOTE_DISCONNECT_COMMANDS_CONSUMER_GROUP,
+        workflow_type_name=EnergyWorkflowType.REMOTE_DISCONNECT.value,
         task_queue=WorkflowTaskQueue.DEFAULT,
         dispatch_mode=StreamDispatchMode.START_ASYNC,
-    ),
-    StreamTriggerSpec(
-        trigger_name=HES_COMMAND_RESPONSES_TRIGGER_NAME,
-        topic=UtilityTopic.HES_COMMAND_RESPONSES.value,
-        consumer_group=DEFAULT_HES_RESPONSES_CONSUMER_GROUP,
-        workflow_type_name=REMOTE_DISCONNECT_WORKFLOW_NAME,
-        task_queue=WorkflowTaskQueue.DEFAULT,
-        dispatch_mode=StreamDispatchMode.SIGNAL_WORKFLOW,
-        signal_name=SIGNAL_HES_COMMAND_RESULT,
-        correlation_key_path="command_id",
-        fallback_correlation_key_paths=("hes_command_id",),
-        vendor_key_path="hes_vendor",
     ),
 )
 
@@ -116,7 +104,6 @@ ENERGY_WORKFLOW_CLASSES: tuple[CallableRef, ...] = (
     CallableRef(
         "energy.use_cases.outage_detection.escalation_workflow", "OutageEscalationSweepWorkflow"
     ),
-    CallableRef("energy.use_cases.remote_disconnection.workflow", "RemoteDisconnectBatchWorkflow"),
     CallableRef("energy.use_cases.bulk_ami_extract.workflow", "MdmHesExtractWorkflow"),
     CallableRef(
         "energy.use_cases.bulk_ami_extract.child_workflow", "HesVendorExtractChildWorkflow"
@@ -224,9 +211,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="GET",
         path="/api/v1/energy/command-batches",
-        handler=CallableRef(
-            "energy.use_cases.remote_disconnection.endpoints", "list_device_command_batches"
-        ),
+        handler=CallableRef("energy.data.command_batches", "list_device_command_batches"),
         capability=PlatformCapability.OPS_VIEWER.value,
         resource_type="device_command_batch",
         tag="energy-operations",
@@ -234,9 +219,7 @@ ENERGY_API_ENDPOINTS: tuple[ApiEndpointSpec, ...] = (
     ApiEndpointSpec(
         method="POST",
         path="/api/v1/energy/command-batches/{batch_id}/cancel",
-        handler=CallableRef(
-            "energy.use_cases.remote_disconnection.endpoints", "cancel_device_command_batch"
-        ),
+        handler=CallableRef("energy.data.command_batches", "cancel_device_command_batch"),
         capability=PlatformCapability.OPS_OPERATOR.value,
         resource_type="device_command_batch",
         resource_id_param="batch_id",
@@ -396,7 +379,10 @@ def build_module() -> ModuleManifest:
         workflow_presentation_rules=ENERGY_WORKFLOW_PRESENTATION_RULES,
         group_signal_names=ENERGY_GROUP_SIGNAL_NAMES,
         workflow_classes=ENERGY_WORKFLOW_CLASSES,
-        workflow_packages=("energy.use_cases.profile_read",),
+        workflow_packages=(
+            "energy.use_cases.profile_read",
+            "energy.use_cases.remote_disconnection",
+        ),
         activity_registrations=ENERGY_ACTIVITY_REGISTRATIONS,
         inbound_handlers=(
             InboundHandlerSpec(
@@ -409,11 +395,23 @@ def build_module() -> ModuleManifest:
                 max_batch_wait_ms=PROFILE_READ_STREAM_MAX_BATCH_WAIT_MS,
                 max_batch_bytes=PROFILE_READ_STREAM_MAX_BATCH_BYTES,
             ),
+            InboundHandlerSpec(
+                handler_key=REMOTE_DISCONNECT_INBOUND_HANDLER_KEY,
+                factory=CallableRef(
+                    "energy.composition", "build_remote_disconnect_inbound_binding"
+                ),
+                stream_trigger_name=REMOTE_DISCONNECT_RESPONSES_TRIGGER_NAME,
+                stream_topic=UtilityTopic.HES_COMMAND_RESPONSES.value,
+                stream_consumer_group=REMOTE_DISCONNECT_RESPONSES_CONSUMER_GROUP,
+                max_batch_size=REMOTE_DISCONNECT_STREAM_MAX_BATCH_SIZE,
+                max_batch_wait_ms=REMOTE_DISCONNECT_STREAM_MAX_BATCH_WAIT_MS,
+                max_batch_bytes=REMOTE_DISCONNECT_STREAM_MAX_BATCH_BYTES,
+            ),
         ),
         correlation_expiry_handlers=(
             CorrelationExpirySpec(
                 module_name=ENERGY_MODULE_NAME,
-                factory=CallableRef("energy.composition", "build_profile_read_expiry_handler"),
+                factory=CallableRef("energy.composition", "build_energy_expiry_handler"),
             ),
         ),
         entity_ingestors_factory=CallableRef(

@@ -1,14 +1,15 @@
-"""Shared port fakes, builders, and worker harness for RemoteDisconnectBatchWorkflow tests."""
+"""Shared port fakes, builders, and worker harness for RemoteDisconnectWorkflow tests."""
 
 from __future__ import annotations
 
 import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from datetime import UTC, datetime
 
 from temporalio.client import Client
 
 from connections.domain import ConnectionProtocol
+from correlation import CorrelationRepositoryPort, WorkflowLinkRepositoryPort
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from energy.domain.models import (
     DeviceCommand,
@@ -25,11 +26,11 @@ from energy.domain.models import (
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
-from energy.use_cases.remote_disconnection.activities import RemoteDisconnectActivities
-from energy.use_cases.remote_disconnection.ports import (
+from energy.mappers.command_adapters import (
     HesCommandCancelResult,
     HesCommandDispatchResult,
 )
+from energy.use_cases.remote_disconnection.activities import RemoteDisconnectActivities
 from seedwork import DomainError, Result, TransientError
 from temporal import (
     WorkflowCatalog,
@@ -37,8 +38,8 @@ from temporal import (
     build_egress_worker,
 )
 
-from ._fakes import InMemoryMeterAssetRepo, InMemoryMeterEventRepo, InMemoryObjectStorage
-from ._remote_disconnect_repos import (
+from ..workflows._fakes import InMemoryMeterAssetRepo, InMemoryMeterEventRepo, InMemoryObjectStorage
+from ._repos import (
     InMemoryCalendarRepo,
     InMemoryConsumerRepo,
     InMemoryDeviceCommandRepo,
@@ -176,11 +177,11 @@ class FakeCisBillingPort:
         )
 
 
-class FakeMdmCallbackPort:
+class FakeMdmResultPort:
     def __init__(self) -> None:
         self.deliveries: list[tuple[str, str, tuple[DeviceCommand, ...]]] = []
 
-    async def deliver_command_callback(
+    async def deliver_command_result(
         self,
         *,
         batch: DeviceCommandBatch,
@@ -262,7 +263,10 @@ def build_disconnect_activities(
     meter_event_repo: InMemoryMeterEventRepo | None = None,
     hes_command_port: FakeHesCommandPort | None = None,
     cis_billing_port: FakeCisBillingPort | None = None,
-    mdm_callback_port: FakeMdmCallbackPort | None = None,
+    mdm_result_port: FakeMdmResultPort | None = None,
+    correlation_repo: CorrelationRepositoryPort | None = None,
+    workflow_link_repo: WorkflowLinkRepositoryPort | None = None,
+    clock: Callable[[], datetime] | None = None,
 ) -> RemoteDisconnectActivities:
     return RemoteDisconnectActivities(
         policy_repo=policy_repo if policy_repo is not None else InMemoryPolicyRepo(open_policy()),
@@ -291,7 +295,8 @@ def build_disconnect_activities(
         cis_billing_port=(
             cis_billing_port if cis_billing_port is not None else FakeCisBillingPort()
         ),
-        mdm_callback_port=(
-            mdm_callback_port if mdm_callback_port is not None else FakeMdmCallbackPort()
-        ),
+        mdm_result_port=(mdm_result_port if mdm_result_port is not None else FakeMdmResultPort()),
+        correlation_repo=correlation_repo,
+        workflow_link_repo=workflow_link_repo,
+        clock=clock,
     )

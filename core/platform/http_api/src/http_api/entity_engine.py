@@ -88,8 +88,9 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
         return Result.ok(to_entity_descriptor(spec))
 
     async def list_entities(self) -> Result[tuple[EntityCatalogEntrySummaryDto, ...], DomainError]:
+        visible_specs = tuple(spec for spec in self._specs if spec.explorer_visible)
         counts: Mapping[str, int] = (
-            await self._entity_store.count_entities(self._specs)
+            await self._entity_store.count_entities(visible_specs)
             if self._entity_store is not None
             else {}
         )
@@ -99,7 +100,7 @@ class PlatformEntityCatalogService(EntityCatalogProviderPort):
                     spec=to_entity_descriptor(spec),
                     total_count=int(counts.get(spec.entity_key, 0)),
                 )
-                for spec in self._specs
+                for spec in visible_specs
             )
         )
 

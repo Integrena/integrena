@@ -44,11 +44,11 @@ def _normalize_utc(value: datetime, *, field_name: str) -> datetime:
 class WorkflowLinkKind(StrEnum):
     """Causal relationship linking a parent workflow run to a downstream run."""
 
-    ASYNC_CALLBACK = "ASYNC_CALLBACK"
+    ASYNC_RESPONSE = "ASYNC_RESPONSE"
     CHILD_WORKFLOW = "CHILD_WORKFLOW"
     CONTINUATION = "CONTINUATION"
     EXPIRY_SWEEP = "EXPIRY_SWEEP"
-    LATE_CALLBACK_SUPPRESSED = "LATE_CALLBACK_SUPPRESSED"
+    LATE_RESPONSE_SUPPRESSED = "LATE_RESPONSE_SUPPRESSED"
     REPLAY = "REPLAY"
 
 
@@ -60,6 +60,7 @@ class WorkflowLinkStatus(StrEnum):
     COMPLETED = "COMPLETED"
     FAILED = "FAILED"
     EXPIRED = "EXPIRED"
+    CANCELLED = "CANCELLED"
     LATE_SUPPRESSED = "LATE_SUPPRESSED"
 
 
@@ -68,6 +69,7 @@ TERMINAL_WORKFLOW_LINK_STATUSES: frozenset[WorkflowLinkStatus] = frozenset(
         WorkflowLinkStatus.COMPLETED,
         WorkflowLinkStatus.FAILED,
         WorkflowLinkStatus.EXPIRED,
+        WorkflowLinkStatus.CANCELLED,
         WorkflowLinkStatus.LATE_SUPPRESSED,
     }
 )
@@ -78,7 +80,7 @@ class WorkflowLinkBindStatus(StrEnum):
 
     BOUND = "BOUND"
     RESUMED_SELF = "RESUMED_SELF"
-    DUPLICATE_CALLBACK = "DUPLICATE_CALLBACK"
+    DUPLICATE_RESPONSE = "DUPLICATE_RESPONSE"
     ALREADY_EXPIRED = "ALREADY_EXPIRED"
     NOT_FOUND = "NOT_FOUND"
 
@@ -181,11 +183,11 @@ class WorkflowLink:
         )
 
         if (
-            self.link_kind is WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED
+            self.link_kind is WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED
             and self.status is not WorkflowLinkStatus.LATE_SUPPRESSED
         ):
             raise ValueError(
-                "LATE_CALLBACK_SUPPRESSED links must have status WorkflowLinkStatus.LATE_SUPPRESSED."
+                "LATE_RESPONSE_SUPPRESSED links must have status WorkflowLinkStatus.LATE_SUPPRESSED."
             )
         if (
             self.status in (WorkflowLinkStatus.RUNNING, WorkflowLinkStatus.LATE_SUPPRESSED)
@@ -245,7 +247,7 @@ class WorkflowLink:
         parent_workflow_id: str,
         parent_workflow_type: str,
         correlation_key: str,
-        link_kind: WorkflowLinkKind = WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind: WorkflowLinkKind = WorkflowLinkKind.ASYNC_RESPONSE,
         status: WorkflowLinkStatus = WorkflowLinkStatus.WAITING,
         root_workflow_id: str | None = None,
         child_workflow_id: str | None = None,
@@ -312,6 +314,7 @@ class WorkflowLinkStatusCounts:
     completed: int = 0
     failed: int = 0
     expired: int = 0
+    cancelled: int = 0
     late_suppressed: int = 0
 
     @property
@@ -322,6 +325,7 @@ class WorkflowLinkStatusCounts:
             + self.completed
             + self.failed
             + self.expired
+            + self.cancelled
             + self.late_suppressed
         )
 

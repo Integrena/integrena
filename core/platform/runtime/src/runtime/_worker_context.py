@@ -244,7 +244,7 @@ class RuntimeContext:
             parent_workflow_id=parent_workflow_id,
             parent_workflow_type=parent_workflow_type,
             child_workflow_type=child_workflow_type,
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             status=WorkflowLinkStatus.WAITING,
             correlation_key=correlation_key,
             secondary_key=secondary_key,

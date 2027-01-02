@@ -56,11 +56,8 @@ def test_workflow_catalog_projects_solution_workflows() -> None:
 
     billing_meter = static_by_type["energy.BillingMeterProfileReadWorkflow"]
     assert billing_meter["is_system"] is False
-    assert billing_meter["entity_keys"] == ["profile_read_batches", "profile_read_commands"]
-    assert billing_meter["entity_filters"] == {
-        "profile_read_batches": {"profile_name": "BILLING_PROFILE", "command_to": "Meter"},
-        "profile_read_commands": {"profile_name": "BILLING_PROFILE", "command_to": "Meter"},
-    }
+    assert billing_meter["entity_keys"] == []
+    assert billing_meter["entity_filters"] == {}
 
     extract = static_by_type["energy.MdmHesExtractWorkflow"]
     assert extract["bulk_view"] == "BULK_EXTRACTIONS"

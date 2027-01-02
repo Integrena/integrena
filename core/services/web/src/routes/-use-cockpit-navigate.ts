@@ -121,21 +121,6 @@ export function useCockpitNavigate(): CockpitNavigateFn {
             search: {
               ...(target.connectionId ? { connectionId: target.connectionId } : {}),
               ...(target.entityId ? { entityId: target.entityId } : {}),
-              ...(target.tab ? { tab: target.tab } : {}),
-            },
-          });
-          return;
-        case '/workflows/definitions/$workflowType/records/$entityKey/$recordId':
-          void navigate({
-            to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
-            params: {
-              workflowType: target.workflowType,
-              entityKey: target.entityKey,
-              recordId: target.recordId,
-            },
-            search: {
-              ...(target.connectionId ? { connectionId: target.connectionId } : {}),
-              ...(target.entityId ? { entityId: target.entityId } : {}),
             },
           });
           return;

@@ -29,6 +29,7 @@ class WorkflowLinkStatusCountsResponse(BaseModel):
     completed: int = 0
     failed: int = 0
     expired: int = 0
+    cancelled: int = 0
     late_suppressed: int = 0
     total: int = 0
 
@@ -100,6 +101,7 @@ async def get_workflow_links(
             completed=tree.counts.completed,
             failed=tree.counts.failed,
             expired=tree.counts.expired,
+            cancelled=tree.counts.cancelled,
             late_suppressed=tree.counts.late_suppressed,
             total=tree.counts.total,
         ),

@@ -19,11 +19,14 @@ from audit.adapters import (
 from audit.domain import (
     ALLOWED_RAW_EVENT_TRANSITIONS,
     INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES,
+    MAX_OPERATOR_REASON_LENGTH,
+    MIN_OPERATOR_REASON_LENGTH,
     AuditIdPrefix,
     OperatorAuditEntry,
     PlatformAuditAction,
     RawEventAudit,
     RawEventStatus,
+    validate_operator_reason,
 )
 from audit.models import AuditLogRecord, RawEventAuditRecord
 from audit.ports import (
@@ -36,6 +39,8 @@ from audit.ports import (
 __all__ = [
     "ALLOWED_RAW_EVENT_TRANSITIONS",
     "INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES",
+    "MAX_OPERATOR_REASON_LENGTH",
+    "MIN_OPERATOR_REASON_LENGTH",
     "AuditIdPrefix",
     "AuditLogRecord",
     "AuditLogRepositoryPort",
@@ -60,5 +65,6 @@ __all__ = [
     "duplicate_raw_event_error",
     "raw_event_audit_to_domain",
     "raw_event_audit_to_record",
+    "validate_operator_reason",
     "validate_raw_event_update",
 ]

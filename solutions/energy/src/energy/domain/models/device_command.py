@@ -199,7 +199,7 @@ class DeviceCommand:
                         f"DeviceCommand '{self.id}' is already in terminal status '{self.status.value}' "
                         "and cannot be transitioned to DISPATCHED_ASYNC."
                     ),
-                    remediation_hint="Record late asynchronous updates via record_late_callback().",
+                    remediation_hint="Record late asynchronous updates via record_late_response().",
                 )
             )
         if self.status not in (DeviceCommandStatus.PENDING, DeviceCommandStatus.WAITING_WINDOW):
@@ -331,6 +331,6 @@ class DeviceCommand:
             )
         )
 
-    def record_late_callback(self, payload: JsonDict) -> DeviceCommand:
+    def record_late_response(self, payload: JsonDict) -> DeviceCommand:
         """Audit an HES callback arriving after TTL expiry without mutating terminal status."""
         return replace(self, late_callback_json=dict(payload))

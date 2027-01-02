@@ -273,6 +273,7 @@ DEVICE_COMMANDS_SPEC = EntityTableSpec(
     storage_tier=EntityStorageTier.POSTGRES,
     pii_protected=True,
     connection_scoped=False,
+    explorer_visible=False,
     status_column="status",
     search_columns=(
         "id",

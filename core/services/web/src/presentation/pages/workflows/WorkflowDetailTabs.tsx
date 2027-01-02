@@ -9,6 +9,8 @@ import {
   ReplayTargetType,
   type WorkflowBatchRecord,
   type WorkflowExecutionDetail,
+  WorkflowRecordsTabMode,
+  type WorkflowRecordsTabModeValue,
 } from '../../../domain';
 import {
   type CockpitNavigateFn,
@@ -37,6 +39,7 @@ export interface WorkflowDetailTabsProps {
   readonly deliveries: readonly LineageDeliverySummary[];
   readonly batchRecords: readonly WorkflowBatchRecord[];
   readonly batchRecordsTotal: number;
+  readonly recordsTabMode?: WorkflowRecordsTabModeValue;
   readonly quarantinedEvents: readonly DataRecordRawEventLineage[];
   readonly totalQuarantined: number;
   readonly hasConnectedRuns: boolean;
@@ -58,6 +61,7 @@ export function WorkflowDetailTabs({
   deliveries,
   batchRecords,
   batchRecordsTotal,
+  recordsTabMode,
   quarantinedEvents,
   totalQuarantined,
   hasConnectedRuns,
@@ -67,7 +71,12 @@ export function WorkflowDetailTabs({
   onRequestReplay,
   onNavigate,
 }: WorkflowDetailTabsProps): React.JSX.Element {
-  const hasItems = batchRecordsTotal > 0;
+  const effectiveRecordsMode: WorkflowRecordsTabModeValue =
+    recordsTabMode ??
+    (batchRecordsTotal > 0 ? WorkflowRecordsTabMode.SYNCED : WorkflowRecordsTabMode.HIDDEN);
+  const hasItems = effectiveRecordsMode !== WorkflowRecordsTabMode.HIDDEN && batchRecordsTotal > 0;
+  const recordsTabLabel =
+    effectiveRecordsMode === WorkflowRecordsTabMode.ITEMS ? 'Items' : 'Synced Records';
   const hasQuarantine = totalQuarantined > 0;
 
   return (
@@ -92,7 +101,7 @@ export function WorkflowDetailTabs({
         ) : null}
         {hasItems ? (
           <TabsTrigger value="records" variant="underline">
-            {`Synced Records (${formatInteger(batchRecordsTotal)})`}
+            {`${recordsTabLabel} (${formatInteger(batchRecordsTotal)})`}
           </TabsTrigger>
         ) : null}
         {hasQuarantine ? (
@@ -144,6 +153,7 @@ export function WorkflowDetailTabs({
           <WorkflowRecordsTab
             records={batchRecords}
             totalCount={batchRecordsTotal}
+            mode={effectiveRecordsMode === WorkflowRecordsTabMode.ITEMS ? 'items' : 'synced'}
             pipelineSummary={detail.pipelineSummary ?? null}
             onSelectRecord={(record) =>
               onNavigate(

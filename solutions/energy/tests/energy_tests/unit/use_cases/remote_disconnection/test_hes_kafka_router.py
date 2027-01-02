@@ -17,7 +17,7 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.gateways import HesDeviceCommandGateway
+from energy.mappers.command_adapters import ConnectionHesDeviceCommandAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import NotFoundError, Result
 
@@ -44,7 +44,7 @@ async def test_kafka_hes_adapter_publishes_dispatch() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(
@@ -86,7 +86,7 @@ async def test_kafka_hes_adapter_publishes_cancel() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(
@@ -133,7 +133,7 @@ async def test_kafka_hes_adapter_forwards_connection_on_dispatch_cancel() -> Non
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((hes_conn,)),
             rest_transport=RestHesCommandTransport(
@@ -207,7 +207,7 @@ async def test_connection_routed_hes_adapter_dispatches_by_protocol() -> None:
     )
     pub = FakeKafkaPublisher()
     executor = StubDeliveryExecutor()
-    routed = HesDeviceCommandGateway(
+    routed = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((rest_conn, kafka_conn)),
             rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),

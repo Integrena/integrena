@@ -13,7 +13,7 @@ from connections import (
     PlatformConnectionCategory,
 )
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
-from energy.use_cases.remote_disconnection.gateways import CisBillingGateway
+from energy.mappers.command_adapters import CisBillingStatusAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import Result, TransientError
 
@@ -62,7 +62,7 @@ async def test_rest_cis_billing_adapter_parses_live_snapshots() -> None:
             )
         ]
     )
-    adapter = CisBillingGateway(
+    adapter = CisBillingStatusAdapter(
         client=CisBillingStatusClient(
             connection_repo=FakeConnectionRepo((erp_conn,)),
             http_client=http,
@@ -78,7 +78,7 @@ async def test_rest_cis_billing_adapter_parses_live_snapshots() -> None:
 
 @pytest.mark.unit
 async def test_rest_cis_billing_adapter_fails_closed_when_missing_connection() -> None:
-    adapter = CisBillingGateway(
+    adapter = CisBillingStatusAdapter(
         client=CisBillingStatusClient(
             connection_repo=FakeConnectionRepo(()),
             http_client=FakeHttpClient([]),
@@ -125,7 +125,7 @@ async def test_rest_cis_billing_enforces_explicit_role_strict_booleans() -> None
             )
         ]
     )
-    adapter = CisBillingGateway(
+    adapter = CisBillingStatusAdapter(
         client=CisBillingStatusClient(
             connection_repo=FakeConnectionRepo((erp_assets, erp_cis)),
             http_client=http_bad_bool,

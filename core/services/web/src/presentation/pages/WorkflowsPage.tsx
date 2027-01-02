@@ -17,7 +17,7 @@ export function WorkflowsPage({ onNavigate }: WorkflowsPageProps): React.JSX.Ele
     <div className="space-y-6">
       <PageHeader
         title="Workflows"
-        description="Deployed workflows. Select a workflow to inspect runs, data, and pipelines."
+        description="Deployed workflows. Select a workflow to inspect runs and pipelines."
         actions={
           <Button
             type="button"

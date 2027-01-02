@@ -104,6 +104,30 @@ async def mark_raw_event_failed(
         )
 
 
+async def record_raw_event_response(
+    raw_event_repo: RawEventAuditRepositoryPort | None,
+    raw_event: RawEventAudit,
+    *,
+    http_status_code: int,
+    response_payload_json: JsonDict,
+) -> None:
+    """Persist the synchronous HTTP acknowledgement body returned to an inbound webhook caller."""
+    if raw_event_repo is None:
+        return
+    updated = replace(
+        raw_event,
+        http_status_code=http_status_code,
+        response_payload_json=dict(response_payload_json),
+    )
+    save_res = await raw_event_repo.save(updated)
+    if save_res.is_err:
+        logger.error(
+            "raw_event_response_payload_update_failed",
+            raw_event_id=raw_event.id,
+            error_code=save_res.unwrap_err().code,
+        )
+
+
 async def append_webhook_audit(
     ops_store: PlatformOpsStorePort | None,
     *,
@@ -135,6 +159,7 @@ __all__ = [
     "extract_external_correlation_id",
     "extract_records",
     "mark_raw_event_failed",
+    "record_raw_event_response",
     "require_aware_now",
     "store_unavailable",
     "utc_now",

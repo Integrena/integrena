@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from correlation._links_batch import (
     bind_children_by_correlation_keys_in_session,
-    record_late_callback_links_batch_in_session,
+    record_late_response_links_batch_in_session,
     record_replay_links_batch_in_session,
     register_links_in_session,
 )
@@ -25,6 +25,7 @@ from correlation._links_queries import (
 )
 from correlation._links_writes import (
     bind_child_link_in_session,
+    cancel_waiting_links_by_parent_in_session,
     claim_expired_links_in_session,
     insert_derived_child_link_in_session,
     mark_link_terminal_in_session,
@@ -160,7 +161,7 @@ class SqlAlchemyWorkflowLinkRepository(WorkflowLinkRepositoryPort):
             ),
         )
 
-    async def record_late_callback_link(
+    async def record_late_response_link(
         self,
         *,
         parent_link: WorkflowLink,
@@ -177,14 +178,14 @@ class SqlAlchemyWorkflowLinkRepository(WorkflowLinkRepositoryPort):
                 parent_link=parent_link,
                 child_workflow_id=child_workflow_id,
                 child_workflow_type=child_workflow_type,
-                link_kind=WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+                link_kind=WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED,
                 status=WorkflowLinkStatus.LATE_SUPPRESSED,
                 child_trace_id=child_trace_id,
                 now_utc=self._now(now_utc),
             ),
         )
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
@@ -195,7 +196,7 @@ class SqlAlchemyWorkflowLinkRepository(WorkflowLinkRepositoryPort):
         return await self._run_db(
             WorkflowLinkErrorCode.LATE_RECORD_FAILED,
             "batch late links",
-            lambda: record_late_callback_links_batch_in_session(
+            lambda: record_late_response_links_batch_in_session(
                 self._session, entries=entries, now_utc=self._now(now_utc)
             ),
         )
@@ -253,7 +254,7 @@ class SqlAlchemyWorkflowLinkRepository(WorkflowLinkRepositoryPort):
                 ValidationError(
                     code=WorkflowLinkErrorCode.NON_TERMINAL_STATUS.value,
                     message=f"Status '{status.value}' is not a terminal workflow link status.",
-                    remediation_hint="Use COMPLETED, FAILED, EXPIRED, or LATE_SUPPRESSED.",
+                    remediation_hint="Use COMPLETED, FAILED, EXPIRED, CANCELLED, or LATE_SUPPRESSED.",
                 )
             )
         clean_child = child_workflow_id.strip()
@@ -267,6 +268,25 @@ class SqlAlchemyWorkflowLinkRepository(WorkflowLinkRepositoryPort):
                 child_workflow_id=clean_child,
                 status=status,
                 now_utc=self._now(completed_at_utc),
+            ),
+        )
+
+    async def cancel_waiting_links_by_parent(
+        self,
+        *,
+        parent_workflow_id: str,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        clean_parent = parent_workflow_id.strip()
+        if not clean_parent:
+            return Result.ok(0)
+        return await self._run_db(
+            WorkflowLinkErrorCode.TERMINAL_UPDATE_FAILED,
+            "cancel waiting links",
+            lambda: cancel_waiting_links_by_parent_in_session(
+                self._session,
+                parent_workflow_id=clean_parent,
+                now_utc=self._now(now_utc),
             ),
         )
 

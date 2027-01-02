@@ -61,7 +61,7 @@ class CompositeCommandCorrelationResolver(CommandCorrelationResolverPort):
             matched_command_id=matched_command_id,
         )
 
-    async def record_late_callback(
+    async def record_late_response(
         self,
         *,
         matched_command_id: str,
@@ -72,7 +72,7 @@ class CompositeCommandCorrelationResolver(CommandCorrelationResolverPort):
         parsed_payload: JsonDict | None,
     ) -> Result[bool, DomainError]:
         for resolver in self._resolvers:
-            res = await resolver.record_late_callback(
+            res = await resolver.record_late_response(
                 matched_command_id=matched_command_id,
                 raw_event_id=raw_event_id,
                 correlation_id=correlation_id,

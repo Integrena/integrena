@@ -47,7 +47,7 @@ async def test_pipeline_runner_persists_bulk_observability_for_bound_message() -
         parent_workflow_id="root:wf-1",
         parent_workflow_type="demo.DispatchWorkflow",
         child_workflow_type="demo.ResponseWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.WAITING,
         correlation_key="acme:JOB-1",
         vendor="acme",

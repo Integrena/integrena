@@ -3,6 +3,9 @@ import {
   DATA_TABLE_GRID_CLASS,
   DATA_TABLE_GRID_WRAPPER_CLASS,
   DataTablePagination,
+  formatLocalTimestamp,
+  formatRelativeTime,
+  formatUtcTimestamp,
   StatusBadge,
 } from '@integrena/ui';
 import { ChevronDown, ChevronRight, Clock, Folder, FolderOpen } from 'lucide-react';
@@ -108,20 +111,58 @@ function WorkflowDirectoryRows({
         </td>
 
         <td className="px-4 py-3 align-middle">
-          {node.latestRunStatus ? (
-            <StatusBadge
-              label={node.latestRunStatus}
-              tone={mapOpsStatusTone(node.latestRunStatus)}
-            />
-          ) : (
+          {!node.latestRunStatus ? (
             <span className="text-xs text-muted-foreground">No runs yet</span>
+          ) : (
+            <div
+              title={
+                node.latestRunStartedAtUtc
+                  ? `${formatLocalTimestamp(node.latestRunStartedAtUtc)} (${formatUtcTimestamp(node.latestRunStartedAtUtc)})`
+                  : undefined
+              }
+              className="space-y-0.5 whitespace-nowrap"
+            >
+              <div className="flex items-center gap-2">
+                <StatusBadge
+                  label={node.latestRunStatus}
+                  tone={mapOpsStatusTone(node.latestRunStatus)}
+                />
+                {node.latestRunStartedAtUtc ? (
+                  <span className="text-xs tabular-nums text-muted-foreground">
+                    {formatRelativeTime(node.latestRunStartedAtUtc)}
+                  </span>
+                ) : null}
+              </div>
+              {node.latestRunStartedAtUtc ? (
+                <div className="text-xs tabular-nums text-muted-foreground">
+                  {formatLocalTimestamp(node.latestRunStartedAtUtc)}
+                </div>
+              ) : null}
+            </div>
           )}
         </td>
 
-        <td className="py-3 pl-4 pr-3 text-right align-middle whitespace-nowrap">
-          <span className="inline-flex h-8 items-center justify-end gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground">
-            {expanded ? 'Collapse' : 'Expand'}
-          </span>
+        <td className="px-4 py-3 align-middle whitespace-nowrap">
+          {node.nextScheduledRunUtc ? (
+            <div
+              title={`${formatLocalTimestamp(node.nextScheduledRunUtc)} (${formatUtcTimestamp(node.nextScheduledRunUtc)})`}
+              className="space-y-0.5"
+            >
+              <div className="text-sm font-medium tabular-nums text-foreground/90">
+                {formatRelativeTime(node.nextScheduledRunUtc)}
+              </div>
+              <div className="text-xs tabular-nums text-muted-foreground">
+                {formatLocalTimestamp(node.nextScheduledRunUtc)}
+              </div>
+            </div>
+          ) : node.activeScheduleCount > 0 ? (
+            <span className="text-xs text-muted-foreground">
+              {node.activeScheduleCount}{' '}
+              {node.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
+            </span>
+          ) : (
+            <span className="text-xs text-muted-foreground">—</span>
+          )}
         </td>
       </tr>
 
@@ -188,11 +229,11 @@ export function WorkflowCatalogTree({
             className={`w-full min-w-[960px] table-fixed text-left text-sm ${DATA_TABLE_GRID_CLASS}`}
           >
             <colgroup>
-              <col className="w-[38%]" />
-              <col className="w-[13%]" />
-              <col className="w-[19%]" />
-              <col className="w-[20%]" />
-              <col className="w-[10%]" />
+              <col className="w-[34%]" />
+              <col className="w-[12%]" />
+              <col className="w-[14%]" />
+              <col className="w-[22%]" />
+              <col className="w-[18%]" />
             </colgroup>
             <thead>
               <tr className="text-[0.6875rem] font-bold uppercase tracking-wider text-foreground/85">
@@ -200,9 +241,7 @@ export function WorkflowCatalogTree({
                 <th scope="col" className={TH_CLASS}>Tag</th>
                 <th scope="col" className={TH_CLASS}>Trigger</th>
                 <th scope="col" className={TH_CLASS}>Latest Run</th>
-                <th scope="col" className="py-2.5 pl-4 pr-5 text-right align-middle">
-                  <span className="sr-only">Action</span>
-                </th>
+                <th scope="col" className={TH_CLASS}>Next Run</th>
               </tr>
             </thead>
             <tbody>

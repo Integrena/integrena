@@ -22,6 +22,8 @@ from strace import (
 )
 from temporal.tenancy_contracts import strip_tenant_workflow_prefix
 
+_MAX_STEP_TRACE_PROBES = 3
+
 
 class PlatformWorkflowEnricher:
     """Single-session Root-1 enricher resolving I/P/O context strictly from platform tables."""
@@ -69,60 +71,84 @@ class PlatformWorkflowEnricher:
                 else None
             )
 
-            linked_trace_ids: list[str] = []
-            linked_corr_keys: list[str] = []
+            own_trace_ids: list[str] = []
+            is_child_step = False
+            is_parent_step = False
             tree_res = await wf_link_repo.get_run_tree(workflow_id=clean_wf, limit=50)
             if tree_res.is_ok:
                 tree = tree_res.unwrap()
-                parent_links = (tree.parent_link,) if tree.parent_link is not None else ()
-                for wf_link in (*parent_links, *tree.items):
-                    for candidate_tid in (wf_link.child_trace_id, wf_link.root_trace_id):
-                        if (
-                            candidate_tid
-                            and candidate_tid.strip()
-                            and candidate_tid.strip() not in linked_trace_ids
-                        ):
-                            linked_trace_ids.append(candidate_tid.strip())
-                    if (
-                        wf_link.secondary_key
-                        and wf_link.secondary_key.strip()
-                        and wf_link.secondary_key.strip() not in linked_corr_keys
-                    ):
-                        linked_corr_keys.append(wf_link.secondary_key.strip())
+                if tree.parent_link is not None:
+                    # Step 2 (response/child step): strictly own child_trace_id only.
+                    is_child_step = True
+                    child_tid = (tree.parent_link.child_trace_id or "").strip()
+                    if child_tid and child_tid not in own_trace_ids:
+                        own_trace_ids.append(child_tid)
+                elif tree.items:
+                    # Step 1 (command/parent step): strictly own root_trace_id only.
+                    is_parent_step = True
+                    for wf_link in tree.items:
+                        root_tid = (wf_link.root_trace_id or "").strip()
+                        if root_tid and root_tid not in own_trace_ids:
+                            own_trace_ids.append(root_tid)
+                            if len(own_trace_ids) >= _MAX_STEP_TRACE_PROBES:
+                                break
 
+            if not sync_trace_id and not own_trace_ids:
+                for wf_corr_candidate in (
+                    (clean_wf, unprefixed_wf) if unprefixed_wf != clean_wf else (clean_wf,)
+                ):
+                    for trace_hit in await trace_repo.find_traces_by_correlation_id(
+                        wf_corr_candidate,
+                        limit=_MAX_STEP_TRACE_PROBES,
+                    ):
+                        hit_tid = trace_hit.trace_id.strip()
+                        if hit_tid and hit_tid not in own_trace_ids:
+                            own_trace_ids.append(hit_tid)
+                            if len(own_trace_ids) >= _MAX_STEP_TRACE_PROBES:
+                                break
+                    if own_trace_ids:
+                        break
+
+            is_linked_step = is_child_step or is_parent_step
             raw_event: RawEventAudit | None = None
-            for tid_candidate in (sync_trace_id, clean_wf, *linked_trace_ids):
+            for tid_candidate in (sync_trace_id, clean_wf, *own_trace_ids):
                 if tid_candidate:
                     raw_event = await raw_repo.get_by_trace_id(tid_candidate)
                     if raw_event is not None:
                         break
-            if raw_event is None and corr_id != clean_wf:
+            if raw_event is None and not is_linked_step and corr_id != clean_wf:
                 raw_event = await raw_repo.get_by_trace_id(corr_id)
-            if raw_event is None:
+            if raw_event is None and not is_linked_step:
                 raw_event = await raw_repo.get_by_correlation_id(corr_id)
             if raw_event is None and corr_id != clean_wf:
                 raw_event = await raw_repo.get_by_correlation_id(clean_wf)
 
+            resolved_step_trace_id = (
+                sync_trace_id
+                or (own_trace_ids[0] if own_trace_ids else None)
+                or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
+            )
             query_keys: list[str] = [clean_wf]
-            for extra_key in (
-                corr_id,
-                sync_trace_id,
-                raw_event.trace_id if raw_event is not None else None,
-                raw_event.correlation_id if raw_event is not None else None,
-                *linked_trace_ids,
-                *linked_corr_keys,
-            ):
+            scoped_delivery_keys: tuple[str | None, ...] = (
+                (sync_trace_id, resolved_step_trace_id, *own_trace_ids)
+                if is_linked_step
+                else (
+                    corr_id,
+                    sync_trace_id,
+                    raw_event.trace_id if raw_event is not None else None,
+                    raw_event.correlation_id if raw_event is not None else None,
+                    *own_trace_ids,
+                )
+            )
+            for extra_key in scoped_delivery_keys:
                 if extra_key and extra_key.strip() and extra_key.strip() not in query_keys:
                     query_keys.append(extra_key.strip())
 
             deliveries = tuple(
                 await delivery_repo.find_matching_queries(tuple(query_keys), limit=50)
             )
-            resolved_trace_id = (
-                sync_trace_id
-                or (raw_event.trace_id if raw_event is not None and raw_event.trace_id else None)
-                or (linked_trace_ids[0] if linked_trace_ids else None)
-                or next((d.trace_id for d in deliveries if d.trace_id), None)
+            resolved_trace_id = resolved_step_trace_id or next(
+                (d.trace_id for d in deliveries if d.trace_id), None
             )
             resolved_corr_id = (
                 (
@@ -138,33 +164,39 @@ class PlatformWorkflowEnricher:
             batch_records_total = 0
             traces: tuple[TraceLineageItemDTO, ...] = ()
             trace_candidates: list[str] = []
-            for tid in (resolved_trace_id, clean_wf, corr_id, *linked_trace_ids):
+            raw_trace_candidates: tuple[str | None, ...] = (
+                (resolved_trace_id, clean_wf, *own_trace_ids)
+                if is_linked_step
+                else (resolved_trace_id, clean_wf, corr_id, *own_trace_ids)
+            )
+            for tid in raw_trace_candidates:
                 if tid and tid.strip() and tid.strip() not in trace_candidates:
                     trace_candidates.append(tid.strip())
 
-            for tid in trace_candidates:
-                total_for_tid = await link_repo.count_by_trace_id(tid)
-                if total_for_tid > 0:
-                    batch_records_total = total_for_tid
-                    linked_rows = await link_repo.list_by_trace_id(
-                        tid,
-                        limit=MAX_WORKFLOW_BATCH_RECORDS,
-                    )
-                    batch_records = tuple(
-                        WorkflowPipelineBatchRecord(
-                            entity_key=link.entity_key,
-                            record_id=link.record_id,
-                            display_key=link.display_key,
-                            secondary_key=link.secondary_key,
-                            summary=link.summary,
-                            status=link.status,
-                            delivery_status=link.delivery_status,
+            if not is_child_step:
+                for tid in trace_candidates:
+                    total_for_tid = await link_repo.count_by_trace_id(tid)
+                    if total_for_tid > 0:
+                        batch_records_total = total_for_tid
+                        linked_rows = await link_repo.list_by_trace_id(
+                            tid,
+                            limit=MAX_WORKFLOW_BATCH_RECORDS,
                         )
-                        for link in linked_rows
-                    )
-                    if resolved_trace_id is None:
-                        resolved_trace_id = tid
-                    break
+                        batch_records = tuple(
+                            WorkflowPipelineBatchRecord(
+                                entity_key=link.entity_key,
+                                record_id=link.record_id,
+                                display_key=link.display_key,
+                                secondary_key=link.secondary_key,
+                                summary=link.summary,
+                                status=link.status,
+                                delivery_status=link.delivery_status,
+                            )
+                            for link in linked_rows
+                        )
+                        if resolved_trace_id is None:
+                            resolved_trace_id = tid
+                        break
 
             if resolved_trace_id:
                 traces = tuple(await trace_repo.get_trace_lineage(resolved_trace_id))

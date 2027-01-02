@@ -22,7 +22,7 @@ from seedwork import utc_now
 ORACLE_MDM_CONNECTION_SLUG = "gridtwin-oracle-mdm"
 MAXIMO_CONNECTION_SLUG = "gridtwin-maximo-eam"
 REMOTE_DISCONNECT_EVENT_NAME = "meter.remote_disconnect"
-REMOTE_DISCONNECT_WORKFLOW_TYPE = "energy.RemoteDisconnectBatchWorkflow"
+REMOTE_DISCONNECT_WORKFLOW_TYPE = "energy.RemoteDisconnectWorkflow"
 ENTITY_INITIAL_PUSH_WORKFLOW_TYPE = "platform.EntityInitialPushWorkflow"
 
 CIS_COMPONENT_ID = "cis_sap_isu"
@@ -163,12 +163,17 @@ async def ensure_remote_disconnect_webhook_route(cell: LiveCellClient) -> str:
         raise RuntimeError(f"Webhook endpoint '{SAP_WEBHOOK_SLUG}' not found in live cell.")
     ep_id = str(sap_ep["id"])
     for route in sap_ep.get("event_routes", []):
-        if (
-            route.get("is_active")
-            and route.get("event_pattern") == REMOTE_DISCONNECT_EVENT_NAME
-            and route.get("target_ref") == REMOTE_DISCONNECT_WORKFLOW_TYPE
-        ):
+        if route.get("event_pattern") != REMOTE_DISCONNECT_EVENT_NAME:
+            continue
+        if route.get("is_active") and route.get("target_ref") == REMOTE_DISCONNECT_WORKFLOW_TYPE:
             return ep_id
+        route_id = str(route.get("id") or "")
+        if route_id:
+            del_resp = await cell.http.delete(
+                f"{api}/api/v1/webhook-endpoints/{ep_id}/routes/{route_id}",
+                headers=admin_hdr,
+            )
+            del_resp.raise_for_status()
 
     create_resp = await cell.http.post(
         f"{api}/api/v1/webhook-endpoints/{ep_id}/routes",

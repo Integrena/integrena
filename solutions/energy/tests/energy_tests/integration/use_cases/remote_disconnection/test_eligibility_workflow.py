@@ -20,12 +20,13 @@ from energy.domain.models import (
     MeterLifecycleStatus,
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
-from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
-from energy.use_cases.remote_disconnection.workflow import RemoteDisconnectBatchWorkflow
+from energy.use_cases.remote_disconnection.workflow import (
+    RemoteDisconnectInput,
+    RemoteDisconnectWorkflow,
+)
 from temporal import WorkflowCatalog, WorkflowTaskQueue
 
-from ._fakes import InMemoryMeterAssetRepo, InMemoryMeterEventRepo
-from ._remote_disconnect_harness import (
+from ....unit.use_cases.remote_disconnection._harness import (
     FakeCisBillingPort,
     FakeHesCommandPort,
     build_disconnect_activities,
@@ -34,7 +35,7 @@ from ._remote_disconnect_harness import (
     open_policy,
     run_disconnect_workers,
 )
-from ._remote_disconnect_repos import (
+from ....unit.use_cases.remote_disconnection._repos import (
     InMemoryCalendarRepo,
     InMemoryConsumerRepo,
     InMemoryDeviceCommandRepo,
@@ -42,6 +43,7 @@ from ._remote_disconnect_repos import (
     InMemoryPolicyRepo,
     InMemoryRawEventRepo,
 )
+from ....unit.use_cases.workflows._fakes import InMemoryMeterAssetRepo, InMemoryMeterEventRepo
 
 
 @pytest.mark.narrow_integration
@@ -202,15 +204,15 @@ async def test_eligibility_screening_enforces_safety_outage_moratorium_cis_rules
         hes_command_port=hes_port,
         cis_billing_port=cis_port,
     )
-    catalog = WorkflowCatalog.from_workflows((RemoteDisconnectBatchWorkflow,))
+    catalog = WorkflowCatalog.from_workflows((RemoteDisconnectWorkflow,))
 
     async with (
         await WorkflowEnvironment.start_time_skipping() as env,
         run_disconnect_workers(env.client, catalog, activities),
     ):
         outcome = await env.client.execute_workflow(
-            RemoteDisconnectBatchWorkflow.run,
-            RemoteDisconnectBatchInput(
+            RemoteDisconnectWorkflow.run,
+            RemoteDisconnectInput(
                 raw_event_id="ig_raw_elig_1",
                 correlation_id="cor-elig-1",
             ),

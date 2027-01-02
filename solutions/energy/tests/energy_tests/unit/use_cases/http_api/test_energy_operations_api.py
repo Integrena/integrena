@@ -153,7 +153,7 @@ def test_cancel_command_batch_rejects_blank_reason_before_signalling() -> None:
 
 
 @pytest.mark.unit
-def test_cancel_command_batch_returns_409_when_workflow_not_running() -> None:
+def test_cancel_command_batch_dispatches_worker_cancel_when_step1_completed() -> None:
     client, harness, energy_store, _, _, cmd_repo, dispatcher = build_energy_operations_client()
     dispatcher.signal_delivered = False
     op_tok = harness.mint_token("usr_operator")
@@ -178,5 +178,10 @@ def test_cancel_command_batch_returns_409_when_workflow_not_running() -> None:
         json={"reason": "Emergency storm halt"},
         headers={"Authorization": f"Bearer {op_tok}"},
     )
-    assert resp.status_code == 409
-    assert resp.json()["detail"]["code"] == "COMMAND_BATCH_WORKFLOW_NOT_RUNNING"
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["workflow_id"] == f"cmd-cancel:{batch.id}"
+    assert body["signal_delivered"] is True
+    assert len(dispatcher.started) == 1
+    assert dispatcher.started[0][0] == "energy.RemoteDisconnectWorkflow"
+    assert dispatcher.started[0][2]["cancel_batch_id"] == batch.id

@@ -43,10 +43,10 @@ from ._worker_test_fakes import (
 
 
 @pytest.mark.unit
-def test_default_cell_workflow_catalog_discovers_all_26_tiered_workflows() -> None:
+def test_default_cell_workflow_catalog_discovers_all_27_tiered_workflows() -> None:
     catalog = default_cell_workflow_catalog(("energy",))
     names = catalog.workflow_type_names()
-    assert len(catalog.all_workflows()) == 26
+    assert len(catalog.all_workflows()) == 27
     assert {names[wf] for wf in catalog.workflows_for_tier(WorkflowTaskQueue.CRITICAL)} == {
         "energy.OutageEscalationSweepWorkflow",
         "platform.CriticalNotificationDispatchWorkflow",
@@ -62,7 +62,8 @@ def test_default_cell_workflow_catalog_discovers_all_26_tiered_workflows() -> No
         | {
             "energy.HesVendorExtractChildWorkflow",
             "energy.MdmHesExtractWorkflow",
-            "energy.RemoteDisconnectBatchWorkflow",
+            "energy.RemoteDisconnectResponseWorkflow",
+            "energy.RemoteDisconnectWorkflow",
             "energy.ReplayWorkflow",
             "platform.ConnectionEntitySyncWorkflow",
             "platform.CorrelationExpirySweepWorkflow",
@@ -227,20 +228,21 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             combined_critical,
         )
         assert default_names == [
-            "energy.dispatch_hes_command_chunk",
-            "energy.evaluate_disconnect_window",
             "energy.execute_replay",
-            "energy.finalize_disconnect_batch",
             "energy.finalize_extraction_job",
-            "energy.init_disconnect_batch",
             "energy.load_hes_extract_slice_shard",
-            "energy.plan_disconnect_dispatch",
-            "energy.process_disconnect_signals_batch",
             "energy.profile_read.execute_profile_chunk",
             "energy.profile_read.finalize_batch",
             "energy.profile_read.load_due_chunk",
             "energy.profile_read.process_inbound_response",
             "energy.profile_read.publish_expired_outcomes",
+            "energy.remote_disconnect.dispatch_hes_chunk",
+            "energy.remote_disconnect.evaluate_window",
+            "energy.remote_disconnect.finalize_batch",
+            "energy.remote_disconnect.init_batch",
+            "energy.remote_disconnect.plan_dispatch",
+            "energy.remote_disconnect.process_payment_signals",
+            "energy.remote_disconnect.process_response",
             "energy.resolve_and_plan_hes_slices",
             "platform.compile_notification",
             "platform.correlation.sweep_expired_links",
@@ -253,9 +255,9 @@ async def test_collect_activities_for_cell_handlers_isolates_all_4_queue_targets
             "energy.deliver_silver_slice_to_mdm",
         ]
         assert egress_names == [
-            "energy.dispatch_hes_command_chunk",
             "energy.dispatch_hes_extract_slice",
             "energy.profile_read.execute_profile_chunk",
+            "energy.remote_disconnect.dispatch_hes_chunk",
             "platform.execute_connection_entity_sync",
         ]
     finally:

@@ -14,22 +14,25 @@ from energy.domain.models import (
     DeviceCommandBatch,
     DeviceCommandStatus,
     DeviceCommandType,
+    HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.contracts import (
+from energy.mappers.command_adapters import HesCommandDispatchResult
+from energy.use_cases.remote_disconnection.workflow import (
+    WORKFLOW_REMOTE_DISCONNECT_RESPONSE,
     DispatchHesChunkRequestDto,
     InitializeBatchRequestDto,
 )
-from energy.use_cases.remote_disconnection.ports import HesCommandDispatchResult
 from seedwork import ConflictError, DomainError, Result
 
-from ._fakes import InMemoryMeterAssetRepo
-from ._remote_disconnect_harness import (
+from ..profile_read._fakes_async import InMemoryWorkflowLinkRepo
+from ..workflows._fakes import InMemoryMeterAssetRepo
+from ._harness import (
     FakeHesCommandPort,
     build_disconnect_activities,
     make_asset,
     make_binding,
 )
-from ._remote_disconnect_repos import (
+from ._repos import (
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
     InMemoryRawEventRepo,
@@ -111,7 +114,7 @@ async def test_initialize_rejects_duplicate_external_batch_owned_by_other_workfl
                 raw_event_id="ig_raw_dup_1",
                 correlation_id="cor-dup-2",
                 workflow_id="wf-intruder-2",
-                now_utc=now,
+                now_utc=now.isoformat(),
             )
         )
     assert exc_info.value.type == "DUPLICATE_EXTERNAL_BATCH_ACTIVE"
@@ -159,7 +162,7 @@ async def test_dispatch_chunk_retries_on_delivery_already_in_flight() -> None:
                 hes_vendor="landis_gyr",
                 hes_connection_id=None,
                 correlation_id="cor-if-1",
-                now_utc=now,
+                now_utc=now.isoformat(),
                 command_ids=(cmd.id,),
             )
         )
@@ -211,7 +214,7 @@ async def test_dispatch_chunk_raises_non_retryable_on_stale_in_flight_delivery()
                 hes_vendor="landis_gyr",
                 hes_connection_id=None,
                 correlation_id="cor-st-1",
-                now_utc=now,
+                now_utc=now.isoformat(),
                 command_ids=(cmd.id,),
             )
         )
@@ -220,3 +223,57 @@ async def test_dispatch_chunk_raises_non_retryable_on_stale_in_flight_delivery()
     persisted = await cmd_repo.get_command_by_id(cmd.id)
     assert persisted is not None
     assert persisted.status is DeviceCommandStatus.PENDING
+
+
+@pytest.mark.unit
+async def test_async_dispatch_registers_workflow_link_with_secondary_key() -> None:
+    now = datetime(2026, 6, 15, 10, 0, tzinfo=UTC)
+    cmd_repo = InMemoryDeviceCommandRepo()
+    link_repo = InMemoryWorkflowLinkRepo()
+    batch = DeviceCommandBatch.create(
+        external_batch_id="MDM-LINK-1",
+        source_system="oracle_mdm",
+        source_transport=ConnectionProtocol.WEBHOOK,
+        command_type=DeviceCommandType.REMOTE_DISCONNECT,
+        response_mode=CommandResponseMode.AGGREGATED_FINAL,
+        callback_transport=ConnectionProtocol.WEBHOOK,
+        expires_at_utc=now + timedelta(hours=2),
+        total_count=1,
+        temporal_workflow_id="wf-disc-link-1",
+        trace_id="trace-disc-link-1",
+        now_utc=now,
+    ).unwrap()
+    (await cmd_repo.save_batch(batch)).unwrap()
+    cmd = DeviceCommand.create(
+        batch_id=batch.id,
+        external_command_id="EXT-LNK-1",
+        meter_serial="M-LNK-1",
+        expires_at_utc=now + timedelta(hours=2),
+    ).unwrap()
+    (await cmd_repo.save_commands((cmd,))).unwrap()
+
+    activities = build_disconnect_activities(
+        command_repo=cmd_repo,
+        meter_asset_repo=InMemoryMeterAssetRepo([make_asset("M-LNK-1")]),
+        meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("M-LNK-1", "landis_gyr")]),
+        hes_command_port=FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED),
+        workflow_link_repo=link_repo,
+    )
+    res = await activities.dispatch_hes_command_chunk(
+        DispatchHesChunkRequestDto(
+            batch_id=batch.id,
+            hes_vendor="landis_gyr",
+            hes_connection_id=None,
+            correlation_id="cor-lnk-1",
+            now_utc=now.isoformat(),
+            command_ids=(cmd.id,),
+        )
+    )
+    assert res.async_dispatched_count == 1
+    assert len(link_repo.links) == 1
+    link = link_repo.links[0]
+    assert link.parent_workflow_id == "wf-disc-link-1"
+    assert link.child_workflow_type == WORKFLOW_REMOTE_DISCONNECT_RESPONSE
+    assert link.correlation_key == "landis_gyr:hes-async-M-LNK-1"
+    assert link.secondary_key == cmd.id
+    assert link.root_trace_id == "trace-disc-link-1"

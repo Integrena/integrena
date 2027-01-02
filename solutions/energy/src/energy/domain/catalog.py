@@ -14,7 +14,6 @@ from connections import (
     PipelineStageNode,
 )
 from energy.domain.entity_specs_ops import EnergyFilterParam
-from energy.domain.entity_specs_profile import ProfileReadBatchFilterParam
 from energy.domain.models import (
     PROFILE_READ_WORKFLOW_ID_PREFIX,
     EnergyEntity,
@@ -58,7 +57,8 @@ class EnergyWorkflowType(StrEnum):
     BILLING_METER_PROFILE_RESPONSE = "energy.BillingMeterProfileResponseWorkflow"
     MDM_HES_EXTRACT = "energy.MdmHesExtractWorkflow"
     HES_VENDOR_EXTRACT_CHILD = "energy.HesVendorExtractChildWorkflow"
-    REMOTE_DISCONNECT_BATCH = "energy.RemoteDisconnectBatchWorkflow"
+    REMOTE_DISCONNECT = "energy.RemoteDisconnectWorkflow"
+    REMOTE_DISCONNECT_RESPONSE = "energy.RemoteDisconnectResponseWorkflow"
     OUTAGE_ESCALATION_SWEEP = "energy.OutageEscalationSweepWorkflow"
     CONSUMER_SYNC = "energy.ConsumerSyncWorkflow"
     PREMISE_SYNC = "energy.PremiseSyncWorkflow"
@@ -77,6 +77,16 @@ PROFILE_READ_STREAM_CONSUMER_GROUP = "integrena.energy.profile_read.responses"
 PROFILE_READ_STREAM_MAX_BATCH_SIZE = 2_000
 PROFILE_READ_STREAM_MAX_BATCH_BYTES = 4 * 1024 * 1024
 PROFILE_READ_STREAM_MAX_BATCH_WAIT_MS = 100
+
+REMOTE_DISCONNECT_INBOUND_HANDLER_KEY = "energy.remote_disconnect.response"
+REMOTE_DISCONNECT_COMMANDS_TRIGGER_NAME = "remote_disconnect_commands"
+REMOTE_DISCONNECT_RESPONSES_TRIGGER_NAME = "energy_remote_disconnect_responses"
+REMOTE_DISCONNECT_COMMANDS_CONSUMER_GROUP = "integrena-remote-disconnect-commands"
+REMOTE_DISCONNECT_RESPONSES_CONSUMER_GROUP = "integrena.energy.remote_disconnect.responses"
+REMOTE_DISCONNECT_STREAM_MAX_BATCH_SIZE = 1_000
+REMOTE_DISCONNECT_STREAM_MAX_BATCH_BYTES = 4 * 1024 * 1024
+REMOTE_DISCONNECT_STREAM_MAX_BATCH_WAIT_MS = 150
+REMOTE_DISCONNECT_SIGNAL_CANCEL_BATCH = "cancel_batch"
 
 PROFILE_READ_WORKFLOW_BY_USE_CASE: Mapping[
     tuple[ProfileReadName, ProfileCommandDestination], str
@@ -175,10 +185,6 @@ def resolve_profile_read_response_workflow_name(
     return PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE[(profile_name, destination)]
 
 
-_PROFILE_ENTITY_KEYS = (
-    EnergyEntity.PROFILE_READ_BATCH.explorer_key,
-    EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
-)
 _PROFILE_INBOUND_TRIGGER_KINDS = (
     WorkflowTriggerKind.WEBHOOK,
     WorkflowTriggerKind.STREAM,
@@ -241,22 +247,12 @@ def _build_profile_read_catalog_entries() -> tuple[WorkflowCatalogEntryDto, ...]
     for gkey, glabel, pname, dest in _PROFILE_FLOW_GROUPS:
         disp_wf = resolve_profile_read_workflow_name(pname, dest)
         resp_wf = resolve_profile_read_response_workflow_name(pname, dest)
-        filters = tuple(
-            WorkflowEntityFilterDto(entity_key=ek, param=param, value=val)
-            for ek in _PROFILE_ENTITY_KEYS
-            for param, val in (
-                (ProfileReadBatchFilterParam.PROFILE_NAME.value, pname.value),
-                (ProfileReadBatchFilterParam.COMMAND_TO.value, dest.value),
-            )
-        )
         entries.extend(
             (
                 WorkflowCatalogEntryDto(
                     workflow_type=disp_wf,
                     display_name=f"{glabel} · Send to HES",
                     tags=("ami",),
-                    entity_keys=_PROFILE_ENTITY_KEYS,
-                    entity_filters=filters,
                     trigger_kind=WorkflowTriggerKind.API,
                     task_queue=WorkflowTaskQueue.DEFAULT.value,
                     description=(
@@ -272,8 +268,6 @@ def _build_profile_read_catalog_entries() -> tuple[WorkflowCatalogEntryDto, ...]
                     workflow_type=resp_wf,
                     display_name=f"{glabel} · Receive from HES",
                     tags=("ami",),
-                    entity_keys=_PROFILE_ENTITY_KEYS,
-                    entity_filters=filters,
                     trigger_kind=WorkflowTriggerKind.WEBHOOK,
                     trigger_kinds=_PROFILE_INBOUND_TRIGGER_KINDS,
                     task_queue=WorkflowTaskQueue.DEFAULT.value,
@@ -385,17 +379,37 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         contains_pii=False,
     ),
     WorkflowCatalogEntryDto(
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
-        display_name="Remote Meter Disconnection (CIS → HES)",
+        workflow_type=EnergyWorkflowType.REMOTE_DISCONNECT.value,
+        display_name="Remote Meter Disconnection (CIS → HES) · Send to HES",
         tags=("credit",),
-        entity_keys=(EnergyEntity.DEVICE_COMMAND.explorer_key,),
         trigger_kind=WorkflowTriggerKind.API,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
             "Evaluates regulatory windows, Happy Hours, holidays, moratoriums, life-support safety, "
-            "and live CIS billing before dispatching remote disconnects to HES."
+            "and live CIS billing before dispatching remote disconnects to HES and registering "
+            "outbound correlation links."
         ),
         contains_pii=True,
+        flow_group_key="remote-meter-disconnection",
+        flow_group_label="Remote Meter Disconnection (CIS → HES)",
+        step_order=1,
+    ),
+    WorkflowCatalogEntryDto(
+        workflow_type=EnergyWorkflowType.REMOTE_DISCONNECT_RESPONSE.value,
+        display_name="Remote Meter Disconnection (CIS → HES) · Receive from HES",
+        tags=("credit",),
+        trigger_kind=WorkflowTriggerKind.WEBHOOK,
+        trigger_kinds=_PROFILE_INBOUND_TRIGGER_KINDS,
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
+        description=(
+            "Processes asynchronous HES remote disconnect confirmations (Webhook, Kafka, or API), "
+            "correlates to Step 1 via WorkflowLink, and delivers canonical results to MDM/CIS."
+        ),
+        contains_pii=False,
+        flow_group_key="remote-meter-disconnection",
+        flow_group_label="Remote Meter Disconnection (CIS → HES)",
+        parent_workflow_type=EnergyWorkflowType.REMOTE_DISCONNECT.value,
+        step_order=2,
     ),
     WorkflowCatalogEntryDto(
         workflow_type=ENERGY_CONNECTION_SYNC_WORKFLOW_NAME,
@@ -438,7 +452,8 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
 
 ENERGY_WEBHOOK_COMMAND_WORKFLOWS: frozenset[str] = frozenset(
     {
-        "energy.RemoteDisconnectBatchWorkflow",
+        EnergyWorkflowType.REMOTE_DISCONNECT.value,
+        EnergyWorkflowType.REMOTE_DISCONNECT_RESPONSE.value,
         *PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS,
     }
 )

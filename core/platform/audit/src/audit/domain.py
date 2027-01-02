@@ -26,6 +26,24 @@ _EMPTY_METADATA: Mapping[str, str] = MappingProxyType({})
 # Payloads <= 100 KiB are stored inline in PostgreSQL JSONB for <10ms Support inspection;
 # larger payloads spill to Object Storage via bronze_uri / outbound_payload_uri.
 INLINE_TRANSACTIONAL_PAYLOAD_MAX_BYTES = 100 * 1024
+MIN_OPERATOR_REASON_LENGTH = 5
+MAX_OPERATOR_REASON_LENGTH = 500
+
+
+def validate_operator_reason(raw_reason: str) -> Result[str, DomainError]:
+    """Validate and trim a NERC CIP operator audit reason (5..500 non-whitespace chars)."""
+    cleaned = raw_reason.strip()
+    if len(cleaned) < MIN_OPERATOR_REASON_LENGTH or len(cleaned) > MAX_OPERATOR_REASON_LENGTH:
+        return Result.fail(
+            ValidationError(
+                code="INVALID_OPERATOR_REASON",
+                message=(
+                    f"Operator audit reason must be between {MIN_OPERATOR_REASON_LENGTH} and "
+                    f"{MAX_OPERATOR_REASON_LENGTH} non-whitespace characters."
+                ),
+            )
+        )
+    return Result.ok(cleaned)
 
 
 class AuditIdPrefix(StrEnum):

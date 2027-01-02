@@ -121,7 +121,7 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
             ),
         )
 
-    async def record_late_callback_link(
+    async def record_late_response_link(
         self,
         *,
         parent_link: WorkflowLink,
@@ -132,7 +132,7 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
     ) -> Result[WorkflowLink, DomainError]:
         return await self._run_tx(
             WorkflowLinkErrorCode.LATE_RECORD_FAILED,
-            lambda r: r.record_late_callback_link(
+            lambda r: r.record_late_response_link(
                 parent_link=parent_link,
                 child_workflow_id=child_workflow_id,
                 child_workflow_type=child_workflow_type,
@@ -141,7 +141,7 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
             ),
         )
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
@@ -149,7 +149,7 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
     ) -> Result[int, DomainError]:
         return await self._run_tx(
             WorkflowLinkErrorCode.LATE_RECORD_FAILED,
-            lambda r: r.record_late_callback_links_batch(entries=entries, now_utc=now_utc),
+            lambda r: r.record_late_response_links_batch(entries=entries, now_utc=now_utc),
         )
 
     async def record_replay_link(
@@ -198,6 +198,20 @@ class DatabaseProviderWorkflowLinkRepository(WorkflowLinkRepositoryPort):
                 child_workflow_id=child_workflow_id,
                 status=status,
                 completed_at_utc=completed_at_utc,
+            ),
+        )
+
+    async def cancel_waiting_links_by_parent(
+        self,
+        *,
+        parent_workflow_id: str,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        return await self._run_tx(
+            WorkflowLinkErrorCode.TERMINAL_UPDATE_FAILED,
+            lambda r: r.cancel_waiting_links_by_parent(
+                parent_workflow_id=parent_workflow_id,
+                now_utc=now_utc,
             ),
         )
 

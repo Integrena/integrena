@@ -168,7 +168,10 @@ async def persist_inbound_observability(
                 contains_pii=emission.contains_pii,
                 trace_id=msg.trace_id,
                 correlation_id=msg.trace_id,
+                http_status_code=emission.http_status_code,
+                external_ack_id=emission.external_ack_id,
                 request_payload_json=(emission.audit_json if hot_ref is None else None),
+                response_payload_json=emission.response_payload_json,
                 payload_hot_ref=hot_ref,
             )
             if entry_res.is_ok:
@@ -189,7 +192,7 @@ async def persist_inbound_observability(
 
     if workflow_link_repo is not None:
         if late_records:
-            late_res = await workflow_link_repo.record_late_callback_links_batch(
+            late_res = await workflow_link_repo.record_late_response_links_batch(
                 entries=[
                     (
                         rec.parent_link,

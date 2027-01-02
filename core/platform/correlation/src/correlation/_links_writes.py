@@ -39,9 +39,12 @@ async def bind_child_link_in_session(
     """Atomically claim a ``WAITING`` link row or classify the non-bound outcome."""
     where_clauses = [
         WorkflowLinkRecord.module_name == module_name,
-        WorkflowLinkRecord.correlation_key == correlation_key,
+        or_(
+            WorkflowLinkRecord.correlation_key == correlation_key,
+            WorkflowLinkRecord.secondary_key == correlation_key,
+        ),
         WorkflowLinkRecord.link_kind.not_in(
-            (WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED.value, WorkflowLinkKind.REPLAY.value)
+            (WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED.value, WorkflowLinkKind.REPLAY.value)
         ),
         WorkflowLinkRecord.status == WorkflowLinkStatus.WAITING.value,
         or_(
@@ -80,9 +83,12 @@ async def bind_child_link_in_session(
 
     existing_stmt = select(WorkflowLinkRecord).where(
         WorkflowLinkRecord.module_name == module_name,
-        WorkflowLinkRecord.correlation_key == correlation_key,
+        or_(
+            WorkflowLinkRecord.correlation_key == correlation_key,
+            WorkflowLinkRecord.secondary_key == correlation_key,
+        ),
         WorkflowLinkRecord.link_kind.not_in(
-            (WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED.value, WorkflowLinkKind.REPLAY.value)
+            (WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED.value, WorkflowLinkKind.REPLAY.value)
         ),
     )
     existing_rec = (await session.execute(existing_stmt)).scalar_one_or_none()
@@ -98,13 +104,13 @@ async def bind_child_link_in_session(
         and existing.child_workflow_id == child_workflow_id
     ):
         return WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.RESUMED_SELF, link=existing)
-    if existing.status is WorkflowLinkStatus.EXPIRED or (
+    if existing.status in (WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.CANCELLED) or (
         existing.status is WorkflowLinkStatus.WAITING
         and existing.expires_at_utc is not None
         and existing.expires_at_utc <= now_utc
     ):
         return WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.ALREADY_EXPIRED, link=existing)
-    return WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK, link=existing)
+    return WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.DUPLICATE_RESPONSE, link=existing)
 
 
 async def claim_expired_links_in_session(
@@ -279,8 +285,32 @@ async def mark_link_terminal_in_session(
     return len((await session.execute(stmt)).scalars().all())
 
 
+async def cancel_waiting_links_by_parent_in_session(
+    session: AsyncSession,
+    *,
+    parent_workflow_id: str,
+    now_utc: datetime,
+) -> int:
+    """Transition all ``WAITING`` links for ``parent_workflow_id`` to ``CANCELLED``."""
+    stmt = (
+        update(WorkflowLinkRecord)
+        .where(
+            WorkflowLinkRecord.parent_workflow_id == parent_workflow_id,
+            WorkflowLinkRecord.status == WorkflowLinkStatus.WAITING.value,
+        )
+        .values(
+            status=WorkflowLinkStatus.CANCELLED.value,
+            completed_at_utc=now_utc,
+            updated_at_utc=now_utc,
+        )
+        .returning(WorkflowLinkRecord.id)
+    )
+    return len((await session.execute(stmt)).scalars().all())
+
+
 __all__ = [
     "bind_child_link_in_session",
+    "cancel_waiting_links_by_parent_in_session",
     "claim_expired_links_in_session",
     "insert_derived_child_link_in_session",
     "mark_link_terminal_in_session",

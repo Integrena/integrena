@@ -34,7 +34,7 @@ async def check_scen3_remote_disconnect_ingress_and_rules(
     *,
     clock: Callable[[], datetime] = utc_now,
 ) -> SlaCheckResult:
-    """Verify RemoteDisconnectBatchWorkflow via real signed SAP IS-U webhook ingress & policy rules."""
+    """Verify RemoteDisconnectWorkflow via real signed SAP IS-U webhook ingress & policy rules."""
     t0 = time.perf_counter()
     ts = int(clock().timestamp())
     hdr = await cell.auth_headers(OperatorRole.ADMIN)

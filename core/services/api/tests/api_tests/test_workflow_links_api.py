@@ -40,18 +40,18 @@ def _build_client(
             tags=("orders",),
             trigger_kind=WorkflowTriggerKind.API,
             task_queue="default",
-            description="Dispatches order request and waits for partner callback.",
+            description="Dispatches order request and waits for partner response.",
             flow_group_key="orders-live-sync",
             flow_group_label="Live Partner Orders",
             step_order=1,
         ),
         WorkflowCatalogEntryDto(
-            workflow_type="orders.CallbackWorkflow",
-            display_name="Receive Order Callback",
+            workflow_type="orders.ResponseWorkflow",
+            display_name="Receive Order Response",
             tags=("orders",),
             trigger_kind=WorkflowTriggerKind.WEBHOOK,
             task_queue="default",
-            description="Processes async partner callback and completes parent link.",
+            description="Processes async partner response and completes parent link.",
             flow_group_key="orders-live-sync",
             flow_group_label="Live Partner Orders",
             parent_workflow_type="orders.DispatchWorkflow",
@@ -83,8 +83,8 @@ def test_get_workflow_links_returns_paginated_tree_status_filter() -> None:
         module_name="orders",
         parent_workflow_id="orders:batch-1",
         parent_workflow_type="orders.DispatchWorkflow",
-        child_workflow_type="orders.CallbackWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        child_workflow_type="orders.ResponseWorkflow",
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.WAITING,
         correlation_key="partner:job-101",
         item_label="Order #101",
@@ -98,8 +98,8 @@ def test_get_workflow_links_returns_paginated_tree_status_filter() -> None:
         parent_workflow_id="orders:batch-1",
         parent_workflow_type="orders.DispatchWorkflow",
         child_workflow_id="orders:cb-102",
-        child_workflow_type="orders.CallbackWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        child_workflow_type="orders.ResponseWorkflow",
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.COMPLETED,
         correlation_key="partner:job-102",
         item_label="Order #102",
@@ -123,13 +123,14 @@ def test_get_workflow_links_returns_paginated_tree_status_filter() -> None:
         "completed": 1,
         "failed": 0,
         "expired": 0,
+        "cancelled": 0,
         "late_suppressed": 0,
         "total": 2,
     }
     assert len(body["items"]) == 1
     assert body["items"][0]["parent_display_name"] == "Send Order to Partner"
     assert body["items"][0]["parent_trigger_label"] == "API"
-    assert body["items"][0]["child_display_name"] == "Receive Order Callback"
+    assert body["items"][0]["child_display_name"] == "Receive Order Response"
     assert body["items"][0]["child_trigger_label"] == "Webhook"
     assert body["next_cursor"] == "next-page-token"
 
@@ -179,8 +180,8 @@ def test_catalog_tree_metadata_lineage_workflow_links_enrichment() -> None:
         module_name="orders",
         parent_workflow_id="orders:batch-9",
         parent_workflow_type="orders.DispatchWorkflow",
-        child_workflow_type="orders.CallbackWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        child_workflow_type="orders.ResponseWorkflow",
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.WAITING,
         correlation_key="partner:job-900",
         item_label="Order #900",
@@ -193,14 +194,14 @@ def test_catalog_tree_metadata_lineage_workflow_links_enrichment() -> None:
     assert cat.status_code == 200
     by_type = {item["workflow_type"]: item for item in cat.json()["items"]}
     dispatch = by_type["orders.DispatchWorkflow"]
-    callback = by_type["orders.CallbackWorkflow"]
+    response_wf = by_type["orders.ResponseWorkflow"]
     assert dispatch["flow_group_key"] == "orders-live-sync"
     assert dispatch["flow_group_label"] == "Live Partner Orders"
     assert dispatch["step_order"] == 1
     assert dispatch["waiting_links_count"] == 1
-    assert callback["parent_workflow_type"] == "orders.DispatchWorkflow"
-    assert callback["step_order"] == 2
-    assert callback["waiting_links_count"] == 0
+    assert response_wf["parent_workflow_type"] == "orders.DispatchWorkflow"
+    assert response_wf["step_order"] == 2
+    assert response_wf["waiting_links_count"] == 0
 
     lineage = client.get(
         "/api/v1/lineage/search?q=partner:job-900",

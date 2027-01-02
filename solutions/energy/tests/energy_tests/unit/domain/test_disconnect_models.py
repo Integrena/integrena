@@ -309,6 +309,6 @@ def test_device_command_state_machine_invariants() -> None:
         == "COMMAND_ALREADY_TERMINAL"
     )
 
-    late = done.record_late_callback({"status": "LATE"})
+    late = done.record_late_response({"status": "LATE"})
     assert late.late_callback_json is not None
     assert late.status is DeviceCommandStatus.SUCCEEDED

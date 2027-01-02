@@ -78,7 +78,7 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
         parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
         child_workflow_id="ig_trc_child_init",
         child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.EXPIRED,
         correlation_key="zonos:JOB-EXP-1",
         item_label="MTR-EXP",
@@ -99,7 +99,7 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
                 status=WorkflowLinkBindStatus.BOUND, link=ok_link
             ),
             "zonos:JOB-DUP-1": WorkflowLinkBindOutcome(
-                status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK, link=ok_link
+                status=WorkflowLinkBindStatus.DUPLICATE_RESPONSE, link=ok_link
             ),
             "zonos:JOB-EXP-1": WorkflowLinkBindOutcome(
                 status=WorkflowLinkBindStatus.ALREADY_EXPIRED, link=exp_link
@@ -269,7 +269,7 @@ async def test_kafka_stream_step2_mixed_batch_compaction_surgical_replay(tmp_pat
 
     # 1-Click Surgical Replay from archived COLD bytes via production Kafka callback handler
     wf_link_repo.outcomes["zonos:JOB-OK-1"] = WorkflowLinkBindOutcome(
-        status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK,
+        status=WorkflowLinkBindStatus.DUPLICATE_RESPONSE,
         link=ok_link,
     )
     replay_msg = ReceivedMessage(

@@ -169,35 +169,15 @@ export function parseCockpitDeepLink(rawPath: string | null | undefined): Cockpi
     return { to: '/workflows' };
   }
   if (pathname.startsWith('/workflows/definitions/')) {
-    const defRest = pathname.slice('/workflows/definitions/'.length).split('/').filter(Boolean);
     const connectionId = params.get('connectionId') ?? undefined;
     const entityId = params.get('entityId') ?? undefined;
-    if (defRest.length === 4 && defRest[1] === 'records') {
-      const workflowType = safeDecodePathParam(defRest[0] ?? '');
-      const entityKey = parseExplorerEntityKey(safeDecodePathParam(defRest[2] ?? ''));
-      const recordId = safeDecodePathParam(defRest[3] ?? '');
-      if (workflowType && entityKey && recordId) {
-        return {
-          to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
-          workflowType,
-          entityKey,
-          recordId,
-          ...(connectionId ? { connectionId } : {}),
-          ...(entityId ? { entityId } : {}),
-        };
-      }
-      return null;
-    }
     const workflowType = safeDecodePathParam(pathname.slice('/workflows/definitions/'.length));
-    if (!workflowType) return null;
-    const rawTab = params.get('tab');
-    const tab = rawTab === 'data' || rawTab === 'runs' ? rawTab : undefined;
+    if (!workflowType || workflowType.includes('/')) return null;
     return {
       to: '/workflows/definitions/$workflowType',
       workflowType,
       ...(connectionId ? { connectionId } : {}),
       ...(entityId ? { entityId } : {}),
-      ...(tab ? { tab } : {}),
     };
   }
   if (pathname.startsWith('/workflows/')) {

@@ -29,6 +29,7 @@ from api.routers.workflows._shared import (
     WorkflowBatchRecordResponse,
     WorkflowDetailResponse,
     WorkflowReasonRequest,
+    WorkflowRecordsTabMode,
     WorkflowSummaryResponse,
     WorkflowTimelineStepResponse,
     build_presentation_resolver,
@@ -276,6 +277,21 @@ async def get_workflow_detail(
         visibility_mode=pipeline_visibility,
         tiered_reader=runtime.tiered_payload_reader,
     )
+    batch_records_total = (
+        pipeline_ctx.batch_records_total or len(pipeline_ctx.batch_records)
+        if pipeline_ctx is not None
+        else 0
+    )
+    if batch_records_total <= 0 or (catalog_entry is not None and catalog_entry.step_order >= 2):
+        records_tab_mode = WorkflowRecordsTabMode.HIDDEN
+    elif catalog_entry is not None and not catalog_entry.entity_keys:
+        records_tab_mode = (
+            WorkflowRecordsTabMode.ITEMS
+            if batch_records_total > 1
+            else WorkflowRecordsTabMode.HIDDEN
+        )
+    else:
+        records_tab_mode = WorkflowRecordsTabMode.SYNCED
     return WorkflowDetailResponse(
         summary=WorkflowSummaryResponse(
             workflow_id=summary.workflow_id,
@@ -329,11 +345,8 @@ async def get_workflow_detail(
             if pipeline_ctx is not None
             else []
         ),
-        batch_records_total=(
-            pipeline_ctx.batch_records_total or len(pipeline_ctx.batch_records)
-            if pipeline_ctx is not None
-            else 0
-        ),
+        batch_records_total=batch_records_total,
+        records_tab_mode=records_tab_mode,
         traces=(serialize_workflow_traces(pipeline_ctx.traces) if pipeline_ctx is not None else []),
         pipeline_summary=serialize_pipeline_summary(resolved_summary),
     )

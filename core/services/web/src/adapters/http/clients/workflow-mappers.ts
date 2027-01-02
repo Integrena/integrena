@@ -115,6 +115,7 @@ export function mapWorkflowDetail(
       deliveryStatus: rec.delivery_status ?? null,
     })),
     batchRecordsTotal: w.batch_records_total ?? (w.batch_records?.length ?? 0),
+    recordsTabMode: w.records_tab_mode,
     traces: (w.traces ?? []).map((t) => mapLineageTrace(t)),
     pipelineSummary: w.pipeline_summary
       ? {
@@ -149,6 +150,7 @@ export function mapWorkflowRunLinkTree(
       completed: w.counts.completed,
       failed: w.counts.failed,
       expired: w.counts.expired,
+      cancelled: w.counts.cancelled,
       lateSuppressed: w.counts.late_suppressed,
       total: w.counts.total,
     },

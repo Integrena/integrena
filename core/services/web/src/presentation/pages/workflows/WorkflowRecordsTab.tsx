@@ -12,6 +12,7 @@ import { buildWorkflowRecordColumns } from './workflow-record-columns';
 export interface WorkflowRecordsTabProps {
   readonly records: readonly WorkflowBatchRecord[];
   readonly totalCount?: number;
+  readonly mode?: 'synced' | 'items';
   readonly pipelineSummary?: WorkflowRunPipelineSummary | null;
   readonly onSelectRecord: (record: WorkflowBatchRecord) => void;
 }
@@ -34,21 +35,27 @@ function resolveEmptyDataTitle(summary: WorkflowRunPipelineSummary | null | unde
 export function WorkflowRecordsTab({
   records,
   totalCount,
+  mode = 'synced',
   pipelineSummary,
   onSelectRecord,
 }: WorkflowRecordsTabProps): React.JSX.Element {
   const columns = useMemo(() => buildWorkflowRecordColumns(onSelectRecord), [onSelectRecord]);
   const effectiveTotal = Math.max(totalCount ?? records.length, records.length);
   const isTruncated = effectiveTotal > records.length;
+  const sectionLabel = mode === 'items' ? 'Items' : 'Synced Records';
+  const sectionDescription =
+    mode === 'items'
+      ? isTruncated
+        ? `Showing the most recent ${formatInteger(records.length)} of ${formatInteger(effectiveTotal)} items processed in this batch run.`
+        : 'Items processed in this batch run.'
+      : isTruncated
+        ? `Showing the most recent ${formatInteger(records.length)} of ${formatInteger(effectiveTotal)} canonical records created or updated in this run.`
+        : 'Canonical records created or updated during this run.';
 
   return (
     <FormSection
-      title={`Synced Records (${formatInteger(effectiveTotal)})`}
-      description={
-        isTruncated
-          ? `Showing the most recent ${formatInteger(records.length)} of ${formatInteger(effectiveTotal)} canonical records created or updated in this run.`
-          : 'Canonical records created or updated during this run.'
-      }
+      title={`${sectionLabel} (${formatInteger(effectiveTotal)})`}
+      description={sectionDescription}
     >
       <DataTable
         variant="grid"

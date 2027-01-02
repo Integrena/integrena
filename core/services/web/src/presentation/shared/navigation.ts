@@ -3,7 +3,6 @@ export { parseCockpitDeepLink } from './navigation-deeplink';
 export type ConnectionsHubTab = 'catalog' | 'active';
 export type ConnectionDetailTab = 'connection' | 'entities' | 'webhooks' | 'topics' | 'paths';
 export type EntityDetailTab = 'data' | 'schema' | 'settings';
-export type WorkflowDefinitionTab = 'data' | 'runs';
 
 export type CockpitNavTarget =
   | { readonly to: '/' }
@@ -59,15 +58,6 @@ export type CockpitNavTarget =
   | {
       readonly to: '/workflows/definitions/$workflowType';
       readonly workflowType: string;
-      readonly connectionId?: string;
-      readonly entityId?: string;
-      readonly tab?: WorkflowDefinitionTab;
-    }
-  | {
-      readonly to: '/workflows/definitions/$workflowType/records/$entityKey/$recordId';
-      readonly workflowType: string;
-      readonly entityKey: string;
-      readonly recordId: string;
       readonly connectionId?: string;
       readonly entityId?: string;
     }
@@ -163,17 +153,8 @@ export function cockpitTargetToHref(target: CockpitNavTarget): string {
       const qs = new URLSearchParams();
       if (target.connectionId) qs.set('connectionId', target.connectionId);
       if (target.entityId) qs.set('entityId', target.entityId);
-      if (target.tab) qs.set('tab', target.tab);
       const encoded = qs.toString();
       const base = `/workflows/definitions/${encodeURIComponent(target.workflowType)}`;
-      return encoded ? `${base}?${encoded}` : base;
-    }
-    case '/workflows/definitions/$workflowType/records/$entityKey/$recordId': {
-      const qs = new URLSearchParams();
-      if (target.connectionId) qs.set('connectionId', target.connectionId);
-      if (target.entityId) qs.set('entityId', target.entityId);
-      const encoded = qs.toString();
-      const base = `/workflows/definitions/${encodeURIComponent(target.workflowType)}/records/${encodeURIComponent(target.entityKey)}/${encodeURIComponent(target.recordId)}`;
       return encoded ? `${base}?${encoded}` : base;
     }
     case '/workflows/$workflowId':

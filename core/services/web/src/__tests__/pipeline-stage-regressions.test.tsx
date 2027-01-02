@@ -130,13 +130,17 @@ describe('Pipeline Stage & Formatting Regressions', () => {
     expect(formatUtcTimestamp('not-a-date')).toBe('—');
     expect(formatUtcTimestamp('2026-12-15T14:19:22.000Z')).toBe('2026-12-15 14:19:22 UTC');
     expect(formatLocalTimestamp('2026-12-15T14:19:22.000Z')).toMatch(
-      /^\d{2} [A-Z][a-z]{2} 2026, \d{2}:\d{2}:\d{2}$/,
+      /^\d{2}-[A-Z][a-z]{2}-2026, \d{2}:\d{2}:\d{2}$/,
     );
     expect(formatLocalTime('2026-12-15T14:19:22.000Z')).toMatch(/^\d{2}:\d{2}:\d{2}$/);
     const nowMs = Date.parse('2026-12-15T14:25:00Z');
     expect(formatRelativeTime('2026-12-15T14:24:40Z', nowMs)).toBe('just now');
     expect(formatRelativeTime('2026-12-15T14:20:00Z', nowMs)).toBe('5m ago');
     expect(formatRelativeTime('2026-12-15T12:25:00Z', nowMs)).toBe('2h ago');
+    expect(formatRelativeTime('2026-12-15T14:25:30Z', nowMs)).toBe('in <1m');
+    expect(formatRelativeTime('2026-12-15T14:39:00Z', nowMs)).toBe('in 14m');
+    expect(formatRelativeTime('2026-12-15T16:40:00Z', nowMs)).toBe('in 2h 15m');
+    expect(formatRelativeTime('2026-12-17T18:25:00Z', nowMs)).toBe('in 2d 4h');
   });
 
   it('parses, validates, and computes same-day vs future-day sync schedules', () => {
@@ -168,7 +172,7 @@ describe('Pipeline Stage & Formatting Regressions', () => {
       updatedAtUtc: '2026-12-15T10:00:00Z',
     };
     const nextDayLabel = computeNextSyncLabel(baseEntity, Date.parse('2026-12-15T10:05:00Z'));
-    expect(nextDayLabel).toMatch(/^Next \d{2} [A-Z][a-z]{2} 2026, \d{2}:\d{2}:\d{2}$/);
+    expect(nextDayLabel).toMatch(/^Next \d{2}-[A-Z][a-z]{2}-2026, \d{2}:\d{2}:\d{2}$/);
   });
 
   it('scopes InboundStageView batch payload by externalEventId and falls back from topic to sourceTopic', async () => {

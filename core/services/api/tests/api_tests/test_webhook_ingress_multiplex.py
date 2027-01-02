@@ -204,7 +204,7 @@ async def test_unified_ingress_multiplexes_data_command_secret_rotation_late_cal
         },
     )
     assert res_sig.status_code == 202
-    assert res_sig.json()["late_callback_recorded"] is True
+    assert res_sig.json()["late_response_recorded"] is True
     assert len(resolver.late_callbacks) == 1
     assert resolver.late_callbacks[0][0] == "cmd_101"
 

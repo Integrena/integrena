@@ -35,16 +35,11 @@ import {
 } from './record-detail/record-detail-helpers';
 import {
   type RecordDetailConnectionScope,
-  type RecordDetailWorkflowDefinitionScope,
   type RecordDetailWorkflowScope,
   resolveRecordDetailBackButton,
 } from './record-detail/record-detail-navigation';
 
-export type {
-  RecordDetailConnectionScope,
-  RecordDetailWorkflowDefinitionScope,
-  RecordDetailWorkflowScope,
-};
+export type { RecordDetailConnectionScope, RecordDetailWorkflowScope };
 
 export type RecordDetailPageProps =
   | {
@@ -52,7 +47,6 @@ export type RecordDetailPageProps =
       readonly recordId: string;
       readonly connectionScope?: undefined;
       readonly workflowScope?: RecordDetailWorkflowScope;
-      readonly workflowDefinitionScope?: RecordDetailWorkflowDefinitionScope;
       readonly onNavigate: CockpitNavigateFn;
     }
   | {
@@ -60,12 +54,11 @@ export type RecordDetailPageProps =
       readonly recordId: string;
       readonly connectionScope: RecordDetailConnectionScope;
       readonly workflowScope?: undefined;
-      readonly workflowDefinitionScope?: undefined;
       readonly onNavigate: CockpitNavigateFn;
     };
 
 export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Element {
-  const { recordId, connectionScope, workflowScope, workflowDefinitionScope, onNavigate } = props;
+  const { recordId, connectionScope, workflowScope, onNavigate } = props;
   const entityKey = props.connectionScope ? '' : props.entityKey;
   const { capabilities } = useOperatorSession();
   const canReplay = canOperateCockpit(capabilities);
@@ -111,7 +104,6 @@ export function RecordDetailPage(props: RecordDetailPageProps): React.JSX.Elemen
         backButton={resolveRecordDetailBackButton({
           connectionScope,
           workflowScope,
-          workflowDefinitionScope,
           resolvedEntityKey: detail?.entityKey ?? entityKey,
           onNavigate,
         })}

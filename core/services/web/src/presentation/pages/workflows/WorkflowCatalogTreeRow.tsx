@@ -4,7 +4,7 @@ import {
   formatUtcTimestamp,
   StatusBadge,
 } from '@integrena/ui';
-import { ArrowRight, Clock, FileCode2 } from 'lucide-react';
+import { Clock, FileCode2 } from 'lucide-react';
 import React from 'react';
 import type { WorkflowCatalogItem } from '../../../domain';
 import { getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
@@ -121,33 +121,15 @@ export function WorkflowCatalogFileRow({
       </td>
 
       <td className="px-4 py-3 align-middle">
-        <div className="min-w-0 space-y-0.5">
-          <div className="flex flex-wrap items-center gap-1">
-            {item.triggerKinds.map((kind) => (
-              <span
-                key={kind}
-                className="inline-flex items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
-              >
-                {formatTriggerKindLabel(kind)}
-              </span>
-            ))}
-          </div>
-          {item.activeScheduleCount > 0 ? (
-            <div className="truncate text-xs text-muted-foreground">
-              {item.nextScheduledRunUtc ? (
-                <span
-                  title={`${formatLocalTimestamp(item.nextScheduledRunUtc)} (${formatUtcTimestamp(item.nextScheduledRunUtc)})`}
-                >
-                  Next {formatRelativeTime(item.nextScheduledRunUtc)}
-                </span>
-              ) : (
-                <span>
-                  {item.activeScheduleCount}{' '}
-                  {item.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
-                </span>
-              )}
-            </div>
-          ) : null}
+        <div className="flex flex-wrap items-center gap-1">
+          {item.triggerKinds.map((kind) => (
+            <span
+              key={kind}
+              className="inline-flex items-center rounded border border-border bg-muted/40 px-1.5 py-0.5 text-xs font-medium text-foreground"
+            >
+              {formatTriggerKindLabel(kind)}
+            </span>
+          ))}
         </div>
       </td>
 
@@ -155,31 +137,54 @@ export function WorkflowCatalogFileRow({
         {!item.latestRunStatus ? (
           <span className="text-xs text-muted-foreground">No runs yet</span>
         ) : (
-          <div className="flex items-center gap-2 whitespace-nowrap">
-            <StatusBadge
-              label={item.latestRunStatus}
-              tone={mapOpsStatusTone(item.latestRunStatus)}
-            />
+          <div
+            title={
+              item.latestRunStartedAtUtc
+                ? `${formatLocalTimestamp(item.latestRunStartedAtUtc)} (${formatUtcTimestamp(item.latestRunStartedAtUtc)})`
+                : undefined
+            }
+            className="space-y-0.5 whitespace-nowrap"
+          >
+            <div className="flex items-center gap-2">
+              <StatusBadge
+                label={item.latestRunStatus}
+                tone={mapOpsStatusTone(item.latestRunStatus)}
+              />
+              {item.latestRunStartedAtUtc ? (
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {formatRelativeTime(item.latestRunStartedAtUtc)}
+                </span>
+              ) : null}
+            </div>
             {item.latestRunStartedAtUtc ? (
-              <span
-                title={`${formatLocalTimestamp(item.latestRunStartedAtUtc)} (${formatUtcTimestamp(item.latestRunStartedAtUtc)})`}
-                className="truncate text-xs tabular-nums text-muted-foreground"
-              >
-                {formatRelativeTime(item.latestRunStartedAtUtc)}
-              </span>
+              <div className="text-xs tabular-nums text-muted-foreground">
+                {formatLocalTimestamp(item.latestRunStartedAtUtc)}
+              </div>
             ) : null}
           </div>
         )}
       </td>
 
-      <td className="py-3 pl-4 pr-3 text-right align-middle whitespace-nowrap">
-        <span
-          aria-hidden="true"
-          className="inline-flex h-8 items-center justify-end gap-1 rounded-md px-2 text-xs font-medium text-muted-foreground transition-colors group-hover:bg-accent group-hover:text-foreground"
-        >
-          <span>Open</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </span>
+      <td className="px-4 py-3 align-middle whitespace-nowrap">
+        {item.nextScheduledRunUtc ? (
+          <div
+            title={`${formatLocalTimestamp(item.nextScheduledRunUtc)} (${formatUtcTimestamp(item.nextScheduledRunUtc)})`}
+            className="space-y-0.5"
+          >
+            <div className="text-sm font-medium tabular-nums text-foreground/90">
+              {formatRelativeTime(item.nextScheduledRunUtc)}
+            </div>
+            <div className="text-xs tabular-nums text-muted-foreground">
+              {formatLocalTimestamp(item.nextScheduledRunUtc)}
+            </div>
+          </div>
+        ) : item.activeScheduleCount > 0 ? (
+          <span className="text-xs text-muted-foreground">
+            {item.activeScheduleCount} {item.activeScheduleCount === 1 ? 'schedule' : 'schedules'}
+          </span>
+        ) : (
+          <span className="text-xs text-muted-foreground">—</span>
+        )}
       </td>
     </tr>
   );

@@ -18,12 +18,12 @@ import { InMemoryOpsCockpitRepository, renderWithCockpit } from '../testing';
 
 const SAMPLE_CATALOG: readonly WorkflowCatalogItem[] = [
   {
-    workflowType: 'orders.CallbackWorkflow',
-    displayName: 'Live Partner Orders · Receive Partner Callback',
+    workflowType: 'orders.ResponseWorkflow',
+    displayName: 'Live Partner Orders · Receive Partner Response',
     tags: ['orders'],
     triggerKinds: [WorkflowTriggerKind.WEBHOOK],
     taskQueue: 'default',
-    description: 'Handles async partner webhook callbacks.',
+    description: 'Handles async partner responses.',
     entityKeys: [],
     entityFilters: {},
     bulkView: null,
@@ -49,7 +49,7 @@ const SAMPLE_CATALOG: readonly WorkflowCatalogItem[] = [
     tags: ['orders'],
     triggerKinds: [WorkflowTriggerKind.WEBHOOK],
     taskQueue: 'default',
-    description: 'Dispatches partner requests and waits for async callbacks.',
+    description: 'Dispatches partner requests and waits for async responses.',
     entityKeys: [],
     entityFilters: {},
     bulkView: null,
@@ -85,7 +85,7 @@ const SAMPLE_CATALOG: readonly WorkflowCatalogItem[] = [
     workflowIdPrefix: null,
     scheduleId: null,
     activeScheduleCount: 1,
-    nextScheduledRunUtc: null,
+    nextScheduledRunUtc: '2099-01-02T10:30:00Z',
     latestRunId: null,
     latestRunStatus: null,
     latestRunStartedAtUtc: null,
@@ -101,9 +101,9 @@ function makeLink(index: number, overrides: Partial<WorkflowLinkNode> = {}): Wor
     parentWorkflowType: 'orders.DispatchWorkflow',
     parentDisplayName: 'Live Partner Orders · Send Order to Partner',
     childWorkflowId: `wf-child-${index}`,
-    childWorkflowType: 'orders.CallbackWorkflow',
-    childDisplayName: 'Live Partner Orders · Receive Partner Callback',
-    linkKind: WorkflowLinkKind.ASYNC_CALLBACK,
+    childWorkflowType: 'orders.ResponseWorkflow',
+    childDisplayName: 'Live Partner Orders · Receive Partner Response',
+    linkKind: WorkflowLinkKind.ASYNC_RESPONSE,
     status: WorkflowLinkStatus.COMPLETED,
     correlationKey: `partner:job-${index}`,
     secondaryKey: null,
@@ -142,20 +142,26 @@ describe('WorkflowCatalogTree', () => {
     expect(screen.getByText('2 connected')).toBeInTheDocument();
     expect(screen.getByText('3 waiting')).toBeInTheDocument();
     expect(screen.getByText('Daily Order Summary')).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Latest Run' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Next Run' })).toBeInTheDocument();
+    expect(screen.queryByText('Expand')).not.toBeInTheDocument();
+    expect(screen.queryByText('Open')).not.toBeInTheDocument();
+    expect(screen.getByText(/\d{2}-[A-Z][a-z]{2}-2099, \d{2}:\d{2}:\d{2}/)).toBeInTheDocument();
+    expect(screen.getByText(/^in \d+d/)).toBeInTheDocument();
     // Collapsed by default: child steps stay hidden until expanded.
     expect(screen.queryByText('Send Order to Partner')).not.toBeInTheDocument();
-    expect(screen.queryByText('Receive Partner Callback')).not.toBeInTheDocument();
+    expect(screen.queryByText('Receive Partner Response')).not.toBeInTheDocument();
 
     // Expanding reveals child steps in stepOrder; collapsing hides them again.
     await user.click(screen.getByRole('button', { name: /Live Partner Orders/i }));
     expect(screen.getByText('Send Order to Partner')).toBeInTheDocument();
-    expect(screen.getByText('Receive Partner Callback')).toBeInTheDocument();
+    expect(screen.getByText('Receive Partner Response')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Live Partner Orders/i }));
     expect(screen.queryByText('Send Order to Partner')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Live Partner Orders/i }));
-    await user.click(screen.getByText('Receive Partner Callback'));
+    await user.click(screen.getByText('Receive Partner Response'));
     expect(onSelect).toHaveBeenCalledWith(SAMPLE_CATALOG[0]);
   });
 });

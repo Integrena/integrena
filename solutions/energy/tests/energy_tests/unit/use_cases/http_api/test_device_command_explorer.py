@@ -70,8 +70,8 @@ def test_data_explorer_exposes_device_commands_detail() -> None:
         headers={"Authorization": f"Bearer {viewer_tok}"},
     )
     assert entities.status_code == 200
-    entity_keys = {e["entity_key"]: e["total_count"] for e in entities.json()["entities"]}
-    assert entity_keys["device_commands"] == 1
+    entity_keys = {e["entity_key"] for e in entities.json()["entities"]}
+    assert "device_commands" not in entity_keys
 
     records = client.get(
         "/api/v1/data/entities/device_commands/records",

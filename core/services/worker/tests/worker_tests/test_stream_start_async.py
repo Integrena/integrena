@@ -149,7 +149,7 @@ async def test_temporal_async_start_dispatcher_swallows_already_started() -> Non
             _ = (args, kwargs)
             self.calls += 1
             if self.calls == 2:
-                raise WorkflowAlreadyStartedError("wf-1", "energy.RemoteDisconnectBatchWorkflow")
+                raise WorkflowAlreadyStartedError("wf-1", "sample.CommandWorkflow")
             return None
 
     fake = _FakeClient()

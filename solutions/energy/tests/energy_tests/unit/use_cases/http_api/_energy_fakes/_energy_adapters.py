@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from energy.domain.models import (
     DeviceCommand,
@@ -163,6 +164,29 @@ class InMemoryDeviceCommandRepo(DeviceCommandRepositoryPort):
         if status and status.strip():
             items = [b for b in items if b.status.value == status.strip().upper()]
         return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def get_commands_and_batches_by_lookup_keys(
+        self,
+        *,
+        command_ids: Sequence[str] = (),
+        hes_keys: Sequence[tuple[str, str]] = (),
+    ) -> tuple[
+        dict[str, DeviceCommand],
+        dict[tuple[str, str], DeviceCommand],
+        dict[str, DeviceCommandBatch],
+    ]:
+        _ = (command_ids, hes_keys)
+        return {}, {}, {}
+
+    async def try_finalize_batch_if_all_terminal(
+        self,
+        *,
+        batch_id: str,
+        now_utc: datetime,
+        cancelled: bool = False,
+    ) -> Result[DeviceCommandBatch | None, DomainError]:
+        _ = (batch_id, now_utc, cancelled)
+        return Result.ok(None)
 
 
 class StubIngressDispatcher(IngressTemporalDispatcherPort):

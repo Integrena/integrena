@@ -41,7 +41,7 @@ class _StubCommandResolver:
         _ = (endpoint_slug, bound_connection_id, bound_vendor, signal_name, correlation_value)
         return self._target
 
-    async def record_late_callback(
+    async def record_late_response(
         self,
         *,
         matched_command_id: str,
@@ -139,7 +139,7 @@ async def test_composite_command_resolver_short_circuits_late_callback() -> None
     r1 = _StubCommandResolver(CommandSignalTarget(), late_result=Result.ok(True))
     r2 = _StubCommandResolver(CommandSignalTarget(), late_result=Result.ok(True))
     composite = CompositeCommandCorrelationResolver((r1, r2))
-    res = await composite.record_late_callback(
+    res = await composite.record_late_response(
         matched_command_id="cmd-1",
         raw_event_id="rev-1",
         correlation_id="corr-1",
@@ -157,7 +157,7 @@ async def test_composite_command_resolver_propagates_late_callback_error() -> No
     err = TransientError(code="DB_DOWN", message="unavailable")
     r1 = _StubCommandResolver(CommandSignalTarget(), late_result=Result.fail(err))
     composite = CompositeCommandCorrelationResolver((r1,))
-    res = await composite.record_late_callback(
+    res = await composite.record_late_response(
         matched_command_id="cmd-1",
         raw_event_id="rev-1",
         correlation_id="corr-1",

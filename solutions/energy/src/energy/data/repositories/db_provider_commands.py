@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
 from database import SessionProviderPort, run_db_read, run_db_write_result
 from energy.data.repositories.device_command_repository import (
@@ -121,6 +122,37 @@ class DatabaseProviderDeviceCommandRepository(DeviceCommandRepositoryPort):
             self._db,
             lambda s: SqlAlchemyDeviceCommandRepository(s).get_command_by_hes_command_id(
                 hes_vendor=hes_vendor, hes_command_id=hes_command_id
+            ),
+        )
+
+    async def get_commands_and_batches_by_lookup_keys(
+        self,
+        *,
+        command_ids: Sequence[str] = (),
+        hes_keys: Sequence[tuple[str, str]] = (),
+    ) -> tuple[
+        dict[str, DeviceCommand],
+        dict[tuple[str, str], DeviceCommand],
+        dict[str, DeviceCommandBatch],
+    ]:
+        return await run_db_read(
+            self._db,
+            lambda s: SqlAlchemyDeviceCommandRepository(s).get_commands_and_batches_by_lookup_keys(
+                command_ids=command_ids, hes_keys=hes_keys
+            ),
+        )
+
+    async def try_finalize_batch_if_all_terminal(
+        self,
+        *,
+        batch_id: str,
+        now_utc: datetime,
+        cancelled: bool = False,
+    ) -> Result[DeviceCommandBatch | None, DomainError]:
+        return await run_db_write_result(
+            self._db,
+            lambda s: SqlAlchemyDeviceCommandRepository(s).try_finalize_batch_if_all_terminal(
+                batch_id=batch_id, now_utc=now_utc, cancelled=cancelled
             ),
         )
 

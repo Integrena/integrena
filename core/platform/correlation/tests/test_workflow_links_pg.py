@@ -82,7 +82,7 @@ def _make_waiting_link(
         parent_workflow_id=parent_wf,
         parent_workflow_type="orders.DispatchBatchWorkflow",
         child_workflow_type="orders.CallbackIngestWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         correlation_key=corr_key,
         secondary_key=f"ext-{corr_key}",
         item_label=item_label,
@@ -186,7 +186,7 @@ async def test_bind_child_covers_bound_resumed_duplicate_expired_scope_outcomes(
     ).unwrap()
     assert resumed.status is WorkflowLinkBindStatus.RESUMED_SELF
 
-    # Different child callback returns DUPLICATE_CALLBACK.
+    # Different child response returns DUPLICATE_RESPONSE.
     dup = (
         await repo.bind_child_by_correlation_key(
             module_name="orders",
@@ -197,7 +197,7 @@ async def test_bind_child_covers_bound_resumed_duplicate_expired_scope_outcomes(
             now_utc=_NOW + timedelta(seconds=15),
         )
     ).unwrap()
-    assert dup.status is WorkflowLinkBindStatus.DUPLICATE_CALLBACK
+    assert dup.status is WorkflowLinkBindStatus.DUPLICATE_RESPONSE
 
     # Expired link returns ALREADY_EXPIRED and allows recording late audit row.
     expired = (
@@ -213,7 +213,7 @@ async def test_bind_child_covers_bound_resumed_duplicate_expired_scope_outcomes(
     assert expired.status is WorkflowLinkBindStatus.ALREADY_EXPIRED
     assert expired.link is not None
 
-    late_res = await repo.record_late_callback_link(
+    late_res = await repo.record_late_response_link(
         parent_link=expired.link,
         child_workflow_id="wf-late-1",
         child_workflow_type="orders.CallbackIngestWorkflow",
@@ -321,3 +321,76 @@ async def test_claim_expired_reconcile_terminal_run_tree_pagination(
     hits = (await repo.search_by_correlation(query=keys[0])).unwrap()
     assert len(hits) == 1
     assert hits[0].child_workflow_id == c0
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_bind_by_secondary_key_fallback_pg(links_db_session: AsyncSession) -> None:
+    repo = SqlAlchemyWorkflowLinkRepository(links_db_session, clock=lambda: _NOW)
+    parent_wf = generate_id("wf_sec")
+    corr_key = generate_id("vendor_corr")
+    link = _make_waiting_link(parent_wf=parent_wf, corr_key=corr_key)
+    assert (await repo.register_links((link,))).unwrap() == 1
+
+    # Bind using secondary_key (`ext-{corr_key}`) instead of primary correlation_key.
+    bound = (
+        await repo.bind_child_by_correlation_key(
+            module_name="orders",
+            correlation_key=f"ext-{corr_key}",
+            child_workflow_id="wf-child-sec-1",
+            child_workflow_type="orders.CallbackIngestWorkflow",
+            connection_id="conn-partner-a",
+            vendor="partner-alpha",
+            now_utc=_NOW + timedelta(seconds=5),
+        )
+    ).unwrap()
+    assert bound.status is WorkflowLinkBindStatus.BOUND
+    assert bound.link is not None
+    assert bound.link.correlation_key == corr_key
+    assert bound.link.child_workflow_id == "wf-child-sec-1"
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_cancel_waiting_links_by_parent_suppresses_late_response_pg(
+    links_db_session: AsyncSession,
+) -> None:
+    repo = SqlAlchemyWorkflowLinkRepository(links_db_session, clock=lambda: _NOW)
+    parent_wf = generate_id("wf_cancel")
+    k1 = generate_id("corr_can_1")
+    k2 = generate_id("corr_can_2")
+    assert (
+        await repo.register_links(
+            (
+                _make_waiting_link(parent_wf=parent_wf, corr_key=k1),
+                _make_waiting_link(parent_wf=parent_wf, corr_key=k2),
+            )
+        )
+    ).unwrap() == 2
+
+    cancelled_count = (
+        await repo.cancel_waiting_links_by_parent(
+            parent_workflow_id=parent_wf, now_utc=_NOW + timedelta(seconds=10)
+        )
+    ).unwrap()
+    assert cancelled_count == 2
+
+    tree = (await repo.get_run_tree(workflow_id=parent_wf)).unwrap()
+    assert tree.counts.cancelled == 2
+    assert tree.counts.waiting == 0
+    assert tree.counts.total == 2
+
+    # Subsequent response against cancelled link returns ALREADY_EXPIRED (late suppressed).
+    late = (
+        await repo.bind_child_by_correlation_key(
+            module_name="orders",
+            correlation_key=k1,
+            child_workflow_id="wf-late-after-cancel",
+            connection_id="conn-partner-a",
+            vendor="partner-alpha",
+            now_utc=_NOW + timedelta(seconds=20),
+        )
+    ).unwrap()
+    assert late.status is WorkflowLinkBindStatus.ALREADY_EXPIRED
+    assert late.link is not None
+    assert late.link.status is WorkflowLinkStatus.CANCELLED

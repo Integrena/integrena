@@ -31,7 +31,7 @@ class InMemoryWorkflowLinkRepo:
         existing_keys = {
             (lnk.module_name, lnk.correlation_key)
             for lnk in self.links
-            if lnk.link_kind is not WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED
+            if lnk.link_kind is not WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED
         }
         inserted = 0
         for lnk in links:
@@ -59,8 +59,8 @@ class InMemoryWorkflowLinkRepo:
         for idx, lnk in enumerate(self.links):
             if (
                 lnk.module_name == module_name
-                and lnk.correlation_key == correlation_key
-                and lnk.link_kind is not WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED
+                and (lnk.correlation_key == correlation_key or lnk.secondary_key == correlation_key)
+                and lnk.link_kind is not WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED
             ):
                 if not lnk.matches_scope(connection_id=connection_id, vendor=vendor):
                     return Result.ok(
@@ -95,7 +95,7 @@ class InMemoryWorkflowLinkRepo:
                             status=WorkflowLinkBindStatus.RESUMED_SELF, link=lnk
                         )
                     )
-                if lnk.status is WorkflowLinkStatus.EXPIRED:
+                if lnk.status in (WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.CANCELLED):
                     return Result.ok(
                         WorkflowLinkBindOutcome(
                             status=WorkflowLinkBindStatus.ALREADY_EXPIRED, link=lnk
@@ -103,7 +103,7 @@ class InMemoryWorkflowLinkRepo:
                     )
                 return Result.ok(
                     WorkflowLinkBindOutcome(
-                        status=WorkflowLinkBindStatus.DUPLICATE_CALLBACK, link=lnk
+                        status=WorkflowLinkBindStatus.DUPLICATE_RESPONSE, link=lnk
                     )
                 )
         return Result.ok(WorkflowLinkBindOutcome(status=WorkflowLinkBindStatus.NOT_FOUND))
@@ -132,14 +132,14 @@ class InMemoryWorkflowLinkRepo:
             outcomes.append(res.unwrap())
         return Result.ok(tuple(outcomes))
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
         for parent_link, child_wf_id, child_wf_type, child_trace_id in entries:
-            await self.record_late_callback_link(
+            await self.record_late_response_link(
                 parent_link=parent_link,
                 child_workflow_id=child_wf_id,
                 child_workflow_type=child_wf_type,
@@ -148,7 +148,7 @@ class InMemoryWorkflowLinkRepo:
             )
         return Result.ok(len(entries))
 
-    async def record_late_callback_link(
+    async def record_late_response_link(
         self,
         *,
         parent_link: WorkflowLink,
@@ -165,7 +165,7 @@ class InMemoryWorkflowLinkRepo:
             parent_workflow_type=parent_link.parent_workflow_type,
             child_workflow_id=child_workflow_id,
             child_workflow_type=child_workflow_type,
-            link_kind=WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+            link_kind=WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED,
             status=WorkflowLinkStatus.LATE_SUPPRESSED,
             correlation_key=parent_link.correlation_key,
             connection_id=parent_link.connection_id,
@@ -245,6 +245,28 @@ class InMemoryWorkflowLinkRepo:
             if lnk.child_workflow_id == child_workflow_id and not lnk.is_terminal:
                 self.links[idx] = replace(
                     lnk, status=status, completed_at_utc=now, updated_at_utc=now
+                )
+                updated += 1
+        return Result.ok(updated)
+
+    async def cancel_waiting_links_by_parent(
+        self,
+        *,
+        parent_workflow_id: str,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        now = now_utc or T0_UTC
+        updated = 0
+        for idx, lnk in enumerate(self.links):
+            if (
+                lnk.parent_workflow_id == parent_workflow_id
+                and lnk.status is WorkflowLinkStatus.WAITING
+            ):
+                self.links[idx] = replace(
+                    lnk,
+                    status=WorkflowLinkStatus.CANCELLED,
+                    completed_at_utc=now,
+                    updated_at_utc=now,
                 )
                 updated += 1
         return Result.ok(updated)

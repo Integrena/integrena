@@ -25,9 +25,14 @@ from energy.domain.rules.profile_read_validation import (
     NormalizedProfileReadRequest,
     validate_and_normalize_bulk_profile_request,
 )
+from energy.domain.rules.remote_disconnect_eligibility import (
+    EvaluatedBatchCommands,
+    evaluate_batch_commands,
+)
 
 __all__ = [
     "HES_SUCCESS_STATUS_TOKENS",
+    "EvaluatedBatchCommands",
     "MeterBillingStatusSnapshot",
     "MeterEligibilityContext",
     "MeterEligibilityResult",
@@ -37,6 +42,7 @@ __all__ = [
     "classify_hes_terminal_outcome",
     "compute_batch_terminal_status",
     "decode_obis_structurally",
+    "evaluate_batch_commands",
     "evaluate_meter_eligibility",
     "evaluate_window_policy",
     "format_local_wire_timestamp",

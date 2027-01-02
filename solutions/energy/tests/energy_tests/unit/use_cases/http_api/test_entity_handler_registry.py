@@ -52,6 +52,7 @@ def _make_spec(
     canonical_entity_type: str,
     connection_scoped: bool = True,
     pii_protected: bool = False,
+    explorer_visible: bool = True,
 ) -> EntityTableSpec:
     return EntityTableSpec(
         entity_key=entity_key,
@@ -62,8 +63,30 @@ def _make_spec(
         storage_tier=EntityStorageTier.POSTGRES,
         pii_protected=pii_protected,
         connection_scoped=connection_scoped,
+        explorer_visible=explorer_visible,
         columns=(EntityColumnSpec("id", "ID", ColumnDataType.STRING, primary=True),),
     )
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_entity_catalog_hides_non_explorer_specs_from_list() -> None:
+    visible = _make_spec(
+        entity_key="meter_events",
+        canonical_entity_type="METER_EVENT",
+        connection_scoped=False,
+        explorer_visible=True,
+    )
+    hidden = _make_spec(
+        entity_key="device_commands",
+        canonical_entity_type="DEVICE_COMMAND",
+        connection_scoped=False,
+        explorer_visible=False,
+    )
+    svc = PlatformEntityCatalogService(specs=(visible, hidden))
+    listed = (await svc.list_entities()).unwrap()
+    assert [entry.spec.entity_key for entry in listed] == ["meter_events"]
+    assert svc.resolve_entity_descriptor("device_commands") is not None
 
 
 @pytest.mark.unit

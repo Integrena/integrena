@@ -249,7 +249,7 @@ async def test_async_callback_marks_link_failed_when_command_record_missing() ->
                     parent_workflow_id="profile-read:ig_prb_missing",
                     parent_workflow_type="energy.InstantaneousMeterProfileReadWorkflow",
                     child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-                    link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+                    link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
                     status=WorkflowLinkStatus.WAITING,
                     correlation_key="zonos:hes-job-ghost",
                     connection_id="ig_con_hes1",

@@ -138,8 +138,8 @@ def test_profile_read_manifest_auto_discovers_all_16_workflows() -> None:
     worker_spec = resolve_worker_modules((manifest,))[0]
     discovered_names = {cls.__name__ for cls in worker_spec.workflow_classes}
     assert len([n for n in discovered_names if "Profile" in n]) == 16
-    assert [(h.handler_key, h.stream_trigger_name) for h in manifest.inbound_handlers] == [
-        (PROFILE_READ_INBOUND_HANDLER_KEY, PROFILE_READ_STREAM_TRIGGER_NAME)
+    assert (PROFILE_READ_INBOUND_HANDLER_KEY, PROFILE_READ_STREAM_TRIGGER_NAME) in [
+        (h.handler_key, h.stream_trigger_name) for h in manifest.inbound_handlers
     ]
     expected_types = set(PROFILE_READ_WORKFLOW_BY_USE_CASE.values()) | set(
         PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE.values()
@@ -148,14 +148,8 @@ def test_profile_read_manifest_auto_discovers_all_16_workflows() -> None:
     assert len(manifest.correlation_expiry_handlers) == 1
     for wf in PROFILE_READ_WORKFLOW_CATALOG:
         assert wf.contains_pii is False
-        assert wf.entity_keys == ("profile_read_batches", "profile_read_commands")
-        filter_pairs = {(f.entity_key, f.param) for f in wf.entity_filters}
-        assert filter_pairs == {
-            ("profile_read_batches", "profile_name"),
-            ("profile_read_batches", "command_to"),
-            ("profile_read_commands", "profile_name"),
-            ("profile_read_commands", "command_to"),
-        }
+        assert wf.entity_keys == ()
+        assert wf.entity_filters == ()
     grouped = [w for w in PROFILE_READ_WORKFLOW_CATALOG if w.flow_group_key is not None]
     assert len(grouped) == 16
     profile_specs = tuple(

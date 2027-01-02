@@ -20,6 +20,7 @@ from ingress.contracts import (
     InboundMessageOutcomeDto,
     InboundOutcome,
     InboundTransport,
+    InboundVendorExtractor,
     IngressErrorCode,
     OutboundEmission,
 )
@@ -55,6 +56,7 @@ __all__ = [
     "InboundPipelineRunner",
     "InboundStreamBatchAdapter",
     "InboundTransport",
+    "InboundVendorExtractor",
     "IngressErrorCode",
     "LateLinkRecord",
     "OutboundEmission",

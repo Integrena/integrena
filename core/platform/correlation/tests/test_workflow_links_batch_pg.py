@@ -66,7 +66,7 @@ async def test_bulk_bind_classifies_lifecycle_outcomes_with_replay(
             parent_workflow_id=parent_wf,
             parent_workflow_type="DispatchOrderWorkflow",
             child_workflow_type="OrderCallbackWorkflow",
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             status=WorkflowLinkStatus.WAITING,
             correlation_key=k_ok,
             item_label="Item-1",
@@ -80,7 +80,7 @@ async def test_bulk_bind_classifies_lifecycle_outcomes_with_replay(
             parent_workflow_id=parent_wf,
             parent_workflow_type="DispatchOrderWorkflow",
             child_workflow_type="OrderCallbackWorkflow",
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             status=WorkflowLinkStatus.WAITING,
             correlation_key=k_exp,
             item_label="Item-2",
@@ -126,7 +126,7 @@ async def test_bulk_bind_classifies_lifecycle_outcomes_with_replay(
     outcomes = res.unwrap()
     assert [o.status for o in outcomes] == [
         WorkflowLinkBindStatus.BOUND,
-        WorkflowLinkBindStatus.DUPLICATE_CALLBACK,
+        WorkflowLinkBindStatus.DUPLICATE_RESPONSE,
         WorkflowLinkBindStatus.ALREADY_EXPIRED,
         WorkflowLinkBindStatus.NOT_FOUND,
     ]
@@ -135,7 +135,7 @@ async def test_bulk_bind_classifies_lifecycle_outcomes_with_replay(
     assert bound_link.child_workflow_id == "ig_trc_child_1"
 
     # Record late callback batch + REPLAY link (must NOT violate uq_pwl_active_corr_key!)
-    late_res = await repo.record_late_callback_links_batch(
+    late_res = await repo.record_late_response_links_batch(
         entries=(
             (outcomes[2].link, "ig_trc_child_exp", "OrderCallbackWorkflow", "ig_trc_child_exp"),
         ),  # type: ignore[arg-type]

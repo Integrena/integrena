@@ -7,7 +7,13 @@ import {
   useWorkflowDetail,
   useWorkflowLinks,
 } from '../../application';
-import { canExecuteReplay, canOperateCockpit, WorkflowExecutionStatus } from '../../domain';
+import {
+  canExecuteReplay,
+  canOperateCockpit,
+  WorkflowExecutionStatus,
+  WorkflowRecordsTabMode,
+  type WorkflowRecordsTabModeValue,
+} from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
@@ -71,9 +77,14 @@ export function WorkflowDetailPage({
   const isRunning = detail?.summary.status === WorkflowExecutionStatus.RUNNING;
   const batchRecords = detail?.batchRecords ?? [];
   const batchRecordsTotal = detail?.batchRecordsTotal ?? batchRecords.length;
+  const isChildResponseRun = Boolean(linksTree?.parentLink !== null && linksTree !== undefined);
+  const recordsTabMode: WorkflowRecordsTabModeValue = isChildResponseRun
+    ? WorkflowRecordsTabMode.HIDDEN
+    : (detail?.recordsTabMode ??
+      (batchRecordsTotal > 0 ? WorkflowRecordsTabMode.SYNCED : WorkflowRecordsTabMode.HIDDEN));
   const activeTab: WorkflowDetailTab =
     (rawTab === 'connected' && !hasConnectedRuns) ||
-    (rawTab === 'records' && batchRecordsTotal === 0) ||
+    (rawTab === 'records' && recordsTabMode === WorkflowRecordsTabMode.HIDDEN) ||
     (rawTab === 'quarantine' && totalQuarantined === 0)
       ? 'pipeline'
       : rawTab;
@@ -172,6 +183,7 @@ export function WorkflowDetailPage({
           deliveries={deliveries}
           batchRecords={batchRecords}
           batchRecordsTotal={batchRecordsTotal}
+          recordsTabMode={recordsTabMode}
           quarantinedEvents={quarantinedEvents}
           totalQuarantined={totalQuarantined}
           hasConnectedRuns={hasConnectedRuns}

@@ -6,7 +6,7 @@ import {
   StatusBadge,
 } from '@integrena/ui';
 import type { ColumnDef } from '@tanstack/react-table';
-import { CalendarClock, ChevronRight, Clock, Play, RotateCcw, Zap } from 'lucide-react';
+import { CalendarClock, Clock, Play, RotateCcw, Zap } from 'lucide-react';
 import { WorkflowExecutionStatus, WorkflowLinkStatus, WorkflowTriggerKind } from '../../../domain';
 import { formatDurationCompact, getCategoryBadgeClass, mapOpsStatusTone } from '../../shared';
 import { formatTriggerKindLabel } from './workflow-helpers';
@@ -185,55 +185,48 @@ export function buildWorkflowRunColumns(
     });
   }
 
-  columns.push(
-    {
-      accessorKey: 'startTimeUtc',
-      header: ({ column }) => <DataTableColumnHeader column={column} title="Time" align="right" />,
-      meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
-      cell: ({ row }) => {
-        const item = row.original;
-        if (item.status === WorkflowLinkStatus.WAITING && item.expiresAtUtc) {
-          return (
-            <span
-              className="inline-flex items-center justify-end gap-1 whitespace-nowrap text-xs font-medium text-status-warning-fg"
-              title={`${formatLocalTimestamp(item.expiresAtUtc)} (${formatUtcTimestamp(item.expiresAtUtc)})`}
-            >
+  columns.push({
+    accessorKey: 'startTimeUtc',
+    header: ({ column }) => <DataTableColumnHeader column={column} title="Time" align="right" />,
+    meta: { headerClassName: 'text-right', cellClassName: 'text-right' },
+    cell: ({ row }) => {
+      const item = row.original;
+      if (item.status === WorkflowLinkStatus.WAITING && item.expiresAtUtc) {
+        return (
+          <div
+            title={`${formatLocalTimestamp(item.expiresAtUtc)} (${formatUtcTimestamp(item.expiresAtUtc)})`}
+            className="space-y-0.5 whitespace-nowrap"
+          >
+            <span className="inline-flex items-center justify-end gap-1 text-xs font-medium tabular-nums text-status-warning-fg">
               <Clock aria-hidden="true" className="h-3 w-3" />
               <span>{`Expires ${formatRelativeTime(item.expiresAtUtc)}`}</span>
             </span>
-          );
-        }
-        return (
-          <div
-            title={`${formatLocalTimestamp(item.startTimeUtc)} (${formatUtcTimestamp(item.startTimeUtc)})`}
-            className="space-y-0.5 whitespace-nowrap"
-          >
-            <div className="text-sm font-medium tabular-nums text-foreground/85">
-              {formatRelativeTime(item.startTimeUtc)}
+            <div className="text-xs tabular-nums text-muted-foreground">
+              {formatLocalTimestamp(item.expiresAtUtc)}
             </div>
-            {item.executionDurationMs !== null && item.executionDurationMs !== undefined ? (
-              <div className="text-xs tabular-nums text-muted-foreground">
-                {formatDurationCompact(item.executionDurationMs)}
-              </div>
-            ) : null}
           </div>
         );
-      },
+      }
+      const relative = formatRelativeTime(item.startTimeUtc);
+      const duration =
+        item.executionDurationMs !== null && item.executionDurationMs !== undefined
+          ? formatDurationCompact(item.executionDurationMs)
+          : null;
+      return (
+        <div
+          title={`${formatLocalTimestamp(item.startTimeUtc)} (${formatUtcTimestamp(item.startTimeUtc)})`}
+          className="space-y-0.5 whitespace-nowrap"
+        >
+          <div className="text-sm font-medium tabular-nums text-foreground/90">
+            {formatLocalTimestamp(item.startTimeUtc)}
+          </div>
+          <div className="text-xs tabular-nums text-muted-foreground">
+            {duration ? `${relative} · ${duration}` : relative}
+          </div>
+        </div>
+      );
     },
-    {
-      id: '_open',
-      size: 36,
-      header: () => <span className="sr-only">Open</span>,
-      meta: { headerClassName: 'w-9', cellClassName: 'w-9 text-right' },
-      cell: ({ row }) =>
-        row.original.workflowId ? (
-          <ChevronRight
-            aria-hidden="true"
-            className="ml-auto h-4 w-4 text-muted-foreground/45 transition-colors group-hover:text-foreground"
-          />
-        ) : null,
-    },
-  );
+  });
 
   return columns;
 }
