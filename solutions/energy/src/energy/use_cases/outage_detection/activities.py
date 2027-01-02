@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta
 import structlog
 from temporalio import activity
 
-from connectors.runtime.oms_delivery import OmsTransportPort, OutageAlertReceipt
+from connectors.runtime.webhook_push import WebhookPushReceipt, WebhookPushTransportPort
 from database import DatabaseError
 from delivery_ledger.domain import DeliveryStatus
 from energy.domain.catalog import (
@@ -83,13 +83,13 @@ _SEVERITY_RANK: dict[MeterEventSeverity, int] = {
 async def dispatch_outage_batch_to_oms(
     outages: tuple[MeterEvent, ...],
     *,
-    oms_transport: OmsTransportPort,
+    oms_transport: WebhookPushTransportPort,
     idempotency_key: str,
     trace_id: str | None = None,
     correlation_id: str | None = None,
     cluster_ref_id: str | None = None,
     payload_mappers: Mapping[str, OmsPayloadMapper] = OMS_PAYLOAD_MAPPERS,
-) -> Result[OutageAlertReceipt, DomainError]:
+) -> Result[WebhookPushReceipt, DomainError]:
     """Validate outages, map via vendor-specific pure mapper, and post through Root-2 transport."""
     err = validate_oms_outages_batch(outages)
     if err is not None:
@@ -104,7 +104,7 @@ async def dispatch_outage_batch_to_oms(
         outages,
         cluster_ref_id=cluster_ref_id,
     )
-    return await oms_transport.post_outage_payload(
+    return await oms_transport.post_payload(
         entity_type=entity_type,
         entity_id=entity_id,
         record_count=len(outages),
@@ -200,7 +200,7 @@ class OutageEscalationActivities:
         self,
         *,
         meter_event_repo: MeterEventRepositoryPort,
-        oms_transport: OmsTransportPort,
+        oms_transport: WebhookPushTransportPort,
         meter_asset_repo: MeterAssetRepositoryPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:

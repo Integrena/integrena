@@ -28,7 +28,7 @@ from energy.domain.models import (
     ProfileReadCommandStatus,
     ProfileReadRepositoryPort,
 )
-from energy.mappers.zonos.profile_reader import build_hes_profile_payload_mappers
+from energy.mappers.zonos.profile_mapper import build_hes_profile_payload_mappers
 from energy.use_cases.profile_read.activities import ProfileReadActivities
 from energy.use_cases.profile_read.workflow import (
     WORKFLOW_INSTANTANEOUS_METER,

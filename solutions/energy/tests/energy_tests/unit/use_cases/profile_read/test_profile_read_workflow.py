@@ -7,6 +7,7 @@ from typing import cast
 
 import pytest
 
+from connectors.runtime.rest_query import WireQueryResponse
 from energy.domain.catalog import (
     PROFILE_READ_INBOUND_HANDLER_KEY,
     PROFILE_READ_RESPONSE_WORKFLOW_BY_USE_CASE,
@@ -16,7 +17,6 @@ from energy.domain.catalog import (
 )
 from energy.domain.models import (
     EnergyEntity,
-    HesProfileReadResult,
     MeterAssetRepositoryPort,
     MeterHesBinding,
     MeterHesBindingRepositoryPort,
@@ -45,7 +45,7 @@ from temporal.registry import ACTIVITY_TIERS_ATTR, ActivityQueueTarget
 
 from ._fakes import (
     T0_UTC,
-    FakeHesProfileReader,
+    FakeHesProfileClient,
     FakeProfileRuntimeContext,
     InMemoryProfileReadRepo,
     StubAssetRepo,
@@ -199,9 +199,7 @@ async def test_activities_group_due_chunk_by_vendor_skip_already_terminal_on_ret
         protocol=ConnectionProtocol.REST,
     ).unwrap()
     ctx = FakeProfileRuntimeContext()
-    reader = FakeHesProfileReader(
-        outcome=Result.ok(HesProfileReadResult(raw_bytes=b"[]", captures=()))
-    )
+    client = FakeHesProfileClient(outcome=Result.ok(WireQueryResponse(raw_bytes=b"[]", records=())))
     activities = ProfileReadActivities(
         ctx=ctx.as_runtime_context(),
         profile_repo=repo,
@@ -210,7 +208,7 @@ async def test_activities_group_due_chunk_by_vendor_skip_already_terminal_on_ret
             MeterHesBindingRepositoryPort, StubBindingRepo({"MTR-BOUND": binding})
         ),
         obis_catalog_repo=None,
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
     )
 
     due = await activities.load_due_chunk(
@@ -241,7 +239,7 @@ async def test_activities_group_due_chunk_by_vendor_skip_already_terminal_on_ret
         )
     )
     assert retry_res.processed_count == 0
-    assert len(reader.calls) == 1
+    assert len(client.calls) == 1
 
     # Execute unbound device (fails fast with DEVICE_NOT_FOUND) then finalize batch
     unbound_res = await activities.execute_profile_chunk(

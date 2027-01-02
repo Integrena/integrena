@@ -17,6 +17,7 @@ from connections import (
     ConnectionStatus,
     ResolvedConnectionAuth,
 )
+from connectors.apps.zonos.entities.profiles import ZonosProfileClient
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from energy.domain.models import (
     DEFAULT_DIAGNOSTIC_SENTINEL_OBIS_CANONICAL,
@@ -36,7 +37,6 @@ from energy.domain.models import (
     ProfileReadPriority,
     ProfileReadRepositoryPort,
 )
-from energy.mappers.zonos.profile_reader import ZonosProfileReaderAdapter
 from energy.use_cases.profile_read.activities import execute_single_profile_command
 from gridtwin.systems.common.asgi_transport import AsgiHttpClientAdapter
 from gridtwin.systems.hes.zonos.server import create_zonos_simulator_app
@@ -205,7 +205,7 @@ async def test_all_eight_profile_read_use_cases_end_to_end_with_zonos_simulator(
 ) -> None:
     """Verify UC-03..UC-10: ZONOS ASGI sim -> Bronze WORM -> OBIS normalization -> MDMS Kafka."""
     app, sim_state = create_zonos_simulator_app()
-    reader = ZonosProfileReaderAdapter(http_client=AsgiHttpClientAdapter(app))
+    profile_client = ZonosProfileClient(http_client=AsgiHttpClientAdapter(app))
     ctx = _E2EProfileRuntimeContext(bronze_dir=tmp_path)
     spec = PROFILE_READ_CATALOG[(profile_name, destination)]
     needs_window = not (
@@ -285,7 +285,7 @@ async def test_all_eight_profile_read_use_cases_end_to_end_with_zonos_simulator(
     outcome_res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=cast(ProfileReadRepositoryPort, repo),
-        readers={"zonos": reader},
+        profile_clients={"zonos": profile_client},
         batch=batch,
         command=cmd,
         binding=binding,

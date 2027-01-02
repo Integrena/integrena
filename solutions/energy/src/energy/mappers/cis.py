@@ -1,27 +1,29 @@
-"""Pure CIS/ERP billing-status wire DTO -> Energy MeterBillingStatusSnapshot mapper."""
+"""Pure CIS/ERP billing-status wire JSON -> Energy MeterBillingStatusSnapshot mapper."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 
-from connectors.apps.sap_isu.entities.billing_status import CisBillingAccountWireDto
 from energy.domain.rules import MeterBillingStatusSnapshot
+from seedwork import JsonDict
 
 
 def map_cis_wire_to_billing_snapshots(
-    wire_by_account: Mapping[str, CisBillingAccountWireDto],
+    wire_by_account: Mapping[str, JsonDict],
 ) -> dict[str, MeterBillingStatusSnapshot]:
-    """Translate Root-2 CIS billing wire DTOs into Energy ``MeterBillingStatusSnapshot``s."""
+    """Translate plain CIS billing wire dicts into Energy ``MeterBillingStatusSnapshot``s."""
     return {
         acct: MeterBillingStatusSnapshot(
-            account_number=dto.account_number,
-            is_paid_in_full=dto.is_paid_in_full,
-            is_life_support=dto.is_life_support,
-            is_critical_infrastructure=dto.is_critical_infrastructure,
-            has_active_dispute_or_payment_plan=dto.has_active_dispute_or_payment_plan,
+            account_number=str(payload.get("account_number") or acct),
+            is_paid_in_full=bool(payload.get("is_paid_in_full", False)),
+            is_life_support=bool(payload.get("is_life_support", False)),
+            is_critical_infrastructure=bool(payload.get("is_critical_infrastructure", False)),
+            has_active_dispute_or_payment_plan=bool(
+                payload.get("has_active_dispute_or_payment_plan", False)
+            ),
             live_check_succeeded=True,
         )
-        for acct, dto in wire_by_account.items()
+        for acct, payload in wire_by_account.items()
     }
 
 

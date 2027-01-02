@@ -15,7 +15,7 @@ from pathlib import Path
 import pyarrow as pa
 import structlog
 
-from connectors.runtime.oms_delivery import OmsHttpTransport
+from connectors.runtime.webhook_push import HttpWebhookPushTransport
 from delivery_ledger import (
     DeliveryExecutionRequest,
     DeliveryStatus,
@@ -353,10 +353,14 @@ class OutageBurstBenchmarkRunner:
         dest_uri = f"memory://{topic_name}"
 
         async with AsgiHttpClientAdapter(oms_app) as oms_http:
-            oms_transport = OmsHttpTransport(
+            oms_transport = HttpWebhookPushTransport(
                 endpoint_url="http://simulator.local/oms/v1/outages",
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
+                target_system="utility_oms",
+                error_code_prefix="OMS",
+                target_label="OMS",
+                fallback_ack_prefix="oms",
             )
             outage_acts = OutageEscalationActivities(
                 meter_asset_repo=meter_store,
@@ -600,10 +604,14 @@ class OutageBurstBenchmarkRunner:
         (await publisher.publish_batch(dest_uri, envelopes)).unwrap()
 
         async with AsgiHttpClientAdapter(oms_app) as oms_http:
-            oms_transport = OmsHttpTransport(
+            oms_transport = HttpWebhookPushTransport(
                 endpoint_url="http://simulator.local/oms/v1/outages",
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
+                target_system="utility_oms",
+                error_code_prefix="OMS",
+                target_label="OMS",
+                fallback_ack_prefix="oms",
             )
             outage_acts = OutageEscalationActivities(
                 meter_asset_repo=meter_store,

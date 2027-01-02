@@ -12,8 +12,8 @@ from connectors.runtime.outbound import (
     ErpSyncResult,
     HesDispatchAck,
     HesSliceDispatchSpec,
-    OutageAlertReceipt,
 )
+from connectors.runtime.webhook_push import WebhookPushReceipt
 from delivery_ledger import (
     DeliveryLedgerIdPrefix,
     DeliveryReceipt,
@@ -852,7 +852,7 @@ class FakeOmsTransport:
     async def resolve_active_vendor(self) -> Result[str, DomainError]:
         return Result.ok(self._vendor)
 
-    async def post_outage_payload(
+    async def post_payload(
         self,
         *,
         entity_type: str,
@@ -862,7 +862,7 @@ class FakeOmsTransport:
         idempotency_key: str,
         trace_id: str | None = None,
         correlation_id: str | None = None,
-    ) -> Result[OutageAlertReceipt, DomainError]:
+    ) -> Result[WebhookPushReceipt, DomainError]:
         _ = (entity_type, trace_id, correlation_id)
         self.call_count += 1
         if self.fail_publish or (
@@ -871,7 +871,7 @@ class FakeOmsTransport:
             return Result.fail(TransientError(code="OMS_UNAVAILABLE", message="OMS timeout"))
         self.published.append((idempotency_key, entity_id, payload))
         return Result.ok(
-            OutageAlertReceipt(
+            WebhookPushReceipt(
                 delivery_ledger_id=generate_id(DeliveryLedgerIdPrefix.DELIVERY_LEDGER),
                 idempotency_key=idempotency_key,
                 target_system=self._vendor,

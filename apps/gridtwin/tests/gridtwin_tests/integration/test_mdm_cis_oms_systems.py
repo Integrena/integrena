@@ -15,8 +15,8 @@ from connectors.apps.sap_isu.entities.operations import (
     SAP_WORK_ORDERS_PATH,
     SapIsuODataEntityClient,
 )
-from connectors.runtime.oms_delivery import OmsHttpTransport
 from connectors.runtime.outbound import BatchDeliveryMetadata
+from connectors.runtime.webhook_push import HttpWebhookPushTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     EnergyEntity,
@@ -413,10 +413,14 @@ async def test_sap_isu_patch_decodes_odata_keys_blocks_crlf_injection() -> None:
 async def test_oms_simulator_publishes_outage_cluster_reports_stats() -> None:
     app, state = create_oms_core_simulator_app()
     async with AsgiHttpClientAdapter(app) as http_client:
-        oms = OmsHttpTransport(
+        oms = HttpWebhookPushTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=http_client,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+            target_system="utility_oms",
+            error_code_prefix="OMS",
+            target_label="OMS",
+            fallback_ack_prefix="oms",
         )
         now = datetime.now(UTC)
         records = tuple(

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import re
 from pathlib import Path
 
 import pytest
@@ -21,6 +22,7 @@ _FORBIDDEN_SOLUTION_DIRNAMES: frozenset[str] = frozenset(
     {
         "adapters",
         "api",
+        "clients",
         "cockpit",
         "data_explorer",
         "erp",
@@ -35,6 +37,7 @@ _FORBIDDEN_SOLUTION_TOP_LEVEL_DIRS: frozenset[str] = frozenset(
     {
         "adapters",
         "api",
+        "clients",
         "contracts",
         "entities",
         "erp",
@@ -100,6 +103,48 @@ _ALLOWED_ENERGY_UNIT_TEST_DIRS: frozenset[str] = frozenset(
     {"architecture", "domain", "mappers", "data", "use_cases"}
 )
 _ALLOWED_ENERGY_INTEGRATION_TEST_DIRS: frozenset[str] = frozenset({"data", "use_cases"})
+_FORBIDDEN_MAPPER_IO_TOPS: frozenset[str] = frozenset(
+    {
+        "audit",
+        "confluent_kafka",
+        "connectors",
+        "delivery_ledger",
+        "fastapi",
+        "http_client",
+        "httpx",
+        "pubsub",
+        "sftp",
+        "sqlalchemy",
+        "storage",
+        "temporal",
+        "temporalio",
+    }
+)
+_FORBIDDEN_CONTRACTS_VERTICAL_TOKENS: tuple[str, ...] = (
+    "hes",
+    "mdm",
+    "cis",
+    "oms",
+    "obis",
+    "meter",
+    "feeder",
+    "outage",
+)
+_FORBIDDEN_CONNECTOR_APP_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "ami",
+        "cis",
+        "crm",
+        "eam",
+        "erp",
+        "gis",
+        "hes",
+        "mdm",
+        "oms",
+        "scada",
+        "wms",
+    }
+)
 
 
 @pytest.mark.unit
@@ -436,5 +481,139 @@ def test_platform_forbids_retired_vertical_read_model_ports() -> None:
                 violations.append(f"{py_file.relative_to(_REPO_ROOT)} references retired '{sym}'")
     assert not violations, (
         "Retired vertical read-model Ports must not exist in core/platform:\n"
+        + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_solutions_mappers_forbid_io_clients_transports() -> None:
+    """Enforce 100% pure zero-I/O, zero-connectors mappers in Root 3."""
+    solutions_root = _REPO_ROOT / "solutions"
+    violations: list[str] = []
+    for sol_dir in sorted(solutions_root.iterdir()):
+        src_root = sol_dir / "src"
+        if not src_root.is_dir():
+            continue
+        for pkg_dir in sorted(src_root.iterdir()):
+            mappers_dir = pkg_dir / "mappers"
+            if not mappers_dir.is_dir():
+                continue
+            for py_file in sorted(mappers_dir.rglob("*.py")):
+                if "__pycache__" in py_file.parts:
+                    continue
+                rel = py_file.relative_to(_REPO_ROOT)
+                bad_tops = sorted(_extract_top_level_imports(py_file) & _FORBIDDEN_MAPPER_IO_TOPS)
+                if bad_tops:
+                    violations.append(f"{rel}: imports forbidden module(s) {bad_tops}")
+    assert not violations, (
+        "solutions/*/mappers/ must remain 100% pure zero-I/O translation with ZERO connectors "
+        "imports (external-app clients & outbound transports live strictly in Root 2 connectors/):\n"
+        + "\n".join(violations)
+    )
+
+
+_IDENTIFIER_WORD_RE = re.compile(r"[A-Z]+(?=[A-Z][a-z]|\b)|[A-Z]?[a-z]+|\d+")
+
+
+def _identifier_words(name: str) -> frozenset[str]:
+    return frozenset(w.lower() for w in _IDENTIFIER_WORD_RE.findall(name))
+
+
+@pytest.mark.unit
+def test_connectors_contracts_forbid_vertical_vocabulary() -> None:
+    """Enforce 100% industry-agnostic Connector SDK contracts (zero Energy/utility symbols)."""
+    contracts_dir = _REPO_ROOT / "connectors" / "src" / "connectors" / "contracts"
+    assert contracts_dir.is_dir(), "Expected connectors/src/connectors/contracts/"
+    forbidden = frozenset(_FORBIDDEN_CONTRACTS_VERTICAL_TOKENS)
+    violations: list[str] = []
+    for py_file in sorted(contracts_dir.rglob("*.py")):
+        if "__pycache__" in py_file.parts:
+            continue
+        rel = py_file.relative_to(_REPO_ROOT)
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                matched = sorted(_identifier_words(node.name) & forbidden)
+                if matched:
+                    violations.append(
+                        f"{rel}:{node.lineno} defines vertical symbol '{node.name}' ({matched})"
+                    )
+    assert not violations, (
+        "connectors/contracts/ must stay 100% industry-agnostic (no vertical vocabulary):\n"
+        + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_connectors_apps_forbid_category_named_directories() -> None:
+    """Enforce real vendor/product directories under connectors/apps/ (never generic categories)."""
+    apps_dir = _REPO_ROOT / "connectors" / "src" / "connectors" / "apps"
+    assert apps_dir.is_dir(), "Expected connectors/src/connectors/apps/"
+    actual_dirs = sorted(
+        p.name for p in apps_dir.iterdir() if p.is_dir() and p.name != "__pycache__"
+    )
+    bad_dirs = [name for name in actual_dirs if name.lower() in _FORBIDDEN_CONNECTOR_APP_CATEGORIES]
+    assert not bad_dirs, (
+        "connectors/src/connectors/apps/ must name real vendor products, never generic categories "
+        f"(found {bad_dirs}; forbidden categories: {sorted(_FORBIDDEN_CONNECTOR_APP_CATEGORIES)})"
+    )
+
+
+@pytest.mark.unit
+def test_connectors_runtime_protocol_transports_forbid_vertical_vocabulary() -> None:
+    """Enforce 100% industry-agnostic protocol transport modules in connectors/runtime/."""
+    runtime_dir = _REPO_ROOT / "connectors" / "src" / "connectors" / "runtime"
+    protocol_files = (
+        "rest_query.py",
+        "command_contracts.py",
+        "command_transport.py",
+        "command_router.py",
+        "_result_http_target.py",
+        "result_delivery.py",
+        "webhook_push.py",
+    )
+    forbidden = frozenset(_FORBIDDEN_CONTRACTS_VERTICAL_TOKENS)
+    violations: list[str] = []
+    for fname in protocol_files:
+        py_file = runtime_dir / fname
+        assert py_file.is_file(), f"Expected industry-agnostic runtime transport {fname}"
+        rel = py_file.relative_to(_REPO_ROOT)
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.ClassDef, ast.FunctionDef, ast.AsyncFunctionDef)):
+                matched = sorted(_identifier_words(node.name) & forbidden)
+                if matched:
+                    violations.append(
+                        f"{rel}:{node.lineno} defines vertical symbol '{node.name}' ({matched})"
+                    )
+    assert not violations, (
+        "Industry-agnostic connectors/runtime/ protocol transports must not define vertical symbols:\n"
+        + "\n".join(violations)
+    )
+
+
+@pytest.mark.unit
+def test_energy_two_file_use_cases_forbid_concrete_vendor_app_imports() -> None:
+    """Refactored 2-file Energy use cases must depend on Root-2 protocol ports, not concrete apps."""
+    use_cases_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
+    guarded_slices = ("outage_detection", "profile_read", "remote_disconnection")
+    violations: list[str] = []
+    for slice_name in guarded_slices:
+        slice_dir = use_cases_dir / slice_name
+        assert slice_dir.is_dir(), f"Expected use-case slice {slice_name}"
+        for py_file in sorted(slice_dir.rglob("*.py")):
+            if "__pycache__" in py_file.parts:
+                continue
+            bad = sorted(
+                mod
+                for mod in _extract_imported_modules(py_file)
+                if mod == "connectors.apps" or mod.startswith("connectors.apps.")
+            )
+            if bad:
+                violations.append(
+                    f"{py_file.relative_to(_REPO_ROOT)}: imports concrete vendor app {bad}"
+                )
+    assert not violations, (
+        "Refactored Energy use cases must wire concrete vendor apps only in energy/composition.py:\n"
         + "\n".join(violations)
     )

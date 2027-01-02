@@ -18,11 +18,15 @@ from connections import (
     ConnectionStatus,
     DatabaseProviderConnectionRepository,
 )
-from connectors.runtime.oms_delivery import (
-    ConnectionBackedOmsTransport,
-    resolve_oms_outages_endpoint,
+from connectors.runtime.webhook_push import (
+    ConnectionBackedWebhookPushTransport,
+    resolve_webhook_endpoint,
 )
 from energy.domain.catalog import (
+    ENERGY_OMS_DEFAULT_VENDOR,
+    ENERGY_OMS_INCIDENTS_PATH,
+    ENERGY_OMS_PATH_CONFIG_KEY,
+    ENERGY_OMS_VENDOR_PATHS,
     OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
@@ -285,14 +289,22 @@ async def test_connection_backed_oms_transport_resolves_active_connection_api_ke
         updated_at_utc=now,
     )
     http = _RecordingHttpClient()
-    transport = ConnectionBackedOmsTransport(
+    transport = ConnectionBackedWebhookPushTransport(
         connection_repo=_StubConnectionRepo((oms_conn,)),
         http_client=http,
         delivery_executor=_PassThroughDeliveryExecutor(),
+        connection_category=EnergyConnectionCategory.OMS.value,
+        default_target_system=ENERGY_OMS_DEFAULT_VENDOR,
+        default_path=ENERGY_OMS_INCIDENTS_PATH,
+        path_config_key=ENERGY_OMS_PATH_CONFIG_KEY,
+        vendor_paths=ENERGY_OMS_VENDOR_PATHS,
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
         secret_provider=_StubSecretProvider({"oms_api_key": "secret-oms-token"}),
     )
     sample = _sample_outage_record()
-    res = await transport.post_outage_payload(
+    res = await transport.post_payload(
         entity_type="meter_event",
         entity_id=sample.id,
         record_count=1,
@@ -304,6 +316,8 @@ async def test_connection_backed_oms_transport_resolves_active_connection_api_ke
     assert len(http.calls) == 1
     method, url, headers = http.calls[0]
     assert method == "POST"
-    assert url == resolve_oms_outages_endpoint("http://127.0.0.1:9100/oms/core")
+    assert url == resolve_webhook_endpoint(
+        "http://127.0.0.1:9100/oms/core", default_path=ENERGY_OMS_INCIDENTS_PATH
+    )
     assert url == "http://127.0.0.1:9100/oms/core/oms/v1/outages"
     assert headers["X-API-Key"] == "secret-oms-token"

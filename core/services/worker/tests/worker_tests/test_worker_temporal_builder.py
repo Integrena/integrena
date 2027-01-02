@@ -10,7 +10,7 @@ import pytest
 from temporalio.client import Client
 
 from config import RuntimeSettings
-from connectors.runtime.oms_delivery import ConnectionBackedOmsTransport
+from connectors.runtime.webhook_push import ConnectionBackedWebhookPushTransport
 from notification import AlertCategory, NotificationSeverity, notify
 from seedwork import DomainError, Result
 from temporal import WorkflowTaskQueue, WorkflowTenantScopePort
@@ -30,13 +30,19 @@ from ._worker_test_fakes import (
 @pytest.mark.unit
 @pytest.mark.asyncio
 async def test_connection_backed_oms_transport_fails_closed_when_no_active_oms_connection() -> None:
-    transport = ConnectionBackedOmsTransport(
+    transport = ConnectionBackedWebhookPushTransport(
         connection_repo=_StubConnectionRepo(()),
         http_client=_RecordingHttpClient(),
         delivery_executor=_PassThroughDeliveryExecutor(),
+        connection_category="OMS",
+        default_target_system="utility_oms",
+        default_path="/oms/v1/outages",
+        error_code_prefix="OMS",
+        target_label="OMS",
+        fallback_ack_prefix="oms",
     )
     sample = _sample_outage_record()
-    res = await transport.post_outage_payload(
+    res = await transport.post_payload(
         entity_type="meter_event",
         entity_id=sample.id,
         record_count=1,

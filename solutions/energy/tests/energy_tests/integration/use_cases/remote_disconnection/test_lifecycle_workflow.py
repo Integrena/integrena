@@ -120,7 +120,7 @@ async def test_happy_hour_deferral_skips_meter_on_payment_cleared_signal() -> No
     assert outcome.status == DeviceCommandBatchStatus.COMPLETED.value
     assert outcome.skipped_count == 1
     assert outcome.succeeded_count == 1
-    assert [c.meter_serial for c in hes_port.dispatched] == ["MH-2"]
+    assert [r.partition_key for r in hes_port.dispatched] == ["MH-2"]
 
 
 @pytest.mark.narrow_integration

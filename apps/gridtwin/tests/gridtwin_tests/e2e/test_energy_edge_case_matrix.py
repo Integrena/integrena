@@ -19,7 +19,7 @@ from connectors.apps.sap_isu.entities.operations import (
     SAP_SERVICE_ORDERS_PATH,
     SapIsuODataEntityClient,
 )
-from connectors.runtime.oms_delivery import OmsHttpTransport
+from connectors.runtime.webhook_push import HttpWebhookPushTransport
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     EnergyEntity,
@@ -703,10 +703,14 @@ async def test_edge_case_10_4h_feeder_escalation_sweep_skips_resolved_outages() 
 
     oms_app, oms_state = create_oms_core_simulator_app()
     async with AsgiHttpClientAdapter(oms_app) as oms_http:
-        oms_transport = OmsHttpTransport(
+        oms_transport = HttpWebhookPushTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=oms_http,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
+            target_system="utility_oms",
+            error_code_prefix="OMS",
+            target_label="OMS",
+            fallback_ack_prefix="oms",
         )
         esc_acts = OutageEscalationActivities(
             meter_event_repo=meter_event_store,

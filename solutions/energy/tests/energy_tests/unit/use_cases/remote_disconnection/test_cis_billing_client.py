@@ -13,7 +13,7 @@ from connections import (
     PlatformConnectionCategory,
 )
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
-from energy.mappers.command_adapters import CisBillingStatusAdapter
+from energy.use_cases.remote_disconnection.activities import fetch_cis_billing_snapshots
 from http_client import HttpResponseSnapshot
 from seedwork import Result, TransientError
 
@@ -62,13 +62,11 @@ async def test_rest_cis_billing_adapter_parses_live_snapshots() -> None:
             )
         ]
     )
-    adapter = CisBillingStatusAdapter(
-        client=CisBillingStatusClient(
-            connection_repo=FakeConnectionRepo((erp_conn,)),
-            http_client=http,
-        )
+    client = CisBillingStatusClient(
+        connection_repo=FakeConnectionRepo((erp_conn,)),
+        http_client=http,
     )
-    res = await adapter.fetch_billing_status(("ACC-1", "ACC-2"), correlation_id="cor-cis")
+    res = await fetch_cis_billing_snapshots(client, ("ACC-1", "ACC-2"), correlation_id="cor-cis")
     assert res.is_ok
     snaps = res.unwrap()
     assert snaps["ACC-1"].is_paid_in_full is True
@@ -78,13 +76,11 @@ async def test_rest_cis_billing_adapter_parses_live_snapshots() -> None:
 
 @pytest.mark.unit
 async def test_rest_cis_billing_adapter_fails_closed_when_missing_connection() -> None:
-    adapter = CisBillingStatusAdapter(
-        client=CisBillingStatusClient(
-            connection_repo=FakeConnectionRepo(()),
-            http_client=FakeHttpClient([]),
-        )
+    client = CisBillingStatusClient(
+        connection_repo=FakeConnectionRepo(()),
+        http_client=FakeHttpClient([]),
     )
-    res = await adapter.fetch_billing_status(("ACC-1",), correlation_id="cor-cis-miss")
+    res = await fetch_cis_billing_snapshots(client, ("ACC-1",), correlation_id="cor-cis-miss")
     assert res.is_err
     assert isinstance(res.unwrap_err(), TransientError)
 
@@ -125,13 +121,11 @@ async def test_rest_cis_billing_enforces_explicit_role_strict_booleans() -> None
             )
         ]
     )
-    adapter = CisBillingStatusAdapter(
-        client=CisBillingStatusClient(
-            connection_repo=FakeConnectionRepo((erp_assets, erp_cis)),
-            http_client=http_bad_bool,
-        )
+    client = CisBillingStatusClient(
+        connection_repo=FakeConnectionRepo((erp_assets, erp_cis)),
+        http_client=http_bad_bool,
     )
-    res = await adapter.fetch_billing_status(account_numbers=("A-1",), correlation_id="cor-cis")
+    res = await fetch_cis_billing_snapshots(client, ("A-1",), correlation_id="cor-cis")
     assert res.is_err
     assert res.unwrap_err().code == "CIS_BILLING_INVALID_RESPONSE"
     assert http_bad_bool.calls[0][1].startswith("https://sap-cis.example.com")

@@ -1,4 +1,4 @@
-"""Unit tests for Root-2 connectors.runtime.mdm_delivery Kafka topic publishing helpers."""
+"""Unit tests for Root-2 connectors.runtime.result_delivery Kafka topic publishing helpers."""
 
 from __future__ import annotations
 
@@ -12,11 +12,11 @@ from connections import (
     ConnectionSpec,
     ConnectionStatus,
 )
-from connectors.runtime.mdm_delivery import (
-    DEFAULT_MDM_TARGET_SYSTEM,
-    MdmTopicMessage,
-    publish_mdm_topic_messages,
-    resolve_mdm_kafka_target,
+from connectors.runtime.result_delivery import (
+    DEFAULT_TARGET_SYSTEM,
+    TopicMessage,
+    publish_topic_messages,
+    resolve_kafka_target,
 )
 from delivery_ledger import DeliveryReceipt, DeliveryTransport
 from seedwork import DomainError, JsonValue, Result, TransientError
@@ -24,7 +24,7 @@ from seedwork import DomainError, JsonValue, Result, TransientError
 _T0 = datetime(2026, 12, 1, 12, 0, 0, tzinfo=UTC)
 
 
-class _FakeMdmKafkaTarget:
+class _FakeKafkaTarget:
     def __init__(
         self,
         *,
@@ -95,70 +95,70 @@ class _FakeMdmKafkaTarget:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_mdm_kafka_target_normalizes_connection_vendor() -> None:
+async def test_resolve_kafka_target_normalizes_connection_vendor() -> None:
     conn = ConnectionSpec(
-        id="ig_con_mdm_1",
-        slug="oracle-mdm-kafka",
-        name="Oracle MDM Kafka",
-        category="MDM",
-        vendor="  Oracle_MDMS ",
+        id="ig_con_ext_1",
+        slug="acme-kafka",
+        name="Acme Kafka",
+        category="MESSAGING",
+        vendor="  Acme_Core ",
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="kafka://broker:9092",
         auth_type=ConnectionAuthType.NONE,
         status=ConnectionStatus.ACTIVE,
     )
-    target = _FakeMdmKafkaTarget(conn=conn)
-    resolved_conn, target_system = await resolve_mdm_kafka_target(
+    target = _FakeKafkaTarget(conn=conn)
+    resolved_conn, target_system = await resolve_kafka_target(
         target,
-        categories=("MDM", "MESSAGING"),
+        categories=("MESSAGING",),
     )
     assert resolved_conn == conn
-    assert target_system == "oracle_mdms"
+    assert target_system == "acme_core"
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_resolve_mdm_kafka_target_falls_back_to_default_system() -> None:
-    target = _FakeMdmKafkaTarget(conn=None)
-    resolved_conn, target_system = await resolve_mdm_kafka_target(
+async def test_resolve_kafka_target_falls_back_to_default_system() -> None:
+    target = _FakeKafkaTarget(conn=None)
+    resolved_conn, target_system = await resolve_kafka_target(
         target,
-        categories=("MDM", "MESSAGING"),
+        categories=("MESSAGING",),
     )
     assert resolved_conn is None
-    assert target_system == DEFAULT_MDM_TARGET_SYSTEM
+    assert target_system == DEFAULT_TARGET_SYSTEM
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_publish_mdm_topic_messages_returns_ordered_receipts() -> None:
-    target = _FakeMdmKafkaTarget()
+async def test_publish_topic_messages_returns_ordered_receipts() -> None:
+    target = _FakeKafkaTarget()
     messages = (
-        MdmTopicMessage(
-            topic="mdm.readings",
-            key="M-1",
-            event_type="mdm.reading",
+        TopicMessage(
+            topic="acme.events",
+            key="K-1",
+            event_type="acme.event",
             idempotency_key="idem-1",
-            entity_type="PROFILE_COMMAND",
+            entity_type="COMMAND",
             entity_id="cmd-1",
             record_count=1,
             payload_bytes=b'{"id":1}',
         ),
-        MdmTopicMessage(
-            topic="mdm.status",
-            key="M-1",
-            event_type="mdm.status",
+        TopicMessage(
+            topic="acme.status",
+            key="K-1",
+            event_type="acme.status",
             idempotency_key="idem-2",
-            entity_type="PROFILE_COMMAND",
+            entity_type="COMMAND",
             entity_id="cmd-1",
             record_count=1,
             payload_bytes=b'{"status":"OK"}',
         ),
     )
 
-    res = await publish_mdm_topic_messages(
+    res = await publish_topic_messages(
         target,
         connection=None,
-        target_system="oracle_mdms",
+        target_system="acme_core",
         messages=messages,
     )
 
@@ -167,42 +167,42 @@ async def test_publish_mdm_topic_messages_returns_ordered_receipts() -> None:
     assert len(receipts) == 2
     assert [r.idempotency_key for r in receipts] == ["idem-1", "idem-2"]
     assert target.published == [
-        ("mdm.readings", "M-1", "idem-1", "oracle_mdms"),
-        ("mdm.status", "M-1", "idem-2", "oracle_mdms"),
+        ("acme.events", "K-1", "idem-1", "acme_core"),
+        ("acme.status", "K-1", "idem-2", "acme_core"),
     ]
 
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_publish_mdm_topic_messages_stops_on_first_publish_error() -> None:
-    target = _FakeMdmKafkaTarget(fail_on_call=2)
+async def test_publish_topic_messages_stops_on_first_publish_error() -> None:
+    target = _FakeKafkaTarget(fail_on_call=2)
     messages = (
-        MdmTopicMessage(
-            topic="mdm.readings",
-            key="M-1",
-            event_type="mdm.reading",
+        TopicMessage(
+            topic="acme.events",
+            key="K-1",
+            event_type="acme.event",
             idempotency_key="idem-1",
-            entity_type="PROFILE_COMMAND",
+            entity_type="COMMAND",
             entity_id="cmd-1",
             record_count=1,
             payload_bytes=b"{}",
         ),
-        MdmTopicMessage(
-            topic="mdm.status",
-            key="M-1",
-            event_type="mdm.status",
+        TopicMessage(
+            topic="acme.status",
+            key="K-1",
+            event_type="acme.status",
             idempotency_key="idem-2",
-            entity_type="PROFILE_COMMAND",
+            entity_type="COMMAND",
             entity_id="cmd-1",
             record_count=1,
             payload_bytes=b"{}",
         ),
     )
 
-    res = await publish_mdm_topic_messages(
+    res = await publish_topic_messages(
         target,
         connection=None,
-        target_system="oracle_mdms",
+        target_system="acme_core",
         messages=messages,
     )
 

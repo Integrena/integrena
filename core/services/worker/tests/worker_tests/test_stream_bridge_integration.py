@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 import pytest
 
-from connectors.runtime.outbound import OutageAlertReceipt
+from connectors.runtime.webhook_push import WebhookPushReceipt
 from energy.domain.catalog import OUTAGE_TELEMETRY_TRIGGER_NAME
 from energy.domain.models import (
     GridTopology,
@@ -231,7 +231,7 @@ class _StubOmsTransport:
     async def resolve_active_vendor(self) -> Result[str, DomainError]:
         return Result.ok("utility_oms")
 
-    async def post_outage_payload(
+    async def post_payload(
         self,
         *,
         entity_type: str,
@@ -241,11 +241,11 @@ class _StubOmsTransport:
         idempotency_key: str,
         trace_id: str | None = None,
         correlation_id: str | None = None,
-    ) -> Result[OutageAlertReceipt, DomainError]:
+    ) -> Result[WebhookPushReceipt, DomainError]:
         _ = (entity_type, trace_id, correlation_id)
         self.published.append((idempotency_key, entity_id, payload))
         return Result.ok(
-            OutageAlertReceipt(
+            WebhookPushReceipt(
                 delivery_ledger_id=f"dlv-{idempotency_key[:8]}",
                 idempotency_key=idempotency_key,
                 external_ack_id=f"oms-{idempotency_key[:8]}",

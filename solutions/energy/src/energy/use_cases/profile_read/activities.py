@@ -22,10 +22,15 @@ from connections import (
     JsonBatchMessage,
     PlatformConnectionCategory,
 )
-from connectors.runtime.mdm_delivery import (
-    MdmTopicMessage,
-    publish_mdm_topic_messages,
-    resolve_mdm_kafka_target,
+from connectors.runtime.rest_query import (
+    RestWireQueryClientPort,
+    WireQueryRequest,
+    WireQueryResponseKind,
+)
+from connectors.runtime.result_delivery import (
+    TopicMessage,
+    publish_topic_messages,
+    resolve_kafka_target,
 )
 from correlation import WorkflowLink
 from delivery_ledger import DeliveryStatus, DeliveryTransport
@@ -45,8 +50,6 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     EnergyEntity,
     HesProfilePayloadMapperPort,
-    HesProfileReaderPort,
-    HesProfileReadOutcomeKind,
     MeterAsset,
     MeterAssetRepositoryPort,
     MeterHesBinding,
@@ -74,6 +77,7 @@ from energy.mappers.mdms_profile_kafka.serializer import (
     serialize_profile_outcome_message,
     serialize_profile_status_message,
 )
+from energy.mappers.zonos.profile_mapper import build_hes_profile_payload_mappers
 from energy.use_cases.profile_read.workflow import (
     ACTIVITY_EXECUTE_PROFILE_CHUNK,
     ACTIVITY_FINALIZE_PROFILE_BATCH,
@@ -202,8 +206,8 @@ async def publish_terminal_profile_outcome(
         error_code=error_code,
         error_message=safe_err,
     )
-    outbound_msgs: list[MdmTopicMessage] = [
-        MdmTopicMessage(
+    outbound_msgs: list[TopicMessage] = [
+        TopicMessage(
             topic=catalog_entry.kafka_topic,
             key=command.device_id,
             event_type=f"{_EVENT_TYPE_PREFIX}.{batch.profile_name.value.lower()}",
@@ -233,7 +237,7 @@ async def publish_terminal_profile_outcome(
             error_message=safe_err,
         )
         outbound_msgs.append(
-            MdmTopicMessage(
+            TopicMessage(
                 topic=PROFILE_COMMAND_STATUS_TOPIC,
                 key=command.device_id,
                 event_type=f"{_EVENT_TYPE_PREFIX}.command_status",
@@ -247,7 +251,7 @@ async def publish_terminal_profile_outcome(
             )
         )
 
-    pub_res = await publish_mdm_topic_messages(
+    pub_res = await publish_topic_messages(
         ctx,
         connection=kafka_conn,
         target_system=target_system,
@@ -310,6 +314,7 @@ async def _handle_attempt_failure(
     kafka_conn: ConnectionSpec | None,
     hes_vendor: str,
     hes_connection_id: str | None,
+    bronze_uri: str | None = None,
 ) -> Result[CommandItemOutcome, DomainError]:
     now_utc = ctx.clock()
     mapped_code = map_domain_error_to_profile_code(err)
@@ -334,6 +339,7 @@ async def _handle_attempt_failure(
             error_message=scrubbed_msg,
             hes_vendor=hes_vendor,
             hes_connection_id=hes_connection_id,
+            bronze_uri=bronze_uri,
             now_utc=now_utc,
         )
         if retry_res.is_err:
@@ -354,6 +360,7 @@ async def _handle_attempt_failure(
         iana_timezone=iana_timezone,
         policy=policy,
         kafka_conn=kafka_conn,
+        bronze_uri=bronze_uri,
         hes_vendor=hes_vendor,
         hes_connection_id=hes_connection_id,
         error_code=mapped_code.value,
@@ -365,7 +372,7 @@ async def execute_single_profile_command(
     *,
     ctx: RuntimeContext,
     profile_repo: ProfileReadRepositoryPort,
-    readers: Mapping[str, HesProfileReaderPort],
+    profile_clients: Mapping[str, RestWireQueryClientPort],
     batch: ProfileReadBatch,
     command: ProfileReadCommand,
     binding: MeterHesBinding | None,
@@ -373,8 +380,9 @@ async def execute_single_profile_command(
     policy: ProfileReadPolicyConfig,
     kafka_conn: ConnectionSpec | None,
     sentinel_canonical_codes: frozenset[str],
+    payload_mappers: Mapping[str, HesProfilePayloadMapperPort] | None = None,
 ) -> Result[CommandItemOutcome, DomainError]:
-    """Dispatch one profile command to HES via Root-1 audited outbound call & publish/link."""
+    """Dispatch one profile command via Root-2 wire client -> pure mapper -> MDM publish."""
     tz = asset.iana_timezone if asset is not None and asset.iana_timezone else policy.iana_timezone
     now_utc = ctx.clock()
     catalog_entry = PROFILE_READ_CATALOG[(batch.profile_name, batch.command_to)]
@@ -395,8 +403,12 @@ async def execute_single_profile_command(
         )
 
     vendor = binding.hes_vendor.strip().lower()
-    reader = readers.get(vendor)
-    if reader is None:
+    resolved_mappers = (
+        payload_mappers if payload_mappers is not None else build_hes_profile_payload_mappers()
+    )
+    wire_client = profile_clients.get(vendor)
+    payload_mapper = resolved_mappers.get(vendor)
+    if wire_client is None or payload_mapper is None:
         return await publish_terminal_profile_outcome(
             ctx=ctx,
             profile_repo=profile_repo,
@@ -409,7 +421,7 @@ async def execute_single_profile_command(
             kafka_conn=kafka_conn,
             hes_vendor=vendor,
             error_code=ProfileReadErrorCode.PROFILE_NOT_SUPPORTED.value,
-            error_message=f"No profile reader registered for HES vendor '{vendor}'.",
+            error_message=f"No profile wire client/mapper registered for HES vendor '{vendor}'.",
         )
 
     default_timeout = (
@@ -456,22 +468,22 @@ async def execute_single_profile_command(
             profile_obis_canonical=catalog_entry.profile_obis_canonical,
             batch=batch,
         ),
-        call_fn=lambda conn, auth_headers: reader.read_profile(
+        call_fn=lambda conn, auth_headers: wire_client.execute_query(
             base_url=conn.endpoint_url,
-            destination=batch.command_to,
-            hes_device_id=binding.hes_device_id,
-            profile_obis_canonical=catalog_entry.profile_obis_canonical,
-            start_utc=batch.start_date_utc,
-            end_utc=batch.end_date_utc,
-            timeout_seconds=timeout_seconds,
-            auth_headers=auth_headers,
-            sentinel_canonical_codes=sentinel_canonical_codes,
-            include_vendor_diagnostic_registers=policy.include_vendor_diagnostic_registers,
+            request=WireQueryRequest(
+                target_id=binding.hes_device_id,
+                resource_code=catalog_entry.profile_obis_canonical,
+                destination=batch.command_to.value,
+                start_utc=batch.start_date_utc,
+                end_utc=batch.end_date_utc,
+                timeout_seconds=timeout_seconds,
+                auth_headers=auth_headers,
+            ),
         ),
         extract_audit_fn=lambda out: OutboundAuditMetadata(
             raw_bytes=out.raw_bytes,
             http_status_code=out.http_status_code,
-            external_ack_id=out.hes_job_id,
+            external_ack_id=out.async_job_id,
             request_payload_json=out.request_payload_json,
             response_payload_json=out.response_payload_json,
         ),
@@ -492,7 +504,7 @@ async def execute_single_profile_command(
         )
 
     audited = outbound_res.unwrap()
-    read_out = audited.result
+    wire_out = audited.result
     hes_conn = audited.connection
     bronze_uri = audited.bronze_uri
     after_utc = audited.completed_at_utc
@@ -516,8 +528,8 @@ async def execute_single_profile_command(
         )
 
     if (
-        read_out.outcome_kind is HesProfileReadOutcomeKind.ASYNC_ACCEPTED
-        and read_out.hes_job_id is not None
+        wire_out.response_kind is WireQueryResponseKind.ASYNC_ACCEPTED
+        and wire_out.async_job_id is not None
     ):
         reg_res = await ctx.register_outbound_correlation(
             module_name=ENERGY_MODULE_NAME,
@@ -529,7 +541,7 @@ async def execute_single_profile_command(
             child_workflow_type=resolve_profile_read_response_workflow_name(
                 batch.profile_name, batch.command_to
             ),
-            correlation_key=f"{vendor}:{read_out.hes_job_id}",
+            correlation_key=f"{vendor}:{wire_out.async_job_id}",
             secondary_key=command.tracking_id,
             item_label=command.device_id,
             waiting_on_label=hes_conn.name,
@@ -546,7 +558,7 @@ async def execute_single_profile_command(
             attempts_used=attempt_num,
             hes_vendor=vendor,
             hes_connection_id=hes_conn.id,
-            hes_job_id=read_out.hes_job_id,
+            hes_job_id=wire_out.async_job_id,
             bronze_uri=bronze_uri,
             now_utc=after_utc,
         )
@@ -581,9 +593,32 @@ async def execute_single_profile_command(
             )
         )
 
-    if not read_out.captures:
+    mapped_res = payload_mapper.map_envelopes(
+        wire_out.records,
+        start_utc=batch.start_date_utc,
+        end_utc=batch.end_date_utc,
+        sentinel_canonical_codes=sentinel_canonical_codes,
+        include_vendor_diagnostic_registers=policy.include_vendor_diagnostic_registers,
+    )
+    if mapped_res.is_err:
+        return await _handle_attempt_failure(
+            ctx=ctx,
+            profile_repo=profile_repo,
+            batch=batch,
+            command=command,
+            err=mapped_res.unwrap_err(),
+            iana_timezone=tz,
+            policy=policy,
+            kafka_conn=kafka_conn,
+            hes_vendor=vendor,
+            hes_connection_id=hes_conn.id,
+            bronze_uri=bronze_uri,
+        )
+
+    captures = mapped_res.unwrap()
+    if not captures:
         terminal_status, err_code, err_msg = ProfileReadCommandStatus.NO_DATA, None, None
-    elif read_out.is_partial:
+    elif wire_out.is_partial:
         terminal_status = ProfileReadCommandStatus.PARTIAL_SUCCESS
         err_code = ProfileReadErrorCode.PARTIAL_DATA_AVAILABLE.value
         err_msg = "Only part of the requested profile data was returned by HES."
@@ -600,7 +635,7 @@ async def execute_single_profile_command(
         iana_timezone=tz,
         policy=policy,
         kafka_conn=kafka_conn,
-        captures=read_out.captures,
+        captures=captures,
         bronze_uri=bronze_uri,
         hes_vendor=vendor,
         hes_connection_id=hes_conn.id,
@@ -634,7 +669,7 @@ async def handle_expired_profile_links(
     if not commands_by_id:
         return 0
     policy = await resolve_profile_read_policy(ctx.policy_repo, policy_key=policy_key)
-    kafka_conn, _ = await resolve_mdm_kafka_target(
+    kafka_conn, _ = await resolve_kafka_target(
         ctx,
         categories=_MDM_KAFKA_CATEGORIES,
         slug=policy.destination_kafka_connection_slug,
@@ -724,7 +759,7 @@ class ProfileReadActivities:
         meter_asset_repo: MeterAssetRepositoryPort,
         meter_hes_binding_repo: MeterHesBindingRepositoryPort | None = None,
         obis_catalog_repo: ObisCatalogRepositoryPort | None = None,
-        readers: Mapping[str, HesProfileReaderPort] | None = None,
+        profile_clients: Mapping[str, RestWireQueryClientPort] | None = None,
         payload_mappers: Mapping[str, HesProfilePayloadMapperPort] | None = None,
     ) -> None:
         self._ctx = ctx
@@ -732,9 +767,11 @@ class ProfileReadActivities:
         self._asset_repo = meter_asset_repo
         self._binding_repo = meter_hes_binding_repo
         self._obis_repo = obis_catalog_repo
-        self._readers: Mapping[str, HesProfileReaderPort] = dict(readers or {})
-        self._payload_mappers: Mapping[str, HesProfilePayloadMapperPort] = dict(
-            payload_mappers or {}
+        self._profile_clients: Mapping[str, RestWireQueryClientPort] = dict(profile_clients or {})
+        self._payload_mappers: Mapping[str, HesProfilePayloadMapperPort] = (
+            dict(payload_mappers)
+            if payload_mappers is not None
+            else dict(build_hes_profile_payload_mappers())
         )
 
     def build_inbound_binding(self) -> InboundBindingConfig:
@@ -812,7 +849,7 @@ class ProfileReadActivities:
         policy = await resolve_profile_read_policy(
             self._ctx.policy_repo, policy_key=payload.policy_key
         )
-        kafka_conn, _ = await resolve_mdm_kafka_target(
+        kafka_conn, _ = await resolve_kafka_target(
             self._ctx,
             categories=_MDM_KAFKA_CATEGORIES,
             slug=policy.destination_kafka_connection_slug,
@@ -826,7 +863,8 @@ class ProfileReadActivities:
             lambda cmd: execute_single_profile_command(
                 ctx=self._ctx,
                 profile_repo=self._profile_repo,
-                readers=self._readers,
+                profile_clients=self._profile_clients,
+                payload_mappers=self._payload_mappers,
                 batch=batch,
                 command=cmd,
                 binding=bindings.get(cmd.device_id),
@@ -861,7 +899,7 @@ class ProfileReadActivities:
         policy = await resolve_profile_read_policy(
             self._ctx.policy_repo, policy_key=payload.policy_key
         )
-        kafka_conn, _ = await resolve_mdm_kafka_target(
+        kafka_conn, _ = await resolve_kafka_target(
             self._ctx,
             categories=_MDM_KAFKA_CATEGORIES,
             slug=policy.destination_kafka_connection_slug,
@@ -938,7 +976,7 @@ class ProfileReadActivities:
         policy = await resolve_profile_read_policy(
             self._ctx.policy_repo, policy_key=DEFAULT_PROFILE_READ_POLICY_KEY
         )
-        kafka_conn, target_system = await resolve_mdm_kafka_target(
+        kafka_conn, target_system = await resolve_kafka_target(
             self._ctx,
             categories=_MDM_KAFKA_CATEGORIES,
             slug=policy.destination_kafka_connection_slug,

@@ -8,14 +8,11 @@ from typing import cast
 import pytest
 
 from audit import RawEventAuditRepositoryPort, RawEventStatus
+from connectors.runtime.rest_query import WireQueryResponse, WireQueryResponseKind
 from delivery_ledger import DeliveryStatus, DeliveryTransport
 from energy.data.command_intake import SubmitBulkProfileReadUseCase
 from energy.domain.models import (
     DEFAULT_DIAGNOSTIC_SENTINEL_OBIS_CANONICAL,
-    CanonicalProfileCapture,
-    CanonicalRegisterValue,
-    HesProfileReadOutcomeKind,
-    HesProfileReadResult,
     ProfileReadPolicyConfig,
     ProfileReadRepositoryPort,
 )
@@ -26,10 +23,11 @@ from storage.adapters.filesystem import FileSystemObjectStorage
 from ..http_api._energy_fakes._energy_adapters import StubIngressDispatcher
 from ._fakes import (
     T0_UTC,
-    FakeHesProfileReader,
+    FakeHesProfileClient,
     FakeProfileRuntimeContext,
     InMemoryProfileReadRepo,
     sample_valid_request_body,
+    sample_zonos_envelope,
 )
 from ._fakes_async import InMemoryWorkflowLinkRepo
 from ._fakes_support_audit import (
@@ -122,14 +120,14 @@ async def test_hes_dispatch_records_202_async_ack_request_response() -> None:
         "body": {"deviceId": "ZONOS-MTR-1001", "profileObis": "1-0:99.2.0*255"},
     }
     resp_json: JsonDict = {"status": "ACCEPTED", "jobId": "HES-JOB-202"}
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.ok(
-            HesProfileReadResult(
-                captures=(),
+            WireQueryResponse(
+                records=(),
                 is_partial=False,
                 raw_bytes=b'{"status":"ACCEPTED","jobId":"HES-JOB-202"}',
-                outcome_kind=HesProfileReadOutcomeKind.ASYNC_ACCEPTED,
-                hes_job_id="HES-JOB-202",
+                response_kind=WireQueryResponseKind.ASYNC_ACCEPTED,
+                async_job_id="HES-JOB-202",
                 http_status_code=202,
                 request_payload_json=req_json,
                 response_payload_json=resp_json,
@@ -140,7 +138,7 @@ async def test_hes_dispatch_records_202_async_ack_request_response() -> None:
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=cast(ProfileReadRepositoryPort, profile_repo),
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=command,
         binding=binding,
@@ -172,30 +170,18 @@ async def test_hes_dispatch_records_200_sync_request_response() -> None:
     ledger = RecordingDeliveryLedgerRepo()
     ctx = FakeProfileRuntimeContext(delivery_ledger_repo=ledger)
 
-    capture = CanonicalProfileCapture(
-        meter_at_utc=T0_UTC,
-        values=(
-            CanonicalRegisterValue(
-                obis_dotted="1.0.1.8.0.255",
-                obis_canonical="1-0:1.8.0*255",
-                value=42.5,
-                unit="kWh",
-                captured_at_utc=T0_UTC,
-            ),
-        ),
-    )
     req_json: JsonDict = {
         "method": "POST",
         "endpointUrl": "https://zonos.internal/api/v1/profiles/read",
     }
     resp_json: JsonDict = {"captures": [{"obis": "1-0:1.8.0*255", "value": "42.5"}]}
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.ok(
-            HesProfileReadResult(
-                captures=(capture,),
+            WireQueryResponse(
+                records=(sample_zonos_envelope(captured_at=T0_UTC.isoformat(), value=42.5),),
                 is_partial=False,
                 raw_bytes=b'{"captures":[]}',
-                outcome_kind=HesProfileReadOutcomeKind.SYNC_DATA,
+                response_kind=WireQueryResponseKind.SYNC_DATA,
                 http_status_code=200,
                 request_payload_json=req_json,
                 response_payload_json=resp_json,
@@ -206,7 +192,7 @@ async def test_hes_dispatch_records_200_sync_request_response() -> None:
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=cast(ProfileReadRepositoryPort, profile_repo),
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=command,
         binding=binding,
@@ -233,7 +219,7 @@ async def test_hes_dispatch_records_503_failure_request_error_response() -> None
     ledger = RecordingDeliveryLedgerRepo()
     ctx = FakeProfileRuntimeContext(delivery_ledger_repo=ledger)
 
-    reader = FakeHesProfileReader(
+    client = FakeHesProfileClient(
         outcome=Result.fail(
             TransientError(
                 code="HES_HTTP_503",
@@ -246,7 +232,7 @@ async def test_hes_dispatch_records_503_failure_request_error_response() -> None
     res = await execute_single_profile_command(
         ctx=ctx.as_runtime_context(),
         profile_repo=cast(ProfileReadRepositoryPort, profile_repo),
-        readers={"zonos": reader},
+        profile_clients={"zonos": client},
         batch=batch,
         command=command,
         binding=binding,
