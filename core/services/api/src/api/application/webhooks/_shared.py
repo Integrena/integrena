@@ -14,8 +14,9 @@ from audit import (
     RawEventAudit,
     RawEventAuditRepositoryPort,
     RawEventStatus,
+    append_operator_audit,
 )
-from http_api import append_operator_audit, require_aware_now, utc_now
+from http_api import require_aware_now, utc_now
 from seedwork import DomainError, JsonDict, Result, TransientError
 
 logger = structlog.get_logger(__name__)

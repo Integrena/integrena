@@ -1,4 +1,4 @@
-"""SRP FastAPI HTTP & AuthZ contract tests for the OBIS Code Catalog REST API slice."""
+"""SRP FastAPI HTTP & AuthZ contract tests for the OBIS Code Catalog REST API endpoints."""
 
 from __future__ import annotations
 
@@ -17,14 +17,14 @@ from energy.domain.models import (
     ObisResolutionSource,
 )
 
-from ..http_api._energy_fakes import (
+from ...use_cases.http_api._energy_fakes import (
     InMemoryPlatformOpsStore,
     OidcTestHarness,
     build_energy_test_app,
 )
 from ._fakes import InMemoryObisCatalogRepo
 
-_T0 = datetime(2026, 6, 1, 0, 0, 0, tzinfo=UTC)
+_T0 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 
 
 def _sample_def(*, is_builtin: bool = False) -> ObisCodeDefinition:
@@ -62,13 +62,13 @@ def _build_obis_client(
 
 
 @pytest.mark.unit
-def test_obis_routes_reject_unauthenticated_request_with_401() -> None:
+def test_obis_endpoints_reject_unauthenticated_request_with_401() -> None:
     client, _, _ = _build_obis_client()
     assert client.get("/api/v1/obis-codes").status_code == 401
 
 
 @pytest.mark.unit
-def test_obis_routes_forbid_viewer_from_creating_entry() -> None:
+def test_obis_endpoints_forbid_viewer_from_creating_entry() -> None:
     client, harness, _ = _build_obis_client()
     viewer_tok = harness.mint_token("usr_viewer")
     res = client.post(
@@ -87,7 +87,7 @@ def test_obis_routes_forbid_viewer_from_creating_entry() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_create_returns_201_records_audit() -> None:
+def test_obis_endpoints_create_returns_201_records_audit() -> None:
     client, harness, platform_store = _build_obis_client()
     op_tok = harness.mint_token("usr_operator")
     res = client.post(
@@ -110,7 +110,7 @@ def test_obis_routes_create_returns_201_records_audit() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_create_rejects_duplicate_with_409() -> None:
+def test_obis_endpoints_create_rejects_duplicate_with_409() -> None:
     client, harness, platform_store = _build_obis_client(initial=(_sample_def(),))
     op_tok = harness.mint_token("usr_operator")
     res = client.post(
@@ -130,7 +130,7 @@ def test_obis_routes_create_rejects_duplicate_with_409() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_list_filters_entries_by_query_category() -> None:
+def test_obis_endpoints_list_filters_entries_by_query_category() -> None:
     client, harness, _ = _build_obis_client(initial=(_sample_def(),))
     viewer_tok = harness.mint_token("usr_viewer")
     res = client.get(
@@ -143,7 +143,7 @@ def test_obis_routes_list_filters_entries_by_query_category() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_get_by_id_returns_definition() -> None:
+def test_obis_endpoints_get_by_id_returns_definition() -> None:
     defn = _sample_def()
     client, harness, _ = _build_obis_client(initial=(defn,))
     viewer_tok = harness.mint_token("usr_viewer")
@@ -156,7 +156,7 @@ def test_obis_routes_get_by_id_returns_definition() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_explain_resolves_registered_code() -> None:
+def test_obis_endpoints_explain_resolves_registered_code() -> None:
     client, harness, _ = _build_obis_client(initial=(_sample_def(),))
     viewer_tok = harness.mint_token("usr_viewer")
     res = client.get(
@@ -169,7 +169,7 @@ def test_obis_routes_explain_resolves_registered_code() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_put_rejects_explicit_null_for_non_nullable_field() -> None:
+def test_obis_endpoints_put_rejects_explicit_null_for_non_nullable_field() -> None:
     defn = _sample_def()
     client, harness, _ = _build_obis_client(initial=(defn,))
     op_tok = harness.mint_token("usr_operator")
@@ -182,7 +182,7 @@ def test_obis_routes_put_rejects_explicit_null_for_non_nullable_field() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_put_applies_partial_update_clears_reading_kind() -> None:
+def test_obis_endpoints_put_applies_partial_update_clears_reading_kind() -> None:
     defn = _sample_def()
     client, harness, platform_store = _build_obis_client(initial=(defn,))
     op_tok = harness.mint_token("usr_operator")
@@ -204,7 +204,7 @@ def test_obis_routes_put_applies_partial_update_clears_reading_kind() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_forbid_operator_from_deleting_entry() -> None:
+def test_obis_endpoints_forbid_operator_from_deleting_entry() -> None:
     defn = _sample_def()
     client, harness, _ = _build_obis_client(initial=(defn,))
     op_tok = harness.mint_token("usr_operator")
@@ -217,7 +217,7 @@ def test_obis_routes_forbid_operator_from_deleting_entry() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_delete_removes_custom_entry_for_replay_admin() -> None:
+def test_obis_endpoints_delete_removes_custom_entry_for_replay_admin() -> None:
     defn = _sample_def(is_builtin=False)
     client, harness, platform_store = _build_obis_client(initial=(defn,))
     admin_tok = harness.mint_token("usr_replay_admin")
@@ -232,7 +232,7 @@ def test_obis_routes_delete_removes_custom_entry_for_replay_admin() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_builtin_delete_returns_409() -> None:
+def test_obis_endpoints_builtin_delete_returns_409() -> None:
     builtin = _sample_def(is_builtin=True)
     client, harness, _ = _build_obis_client(initial=(builtin,))
     admin_tok = harness.mint_token("usr_replay_admin")
@@ -246,7 +246,7 @@ def test_obis_routes_builtin_delete_returns_409() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_bulk_import_csv_endpoint() -> None:
+def test_obis_endpoints_bulk_import_csv_endpoint() -> None:
     client, harness, platform_store = _build_obis_client()
     op_tok = harness.mint_token("usr_operator")
     csv_text = (
@@ -264,7 +264,7 @@ def test_obis_routes_bulk_import_csv_endpoint() -> None:
 
 
 @pytest.mark.unit
-def test_obis_routes_fail_closed_503_when_repo_unwired() -> None:
+def test_obis_endpoints_fail_closed_503_when_repo_unwired() -> None:
     client, harness, _ = _build_obis_client(with_repo=False)
     viewer_tok = harness.mint_token("usr_viewer")
     res = client.get(

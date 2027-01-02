@@ -7,6 +7,14 @@ from datetime import UTC, datetime
 import pytest
 
 from authz import ActorType, AuthzDecision, AuthzEffect, AuthzReasonCode
+from energy.data.obis_catalog.commands import (
+    CreateObisCodeCommand,
+    CreateObisCodeUseCase,
+    DeleteObisCodeCommand,
+    DeleteObisCodeUseCase,
+    UpdateObisCodeCommand,
+    UpdateObisCodeUseCase,
+)
 from energy.data.repositories import CachedObisCatalogProvider
 from energy.domain.models import (
     OBIS_BUILTIN_ACTOR,
@@ -16,17 +24,9 @@ from energy.domain.models import (
     ObisCodeDefinition,
     ObisResolutionSource,
 )
-from energy.use_cases.obis_catalog.commands import (
-    CreateObisCodeCommand,
-    CreateObisCodeUseCase,
-    DeleteObisCodeCommand,
-    DeleteObisCodeUseCase,
-    UpdateObisCodeCommand,
-    UpdateObisCodeUseCase,
-)
 from http_api import AuthenticatedOperator
 
-from ..http_api._energy_fakes import InMemoryPlatformOpsStore
+from ...use_cases.http_api._energy_fakes import InMemoryPlatformOpsStore
 from ._fakes import InMemoryObisCatalogRepo
 
 _T0 = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)

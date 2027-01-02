@@ -617,3 +617,16 @@ def test_energy_two_file_use_cases_forbid_concrete_vendor_app_imports() -> None:
         "Refactored Energy use cases must wire concrete vendor apps only in energy/composition.py:\n"
         + "\n".join(violations)
     )
+
+
+@pytest.mark.unit
+def test_energy_use_cases_forbid_reference_data_crud_packages() -> None:
+    """Reference-data CRUD packages (zero workflows) belong in energy/data/, not use_cases/."""
+    use_cases_dir = _REPO_ROOT / "solutions" / "energy" / "src" / "energy" / "use_cases"
+    forbidden_crud = frozenset({"obis_catalog"})
+    found = sorted(
+        p.name for p in use_cases_dir.iterdir() if p.is_dir() and p.name in forbidden_crud
+    )
+    assert not found, (
+        f"Reference-data CRUD package(s) must live under energy/data/, not energy/use_cases/: {found}"
+    )

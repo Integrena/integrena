@@ -5,16 +5,16 @@ from __future__ import annotations
 import pytest
 
 from authz import ActorType, AuthzDecision, AuthzEffect, AuthzReasonCode
-from energy.domain.models import EnergyAuditAction, ObisCatalogErrorCode
-from energy.use_cases.obis_catalog.import_commands import (
+from energy.data.obis_catalog.import_commands import (
     ImportExecutionMode,
     ImportObisCodeItem,
     ImportObisCodesCommand,
     ImportObisCodesUseCase,
 )
+from energy.domain.models import EnergyAuditAction, ObisCatalogErrorCode
 from http_api import AuthenticatedOperator
 
-from ..http_api._energy_fakes import InMemoryPlatformOpsStore
+from ...use_cases.http_api._energy_fakes import InMemoryPlatformOpsStore
 from ._fakes import InMemoryObisCatalogRepo
 
 _OPERATOR = AuthenticatedOperator(

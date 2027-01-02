@@ -6,6 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
+from audit import (
+    OperatorAuditActorPort,
+    OperatorAuditLogAppenderPort,
+    append_operator_audit,
+    validate_audit_resource_id,
+    validate_operator_reason,
+)
 from energy.domain.models import (
     STANDARD_VENDOR_SCOPE_LABEL,
     EnergyAuditAction,
@@ -14,13 +21,6 @@ from energy.domain.models import (
     ObisCatalogRepositoryPort,
     ObisCategory,
     ObisCodeDefinition,
-)
-from http_api import (
-    AuthenticatedOperator,
-    PlatformOpsStorePort,
-    append_operator_audit,
-    validate_audit_resource_id,
-    validate_operator_reason,
 )
 from seedwork import (
     UNSET,
@@ -110,7 +110,7 @@ class CreateObisCodeUseCase:
         self,
         *,
         repo: ObisCatalogRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         provider: ObisCatalogProviderPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -123,7 +123,7 @@ class CreateObisCodeUseCase:
         self,
         command: CreateObisCodeCommand,
         *,
-        operator: AuthenticatedOperator,
+        operator: OperatorAuditActorPort,
     ) -> Result[ObisCodeDefinition, DomainError]:
         reason_res = validate_operator_reason(command.reason)
         if reason_res.is_err:
@@ -202,7 +202,7 @@ class UpdateObisCodeUseCase:
         self,
         *,
         repo: ObisCatalogRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         provider: ObisCatalogProviderPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -215,7 +215,7 @@ class UpdateObisCodeUseCase:
         self,
         command: UpdateObisCodeCommand,
         *,
-        operator: AuthenticatedOperator,
+        operator: OperatorAuditActorPort,
     ) -> Result[ObisCodeDefinition, DomainError]:
         validated = _validate_reason_and_id(command.reason, command.definition_id)
         if validated.is_err:
@@ -275,7 +275,7 @@ class DeleteObisCodeUseCase:
         self,
         *,
         repo: ObisCatalogRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         provider: ObisCatalogProviderPort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
@@ -288,7 +288,7 @@ class DeleteObisCodeUseCase:
         self,
         command: DeleteObisCodeCommand,
         *,
-        operator: AuthenticatedOperator,
+        operator: OperatorAuditActorPort,
     ) -> Result[bool, DomainError]:
         validated = _validate_reason_and_id(command.reason, command.definition_id)
         if validated.is_err:

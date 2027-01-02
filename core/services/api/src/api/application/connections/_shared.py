@@ -13,7 +13,7 @@ from api.ports import (
     ConnectionSyncOrchestratorPort,
     PlatformOpsStorePort,
 )
-from audit import PlatformAuditAction
+from audit import PlatformAuditAction, append_operator_audit
 from connections import (
     ConnectionSpec,
     PlatformConnectionCategory,
@@ -21,7 +21,7 @@ from connections import (
     schedule_id_for,
     sync_workflow_id_prefix_for,
 )
-from http_api import append_operator_audit, require_aware_now, utc_now
+from http_api import require_aware_now, utc_now
 from http_client import HttpAuthExpiredError, OAuth2TokenManagerPort
 from security import scrub_string_value
 from seedwork import (

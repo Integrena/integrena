@@ -5,11 +5,30 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from audit.domain import OperatorAuditEntry, RawEventAudit, RawEventStatus
 from audit.stream_archive.ports import ColdBundleAttachment
 from seedwork import DomainError, Result
+
+
+@runtime_checkable
+class OperatorAuditActorPort(Protocol):
+    """Minimal verified operator identity contract required for immutable NERC CIP auditing."""
+
+    @property
+    def subject(self) -> str: ...
+
+    def audit_context_metadata(self) -> dict[str, str]: ...
+
+
+@runtime_checkable
+class OperatorAuditLogAppenderPort(Protocol):
+    """Minimal fail-closed audit log store port for appending immutable operator audit entries."""
+
+    async def append_audit_log(
+        self, entry: OperatorAuditEntry
+    ) -> Result[OperatorAuditEntry, DomainError]: ...
 
 
 class AuditLogRepositoryPort(Protocol):

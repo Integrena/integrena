@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol, cast
+from datetime import datetime
 
-from audit import OperatorAuditEntry, validate_operator_reason
+from audit import (
+    OperatorAuditActorPort,
+    OperatorAuditLogAppenderPort,
+    append_operator_audit,
+    validate_operator_reason,
+)
 from energy.data.api_state import EnergyApiState
 from energy.domain.catalog import (
     REMOTE_DISCONNECT_SIGNAL_CANCEL_BATCH,
@@ -34,20 +40,8 @@ from seedwork import (
     OpsPage,
     Result,
     TransientError,
+    utc_now,
 )
-
-
-class _OperatorPort(Protocol):
-    @property
-    def subject(self) -> str: ...
-
-    def audit_context_metadata(self) -> dict[str, str]: ...
-
-
-class _AuditLogStorePort(Protocol):
-    async def append_audit_log(
-        self, entry: OperatorAuditEntry
-    ) -> Result[OperatorAuditEntry, DomainError]: ...
 
 
 @dataclass(frozen=True)
@@ -93,17 +87,19 @@ class CancelDisconnectBatchUseCase:
         *,
         command_repo: DeviceCommandRepositoryPort,
         ingress_dispatcher: IngressTemporalDispatcherPort | None,
-        platform_ops_store: _AuditLogStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._command_repo = command_repo
         self._dispatcher = ingress_dispatcher
         self._platform_ops = platform_ops_store
+        self._clock = clock
 
     async def execute(
         self,
         command: CancelDisconnectBatchCommand,
         *,
-        operator: _OperatorPort,
+        operator: OperatorAuditActorPort,
     ) -> Result[CancelDisconnectBatchResultDTO, DomainError]:
         reason_res = validate_operator_reason(command.reason)
         if reason_res.is_err:
@@ -148,18 +144,15 @@ class CancelDisconnectBatchUseCase:
                 )
             )
 
-        audit_res = await self._platform_ops.append_audit_log(
-            OperatorAuditEntry.create(
-                actor_subject=operator.subject,
-                action=EnergyAuditAction.DISCONNECT_BATCH_CANCEL.value,
-                resource_type="device_command_batch",
-                resource_id=batch.id,
-                reason=clean_reason,
-                metadata={
-                    **operator.audit_context_metadata(),
-                    "workflow_id": workflow_id,
-                },
-            )
+        audit_res = await append_operator_audit(
+            self._platform_ops,
+            operator=operator,
+            action=EnergyAuditAction.DISCONNECT_BATCH_CANCEL.value,
+            resource_type="device_command_batch",
+            resource_id=batch.id,
+            reason=clean_reason,
+            now=self._clock(),
+            metadata={"workflow_id": workflow_id},
         )
         if audit_res.is_err:
             return Result.fail(audit_res.unwrap_err())
@@ -285,7 +278,7 @@ async def cancel_device_command_batch(req: ApiEndpointRequest) -> ApiEndpointRes
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
-    if req.platform_ops_store is None:
+    if not isinstance(req.platform_ops_store, OperatorAuditLogAppenderPort):
         return Result.fail(
             TransientError(
                 code="AUDIT_STORE_UNAVAILABLE",
@@ -293,7 +286,7 @@ async def cancel_device_command_batch(req: ApiEndpointRequest) -> ApiEndpointRes
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
-    if req.operator is None:
+    if not isinstance(req.operator, OperatorAuditActorPort):
         return Result.fail(
             AuthenticationError(
                 code="AUTHENTICATION_REQUIRED",
@@ -307,13 +300,13 @@ async def cancel_device_command_batch(req: ApiEndpointRequest) -> ApiEndpointRes
     res = await CancelDisconnectBatchUseCase(
         command_repo=req.module_state.device_command_repo,
         ingress_dispatcher=req.module_state.ingress_dispatcher,
-        platform_ops_store=cast(_AuditLogStorePort, req.platform_ops_store),
+        platform_ops_store=req.platform_ops_store,
     ).execute(
         CancelDisconnectBatchCommand(
             batch_id=req.path_params.get("batch_id", ""),
             reason=reason_res.unwrap() or "",
         ),
-        operator=cast(_OperatorPort, req.operator),
+        operator=req.operator,
     )
     if res.is_err:
         return Result.fail(res.unwrap_err())

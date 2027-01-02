@@ -16,12 +16,10 @@ from api.ports import (
 from audit import (
     OperatorAuditEntry,
     PlatformAuditAction,
-)
-from authz import PlatformCapability
-from http_api import (
     validate_audit_resource_id,
     validate_operator_reason,
 )
+from authz import PlatformCapability
 from notification import (
     WILDCARD_AUDIENCE,
     AcknowledgeNotificationCommand,

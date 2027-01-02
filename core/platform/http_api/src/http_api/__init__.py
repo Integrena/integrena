@@ -1,13 +1,10 @@
 """Layer-1 Pure HTTP FastAPI server primitives, auth guards, host container, and plugin seams."""
 
 from http_api.audit_helpers import (
-    MAX_AUDIT_RESOURCE_ID_LENGTH,
     MAX_OPERATOR_REASON_LENGTH,
     MIN_OPERATOR_REASON_LENGTH,
-    append_operator_audit,
     require_aware_now,
     utc_now,
-    validate_audit_resource_id,
     validate_operator_reason,
     validate_optional_run_id,
 )
@@ -147,7 +144,6 @@ from http_api.workflow_correlation import (
 
 __all__ = [
     "DEFAULT_MAX_JSON_BODY_BYTES",
-    "MAX_AUDIT_RESOURCE_ID_LENGTH",
     "MAX_OPERATOR_REASON_LENGTH",
     "MAX_WORKFLOW_BATCH_RECORDS",
     "MIN_OPERATOR_REASON_LENGTH",
@@ -227,7 +223,6 @@ __all__ = [
     "WorkflowRunPresentation",
     "WorkflowRunPresentationResolverPort",
     "WorkflowStageSummaryDto",
-    "append_operator_audit",
     "apply_pii_mask",
     "build_sync_run_pipeline_summary",
     "compose_api_module_extensions",
@@ -257,7 +252,6 @@ __all__ = [
     "to_entity_descriptor",
     "to_json_scalar",
     "utc_now",
-    "validate_audit_resource_id",
     "validate_operator_reason",
     "validate_optional_run_id",
 ]
