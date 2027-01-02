@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from enum import StrEnum
 
 from seedwork.errors import DomainError, ValidationError
 from seedwork.result import Result
 from seedwork.types import JsonValue
+
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def utc_now() -> datetime:
@@ -22,7 +27,7 @@ def require_aware_now(clock: Callable[[], datetime]) -> Result[datetime, DomainE
 
 def is_valid_sha256(value: str) -> bool:
     """Return True when ``value`` is a 64-character lowercase hex SHA-256 digest."""
-    return len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+    return len(value) == 64 and _SHA256_RE.fullmatch(value) is not None
 
 
 def require_aware_utc(ts: datetime, field_name: str) -> DomainError | None:
@@ -92,13 +97,102 @@ def parse_optional_iso_utc(value: JsonValue) -> datetime | None:
     raw = optional_non_empty_str(value)
     if raw is None:
         return None
+    normalized = f"{raw[:-1]}+00:00" if raw.endswith("Z") else raw
     try:
-        parsed = datetime.fromisoformat(raw)
+        parsed = datetime.fromisoformat(normalized)
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
         return parsed.replace(tzinfo=UTC)
     return parsed.astimezone(UTC)
+
+
+def parse_aware_iso_utc(
+    value: JsonValue,
+    *,
+    field_name: str,
+    invalid_code: str = "INVALID_TIMESTAMP",
+    naive_code: str = "NAIVE_TIMESTAMP",
+) -> Result[datetime, DomainError]:
+    """Parse a required timezone-aware ISO-8601 timestamp string into UTC."""
+    raw = optional_non_empty_str(value)
+    if raw is None:
+        return Result.fail(
+            ValidationError(
+                code=invalid_code,
+                message=f"{field_name} is not a valid ISO-8601 timestamp: '{value}'.",
+                remediation_hint=f"Provide a timezone-aware ISO-8601 UTC timestamp for {field_name}.",
+            )
+        )
+    normalized = f"{raw[:-1]}+00:00" if raw.endswith("Z") else raw
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return Result.fail(
+            ValidationError(
+                code=invalid_code,
+                message=f"{field_name} is not a valid ISO-8601 timestamp: '{raw}'.",
+                remediation_hint=f"Provide a timezone-aware ISO-8601 UTC timestamp for {field_name}.",
+            )
+        )
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return Result.fail(
+            ValidationError(
+                code=naive_code,
+                message=f"{field_name} must be timezone-aware UTC.",
+                remediation_hint=f"Include explicit timezone offset (e.g. 'Z' or '+00:00') for {field_name}.",
+            )
+        )
+    return Result.ok(parsed.astimezone(UTC))
+
+
+def parse_optional_enum[EnumT: StrEnum](raw: JsonValue, enum_cls: type[EnumT]) -> EnumT | None:
+    """Parse an optional case-insensitive StrEnum value, returning None when blank or invalid."""
+    clean = optional_non_empty_str(raw)
+    if clean is None:
+        return None
+    try:
+        return enum_cls(clean.upper())
+    except ValueError:
+        return None
+
+
+def parse_enum[EnumT: StrEnum](raw: JsonValue, enum_cls: type[EnumT], default: EnumT) -> EnumT:
+    """Parse a case-insensitive StrEnum value, falling back to ``default`` when blank or invalid."""
+    parsed = parse_optional_enum(raw, enum_cls)
+    return parsed if parsed is not None else default
+
+
+def parse_optional_decimal(
+    raw: JsonValue,
+    *,
+    field_name: str,
+    error_code: str = "INVALID_DECIMAL",
+    remediation_hint: str | None = None,
+) -> Result[Decimal | None, DomainError]:
+    """Parse an optional numeric JSON value into Decimal, rejecting booleans and invalid strings."""
+    if raw is None or raw == "":
+        return Result.ok(None)
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
+        return Result.fail(
+            ValidationError(
+                code=error_code,
+                message=f"{field_name} must be numeric.",
+                remediation_hint=remediation_hint
+                or f"Provide a valid decimal value for {field_name}.",
+            )
+        )
+    try:
+        return Result.ok(Decimal(str(raw)))
+    except InvalidOperation:
+        return Result.fail(
+            ValidationError(
+                code=error_code,
+                message=f"{field_name} is not a valid decimal.",
+                remediation_hint=remediation_hint
+                or f"Provide a valid decimal value for {field_name}.",
+            )
+        )
 
 
 def reject_non_standard_json_constant(token: str) -> object:

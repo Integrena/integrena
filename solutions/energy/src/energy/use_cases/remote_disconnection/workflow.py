@@ -1,4 +1,4 @@
-"""Deterministic Temporal workflows, DTOs & constants for Credit-Driven Remote Disconnection.
+"""Deterministic Step 1 Temporal workflow, DTOs & constants for Remote Disconnection.
 
 Step 1 (``RemoteDisconnectWorkflow`` — Send to HES):
   Materializes batch/commands, evaluates regulatory window (interruptible by operator cancel
@@ -6,10 +6,7 @@ Step 1 (``RemoteDisconnectWorkflow`` — Send to HES):
   dispatches rate-paced HES chunks, registers Root-1 ``WorkflowLink``s for async commands,
   and completes immediately without sleeping for HES responses.
 
-Step 2 (``RemoteDisconnectResponseWorkflow`` — Receive from HES):
-  Invoked via Root-1 Platform Ingress (Webhook, Kafka, or API), correlates back to Step 1
-  via ``WorkflowLink``, transitions commands to terminal, delivers streaming/final MDM
-  results, and atomically finalizes the batch when the last command completes.
+Step 2 (``RemoteDisconnectResponseWorkflow`` — Receive from HES) lives in ``response_workflow.py``.
 """
 
 from __future__ import annotations
@@ -920,34 +917,6 @@ class RemoteDisconnectWorkflow:
         )
 
 
-@workflow_tier(
-    WorkflowTaskQueue.DEFAULT,
-    required_activities=(ACTIVITY_PROCESS_DISCONNECT_RESPONSE,),
-)
-@workflow.defn(name=WORKFLOW_REMOTE_DISCONNECT_RESPONSE)
-class RemoteDisconnectResponseWorkflow:
-    """Step 2 (Receive from HES): Correlates async HES response via WorkflowLink & notifies MDM."""
-
-    @workflow.run
-    async def run(
-        self, payload: RemoteDisconnectResponseWorkflowInput
-    ) -> ProcessDisconnectResponseOutcomeDto:
-        info = workflow.info()
-        result: ProcessDisconnectResponseOutcomeDto = await workflow.execute_activity(
-            ACTIVITY_PROCESS_DISCONNECT_RESPONSE,
-            ProcessDisconnectResponseInput(
-                child_workflow_id=info.workflow_id,
-                child_workflow_type=info.workflow_type,
-                request=payload,
-            ),
-            task_queue=WorkflowTaskQueue.DEFAULT.value,
-            start_to_close_timeout=timedelta(minutes=2),
-            retry_policy=_standard_retry_policy(),
-            result_type=ProcessDisconnectResponseOutcomeDto,
-        )
-        return result
-
-
 __all__ = [
     "ACTIVITY_DISPATCH_HES_CHUNK",
     "ACTIVITY_EVALUATE_DISCONNECT_WINDOW",
@@ -989,7 +958,6 @@ __all__ = [
     "RemoteDisconnectInput",
     "RemoteDisconnectOutcomeDto",
     "RemoteDisconnectProgressDto",
-    "RemoteDisconnectResponseWorkflow",
     "RemoteDisconnectResponseWorkflowInput",
     "RemoteDisconnectWorkflow",
 ]

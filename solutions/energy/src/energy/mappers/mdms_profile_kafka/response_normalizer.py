@@ -56,21 +56,43 @@ class NormalizedProfileResponse:
     error_message: str | None
 
 
+def _extract_job_and_vendor(
+    payload: JsonDict, *, default_source_system: str
+) -> tuple[str | None, str]:
+    """Extract normalized ``(hes_job_id, vendor)`` without scanning profile envelopes."""
+    hes_job_id: str | None = None
+    for key in _JOB_ID_KEYS:
+        val = payload.get(key)
+        if isinstance(val, str):
+            stripped = val.strip()
+            if stripped:
+                hes_job_id = stripped
+                break
+    raw_vendor = payload.get("vendor")
+    if isinstance(raw_vendor, str):
+        cleaned_vendor = raw_vendor.strip()
+        vendor = cleaned_vendor.lower() if cleaned_vendor else default_source_system.strip().lower()
+    else:
+        vendor = default_source_system.strip().lower()
+    return hes_job_id, vendor
+
+
+def extract_profile_correlation_pair(
+    payload: JsonDict, *, default_source_system: str
+) -> tuple[str, str] | None:
+    """Return ``(vendor, hes_job_id)`` without scanning or copying profile envelopes."""
+    hes_job_id, vendor = _extract_job_and_vendor(
+        payload, default_source_system=default_source_system
+    )
+    return (vendor, hes_job_id) if vendor and hes_job_id else None
+
+
 def extract_profile_payload_fields(
     payload: JsonDict, *, default_source_system: str
 ) -> ExtractedProfilePayload:
     """Extract vendor, job ID, error, and envelopes from any inbound HES profile JSON payload."""
-    hes_job_id: str | None = None
-    for key in _JOB_ID_KEYS:
-        val = payload.get(key)
-        if isinstance(val, str) and val.strip():
-            hes_job_id = val.strip()
-            break
-    raw_vendor = payload.get("vendor")
-    vendor = (
-        raw_vendor.strip().lower()
-        if isinstance(raw_vendor, str) and raw_vendor.strip()
-        else default_source_system.strip().lower()
+    hes_job_id, vendor = _extract_job_and_vendor(
+        payload, default_source_system=default_source_system
     )
     raw_err = payload.get("errorMessage") or payload.get("error")
     err_msg = raw_err.strip() if isinstance(raw_err, str) and raw_err.strip() else None
@@ -80,7 +102,7 @@ def extract_profile_payload_fields(
         if isinstance(raw_list, list):
             for item in raw_list:
                 if isinstance(item, dict):
-                    envelopes.append({str(k): v for k, v in item.items()})
+                    envelopes.append(item)
             break
     return ExtractedProfilePayload(
         hes_job_id=hes_job_id,
@@ -195,6 +217,7 @@ def normalize_profile_response_to_mdms(
 __all__ = [
     "ExtractedProfilePayload",
     "NormalizedProfileResponse",
+    "extract_profile_correlation_pair",
     "extract_profile_payload_fields",
     "normalize_profile_response_to_mdms",
 ]

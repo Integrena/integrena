@@ -63,7 +63,7 @@ from seedwork import (
     utc_now,
 )
 from strace import TraceRecordLink
-from temporal import ActivityQueueTarget, activity_tier
+from temporal import ActivityQueueTarget, activity_tier, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -546,8 +546,7 @@ class OutageEscalationActivities:
 
         for idx, (group_key, raw_records) in enumerate(ordered_groups):
             records = sorted(raw_records, key=lambda r: (r.external_event_id, r.id))
-            if activity.in_activity():
-                activity.heartbeat(f"group:{idx}/{len(ordered_groups)}")
+            safe_heartbeat(f"group:{idx}/{len(ordered_groups)}")
             pub_res = await dispatch_outage_batch_to_oms(
                 tuple(records),
                 oms_transport=self._oms_transport,

@@ -17,7 +17,7 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.activities import (
+from energy.use_cases.remote_disconnection.dispatch import (
     cancel_hes_device_command,
     dispatch_hes_device_command,
 )

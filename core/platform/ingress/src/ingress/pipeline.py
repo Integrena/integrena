@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
 
 from audit import RawEventAuditRepositoryPort
 from audit.stream_archive.ports import StreamAuditTapPort
@@ -22,7 +23,7 @@ from ingress.contracts import (
 from ingress.correlation_binder import bind_inbound_correlations
 from ingress.observability import persist_inbound_observability
 from ingress.payload_loader import hydrate_inbound_message
-from seedwork import DomainError, Result, utc_now
+from seedwork import DomainError, ErrorCategory, Result, utc_now
 from storage.ports import ObjectStoragePort
 from strace import TraceRecordLinkRepositoryPort
 from temporal.index.ports import WorkflowIndexWritePort
@@ -245,9 +246,111 @@ async def run_single_inbound_claim_check(
     )
 
 
+class ClaimCheckOutcomeStatus(StrEnum):
+    """Canonical Step-2 claim-check disposition statuses returned by single-envelope runners."""
+
+    SUCCESS = "SUCCESS"
+    DUPLICATE_IGNORED = "DUPLICATE_IGNORED"
+    LATE_SUPPRESSED = "LATE_SUPPRESSED"
+    INVALID_PAYLOAD = "INVALID_PAYLOAD"
+    NOT_FOUND = "NOT_FOUND"
+
+
+@dataclass(frozen=True, slots=True)
+class NormalizedSingleClaimOutcome:
+    """Normalized Step-2 single-envelope claim-check result shared across all async use cases."""
+
+    status: str
+    parent_workflow_id: str | None = None
+    records_published: int = 0
+
+
+async def execute_single_claim_check_outcome(
+    *,
+    claim: InboundClaimCheckInput,
+    binding: InboundBindingConfig,
+    raw_event_repo: RawEventAuditRepositoryPort | None,
+    object_storage: ObjectStoragePort | None,
+    connection_repo: ConnectionRepositoryPort | None,
+    delivery_ledger_repo: DeliveryLedgerRepositoryPort | None,
+    workflow_link_repo: WorkflowLinkRepositoryPort | None,
+    workflow_index_repo: WorkflowIndexWritePort | None = None,
+    stream_audit_tap: StreamAuditTapPort | None = None,
+    trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
+    clock: Callable[[], datetime] = utc_now,
+    index_task_queue: str = "default",
+    child_workflow_id_override: str | None = None,
+    child_workflow_type_override: str | None = None,
+) -> Result[NormalizedSingleClaimOutcome, DomainError]:
+    """Run one claim-check envelope and normalize disposition into a canonical Step-2 outcome."""
+    claim_res = await run_single_inbound_claim_check(
+        claim=claim,
+        binding=binding,
+        raw_event_repo=raw_event_repo,
+        object_storage=object_storage,
+        connection_repo=connection_repo,
+        delivery_ledger_repo=delivery_ledger_repo,
+        workflow_link_repo=workflow_link_repo,
+        workflow_index_repo=workflow_index_repo,
+        stream_audit_tap=stream_audit_tap,
+        trace_record_link_repo=trace_record_link_repo,
+        clock=clock,
+        index_task_queue=index_task_queue,
+        child_workflow_id_override=child_workflow_id_override,
+        child_workflow_type_override=child_workflow_type_override,
+    )
+    if claim_res.is_err:
+        err = claim_res.unwrap_err()
+        if err.category is ErrorCategory.VALIDATION:
+            return Result.ok(
+                NormalizedSingleClaimOutcome(status=ClaimCheckOutcomeStatus.INVALID_PAYLOAD.value)
+            )
+        return Result.fail(err)
+
+    single = claim_res.unwrap()
+    outcome = single.outcome
+    if outcome.disposition is InboundDisposition.DUPLICATE:
+        return Result.ok(
+            NormalizedSingleClaimOutcome(
+                status=ClaimCheckOutcomeStatus.DUPLICATE_IGNORED.value,
+                parent_workflow_id=single.parent_workflow_id,
+            )
+        )
+    if outcome.disposition is InboundDisposition.LATE:
+        return Result.ok(
+            NormalizedSingleClaimOutcome(
+                status=ClaimCheckOutcomeStatus.LATE_SUPPRESSED.value,
+                parent_workflow_id=single.parent_workflow_id,
+            )
+        )
+    if outcome.disposition is InboundDisposition.QUARANTINED:
+        qcode = outcome.quarantine_code
+        mapped = (
+            ClaimCheckOutcomeStatus.NOT_FOUND.value
+            if qcode == binding.orphan_quarantine_code
+            else (qcode or ClaimCheckOutcomeStatus.NOT_FOUND.value)
+        )
+        return Result.ok(
+            NormalizedSingleClaimOutcome(
+                status=mapped,
+                parent_workflow_id=single.parent_workflow_id,
+            )
+        )
+    return Result.ok(
+        NormalizedSingleClaimOutcome(
+            status=ClaimCheckOutcomeStatus.SUCCESS.value,
+            parent_workflow_id=single.parent_workflow_id,
+            records_published=sum(e.record_count for e in outcome.emissions[:1]),
+        )
+    )
+
+
 __all__ = [
+    "ClaimCheckOutcomeStatus",
     "InboundBatchResult",
     "InboundPipelineRunner",
+    "NormalizedSingleClaimOutcome",
     "SingleInboundClaimOutcome",
+    "execute_single_claim_check_outcome",
     "run_single_inbound_claim_check",
 ]

@@ -7,6 +7,10 @@ from types import MappingProxyType
 
 from audit import DatabaseProviderRawEventRepository, RawEventAuditRepositoryPort
 from connections import ConnectionRepositoryPort
+from energy.data.bulk_ami.temporal_ops import (
+    EnergyTemporalOpsAdapter,
+    EnergyTemporalOpsPort,
+)
 from energy.data.lakehouse import (
     IntervalReadingEntityReader,
     ParquetQuarantineQueryAdapter,
@@ -36,10 +40,6 @@ from energy.domain.models import (
     ProfileReadRepositoryPort,
 )
 from energy.domain.vee.ports import SilverReadingsQueryPort
-from energy.use_cases.bulk_ami_extract.temporal_ops import (
-    EnergyTemporalOpsAdapter,
-    EnergyTemporalOpsPort,
-)
 from policies.ports import PolicyRepositoryPort
 from runtime.read_model_contracts import (
     CustomEntityReaderPort,
@@ -136,10 +136,9 @@ def build_energy_api_providers(ctx: ModuleProviderContext) -> ModuleReadModelPro
         )
     temporal_ops = (
         EnergyTemporalOpsAdapter(
-            workflow_query=ctx.workflow_query,
             replay_dispatcher=ctx.replay_dispatcher,
         )
-        if ctx.workflow_query is not None or ctx.replay_dispatcher is not None
+        if ctx.replay_dispatcher is not None
         else None
     )
     state = EnergyApiState(

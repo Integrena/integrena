@@ -1,24 +1,18 @@
-"""Energy Temporal live extraction progress query & replay trigger adapter (FastAPI-free)."""
+"""Energy Temporal stage-replay trigger adapter (FastAPI-free, zero sleeping-workflow queries)."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Protocol
 
 from replay import ReplayKind
-from runtime.read_model_contracts import (
-    ReplayWorkflowDispatcherPort,
-    TemporalWorkflowQueryPort,
-)
+from runtime.read_model_contracts import ReplayWorkflowDispatcherPort
 from seedwork import DomainError, JsonDict, Result, TransientError
-
-DEFAULT_PROGRESS_QUERY_NAME = "progress"
 
 
 @dataclass(frozen=True)
 class LiveExtractionProgressDto:
-    """Real-time Temporal @workflow.query snapshot of an active multi-HES extraction workflow."""
+    """Slice-level progress snapshot computed directly from PostgreSQL ExtractionSlice rows."""
 
     correlation_id: str
     total_slices: int
@@ -29,11 +23,7 @@ class LiveExtractionProgressDto:
 
 
 class EnergyTemporalOpsPort(Protocol):
-    """Energy outbound port querying live extraction progress and triggering slice/quarantine replays."""
-
-    async def query_extraction_progress(
-        self, workflow_id: str
-    ) -> Result[LiveExtractionProgressDto | None, DomainError]: ...
+    """Energy outbound port triggering Stage-0 slice replay and Stage-2 quarantine reprocess."""
 
     async def trigger_slice_replay(
         self,
@@ -59,71 +49,15 @@ class EnergyTemporalOpsPort(Protocol):
     ) -> Result[str, DomainError]: ...
 
 
-def _as_int(raw: object, *, default: int = 0) -> int:
-    if isinstance(raw, bool) or not isinstance(raw, int):
-        return default
-    return max(0, raw)
-
-
-def _as_str(raw: object, *, default: str) -> str:
-    if isinstance(raw, str) and raw.strip():
-        return raw.strip()
-    return default
-
-
-def _parse_progress_payload(
-    raw: object,
-    *,
-    workflow_id: str,
-) -> LiveExtractionProgressDto | None:
-    if not isinstance(raw, Mapping):
-        return None
-    raw_map: dict[str, object] = {str(k): v for k, v in raw.items()}
-    return LiveExtractionProgressDto(
-        correlation_id=_as_str(raw_map.get("correlation_id"), default=workflow_id),
-        total_slices=_as_int(raw_map.get("total_slices")),
-        dispatched_slices=_as_int(raw_map.get("dispatched_slices")),
-        completed_slices=_as_int(raw_map.get("completed_slices")),
-        failed_slices=_as_int(raw_map.get("failed_slices")),
-        timed_out_slices=_as_int(raw_map.get("timed_out_slices")),
-    )
-
-
 class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
-    """Energy adapter composing generic Layer-1 TemporalWorkflowQueryPort + ReplayWorkflowDispatcherPort."""
+    """Energy adapter composing generic Layer-1 ReplayWorkflowDispatcherPort."""
 
     def __init__(
         self,
         *,
-        workflow_query: TemporalWorkflowQueryPort | None,
         replay_dispatcher: ReplayWorkflowDispatcherPort | None,
-        progress_query_name: str = DEFAULT_PROGRESS_QUERY_NAME,
     ) -> None:
-        self._workflow_query = workflow_query
         self._replay_dispatcher = replay_dispatcher
-        self._progress_query_name = progress_query_name
-
-    async def query_extraction_progress(
-        self, workflow_id: str
-    ) -> Result[LiveExtractionProgressDto | None, DomainError]:
-        cleaned_wf_id = workflow_id.strip()
-        if not cleaned_wf_id:
-            return Result.ok(None)
-        if self._workflow_query is None:
-            return Result.fail(
-                TransientError(
-                    code="TEMPORAL_UNAVAILABLE",
-                    message="Temporal workflow query adapter is not configured.",
-                    remediation_hint="Configure TemporalWorkflowQueryPort on ApiHostContext.",
-                )
-            )
-        raw_res = await self._workflow_query.query_workflow(
-            workflow_id=cleaned_wf_id,
-            query_name=self._progress_query_name,
-        )
-        if raw_res.is_err:
-            return Result.fail(raw_res.unwrap_err())
-        return Result.ok(_parse_progress_payload(raw_res.unwrap(), workflow_id=cleaned_wf_id))
 
     async def trigger_slice_replay(
         self,
@@ -185,7 +119,6 @@ class EnergyTemporalOpsAdapter(EnergyTemporalOpsPort):
 
 
 __all__ = [
-    "DEFAULT_PROGRESS_QUERY_NAME",
     "EnergyTemporalOpsAdapter",
     "EnergyTemporalOpsPort",
     "LiveExtractionProgressDto",

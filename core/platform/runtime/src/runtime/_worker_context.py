@@ -25,13 +25,11 @@ from connections import (
 )
 from connectors.contracts import ConnectorClientRegistryPort
 from correlation import (
+    AsyncLinkSpec,
     CorrelationRepositoryPort,
     ExpiredCorrelationHandlerRegistry,
-    WorkflowLink,
-    WorkflowLinkErrorCode,
-    WorkflowLinkKind,
     WorkflowLinkRepositoryPort,
-    WorkflowLinkStatus,
+    register_waiting_links,
 )
 from database import SessionProviderPort
 from delivery_ledger import (
@@ -46,7 +44,7 @@ from http_client import HttpClientPort, OAuth2TokenManagerPort, SoapClientPort
 from ingress import InboundHandlerRegistry
 from policies import PolicyRepositoryPort
 from secret_store import SecretProviderPort
-from seedwork import DomainError, JsonValue, Result, TransientError, utc_now
+from seedwork import DomainError, JsonValue, Result, utc_now
 from sftp.ports import SftpTransferPort
 from storage.bronze import BronzeArchiveReceipt, archive_bronze_payload
 from storage.ports import ClaimCheckPort, CompressionCodec, ObjectStoragePort
@@ -229,34 +227,28 @@ class RuntimeContext:
         now_utc: datetime | None = None,
     ) -> Result[int, DomainError]:
         """Register an idempotent WAITING outbound correlation link (fail-closed if unwired)."""
-        if self.workflow_link_repo is None:
-            return Result.fail(
-                TransientError(
-                    code=WorkflowLinkErrorCode.UNAVAILABLE.value,
-                    message="workflow_link_repo is required to register outbound correlation links.",
-                    remediation_hint="Verify workflow_link_repo is wired on worker RuntimeContext.",
-                )
-            )
-        ts = now_utc or self.clock()
-        link = WorkflowLink.create(
+        return await register_waiting_links(
+            self.workflow_link_repo,
             module_name=module_name,
             root_workflow_id=root_workflow_id,
             parent_workflow_id=parent_workflow_id,
             parent_workflow_type=parent_workflow_type,
             child_workflow_type=child_workflow_type,
-            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
-            status=WorkflowLinkStatus.WAITING,
-            correlation_key=correlation_key,
-            secondary_key=secondary_key,
-            item_label=item_label,
-            waiting_on_label=waiting_on_label,
+            specs=(
+                AsyncLinkSpec(
+                    correlation_key=correlation_key,
+                    secondary_key=secondary_key,
+                    item_label=item_label,
+                    waiting_on_label=waiting_on_label,
+                    connection_id=connection_id,
+                    vendor=vendor,
+                ),
+            ),
+            now_utc=now_utc or self.clock(),
             root_trace_id=root_trace_id,
-            connection_id=connection_id,
-            vendor=vendor,
             expires_at_utc=expires_at_utc,
-            clock=lambda: ts,
+            fail_if_unwired=True,
         )
-        return await self.workflow_link_repo.register_links((link,))
 
 
 __all__ = ["RuntimeContext"]

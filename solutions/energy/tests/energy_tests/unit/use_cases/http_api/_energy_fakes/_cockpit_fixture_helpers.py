@@ -144,6 +144,8 @@ def build_cockpit_sample_data(now: datetime) -> CockpitSampleData:
         meter_count=500,
         status=ExtractionSliceStatus.FAILED,
         last_error_code="HES_TIMEOUT",
+        dispatched_at_utc=now - timedelta(hours=1),
+        completed_at_utc=now - timedelta(minutes=15),
     )
     slc_delivered = ExtractionSlice(
         id="ig_slc_done",

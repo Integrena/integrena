@@ -103,19 +103,19 @@ integrena/
 │           ├── composition.py                       # Single Energy DI Composition Root wiring repositories, Root-2 connectors & use cases (zero per-use-case wiring.py)
 │           ├── domain/                              # Pure IEC 62056 OBIS + IEC 61968-9 models, ports, topics, policies, rules, VEE engine, catalog & entity_specs
 │           ├── mappers/                             # 100% pure zero-I/O translation: Energy domain <-> Vendor wire JSON (ingestors, parsers, oms, outage_telemetry, cis, hes_commands, sap_isu, zonos, mdms_profile_kafka)
-│           ├── data/                                # ALL Energy persistence, storage & reference-data CRUD: tables/, repositories/, obis_catalog/, api_state.py, command_batches.py, command_intake.py, meter_events.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
+│           ├── data/                                # ALL Energy persistence, storage & reference-data CRUD: tables/, repositories/, obis_catalog/, bulk_ami/, api_state.py, command_batches.py, command_intake.py, meter_events.py, lakehouse/, migrations/ (zero read_models/ops_read/erp/http_api/fastapi)
 │           └── use_cases/                           # STRICTLY Energy business vertical slices (0-byte __init__.py; zero wiring.py/routes.py/fastapi/_shared/sqlalchemy)
 │               ├── outage_detection/                #   2-file use-case standard (workflow.py + activities.py) — scheduled escalation sweep + real-time Last-Gasp telemetry via Root-1 Platform Ingress (ZERO contracts.py/oms_gateway.py/queries.py/endpoints.py/stream_ingestion/)
-│               ├── remote_disconnection/            #   2-file use-case standard (workflow.py + activities.py) — Step 1 Send to HES & Step 2 Receive from HES via Root-1 WorkflowLink (ZERO contracts.py/ports.py/gateways.py/commands.py/endpoints.py)
-│               ├── bulk_ami_extract/                #   workflow.py, child_workflow.py, activities/, slice_matcher.py, batch/quarantine queries & endpoints.py / batch_endpoints.py
+│               ├── remote_disconnection/            #   V0 SRP layout: workflow.py (Step 1), response_workflow.py (Step 2), dispatch.py, response.py, activities.py (thin @activity.defn shell) via Root-1 WorkflowLink
+│               ├── bulk_ami_extract/                #   V0 SRP layout: workflow.py (Step 1), response_workflow.py (Step 2), dispatch.py, response.py, activities.py (thin @activity.defn shell) via Root-1 WorkflowLink
 │               ├── entity_sync/                     #   Platform-driven Kafka/GEM 2-way CRUD entity sync specs (1 API-safe file/entity via Root-1 RepositorySyncAdapter; ZERO slice.py): consumer.py, premise.py, service_point.py, meter_asset.py, grid_topology.py, service_order.py, work_order.py
 │               ├── replay/                          #   workflow.py, activities/, processors/, contracts.py
-│   │   │       └── profile_read/                    #   2-file use-case standard (workflow.py + activities.py) + 4 business profile folders (ZERO slice.py/contracts.py/endpoints.py/common/)
+│   │   │       └── profile_read/                    #   V0 SRP layout: workflow.py, dispatch.py, response.py, activities.py + 4 business profile folders (ZERO slice.py/contracts.py/endpoints.py/common/)
 │   │   │           ├── instantaneous/{hesdb_workflow.py,meter_workflow.py}
 │   │   │           ├── daily_load/{hesdb_workflow.py,meter_workflow.py}
 │   │   │           ├── delta_load/{hesdb_workflow.py,meter_workflow.py}
 │   │   │           ├── billing/{hesdb_workflow.py,meter_workflow.py}
-│   │   │           └── {workflow.py,activities.py}
+│   │   │           └── {workflow.py,dispatch.py,response.py,activities.py}
 │
 ├── apps/                                            # Independent Shopify-style apps (own <APP>_* config, .env.example & optional web/ UI)
 │   ├── sample_saas/                                 # Reference tenancy-free SaaS module proving Layer-1 domain-agnosticism

@@ -29,7 +29,7 @@ def _parse_utc_iso(raw: object, *, field_name: str) -> Result[datetime, DomainEr
             )
         )
     try:
-        parsed = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(raw.strip())
     except ValueError:
         return Result.fail(
             UpstreamFailureError(
@@ -96,7 +96,8 @@ def map_zonos_profile_envelopes(
                         remediation_hint="Inspect Bronze raw ZONOS response payload.",
                     )
                 )
-            cap_ts_res = _parse_utc_iso(record.get("capturedAt"), field_name="capturedAt")
+            raw_captured = record.get("capturedAt")
+            cap_ts_res = _parse_utc_iso(raw_captured, field_name="capturedAt")
             if cap_ts_res.is_err:
                 return Result.fail(cap_ts_res.unwrap_err())
             meter_at_utc = cap_ts_res.unwrap()
@@ -150,10 +151,14 @@ def map_zonos_profile_envelopes(
                 ):
                     continue
 
-                raw_measured = mv.get("measuredAt") or record.get("capturedAt")
-                meas_res = _parse_utc_iso(raw_measured, field_name="measuredAt")
-                if meas_res.is_err:
-                    return Result.fail(meas_res.unwrap_err())
+                raw_measured = mv.get("measuredAt")
+                if not raw_measured or raw_measured == raw_captured:
+                    measured_at_utc = meter_at_utc
+                else:
+                    meas_res = _parse_utc_iso(raw_measured, field_name="measuredAt")
+                    if meas_res.is_err:
+                        return Result.fail(meas_res.unwrap_err())
+                    measured_at_utc = meas_res.unwrap()
 
                 raw_value = mv.get("value")
                 if not _is_json_primitive(raw_value):
@@ -176,7 +181,7 @@ def map_zonos_profile_envelopes(
                         obis_canonical=obis.canonical,
                         value=typed_value,
                         unit=unit,
-                        captured_at_utc=meas_res.unwrap(),
+                        captured_at_utc=measured_at_utc,
                     )
                 )
             captures.append(

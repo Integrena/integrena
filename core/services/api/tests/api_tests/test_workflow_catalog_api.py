@@ -62,6 +62,10 @@ def test_workflow_catalog_projects_solution_workflows() -> None:
     extract = static_by_type["energy.MdmHesExtractWorkflow"]
     assert extract["bulk_view"] == "BULK_EXTRACTIONS"
     assert extract["entity_keys"] == ["interval_readings"]
+    assert extract["step_order"] == 1
+    extract_resp = static_by_type["energy.MdmHesExtractResponseWorkflow"]
+    assert extract_resp["bulk_view"] == "BULK_EXTRACTIONS"
+    assert extract_resp["step_order"] == 2
 
 
 @pytest.mark.unit

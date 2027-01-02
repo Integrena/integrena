@@ -31,6 +31,7 @@ from seedwork import (
     Result,
     ValidationError,
     optional_non_empty_str,
+    parse_enum,
     parse_optional_iso_utc,
 )
 
@@ -57,13 +58,7 @@ WORK_ORDER_OUTBOUND_ENDPOINTS: Mapping[str, str] = MappingProxyType(
 def parse_work_order_status(raw: JsonValue, *, op: GemOperation) -> WorkOrderStatus:
     if op is GemOperation.DELETE:
         return WorkOrderStatus.CANCELLED
-    clean = optional_non_empty_str(raw)
-    if clean is not None:
-        try:
-            return WorkOrderStatus(clean.upper())
-        except ValueError:
-            return WorkOrderStatus.OPEN
-    return WorkOrderStatus.OPEN
+    return parse_enum(raw, WorkOrderStatus, WorkOrderStatus.OPEN)
 
 
 def parse_work_order_priority(raw: JsonValue) -> WorkOrderPriority:

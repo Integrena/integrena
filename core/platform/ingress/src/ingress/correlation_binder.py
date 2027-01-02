@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 
 from correlation.links_domain import (
@@ -91,7 +91,7 @@ async def bind_inbound_correlations(
     pre_outcomes: dict[int, InboundOutcome] = {}
     late_records: list[LateLinkRecord] = []
 
-    candidates: list[tuple[int, InboundMessage, str, WorkflowLinkBatchBindRequest]] = []
+    candidates: list[tuple[int, InboundMessage, str, str, WorkflowLinkBatchBindRequest]] = []
     for idx, msg in enumerate(messages):
         if idx in skip_indices:
             continue
@@ -129,7 +129,8 @@ async def bind_inbound_correlations(
         candidates.append(
             (
                 idx,
-                replace(msg, correlation_key=clean_key),
+                msg,
+                clean_key,
                 child_wf_type,
                 WorkflowLinkBatchBindRequest(
                     correlation_key=clean_key,
@@ -154,19 +155,23 @@ async def bind_inbound_correlations(
 
     bind_res = await workflow_link_repo.bind_children_by_correlation_keys(
         module_name=binding.module_name,
-        requests=[req for _, _, _, req in candidates],
+        requests=[req for _, _, _, _, req in candidates],
         now_utc=now_utc,
     )
     if bind_res.is_err:
         return Result.fail(bind_res.unwrap_err())
 
-    for (idx, msg, child_wf_type, req), outcome in zip(candidates, bind_res.unwrap(), strict=True):
+    for (idx, msg, clean_key, child_wf_type, req), outcome in zip(
+        candidates, bind_res.unwrap(), strict=True
+    ):
         if (
             outcome.status in (WorkflowLinkBindStatus.BOUND, WorkflowLinkBindStatus.RESUMED_SELF)
             and outcome.link is not None
         ):
             ready_indices.append(idx)
-            ready_messages.append(replace(msg, matched_link=outcome.link))
+            ready_messages.append(
+                msg.with_correlation(correlation_key=clean_key, matched_link=outcome.link)
+            )
         elif (
             msg.replay_id is not None
             and outcome.link is not None
@@ -177,7 +182,13 @@ async def bind_inbound_correlations(
             )
         ):
             ready_indices.append(idx)
-            ready_messages.append(replace(msg, matched_link=outcome.link, is_replay_append=True))
+            ready_messages.append(
+                msg.with_correlation(
+                    correlation_key=clean_key,
+                    matched_link=outcome.link,
+                    is_replay_append=True,
+                )
+            )
         elif outcome.status is WorkflowLinkBindStatus.DUPLICATE_RESPONSE:
             pre_outcomes[idx] = InboundOutcome(
                 disposition=InboundDisposition.DUPLICATE,
@@ -209,7 +220,7 @@ async def bind_inbound_correlations(
                 )
             else:
                 ready_indices.append(idx)
-                ready_messages.append(msg)
+                ready_messages.append(msg.with_correlation(correlation_key=clean_key))
 
     return Result.ok(
         BoundInboundBatch(

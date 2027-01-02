@@ -46,6 +46,7 @@ from ._fakes_kafka_burst import (
 )
 
 
+@pytest.mark.sla
 @pytest.mark.asyncio
 async def test_10k_callback_burst_scale_sla_rustfs_packing(tmp_path: Path) -> None:
     """10,000 callbacks drain < 5s, RSS < 2GB, <= 2 .igb RustFS bundles, O(1) cold read < 150ms."""

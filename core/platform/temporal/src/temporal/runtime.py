@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import structlog
+from temporalio import activity
 from temporalio.client import Client, TLSConfig
 from temporalio.client import Interceptor as ClientInterceptor
 from temporalio.converter import DataConverter
@@ -61,6 +62,12 @@ def _read_cert_key_pair_consistent(cert_path: str, key_path: str) -> tuple[bytes
     raise RuntimeError(
         "mTLS certificate/key rotation occurred concurrently across retries; unable to load a consistent pair."
     )
+
+
+def safe_heartbeat(detail: object) -> None:
+    """Emit a Temporal activity heartbeat when executing inside an active Temporal activity."""
+    if activity.in_activity():
+        activity.heartbeat(detail)
 
 
 def load_temporal_tls_config(tls: TemporalTlsConfig) -> TLSConfig:

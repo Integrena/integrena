@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
@@ -14,7 +13,7 @@ from energy.domain.models import (
     ProfileReadName,
 )
 from energy.domain.rules import format_local_wire_timestamp
-from seedwork import JsonDict, JsonValue
+from seedwork import JsonDict, JsonValue, compact_json_bytes
 
 
 @dataclass(frozen=True)
@@ -83,9 +82,7 @@ def serialize_profile_outcome_message(
         }
 
     wire_array: list[JsonValue] = [element]
-    payload_bytes = json.dumps(wire_array, ensure_ascii=False, separators=(",", ":")).encode(
-        "utf-8"
-    )
+    payload_bytes = compact_json_bytes(wire_array)
     audit_wrapper: JsonDict = {
         "topic": topic,
         "key": device_id,
@@ -133,7 +130,7 @@ def serialize_profile_status_message(
             "message": error_message or error_code,
         }
     return (
-        json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+        compact_json_bytes(payload),
         payload,
     )
 

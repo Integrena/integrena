@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from types import MappingProxyType
 
 from database import SessionProviderPort
@@ -33,6 +33,8 @@ from seedwork import (
     Result,
     ValidationError,
     optional_non_empty_str,
+    parse_enum,
+    parse_optional_decimal,
 )
 
 ALL_CONSUMER_SYNC_FIELDS: tuple[str, ...] = (
@@ -60,46 +62,19 @@ CONSUMER_OUTBOUND_ENDPOINTS: Mapping[str, str] = MappingProxyType(
 
 
 def parse_decimal(raw: JsonValue) -> Result[Decimal | None, DomainError]:
-    if raw is None or raw == "":
-        return Result.ok(None)
-    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
-        return Result.fail(
-            ValidationError(
-                code="INVALID_SANCTIONED_LOAD",
-                message="sanctioned_load_kw must be numeric.",
-            )
-        )
-    try:
-        return Result.ok(Decimal(str(raw)))
-    except InvalidOperation:
-        return Result.fail(
-            ValidationError(
-                code="INVALID_SANCTIONED_LOAD",
-                message="sanctioned_load_kw is not a valid decimal.",
-            )
-        )
+    return parse_optional_decimal(
+        raw, field_name="sanctioned_load_kw", error_code="INVALID_SANCTIONED_LOAD"
+    )
 
 
 def parse_consumer_type(raw: JsonValue) -> ConsumerType:
-    clean = optional_non_empty_str(raw)
-    try:
-        return ConsumerType(clean.upper()) if clean is not None else ConsumerType.RESIDENTIAL
-    except ValueError:
-        return ConsumerType.RESIDENTIAL
+    return parse_enum(raw, ConsumerType, ConsumerType.RESIDENTIAL)
 
 
 def parse_consumer_lifecycle(raw: JsonValue, *, op: GemOperation) -> ConsumerLifecycleStatus:
     if op is GemOperation.DELETE:
         return ConsumerLifecycleStatus.PERMANENT_DISCONNECTED
-    clean = optional_non_empty_str(raw)
-    try:
-        return (
-            ConsumerLifecycleStatus(clean.upper())
-            if clean is not None
-            else ConsumerLifecycleStatus.ACTIVE
-        )
-    except ValueError:
-        return ConsumerLifecycleStatus.ACTIVE
+    return parse_enum(raw, ConsumerLifecycleStatus, ConsumerLifecycleStatus.ACTIVE)
 
 
 def consumer_to_sync_record(consumer: Consumer) -> SyncableEntityRecord:

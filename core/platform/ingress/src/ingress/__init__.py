@@ -32,9 +32,12 @@ from ingress.correlation_binder import (
 from ingress.observability import persist_inbound_observability
 from ingress.payload_loader import hydrate_inbound_message
 from ingress.pipeline import (
+    ClaimCheckOutcomeStatus,
     InboundBatchResult,
     InboundPipelineRunner,
+    NormalizedSingleClaimOutcome,
     SingleInboundClaimOutcome,
+    execute_single_claim_check_outcome,
     run_single_inbound_claim_check,
 )
 from ingress.stream_adapter import InboundStreamBatchAdapter, decode_pubsub_inbound_message
@@ -42,6 +45,7 @@ from ingress.stream_adapter import InboundStreamBatchAdapter, decode_pubsub_inbo
 __all__ = [
     "INGRESS_STREAM_DIRECT_TASK_QUEUE",
     "BoundInboundBatch",
+    "ClaimCheckOutcomeStatus",
     "CommandWorkflowDispatcherPort",
     "InboundBatchProcessorFn",
     "InboundBatchResult",
@@ -59,12 +63,14 @@ __all__ = [
     "InboundVendorExtractor",
     "IngressErrorCode",
     "LateLinkRecord",
+    "NormalizedSingleClaimOutcome",
     "OutboundEmission",
     "PersistedCommandReceipt",
     "SingleInboundClaimOutcome",
     "bind_inbound_correlations",
     "decode_pubsub_inbound_message",
     "execute_audited_command_intake",
+    "execute_single_claim_check_outcome",
     "hydrate_inbound_message",
     "persist_inbound_observability",
     "record_command_intake_audit",

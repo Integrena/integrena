@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import datetime
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from types import MappingProxyType
 
 from database import SessionProviderPort
@@ -30,9 +30,10 @@ from seedwork import (
     JsonDict,
     JsonValue,
     Result,
-    ValidationError,
     optional_non_empty_str,
+    parse_optional_enum,
 )
+from seedwork import parse_optional_decimal as _parse_seedwork_decimal
 
 ALL_PREMISE_SYNC_FIELDS: tuple[str, ...] = (
     "premise_code",
@@ -59,36 +60,16 @@ PREMISE_OUTBOUND_ENDPOINTS: Mapping[str, str] = MappingProxyType(
 def parse_optional_decimal(
     raw: JsonValue, *, field_name: str
 ) -> Result[Decimal | None, DomainError]:
-    if raw is None or raw == "":
-        return Result.ok(None)
-    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
-        return Result.fail(
-            ValidationError(
-                code="INVALID_COORDINATES",
-                message=f"{field_name} must be numeric.",
-                remediation_hint=f"Provide a valid decimal coordinate for {field_name}.",
-            )
-        )
-    try:
-        return Result.ok(Decimal(str(raw)))
-    except InvalidOperation:
-        return Result.fail(
-            ValidationError(
-                code="INVALID_COORDINATES",
-                message=f"{field_name} is not a valid decimal.",
-                remediation_hint=f"Provide a valid decimal coordinate for {field_name}.",
-            )
-        )
+    return _parse_seedwork_decimal(
+        raw,
+        field_name=field_name,
+        error_code="INVALID_COORDINATES",
+        remediation_hint=f"Provide a valid decimal coordinate for {field_name}.",
+    )
 
 
 def parse_premise_type(raw: JsonValue) -> PremiseType | None:
-    clean = optional_non_empty_str(raw)
-    if clean is None:
-        return None
-    try:
-        return PremiseType(clean.upper())
-    except ValueError:
-        return None
+    return parse_optional_enum(raw, PremiseType)
 
 
 def premise_to_sync_record(premise: Premise) -> SyncableEntityRecord:

@@ -8,8 +8,8 @@ from typing import cast
 import pytest
 
 from audit import RawEventAudit, RawEventAuditQueryPort, RawEventStatus
+from energy.data.bulk_ami.temporal_ops import EnergyTemporalOpsAdapter
 from energy.domain.models import BatchManifestRepositoryPort, ExtractionJobRepositoryPort
-from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsAdapter
 from energy.use_cases.replay.processors import (
     EgressReplayProcessor,
     IngressReplayProcessor,
@@ -33,7 +33,6 @@ from ._energy_fakes import (
     FakeEnergyTemporalOps,
     FakeObjectStorage,
     FakeReplayDispatcherPort,
-    FakeWorkflowQueryPort,
     InMemoryEnergyOpsStore,
     InMemoryPlatformOpsStore,
     InMemoryReplayLedger,
@@ -107,7 +106,6 @@ async def test_universal_replay_processors_preview_all_three_checkpoints() -> No
     )
     dispatcher = FakeReplayDispatcherPort()
     temporal = EnergyTemporalOpsAdapter(
-        workflow_query=FakeWorkflowQueryPort(),
         replay_dispatcher=dispatcher,
     )
     coordinator = UniversalReplayCoordinator(InMemoryReplayLedger())
@@ -166,7 +164,6 @@ async def test_universal_replay_processors_forward_trace_id_on_every_checkpoint(
     dispatcher = FakeReplayDispatcherPort()
     raw_replayer = _FakeRawEventReplayer()
     temporal = EnergyTemporalOpsAdapter(
-        workflow_query=FakeWorkflowQueryPort(),
         replay_dispatcher=dispatcher,
     )
     coordinator = UniversalReplayCoordinator(InMemoryReplayLedger())

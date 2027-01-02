@@ -4,8 +4,6 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from temporalio import activity
-
 from connectors.apps.sap_isu.entities.operations import (
     SAP_DEVICES_PATH,
     SAP_SERVICE_ORDERS_PATH,
@@ -31,7 +29,7 @@ from energy.use_cases.replay.contracts import (
 )
 from replay import REPLAY_ID_PREFIX, merge_json_override
 from seedwork import JsonDict, ReplayKind, generate_id
-from temporal import raise_temporal_non_retryable_error
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 
@@ -50,8 +48,7 @@ async def replay_erp_delivery_entry(
         raise_temporal_for_domain_error(erp_res.unwrap_err())
     connector = erp_res.unwrap()
 
-    if activity.in_activity():
-        activity.heartbeat(f"delivery_replay:erp:{entry.id}")
+    safe_heartbeat(f"delivery_replay:erp:{entry.id}")
 
     replay_suffix = cmd.trace_id or generate_id(REPLAY_ID_PREFIX)
     primary_key = (

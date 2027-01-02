@@ -13,7 +13,7 @@ from connections import (
     PlatformConnectionCategory,
 )
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
-from energy.use_cases.remote_disconnection.activities import fetch_cis_billing_snapshots
+from energy.use_cases.remote_disconnection.dispatch import fetch_cis_billing_snapshots
 from http_client import HttpResponseSnapshot
 from seedwork import Result, TransientError
 

@@ -13,8 +13,6 @@ from energy.domain.models.profile_read_enums import (
 )
 from seedwork import DomainError, ErrorCategory, Result, ValidationError
 
-_LOCAL_WIRE_TS_FORMAT = "%Y-%m-%dT%H:%M:%S"
-
 
 def parse_local_wire_timestamp(
     raw: object,
@@ -49,7 +47,7 @@ def parse_local_wire_timestamp(
 
 def format_local_wire_timestamp(dt_utc: datetime, *, iana_timezone: str) -> str:
     """Format an aware UTC ``datetime`` as local ``YYYY-MM-DDTHH:mm:ss`` without offset."""
-    return dt_utc.astimezone(ZoneInfo(iana_timezone)).strftime(_LOCAL_WIRE_TS_FORMAT)
+    return dt_utc.astimezone(ZoneInfo(iana_timezone)).isoformat(timespec="seconds")[:19]
 
 
 def is_profile_read_error_retryable(

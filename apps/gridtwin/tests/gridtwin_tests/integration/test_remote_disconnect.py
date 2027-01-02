@@ -31,12 +31,12 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.activities import (
+from energy.use_cases.remote_disconnection.dispatch import (
     cancel_hes_device_command,
-    deliver_mdm_command_result,
     dispatch_hes_device_command,
     fetch_cis_billing_snapshots,
 )
+from energy.use_cases.remote_disconnection.response import deliver_mdm_command_result
 from gridtwin.benchmarks import InMemoryDeliveryLedgerStore
 from gridtwin.systems.cis.sap_isu import (
     CisBillingStatusOverride,

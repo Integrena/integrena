@@ -40,6 +40,10 @@ from audit.ports import (
     RawEventAuditRepositoryPort,
     RawEventSourceScope,
 )
+from audit.raw_event_io import (
+    load_raw_event_json_payload,
+    mark_raw_event_normalized_best_effort,
+)
 
 __all__ = [
     "ALLOWED_RAW_EVENT_TRANSITIONS",
@@ -72,6 +76,8 @@ __all__ = [
     "build_raw_event_by_dedup_stmt",
     "build_raw_event_by_sha_stmt",
     "duplicate_raw_event_error",
+    "load_raw_event_json_payload",
+    "mark_raw_event_normalized_best_effort",
     "raw_event_audit_to_domain",
     "raw_event_audit_to_record",
     "validate_audit_resource_id",

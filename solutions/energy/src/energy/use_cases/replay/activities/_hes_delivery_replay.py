@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Callable
 from datetime import datetime
 
-from temporalio import activity
-
 from connectors.runtime.outbound import DeviceControlCommand, HesConnectorRegistry
 from delivery_ledger import DeliveryLedgerEntry
 from energy.domain.models import DeviceCommandType, EnergyEntity
@@ -16,7 +14,7 @@ from energy.use_cases.replay.contracts import (
 )
 from replay import REPLAY_ID_PREFIX, merge_json_override
 from seedwork import JsonDict, ReplayKind, generate_id, utc_now
-from temporal import raise_temporal_non_retryable_error
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 
@@ -62,8 +60,7 @@ class HesCommandEgressReplayHandler:
             raise_temporal_for_domain_error(conn_res.unwrap_err())
         connector = conn_res.unwrap()
 
-        if activity.in_activity():
-            activity.heartbeat(f"delivery_replay:hes:{entry.id}")
+        safe_heartbeat(f"delivery_replay:hes:{entry.id}")
 
         merged = merge_json_override(entry.request_payload_json, cmd.payload_override)
         command_id = (

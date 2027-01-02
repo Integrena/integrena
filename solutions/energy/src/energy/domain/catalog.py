@@ -56,7 +56,7 @@ class EnergyWorkflowType(StrEnum):
     BILLING_METER_PROFILE_READ = "energy.BillingMeterProfileReadWorkflow"
     BILLING_METER_PROFILE_RESPONSE = "energy.BillingMeterProfileResponseWorkflow"
     MDM_HES_EXTRACT = "energy.MdmHesExtractWorkflow"
-    HES_VENDOR_EXTRACT_CHILD = "energy.HesVendorExtractChildWorkflow"
+    MDM_HES_EXTRACT_RESPONSE = "energy.MdmHesExtractResponseWorkflow"
     REMOTE_DISCONNECT = "energy.RemoteDisconnectWorkflow"
     REMOTE_DISCONNECT_RESPONSE = "energy.RemoteDisconnectResponseWorkflow"
     OUTAGE_ESCALATION_SWEEP = "energy.OutageEscalationSweepWorkflow"
@@ -382,18 +382,39 @@ ENERGY_WORKFLOW_CATALOG: tuple[WorkflowCatalogEntryDto, ...] = (
         contains_pii=False,
     ),
     WorkflowCatalogEntryDto(
-        workflow_type="energy.MdmHesExtractWorkflow",
-        display_name="Bulk Historical Interval Export (HES → MDM)",
+        workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT.value,
+        display_name="Bulk Historical Interval Export (HES → MDM) · Send to HES",
         tags=("ami",),
         entity_keys=(EnergyEntity.INTERVAL_READINGS.explorer_key,),
         bulk_view=WorkflowBulkViewKind.BULK_EXTRACTIONS,
         trigger_kind=WorkflowTriggerKind.MANUAL,
         task_queue=WorkflowTaskQueue.DEFAULT.value,
         description=(
-            "Orchestrates multi-HES scatter-gather interval extraction jobs and delivers "
-            "validated slices to MDM."
+            "Plans multi-HES historical interval extraction slices, registers outbound "
+            "WorkflowLinks, and dispatches per-HES slice requests."
         ),
         contains_pii=False,
+        flow_group_key="bulk-historical-interval-export",
+        flow_group_label="Bulk Historical Interval Export (HES → MDM)",
+        step_order=1,
+    ),
+    WorkflowCatalogEntryDto(
+        workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value,
+        display_name="Bulk Historical Interval Export (HES → MDM) · Receive from HES",
+        tags=("ami",),
+        entity_keys=(EnergyEntity.INTERVAL_READINGS.explorer_key,),
+        bulk_view=WorkflowBulkViewKind.BULK_EXTRACTIONS,
+        trigger_kind=WorkflowTriggerKind.STREAM,
+        trigger_kinds=_PROFILE_INBOUND_TRIGGER_KINDS,
+        task_queue=WorkflowTaskQueue.DEFAULT.value,
+        description=(
+            "Receives asynchronous HES interval extraction batches (SFTP/S3 file or Kafka stream), "
+            "correlates to Step 1 via WorkflowLink, and delivers validated Silver slices to MDM."
+        ),
+        contains_pii=False,
+        flow_group_key="bulk-historical-interval-export",
+        flow_group_label="Bulk Historical Interval Export (HES → MDM)",
+        step_order=2,
     ),
     WorkflowCatalogEntryDto(
         workflow_type=EnergyWorkflowType.REMOTE_DISCONNECT.value,
@@ -615,13 +636,13 @@ def default_energy_pipeline_specs() -> tuple[PipelineGraphSpec, ...]:
                 ),
                 PipelineStageNode(
                     stage_id="hes_slices",
-                    label="Parallel HES Slices",
+                    label="HES Extract Responses",
                     kind="WORKFLOW",
                     metric_spec=PipelineStageMetricSpec(
                         kind=PipelineStageMetricKind.WORKFLOW_ACTIVE,
                         workflow_types=(
                             EnergyWorkflowType.MDM_HES_EXTRACT.value,
-                            EnergyWorkflowType.HES_VENDOR_EXTRACT_CHILD.value,
+                            EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value,
                         ),
                         count_as_lag=True,
                     ),

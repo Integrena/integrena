@@ -1,18 +1,18 @@
-"""Application use cases for Batch Quarantine Workbench inspection and Stage 2 Reprocessing."""
+"""Co-located CQRS queries & audited commands for Batch Quarantine Workbench inspection/reprocessing."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 
 import structlog
 
-from audit import OperatorAuditEntry
+from audit import OperatorAuditEntry, OperatorAuditLogAppenderPort
+from energy.data.bulk_ami.temporal_ops import EnergyTemporalOpsPort
 from energy.data.lakehouse import QuarantinePageResultDto, QuarantineQueryPort
 from energy.domain.models import BatchManifestRepositoryPort, EnergyAuditAction
-from energy.use_cases.bulk_ami_extract.temporal_ops import EnergyTemporalOpsPort
-from http_api import PlatformOpsStorePort
-from seedwork import DomainError, NotFoundError, Result, TransientError, ValidationError
+from seedwork import DomainError, NotFoundError, Result, TransientError, ValidationError, utc_now
 
 logger = structlog.get_logger(__name__)
 
@@ -97,12 +97,14 @@ class TriggerQuarantineReprocessUseCase:
         self,
         *,
         batch_manifest_repo: BatchManifestRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         temporal_ops: EnergyTemporalOpsPort | None,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._batch_manifest_repo = batch_manifest_repo
         self._platform_ops_store = platform_ops_store
         self._temporal_ops = temporal_ops
+        self._clock = clock
 
     async def execute(
         self, cmd: ReprocessQuarantineCommand
@@ -151,6 +153,7 @@ class TriggerQuarantineReprocessUseCase:
             resource_id=batch.id,
             reason=cmd.reason.strip(),
             metadata=meta,
+            created_at_utc=self._clock(),
         )
         audit_res = await self._platform_ops_store.append_audit_log(audit_entry)
         if audit_res.is_err:
@@ -166,6 +169,7 @@ class TriggerQuarantineReprocessUseCase:
             quarantine_uri=batch.quarantine_uri,
             actor_subject=cmd.actor_subject,
             reason=cmd.reason.strip(),
+            trace_id=batch.trace_id,
         )
         if trigger_res.is_err:
             err = trigger_res.unwrap_err()
@@ -193,3 +197,12 @@ class TriggerQuarantineReprocessUseCase:
                 audit_log_id=audit_entry.id,
             )
         )
+
+
+__all__ = [
+    "QueryBatchQuarantineQuery",
+    "QueryBatchQuarantineUseCase",
+    "ReprocessQuarantineCommand",
+    "ReprocessQuarantineResultDto",
+    "TriggerQuarantineReprocessUseCase",
+]

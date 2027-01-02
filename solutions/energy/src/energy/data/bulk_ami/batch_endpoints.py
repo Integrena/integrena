@@ -2,24 +2,22 @@
 
 from __future__ import annotations
 
-from typing import cast
-
+from audit import OperatorAuditActorPort, OperatorAuditLogAppenderPort
 from energy.data.api_state import EnergyApiState
-from energy.domain.models import BatchManifest, BatchStatus
-from energy.use_cases.bulk_ami_extract.batch_queries import (
+from energy.data.bulk_ami.batch_queries import (
     MAX_RAW_SNIPPET_BYTES,
     GetRawSnippetQuery,
     GetRawSnippetUseCase,
     ListBatchesQuery,
     ListBatchesUseCase,
 )
-from energy.use_cases.bulk_ami_extract.quarantine_queries import (
+from energy.data.bulk_ami.quarantine_queries import (
     QueryBatchQuarantineQuery,
     QueryBatchQuarantineUseCase,
     ReprocessQuarantineCommand,
     TriggerQuarantineReprocessUseCase,
 )
-from http_api import AuthenticatedOperator, PlatformOpsStorePort
+from energy.domain.models import BatchManifest, BatchStatus
 from runtime import (
     ApiEndpointRequest,
     ApiEndpointResponse,
@@ -30,7 +28,7 @@ from runtime import (
     parse_query_int,
     parse_query_str,
 )
-from seedwork import JsonDict, Result, TransientError
+from seedwork import AuthenticationError, JsonDict, Result, TransientError
 
 
 def _batch_to_dict(b: BatchManifest) -> JsonDict:
@@ -213,7 +211,7 @@ async def reprocess_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResu
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
-    if req.platform_ops_store is None or not isinstance(req.operator, AuthenticatedOperator):
+    if not isinstance(req.platform_ops_store, OperatorAuditLogAppenderPort):
         return Result.fail(
             TransientError(
                 code="PLATFORM_OPS_STORE_UNAVAILABLE",
@@ -221,12 +219,20 @@ async def reprocess_batch_quarantine(req: ApiEndpointRequest) -> ApiEndpointResu
                 remediation_hint="Verify PostgreSQL initialization on API startup.",
             )
         )
+    if not isinstance(req.operator, OperatorAuditActorPort):
+        return Result.fail(
+            AuthenticationError(
+                code="AUTHENTICATION_REQUIRED",
+                message="Authenticated operator identity is required to reprocess quarantine rows.",
+                remediation_hint="Authenticate with a valid operator token before retrying.",
+            )
+        )
     reason_res = parse_body_str(req.body_json, "reason", min_length=1, max_length=500)
     if reason_res.is_err:
         return Result.fail(reason_res.unwrap_err())
     res = await TriggerQuarantineReprocessUseCase(
         batch_manifest_repo=state.batch_manifest_repo,
-        platform_ops_store=cast(PlatformOpsStorePort, req.platform_ops_store),
+        platform_ops_store=req.platform_ops_store,
         temporal_ops=state.temporal_ops,
     ).execute(
         ReprocessQuarantineCommand(

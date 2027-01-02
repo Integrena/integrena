@@ -31,6 +31,7 @@ from seedwork import (
     Result,
     ValidationError,
     optional_non_empty_str,
+    parse_enum,
     parse_optional_iso_utc,
 )
 
@@ -55,25 +56,13 @@ SERVICE_ORDER_OUTBOUND_ENDPOINTS: Mapping[str, str] = MappingProxyType(
 
 
 def parse_order_type(raw: JsonValue) -> ServiceOrderType:
-    clean = optional_non_empty_str(raw)
-    if clean is not None:
-        try:
-            return ServiceOrderType(clean.upper())
-        except ValueError:
-            return ServiceOrderType.MOVE_IN
-    return ServiceOrderType.MOVE_IN
+    return parse_enum(raw, ServiceOrderType, ServiceOrderType.MOVE_IN)
 
 
 def parse_service_order_status(raw: JsonValue, *, op: GemOperation) -> ServiceOrderStatus:
     if op is GemOperation.DELETE:
         return ServiceOrderStatus.CANCELLED
-    clean = optional_non_empty_str(raw)
-    if clean is not None:
-        try:
-            return ServiceOrderStatus(clean.upper())
-        except ValueError:
-            return ServiceOrderStatus.RECEIVED
-    return ServiceOrderStatus.RECEIVED
+    return parse_enum(raw, ServiceOrderStatus, ServiceOrderStatus.RECEIVED)
 
 
 def extract_service_order_parent_ref(payload: JsonDict) -> ParentEntityRef | None:

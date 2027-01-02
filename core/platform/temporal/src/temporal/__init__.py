@@ -99,6 +99,7 @@ if TYPE_CHECKING:
         build_temporal_worker,
         connect_temporal_client,
         load_temporal_tls_config,
+        safe_heartbeat,
     )
     from temporal.schedules import (
         ParsedScheduleCadence,
@@ -139,6 +140,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     "load_temporal_tls_config": "temporal.runtime",
     "parse_schedule_interval": "temporal.schedules",
     "replay_workflow_history_json": "temporal.replayer",
+    "safe_heartbeat": "temporal.runtime",
 }
 
 
@@ -223,6 +225,7 @@ __all__ = [
     "replay_workflow_history_json",
     "resolve_activity_name",
     "resolve_workflow_type_name",
+    "safe_heartbeat",
     "strip_tenant_workflow_prefix",
     "validate_temporal_payload_size",
     "workflow_tier",

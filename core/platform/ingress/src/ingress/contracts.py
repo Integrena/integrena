@@ -68,6 +68,35 @@ class InboundMessage:
     is_replay_append: bool = False
     correlation_key: str | None = None
 
+    def with_correlation(
+        self,
+        *,
+        correlation_key: str,
+        matched_link: WorkflowLink | None = None,
+        is_replay_append: bool = False,
+    ) -> InboundMessage:
+        """Return a copy with bound correlation metadata without dataclass reflection overhead."""
+        return InboundMessage(
+            trace_id=self.trace_id,
+            transport=self.transport,
+            source_system=self.source_system,
+            payload=self.payload,
+            payload_sha256=self.payload_sha256,
+            payload_bytes=self.payload_bytes,
+            received_at_utc=self.received_at_utc,
+            handler_key=self.handler_key,
+            event_type=self.event_type,
+            external_correlation_id=self.external_correlation_id,
+            connection_id=self.connection_id,
+            raw_event_id=self.raw_event_id,
+            bronze_uri=self.bronze_uri,
+            source_stream_ref=self.source_stream_ref,
+            replay_id=self.replay_id,
+            matched_link=matched_link,
+            is_replay_append=is_replay_append,
+            correlation_key=correlation_key,
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class OutboundEmission:

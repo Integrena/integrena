@@ -20,6 +20,8 @@ from delivery_ledger import (
     DeliveryTransport,
 )
 from energy.domain.models import (
+    BatchManifest,
+    BatchStatus,
     EnergyIdPrefix,
     ExtractionJob,
     ExtractionJobStatus,
@@ -387,6 +389,51 @@ class InMemoryExtractionJobRepo:
             )
         ]
         return matches[:limit]
+
+    async def reconcile_job_from_slices(
+        self,
+        *,
+        job_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[tuple[ExtractionJob, tuple[ExtractionSlice, ...]], DomainError]:
+        job = self.jobs.get(job_id)
+        if job is None:
+            return Result.fail(
+                NotFoundError(code="EXTRACTION_JOB_NOT_FOUND", message=f"Missing {job_id}")
+            )
+        slices = tuple(await self.list_slices_by_job_id(job_id))
+        total = len(slices)
+        delivered = sum(1 for s in slices if s.status is ExtractionSliceStatus.DELIVERED)
+        failed = sum(1 for s in slices if s.status is ExtractionSliceStatus.FAILED)
+        status = job.status
+        completed_at = job.completed_at_utc
+        if total == 0 or (delivered + failed) >= total:
+            if total == 0 or failed == 0:
+                status = ExtractionJobStatus.COMPLETED
+            elif delivered > 0:
+                status = ExtractionJobStatus.PARTIAL_SLA
+            else:
+                status = ExtractionJobStatus.FAILED
+            if completed_at is None:
+                completed_at = updated_at_utc
+        updated_job = ExtractionJob(
+            id=job.id,
+            trace_id=job.trace_id,
+            correlation_id=job.correlation_id,
+            temporal_workflow_id=job.temporal_workflow_id,
+            requested_by_system=job.requested_by_system,
+            range_start_utc=job.range_start_utc,
+            range_end_utc=job.range_end_utc,
+            delivery_mode=job.delivery_mode,
+            total_slices=total,
+            completed_slices=delivered,
+            failed_slices=failed,
+            status=status,
+            created_at_utc=job.created_at_utc,
+            completed_at_utc=completed_at,
+        )
+        self.jobs[job_id] = updated_job
+        return Result.ok((updated_job, slices))
 
 
 class FakeHesConnector:
@@ -1096,3 +1143,48 @@ class FakeErpConnector:
         }.get(entity_type, "SAP-ENT")
         self.synced_calls.append((entity_type, canonical_id, None))
         return self._ok(idempotency_key, f"{prefix}-{canonical_id}")
+
+
+class InMemoryBatchManifestRepo:
+    """Typed in-memory BatchManifestRepositoryPort fake."""
+
+    def __init__(self, manifests: Sequence[BatchManifest] = ()) -> None:
+        self.manifests: dict[str, BatchManifest] = {m.id: m for m in manifests}
+
+    async def get_by_id(self, batch_id: str) -> BatchManifest | None:
+        return self.manifests.get(batch_id)
+
+    async def get_by_bronze_sha256(self, bronze_sha256: str) -> BatchManifest | None:
+        return next((m for m in self.manifests.values() if m.bronze_sha256 == bronze_sha256), None)
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (status, hes_vendor, correlation_id, from_utc, to_utc)
+        items = list(self.manifests.values())
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        _ = (hes_vendor, batch_id, source_connection_id)
+        items = [m for m in self.manifests.values() if m.silver_uri]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def save(self, manifest: BatchManifest) -> Result[BatchManifest, DomainError]:
+        self.manifests[manifest.id] = manifest
+        return Result.ok(manifest)

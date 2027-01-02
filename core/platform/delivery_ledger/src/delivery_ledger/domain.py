@@ -172,23 +172,28 @@ class DeliveryLedgerEntry:
     delivered_at_utc: datetime | None = None
 
     @classmethod
-    def in_flight(
+    def _build_validated_entry(
         cls,
         *,
+        status: DeliveryStatus,
         idempotency_key: str,
         target_system: str,
         transport: DeliveryTransport,
         payload_sha256: str,
         record_count: int,
-        created_at_utc: datetime,
+        timestamp_utc: datetime,
+        timestamp_field_name: str,
         entity_type: str | None = None,
         entity_id: str | None = None,
         contains_pii: bool = True,
-        lease_seconds: int = DEFAULT_DELIVERY_LEASE_SECONDS,
+        lease_seconds: int | None = None,
         attempt_count: int = 1,
         trace_id: str | None = None,
         correlation_id: str | None = None,
+        http_status_code: int | None = None,
+        external_ack_id: str | None = None,
         request_payload_json: JsonDict | None = None,
+        response_payload_json: JsonDict | None = None,
         outbound_payload_uri: str | None = None,
         payload_hot_ref: str | None = None,
         entry_id: str | None = None,
@@ -257,7 +262,7 @@ class DeliveryLedgerEntry:
                     remediation_hint="Start attempt_count at 1 and increment on each reclaim.",
                 )
             )
-        if isinstance(lease_seconds, bool) or lease_seconds <= 0:
+        if lease_seconds is not None and (isinstance(lease_seconds, bool) or lease_seconds <= 0):
             return Result.fail(
                 ValidationError(
                     code="INVALID_LEASE_DURATION",
@@ -265,7 +270,7 @@ class DeliveryLedgerEntry:
                     remediation_hint="Configure a positive IN_FLIGHT lease window (default 300s).",
                 )
             )
-        ts_err = require_aware_utc(created_at_utc, "created_at_utc")
+        ts_err = require_aware_utc(timestamp_utc, timestamp_field_name)
         if ts_err is not None:
             return Result.fail(ts_err)
         cleaned_uri = (
@@ -290,7 +295,8 @@ class DeliveryLedgerEntry:
                     ),
                 )
             )
-        utc_created = created_at_utc.astimezone(UTC)
+        utc_ts = timestamp_utc.astimezone(UTC)
+        is_delivered = status is DeliveryStatus.DELIVERED
         return Result.ok(
             cls(
                 id=(
@@ -304,23 +310,83 @@ class DeliveryLedgerEntry:
                 entity_type=norm_entity_type,
                 entity_id=norm_entity_id,
                 contains_pii=contains_pii,
-                status=DeliveryStatus.IN_FLIGHT,
+                status=status,
                 payload_sha256=digest,
                 record_count=record_count,
-                created_at_utc=utc_created,
-                updated_at_utc=utc_created,
+                created_at_utc=utc_ts,
+                updated_at_utc=utc_ts,
                 attempt_count=attempt_count,
-                lease_expires_at_utc=utc_created + timedelta(seconds=lease_seconds),
+                lease_expires_at_utc=(
+                    utc_ts + timedelta(seconds=lease_seconds)
+                    if lease_seconds is not None and not is_delivered
+                    else None
+                ),
                 trace_id=(trace_id.strip() if trace_id and trace_id.strip() else None),
                 correlation_id=(
                     correlation_id.strip() if correlation_id and correlation_id.strip() else None
                 ),
+                http_status_code=http_status_code if is_delivered else None,
+                external_ack_id=(
+                    external_ack_id.strip()
+                    if is_delivered and external_ack_id and external_ack_id.strip()
+                    else None
+                ),
+                delivered_at_utc=utc_ts if is_delivered else None,
                 request_payload_json=(
                     dict(request_payload_json) if request_payload_json is not None else None
+                ),
+                response_payload_json=(
+                    dict(response_payload_json)
+                    if is_delivered and response_payload_json is not None
+                    else None
                 ),
                 outbound_payload_uri=cleaned_uri,
                 payload_hot_ref=cleaned_hot,
             )
+        )
+
+    @classmethod
+    def in_flight(
+        cls,
+        *,
+        idempotency_key: str,
+        target_system: str,
+        transport: DeliveryTransport,
+        payload_sha256: str,
+        record_count: int,
+        created_at_utc: datetime,
+        entity_type: str | None = None,
+        entity_id: str | None = None,
+        contains_pii: bool = True,
+        lease_seconds: int = DEFAULT_DELIVERY_LEASE_SECONDS,
+        attempt_count: int = 1,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
+        request_payload_json: JsonDict | None = None,
+        outbound_payload_uri: str | None = None,
+        payload_hot_ref: str | None = None,
+        entry_id: str | None = None,
+    ) -> Result[DeliveryLedgerEntry, DomainError]:
+        return cls._build_validated_entry(
+            status=DeliveryStatus.IN_FLIGHT,
+            idempotency_key=idempotency_key,
+            target_system=target_system,
+            transport=transport,
+            payload_sha256=payload_sha256,
+            record_count=record_count,
+            timestamp_utc=created_at_utc,
+            timestamp_field_name="created_at_utc",
+            entity_type=entity_type,
+            entity_id=entity_id,
+            contains_pii=contains_pii,
+            lease_seconds=lease_seconds,
+            attempt_count=attempt_count,
+            trace_id=trace_id,
+            correlation_id=correlation_id,
+            request_payload_json=request_payload_json,
+            outbound_payload_uri=outbound_payload_uri,
+            payload_hot_ref=payload_hot_ref,
+            entry_id=entry_id,
         )
 
     @classmethod
@@ -347,57 +413,27 @@ class DeliveryLedgerEntry:
         entry_id: str | None = None,
     ) -> Result[DeliveryLedgerEntry, DomainError]:
         """Build a terminal DELIVERED receipt for high-throughput STREAM_DIRECT batch publishes."""
-        base_res = cls.in_flight(
+        return cls._build_validated_entry(
+            status=DeliveryStatus.DELIVERED,
             idempotency_key=idempotency_key,
             target_system=target_system,
             transport=transport,
             payload_sha256=payload_sha256,
             record_count=record_count,
-            created_at_utc=delivered_at_utc,
+            timestamp_utc=delivered_at_utc,
+            timestamp_field_name="delivered_at_utc",
             entity_type=entity_type,
             entity_id=entity_id,
             contains_pii=contains_pii,
             trace_id=trace_id,
             correlation_id=correlation_id,
+            http_status_code=http_status_code,
+            external_ack_id=external_ack_id,
             request_payload_json=request_payload_json,
+            response_payload_json=response_payload_json,
             outbound_payload_uri=outbound_payload_uri,
             payload_hot_ref=payload_hot_ref,
             entry_id=entry_id,
-        )
-        if base_res.is_err:
-            return base_res
-        base = base_res.unwrap()
-        utc_ts = delivered_at_utc.astimezone(UTC)
-        return Result.ok(
-            cls(
-                id=base.id,
-                idempotency_key=base.idempotency_key,
-                target_system=base.target_system,
-                transport=base.transport,
-                payload_sha256=base.payload_sha256,
-                record_count=base.record_count,
-                status=DeliveryStatus.DELIVERED,
-                attempt_count=base.attempt_count,
-                created_at_utc=base.created_at_utc,
-                updated_at_utc=utc_ts,
-                entity_type=base.entity_type,
-                entity_id=base.entity_id,
-                contains_pii=base.contains_pii,
-                trace_id=base.trace_id,
-                correlation_id=base.correlation_id,
-                lease_expires_at_utc=None,
-                http_status_code=http_status_code,
-                external_ack_id=(
-                    external_ack_id.strip() if external_ack_id and external_ack_id.strip() else None
-                ),
-                delivered_at_utc=utc_ts,
-                request_payload_json=base.request_payload_json,
-                response_payload_json=(
-                    dict(response_payload_json) if response_payload_json is not None else None
-                ),
-                outbound_payload_uri=base.outbound_payload_uri,
-                payload_hot_ref=base.payload_hot_ref,
-            )
         )
 
     @property

@@ -241,3 +241,9 @@ async def test_extraction_job_provider_repository_delegates_operations() -> None
         window_start_utc=_NOW - timedelta(hours=2),
         window_end_utc=_NOW + timedelta(hours=1),
     )
+    reconciled = await repo.reconcile_job_from_slices(job_id=job.id, updated_at_utc=_NOW)
+    assert reconciled.is_ok
+    reconciled_job, reconciled_slices = reconciled.unwrap()
+    assert reconciled_job.status is ExtractionJobStatus.COMPLETED
+    assert reconciled_job.completed_slices == 1
+    assert len(reconciled_slices) == 1

@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta, timezone
+from decimal import Decimal
+from enum import StrEnum
 
 import pytest
 
 from seedwork import (
     is_valid_sha256,
     normalize_optional_utc,
+    parse_aware_iso_utc,
+    parse_enum,
+    parse_optional_decimal,
+    parse_optional_enum,
     require_aware_utc,
     validate_http_status_code,
 )
@@ -56,3 +62,43 @@ def test_validate_http_status_code_checks_rfc_range_rejects_booleans() -> None:
     assert validate_http_status_code(99) is not None
     assert validate_http_status_code(600) is not None
     assert validate_http_status_code(True) is not None
+
+
+class _SampleKind(StrEnum):
+    ALPHA = "ALPHA"
+    BETA = "BETA"
+
+
+@pytest.mark.unit
+def test_parse_aware_iso_utc_accepts_offset_rejects_naive() -> None:
+    ok_res = parse_aware_iso_utc("2026-07-01T12:00:00Z", field_name="start")
+    assert ok_res.is_ok
+    assert ok_res.unwrap() == datetime(2026, 7, 1, 12, 0, 0, tzinfo=UTC)
+
+    naive_res = parse_aware_iso_utc("2026-07-01T12:00:00", field_name="start")
+    assert naive_res.is_err
+    assert naive_res.unwrap_err().code == "NAIVE_TIMESTAMP"
+
+    bad_res = parse_aware_iso_utc("not-a-date", field_name="start")
+    assert bad_res.is_err
+    assert bad_res.unwrap_err().code == "INVALID_TIMESTAMP"
+
+
+@pytest.mark.unit
+def test_parse_enum_normalizes_case_falls_back_to_default() -> None:
+    assert parse_enum(" beta ", _SampleKind, _SampleKind.ALPHA) is _SampleKind.BETA
+    assert parse_enum("unknown", _SampleKind, _SampleKind.ALPHA) is _SampleKind.ALPHA
+    assert parse_optional_enum("alpha", _SampleKind) is _SampleKind.ALPHA
+    assert parse_optional_enum("", _SampleKind) is None
+
+
+@pytest.mark.unit
+def test_parse_optional_decimal_validates_numeric_rejects_booleans() -> None:
+    assert parse_optional_decimal(None, field_name="load").unwrap() is None
+    assert parse_optional_decimal("12.50", field_name="load").unwrap() == Decimal("12.50")
+    bool_res = parse_optional_decimal(True, field_name="load", error_code="BAD_LOAD")
+    assert bool_res.is_err
+    assert bool_res.unwrap_err().code == "BAD_LOAD"
+    bad_res = parse_optional_decimal("abc", field_name="load", error_code="BAD_LOAD")
+    assert bad_res.is_err
+    assert bad_res.unwrap_err().code == "BAD_LOAD"

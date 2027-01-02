@@ -76,7 +76,6 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
         "command_dispatch.chunk_planner",
         "energy.domain.models",
         "energy.domain.rules",
-        "energy.use_cases.bulk_ami_extract.contracts",
         "energy.use_cases.replay.contracts",
     ]
 
@@ -115,8 +114,9 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
                 "import sys; "
                 "import energy.use_cases.outage_detection.workflow, "
                 "energy.use_cases.remote_disconnection.workflow, "
+                "energy.use_cases.remote_disconnection.response_workflow, "
                 "energy.use_cases.bulk_ami_extract.workflow, "
-                "energy.use_cases.bulk_ami_extract.child_workflow, "
+                "energy.use_cases.bulk_ami_extract.response_workflow, "
                 "energy.use_cases.replay.workflow, "
                 "entity_sync.connection_sync.workflow, "
                 "entity_sync.initial_push_workflow; "

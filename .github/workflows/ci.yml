@@ -308,8 +308,13 @@ jobs:
         env:
           INTEGRENA_DATABASE_URL: postgresql+asyncpg://integrena:integrena_local@localhost:5432/integrena
         run: |
-          uv run pytest -W error::ResourceWarning --cov --cov-report=term-missing --cov-report=json:coverage.json
+          uv run pytest -W error::ResourceWarning -m "not sla" --cov --cov-report=term-missing --cov-report=json:coverage.json
           uv run python scripts/check_coverage.py
+
+      - name: Run Uninstrumented Wall-Clock SLA & Burst Performance Gates
+        env:
+          INTEGRENA_DATABASE_URL: postgresql+asyncpg://integrena:integrena_local@localhost:5432/integrena
+        run: uv run pytest -W error::ResourceWarning -p no:tach -m sla --no-cov
 
       - name: Temporal Replay Non-Determinism CI Gate (Golden Histories)
         run: uv run python -m gridtwin.replay_gate.cli --history-dir apps/gridtwin/tests/fixtures/temporal_histories --require-all-workflows

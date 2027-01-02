@@ -1,14 +1,18 @@
-"""Application use cases for Extraction Jobs, Live Temporal Slice Tracker, and Slice Replay."""
+"""Co-located CQRS queries & audited slice replay commands for Bulk AMI Extraction Jobs."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 
 import structlog
 
-from audit import OperatorAuditEntry
+from audit import OperatorAuditEntry, OperatorAuditLogAppenderPort
+from energy.data.bulk_ami.temporal_ops import (
+    EnergyTemporalOpsPort,
+    LiveExtractionProgressDto,
+)
 from energy.domain.models import (
     EnergyAuditAction,
     ExtractionJob,
@@ -17,21 +21,15 @@ from energy.domain.models import (
     ExtractionSlice,
     ExtractionSliceStatus,
 )
-from energy.use_cases.bulk_ami_extract.temporal_ops import (
-    EnergyTemporalOpsPort,
-    LiveExtractionProgressDto,
-)
-from http_api import (
-    OpsPage,
-    PlatformOpsStorePort,
-)
 from seedwork import (
     ConflictError,
     DomainError,
     NotFoundError,
+    OpsPage,
     Result,
     TransientError,
     ValidationError,
+    utc_now,
 )
 
 logger = structlog.get_logger(__name__)
@@ -106,16 +104,14 @@ class ReplaySliceResultDto:
 
 
 class GetExtractionDetailUseCase:
-    """Loads extraction job + slices in one snapshot and degrades gracefully if Temporal is down."""
+    """Loads extraction job + slices in one PG snapshot and computes live slice progress (<1 ms)."""
 
     def __init__(
         self,
         *,
         extraction_job_repo: ExtractionJobRepositoryPort,
-        temporal_ops: EnergyTemporalOpsPort | None = None,
     ) -> None:
         self._extraction_job_repo = extraction_job_repo
-        self._temporal_ops = temporal_ops
 
     async def execute(
         self, query: GetExtractionDetailQuery
@@ -131,19 +127,37 @@ class GetExtractionDetailUseCase:
             )
         job, slices = loaded
         live_progress: LiveExtractionProgressDto | None = None
-        if self._temporal_ops is not None and job.status is ExtractionJobStatus.RUNNING:
-            progress_res = await self._temporal_ops.query_extraction_progress(
-                job.temporal_workflow_id
-            )
-            if progress_res.is_ok:
-                live_progress = progress_res.unwrap()
-            else:
-                logger.warning(
-                    "temporal_progress_query_degraded",
-                    job_id=job.id,
-                    workflow_id=job.temporal_workflow_id,
-                    error_code=progress_res.unwrap_err().code,
+        if job.status is ExtractionJobStatus.RUNNING:
+            dispatched = sum(
+                1
+                for s in slices
+                if s.status
+                in (
+                    ExtractionSliceStatus.DISPATCHED,
+                    ExtractionSliceStatus.RECEIVED,
+                    ExtractionSliceStatus.DELIVERED,
                 )
+                or s.dispatched_at_utc is not None
+            )
+            completed = sum(1 for s in slices if s.status is ExtractionSliceStatus.DELIVERED)
+            timed_out = sum(
+                1
+                for s in slices
+                if s.status is ExtractionSliceStatus.FAILED and s.last_error_code == "SLA_TIMEOUT"
+            )
+            failed = sum(
+                1
+                for s in slices
+                if s.status is ExtractionSliceStatus.FAILED and s.last_error_code != "SLA_TIMEOUT"
+            )
+            live_progress = LiveExtractionProgressDto(
+                correlation_id=job.correlation_id,
+                total_slices=len(slices) if slices else job.total_slices,
+                dispatched_slices=dispatched,
+                completed_slices=completed,
+                failed_slices=failed,
+                timed_out_slices=timed_out,
+            )
         return Result.ok(
             ExtractionJobDetailDto(
                 job=job,
@@ -160,12 +174,14 @@ class ReplayExtractionSliceUseCase:
         self,
         *,
         extraction_job_repo: ExtractionJobRepositoryPort,
-        platform_ops_store: PlatformOpsStorePort,
+        platform_ops_store: OperatorAuditLogAppenderPort,
         temporal_ops: EnergyTemporalOpsPort | None,
+        clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._extraction_job_repo = extraction_job_repo
         self._platform_ops_store = platform_ops_store
         self._temporal_ops = temporal_ops
+        self._clock = clock
 
     async def execute(self, cmd: ReplaySliceCommand) -> Result[ReplaySliceResultDto, DomainError]:
         if not cmd.reason.strip():
@@ -222,6 +238,7 @@ class ReplayExtractionSliceUseCase:
             resource_id=slc.id,
             reason=cmd.reason.strip(),
             metadata=meta,
+            created_at_utc=self._clock(),
         )
         audit_res = await self._platform_ops_store.append_audit_log(audit_entry)
         if audit_res.is_err:
@@ -239,6 +256,7 @@ class ReplayExtractionSliceUseCase:
             correlation_id=job.correlation_id,
             actor_subject=cmd.actor_subject,
             reason=cmd.reason.strip(),
+            trace_id=job.trace_id,
         )
         if trigger_res.is_err:
             err = trigger_res.unwrap_err()
@@ -268,3 +286,15 @@ class ReplayExtractionSliceUseCase:
                 audit_log_id=audit_entry.id,
             )
         )
+
+
+__all__ = [
+    "ExtractionJobDetailDto",
+    "GetExtractionDetailQuery",
+    "GetExtractionDetailUseCase",
+    "ListExtractionJobsQuery",
+    "ListExtractionJobsUseCase",
+    "ReplayExtractionSliceUseCase",
+    "ReplaySliceCommand",
+    "ReplaySliceResultDto",
+]

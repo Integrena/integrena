@@ -20,6 +20,16 @@ from correlation.expiry_contracts import (
     ExpiredCorrelationHandlerFn,
     ExpiredCorrelationHandlerRegistry,
 )
+from correlation.lifecycle import (
+    AsyncLinkSpec,
+    Step2BindOutcome,
+    bind_step2_link,
+    complete_step2_link,
+    dispatch_expired_links_by_workflow_type,
+    format_scoped_correlation_key,
+    parse_scoped_correlation_key,
+    register_waiting_links,
+)
 from correlation.links_domain import (
     TERMINAL_WORKFLOW_LINK_STATUSES,
     WORKFLOW_LINK_ID_PREFIX,
@@ -110,6 +120,7 @@ __all__ = [
     "TERMINAL_WORKFLOW_LINK_STATUSES",
     "WORKFLOW_CORRELATION_EXPIRY_SWEEP",
     "WORKFLOW_LINK_ID_PREFIX",
+    "AsyncLinkSpec",
     "CorrelationExpiryActivities",
     "CorrelationExpirySweepInput",
     "CorrelationExpirySweepOutcome",
@@ -123,6 +134,7 @@ __all__ = [
     "PlatformStreamCorrelationResolver",
     "SqlAlchemyCorrelationRepository",
     "SqlAlchemyWorkflowLinkRepository",
+    "Step2BindOutcome",
     "WorkflowCorrelation",
     "WorkflowCorrelationRecord",
     "WorkflowLink",
@@ -136,8 +148,14 @@ __all__ = [
     "WorkflowLinkStatus",
     "WorkflowLinkStatusCounts",
     "WorkflowRunLinkTree",
+    "bind_step2_link",
+    "complete_step2_link",
     "correlation_to_domain",
     "correlation_to_record",
+    "dispatch_expired_links_by_workflow_type",
+    "format_scoped_correlation_key",
+    "parse_scoped_correlation_key",
+    "register_waiting_links",
     "workflow_link_to_domain",
     "workflow_link_to_record",
 ]

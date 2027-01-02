@@ -1,36 +1,53 @@
-"""Unit tests for Phase P3 S3 Slice Plan Manifest Claim-Check and HesVendorSliceTracker."""
+"""Unit tests for Bulk AMI S3 Slice Plan Manifest Claim-Check & SLA expiry settlement."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from temporalio.exceptions import ApplicationError
 
 from connectors.runtime.outbound import HesConnectorRegistry, MdmEgressRegistry
-from energy.domain.models import MeterHesBinding
-from energy.use_cases.bulk_ami_extract._child_tracker import HesVendorSliceTracker
+from correlation import WorkflowLink, WorkflowLinkStatus
+from energy.domain.catalog import EnergyWorkflowType
+from energy.domain.models import (
+    ENERGY_MODULE_NAME,
+    BatchManifest,
+    BatchStatus,
+    DeliveryMode,
+    ExtractionJob,
+    ExtractionJobStatus,
+    ExtractionSlice,
+    ExtractionSliceStatus,
+    MeterHesBinding,
+)
+from energy.domain.rules import (
+    PartialSlaPolicy,
+    decode_extract_link_secondary_key,
+    encode_extract_link_secondary_key,
+)
 from energy.use_cases.bulk_ami_extract.activities import MdmExtractActivities
-from energy.use_cases.bulk_ami_extract.contracts import (
-    HesVendorExtractInput,
-    HesVendorProgressDto,
+from energy.use_cases.bulk_ami_extract.response import handle_expired_extract_links
+from energy.use_cases.bulk_ami_extract.workflow import (
     LoadSliceShardRequestDto,
     MdmExtractWorkflowInput,
-    PlannedSliceDto,
-    SliceBatchReadySignal,
-    SliceFailedSignal,
 )
-from energy.use_cases.bulk_ami_extract.workflow import MdmHesExtractWorkflow
 from seedwork import DomainError, Result, TransientError
 from storage import ObjectStoragePort
 
 from ._fakes import (
     FakeMdmEgress,
+    InMemoryBatchManifestRepo,
     InMemoryExtractionJobRepo,
     InMemoryMeterHesBindingRepo,
     InMemoryObjectStorage,
 )
+
+_T0 = datetime(2026, 6, 1, 0, 0, tzinfo=UTC)
+_T1 = datetime(2026, 6, 2, 0, 0, tzinfo=UTC)
 
 
 def _binding(serial: str, vendor: str, endpoint: str) -> MeterHesBinding:
@@ -42,21 +59,8 @@ def _binding(serial: str, vendor: str, endpoint: str) -> MeterHesBinding:
     ).unwrap()
 
 
-def _planned_slice(slice_id: str, vendor: str) -> PlannedSliceDto:
-    return PlannedSliceDto(
-        slice_id=slice_id,
-        job_id="ig_job_1",
-        hes_vendor=vendor,
-        hes_endpoint_key="ep-1",
-        slice_start_iso="2026-06-01T00:00:00+00:00",
-        slice_end_iso="2026-06-02T00:00:00+00:00",
-        meter_serials_uri="manifests/ep-1.json",
-        meter_count=10,
-    )
-
-
 class _FailingPutStorage(InMemoryObjectStorage):
-    """ObjectStorage fake failing on slice_plan.json put_bytes (Scenario S-01)."""
+    """ObjectStorage fake failing on slice_plan_manifest.json put_bytes."""
 
     async def put_bytes(
         self,
@@ -77,7 +81,6 @@ class _FailingPutStorage(InMemoryObjectStorage):
 
 @pytest.mark.unit
 async def test_slice_plan_claim_check_bounds_temporal_payload_for_large_extract() -> None:
-    # 20 endpoints x 30 days = 600 landis_gyr slices (2 shards: 500 + 100) + 30 itron slices (1 shard)
     bindings = [_binding(f"M-LG-{i}", "landis_gyr", f"lg-ep-{i}") for i in range(20)] + [
         _binding("M-IT-0", "itron", "itron-ep-0")
     ]
@@ -105,6 +108,7 @@ async def test_slice_plan_claim_check_bounds_temporal_payload_for_large_extract(
     serialized_bytes = len(json.dumps(asdict(plan)).encode("utf-8"))
     assert serialized_bytes < 4_096
     assert plan.slice_manifest_uri is not None
+    assert plan.trace_id is not None and plan.trace_id.startswith("ig_trc_")
     assert [(s.hes_vendor, s.start_index, s.slice_count) for s in plan.vendor_shards] == [
         ("itron", 0, 30),
         ("landis_gyr", 0, 500),
@@ -211,134 +215,186 @@ async def test_load_slice_shard_rejects_corrupted_manifest_non_retryable() -> No
 
 
 @pytest.mark.unit
-def test_hes_vendor_slice_tracker_buffers_early_signals_until_initialized() -> None:
-    tracker = HesVendorSliceTracker()
-    early_sig = SliceBatchReadySignal(
-        slice_id="ig_slc_1",
-        batch_id="ig_bat_1",
-        silver_uri="silver/s1.parquet",
-        record_count=96,
-        payload_sha256="a" * 64,
-        hes_vendor="landis_gyr",
-    )
-    wrong_vendor_sig = SliceBatchReadySignal(
-        slice_id="ig_slc_2",
-        batch_id="ig_bat_2",
-        silver_uri="silver/s2.parquet",
-        record_count=96,
-        payload_sha256="b" * 64,
-        hes_vendor="itron",
-    )
-    early_fail = SliceFailedSignal(
-        slice_id="ig_slc_3",
-        error_code="HES_TIMEOUT",
-        error_detail="timed out",
-    )
-    tracker.accept_ready_signal(early_sig)
-    tracker.accept_ready_signal(wrong_vendor_sig)
-    tracker.accept_failed_signal(early_fail)
-
-    slices = [_planned_slice(f"ig_slc_{i}", "landis_gyr") for i in (1, 2, 3)]
-    cmd = HesVendorExtractInput(
-        parent_workflow_id="mdm-extract:c1",
-        job_id="ig_job_1",
-        correlation_id="c1",
-        requested_by_system="oracle_mdm",
-        hes_vendor="landis_gyr",
-        slice_manifest_uri="manifests/extract/ig_job_1/slice_plan.json",
-        shard_start_index=0,
-        shard_slice_count=3,
-    )
-    tracker.initialize(hes_vendor="landis_gyr", is_streaming=True, active_slices=slices, cmd=cmd)
-
-    assert set(tracker.ready_batches.keys()) == {"ig_slc_1"}
-    assert set(tracker.failed_slices.keys()) == {"ig_slc_3"}
-    assert len(tracker.pending_streaming_deliveries) == 1
-
-    can_input = tracker.build_continue_as_new_input(cmd, deadline_epoch=1_800_000_000.0)
-    assert can_input.slice_manifest_uri == cmd.slice_manifest_uri
-    assert can_input.shard_slice_count == 3
-    assert can_input.deadline_epoch_seconds == 1_800_000_000.0
-    assert len(can_input.ready_batches) == 1
-    assert len(can_input.failed_slices) == 1
-
-    # Hydrate continuation state into a fresh tracker and verify progress + finalize_result
-    resumed = HesVendorSliceTracker()
-    resumed.initialize(
-        hes_vendor="landis_gyr", is_streaming=False, active_slices=slices, cmd=can_input
-    )
-    resumed.accept_ready_signal(early_sig)  # duplicate ignored
-    resumed.accept_failed_signal(early_fail)  # duplicate ignored
-    assert resumed.all_slices_resolved() is False
-    prog = resumed.progress()
-    assert prog.completed_slices == 1
-    assert prog.failed_slices == 1
-    outcome = resumed.finalize_result(slices)
-    assert outcome.completed_slices == 1
-    assert outcome.failed_slices == 1
-    assert outcome.timed_out_slices == 1
-    assert outcome.timed_out_slice_ids == ["ig_slc_2"]
+def test_extract_link_secondary_key_roundtrips_job_id_policy() -> None:
+    encoded = encode_extract_link_secondary_key("ig_job_42", PartialSlaPolicy.FAIL_ON_PARTIAL.value)
+    assert encoded == "ig_job_42|FAIL_ON_PARTIAL"
+    assert decode_extract_link_secondary_key(encoded) == ("ig_job_42", "FAIL_ON_PARTIAL")
+    assert decode_extract_link_secondary_key("ig_job_plain") == ("ig_job_plain", "")
+    assert decode_extract_link_secondary_key(None) == ("", "")
 
 
 @pytest.mark.unit
-def test_hes_vendor_slice_tracker_consolidated_leaves_streaming_queue_empty() -> None:
-    tracker = HesVendorSliceTracker()
-    slc = _planned_slice("ig_slc_c1", "itron")
-    cmd = HesVendorExtractInput(
-        parent_workflow_id="mdm-extract:c2",
-        job_id="ig_job_1",
-        correlation_id="c2",
-        requested_by_system="oracle_mdm",
-        hes_vendor="itron",
-        slice_manifest_uri="manifests/extract/ig_job_1/slice_plan_manifest.json",
-        shard_start_index=500,
-        shard_slice_count=1,
-        delivery_mode="CONSOLIDATED",
-    )
-    tracker.initialize(hes_vendor="itron", is_streaming=False, active_slices=[slc], cmd=cmd)
-    tracker.accept_ready_signal(
-        SliceBatchReadySignal(
-            slice_id="ig_slc_c1",
-            batch_id="ig_bat_c1",
-            silver_uri="silver/c1.parquet",
-            record_count=12,
-            payload_sha256="c" * 64,
-            hes_vendor="itron",
+async def test_expired_extract_links_settle_consolidated_deliver_partial() -> None:
+    job_repo = InMemoryExtractionJobRepo()
+    silver = b"PAR1-partial-ok"
+    sha = hashlib.sha256(silver).hexdigest()
+    storage = InMemoryObjectStorage({"silver/s1.parquet": silver})
+    batch_repo = InMemoryBatchManifestRepo(
+        (
+            BatchManifest(
+                id="ig_bat_s1",
+                hes_vendor="landis_gyr",
+                hes_endpoint_key="lg-east",
+                correlation_id="corr-exp-partial",
+                bronze_uri="bronze/s1.xml",
+                bronze_sha256=sha,
+                bronze_bytes=len(silver),
+                silver_uri="silver/s1.parquet",
+                raw_row_count=50,
+                valid_row_count=50,
+                quarantined_row_count=0,
+                duplicate_row_count=0,
+                status=BatchStatus.NORMALIZED,
+                received_at_utc=_T0,
+            ),
         )
     )
-    assert tracker.pending_streaming_deliveries == []
-    assert tracker.progress().shard_start_index == 500
+    mdm_egress = FakeMdmEgress("oracle_mdm")
+    job = ExtractionJob(
+        id="ig_job_exp_1",
+        trace_id="ig_trc_exp_1",
+        correlation_id="corr-exp-partial",
+        temporal_workflow_id="mdm-extract:corr-exp-partial",
+        requested_by_system="oracle_mdm",
+        range_start_utc=_T0,
+        range_end_utc=_T1,
+        delivery_mode=DeliveryMode.CONSOLIDATED,
+        total_slices=2,
+        completed_slices=0,
+        failed_slices=0,
+        status=ExtractionJobStatus.RUNNING,
+        created_at_utc=_T0,
+    )
+    await job_repo.save_job(job)
+    await job_repo.save_slices(
+        (
+            ExtractionSlice(
+                id="ig_slc_recv",
+                job_id=job.id,
+                hes_vendor="landis_gyr",
+                hes_endpoint_key="lg-east",
+                slice_start_utc=_T0,
+                slice_end_utc=_T1,
+                meter_count=50,
+                status=ExtractionSliceStatus.RECEIVED,
+                batch_manifest_id="ig_bat_s1",
+            ),
+            ExtractionSlice(
+                id="ig_slc_late",
+                job_id=job.id,
+                hes_vendor="itron",
+                hes_endpoint_key="itron-west",
+                slice_start_utc=_T0,
+                slice_end_utc=_T1,
+                meter_count=50,
+                status=ExtractionSliceStatus.DISPATCHED,
+            ),
+        )
+    )
+    expired_link = WorkflowLink.create(
+        module_name=ENERGY_MODULE_NAME,
+        parent_workflow_id=job.temporal_workflow_id,
+        parent_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT.value,
+        child_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value,
+        correlation_key="ig_slc_late",
+        secondary_key=encode_extract_link_secondary_key(
+            job.id, PartialSlaPolicy.DELIVER_PARTIAL.value
+        ),
+        status=WorkflowLinkStatus.EXPIRED,
+        expires_at_utc=_T1 - timedelta(minutes=1),
+        clock=lambda: _T1,
+    )
+
+    handled = await handle_expired_extract_links(
+        extraction_job_repo=job_repo,
+        batch_manifest_repo=batch_repo,
+        mdm_registry=MdmEgressRegistry((mdm_egress,)),
+        object_storage=storage,
+        max_decoded_table_bytes=10_000_000,
+        expired_links=(expired_link,),
+        now_utc=_T1,
+        clock=lambda: _T1,
+    )
+    assert handled == 1
+    assert len(mdm_egress.deliveries) == 1
+    assert job_repo.slices["ig_slc_recv"].status is ExtractionSliceStatus.DELIVERED
+    assert job_repo.slices["ig_slc_late"].status is ExtractionSliceStatus.FAILED
+    assert job_repo.slices["ig_slc_late"].last_error_code == "SLA_TIMEOUT"
+    assert job_repo.jobs[job.id].status is ExtractionJobStatus.PARTIAL_SLA
 
 
 @pytest.mark.unit
-def test_mdm_hes_extract_workflow_aggregates_multi_shard_vendor_progress() -> None:
-    wf = MdmHesExtractWorkflow()
-    wf.hes_progress_updated(
-        HesVendorProgressDto(
-            hes_vendor="landis_gyr",
-            total_slices=500,
-            dispatched_slices=500,
-            completed_slices=420,
-            failed_slices=5,
-            timed_out_slices=0,
-            shard_start_index=0,
+async def test_expired_extract_links_fail_on_partial_aborts_received_slices() -> None:
+    job_repo = InMemoryExtractionJobRepo()
+    mdm_egress = FakeMdmEgress("oracle_mdm")
+    job = ExtractionJob(
+        id="ig_job_exp_2",
+        trace_id="ig_trc_exp_2",
+        correlation_id="corr-exp-fail",
+        temporal_workflow_id="mdm-extract:corr-exp-fail",
+        requested_by_system="oracle_mdm",
+        range_start_utc=_T0,
+        range_end_utc=_T1,
+        delivery_mode=DeliveryMode.CONSOLIDATED,
+        total_slices=2,
+        completed_slices=0,
+        failed_slices=0,
+        status=ExtractionJobStatus.RUNNING,
+        created_at_utc=_T0,
+    )
+    await job_repo.save_job(job)
+    await job_repo.save_slices(
+        (
+            ExtractionSlice(
+                id="ig_slc_r1",
+                job_id=job.id,
+                hes_vendor="landis_gyr",
+                hes_endpoint_key="lg-east",
+                slice_start_utc=_T0,
+                slice_end_utc=_T1,
+                meter_count=50,
+                status=ExtractionSliceStatus.RECEIVED,
+                batch_manifest_id="ig_bat_r1",
+            ),
+            ExtractionSlice(
+                id="ig_slc_t1",
+                job_id=job.id,
+                hes_vendor="itron",
+                hes_endpoint_key="itron-west",
+                slice_start_utc=_T0,
+                slice_end_utc=_T1,
+                meter_count=50,
+                status=ExtractionSliceStatus.DISPATCHED,
+            ),
         )
     )
-    wf.hes_progress_updated(
-        HesVendorProgressDto(
-            hes_vendor="landis_gyr",
-            total_slices=100,
-            dispatched_slices=100,
-            completed_slices=80,
-            failed_slices=2,
-            timed_out_slices=1,
-            shard_start_index=500,
-        )
+    expired_link = WorkflowLink.create(
+        module_name=ENERGY_MODULE_NAME,
+        parent_workflow_id=job.temporal_workflow_id,
+        parent_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT.value,
+        child_workflow_type=EnergyWorkflowType.MDM_HES_EXTRACT_RESPONSE.value,
+        correlation_key="ig_slc_t1",
+        secondary_key=encode_extract_link_secondary_key(
+            job.id, PartialSlaPolicy.FAIL_ON_PARTIAL.value
+        ),
+        status=WorkflowLinkStatus.EXPIRED,
+        expires_at_utc=_T1 - timedelta(minutes=1),
+        clock=lambda: _T1,
     )
-    prog = wf.progress()
-    assert prog.total_slices == 600
-    assert prog.completed_slices == 500
-    assert prog.failed_slices == 7
-    assert prog.timed_out_slices == 1
-    assert prog.vendors["landis_gyr"].total_slices == 600
-    assert prog.vendors["landis_gyr"].completed_slices == 500
+
+    handled = await handle_expired_extract_links(
+        extraction_job_repo=job_repo,
+        batch_manifest_repo=InMemoryBatchManifestRepo(),
+        mdm_registry=MdmEgressRegistry((mdm_egress,)),
+        object_storage=InMemoryObjectStorage(),
+        max_decoded_table_bytes=10_000_000,
+        expired_links=(expired_link,),
+        now_utc=_T1,
+        clock=lambda: _T1,
+    )
+    assert handled == 1
+    assert mdm_egress.deliveries == []
+    assert job_repo.slices["ig_slc_r1"].status is ExtractionSliceStatus.FAILED
+    assert job_repo.slices["ig_slc_r1"].last_error_code == "PARTIAL_SLA_POLICY_FAIL"
+    assert job_repo.slices["ig_slc_t1"].last_error_code == "SLA_TIMEOUT"
+    assert job_repo.jobs[job.id].status is ExtractionJobStatus.FAILED

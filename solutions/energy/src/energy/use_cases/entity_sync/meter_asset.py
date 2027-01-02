@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from types import MappingProxyType
 
 from database import SessionProviderPort
@@ -29,8 +29,9 @@ from seedwork import (
     JsonDict,
     JsonValue,
     Result,
-    ValidationError,
     optional_non_empty_str,
+    parse_enum,
+    parse_optional_decimal,
 )
 
 ALL_METER_ASSET_SYNC_FIELDS: tuple[str, ...] = (
@@ -58,20 +59,11 @@ _DEFAULT_TIMEZONE = "UTC"
 
 
 def parse_multiplier(raw: JsonValue) -> Result[Decimal, DomainError]:
-    if raw is None or raw == "":
-        return Result.ok(Decimal("1"))
-    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
-        return Result.fail(
-            ValidationError(
-                code="INVALID_MULTIPLIER", message="multiplier must be a positive number."
-            )
-        )
-    try:
-        return Result.ok(Decimal(str(raw)))
-    except InvalidOperation:
-        return Result.fail(
-            ValidationError(code="INVALID_MULTIPLIER", message="multiplier is not a valid decimal.")
-        )
+    res = parse_optional_decimal(raw, field_name="multiplier", error_code="INVALID_MULTIPLIER")
+    if res.is_err:
+        return Result.fail(res.unwrap_err())
+    val = res.unwrap()
+    return Result.ok(val if val is not None else Decimal("1"))
 
 
 def parse_register_digits(raw: JsonValue) -> int:
@@ -85,15 +77,7 @@ def parse_register_digits(raw: JsonValue) -> int:
 def parse_meter_lifecycle(raw: JsonValue, *, op: GemOperation) -> MeterLifecycleStatus:
     if op is GemOperation.DELETE:
         return MeterLifecycleStatus.RETIRED
-    clean = optional_non_empty_str(raw)
-    try:
-        return (
-            MeterLifecycleStatus(clean.upper())
-            if clean is not None
-            else MeterLifecycleStatus.ENERGIZED
-        )
-    except ValueError:
-        return MeterLifecycleStatus.ENERGIZED
+    return parse_enum(raw, MeterLifecycleStatus, MeterLifecycleStatus.ENERGIZED)
 
 
 def extract_meter_parent_ref(payload: JsonDict) -> ParentEntityRef | None:

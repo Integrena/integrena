@@ -6,7 +6,6 @@ import hashlib
 import json
 
 import structlog
-from temporalio import activity
 
 from connectors.runtime.erp_registry import ErpConnectorRegistry
 from connectors.runtime.outbound import BatchDeliveryMetadata, MdmEgressRegistry
@@ -40,8 +39,8 @@ from energy.use_cases.replay.contracts import (
 from replay import REPLAY_ID_PREFIX, merge_json_override
 from security import scrub_string_value
 from seedwork import ReplayKind, generate_id
-from storage import ObjectStoragePort
-from temporal import raise_temporal_non_retryable_error
+from storage import ObjectStoragePort, read_bounded_bytes
+from temporal import raise_temporal_non_retryable_error, safe_heartbeat
 from temporal.errors import raise_temporal_for_domain_error
 
 logger = structlog.get_logger(__name__)
@@ -87,23 +86,20 @@ class MdmEgressReplayHandler:
             raise_temporal_for_domain_error(mdm_res.unwrap_err())
         adapter = mdm_res.unwrap()
 
-        if activity.in_activity():
-            activity.heartbeat(f"delivery_replay:mdm:{entry.id}")
+        safe_heartbeat(f"delivery_replay:mdm:{entry.id}")
 
         artifact_uri = cmd.artifact_uri or entry.outbound_payload_uri
         if artifact_uri and not cmd.payload_override:
-            blob_res = await self._object_storage.get_bytes(artifact_uri)
+            blob_res = await read_bounded_bytes(
+                self._object_storage,
+                uri=artifact_uri,
+                max_bytes=self._max_decoded_table_bytes,
+                too_large_code="SILVER_PAYLOAD_TOO_LARGE",
+                label="Replay artifact",
+            )
             if blob_res.is_err:
                 raise_temporal_for_domain_error(blob_res.unwrap_err())
             payload_bytes = blob_res.unwrap()
-            if len(payload_bytes) > self._max_decoded_table_bytes:
-                raise_temporal_non_retryable_error(
-                    code="SILVER_PAYLOAD_TOO_LARGE",
-                    message=(
-                        f"Replay artifact '{artifact_uri}' ({len(payload_bytes)} bytes) exceeds "
-                        f"configured memory budget ({self._max_decoded_table_bytes} bytes)."
-                    ),
-                )
         else:
             merged_body = merge_json_override(entry.request_payload_json, cmd.payload_override)
             payload_bytes = json.dumps(merged_body, sort_keys=True, separators=(",", ":")).encode(
@@ -238,8 +234,7 @@ async def execute_delivery_replay(
                 raise_temporal_for_domain_error(handler_res.unwrap_err())
             return await handler_res.unwrap().replay_entry(entry, cmd)
 
-    if activity.in_activity():
-        activity.heartbeat(f"delivery_replay:silver:{cmd.target_id}")
+    safe_heartbeat(f"delivery_replay:silver:{cmd.target_id}")
 
     batch: BatchManifest | None = (
         await batch_manifest_repo.get_by_id(cmd.target_id)
@@ -253,18 +248,16 @@ async def execute_delivery_replay(
             message=f"No Silver artifact URI or DeliveryLedgerEntry found for '{cmd.target_id}'.",
         )
     silver_uri = silver_uri.strip()
-    blob_res = await object_storage.get_bytes(silver_uri)
+    blob_res = await read_bounded_bytes(
+        object_storage,
+        uri=silver_uri,
+        max_bytes=max_decoded_table_bytes,
+        too_large_code="SILVER_PAYLOAD_TOO_LARGE",
+        label="Silver payload",
+    )
     if blob_res.is_err:
         raise_temporal_for_domain_error(blob_res.unwrap_err())
     payload_bytes = blob_res.unwrap()
-    if len(payload_bytes) > max_decoded_table_bytes:
-        raise_temporal_non_retryable_error(
-            code="SILVER_PAYLOAD_TOO_LARGE",
-            message=(
-                f"Silver payload '{silver_uri}' ({len(payload_bytes)} bytes) exceeds "
-                f"configured memory budget ({max_decoded_table_bytes} bytes)."
-            ),
-        )
 
     target_system = _DEFAULT_SILVER_EGRESS_TARGET_SYSTEM
     if cmd.payload_override and isinstance(cmd.payload_override.get("target_system"), str):

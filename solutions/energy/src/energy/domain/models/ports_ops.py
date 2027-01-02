@@ -236,6 +236,13 @@ class ExtractionJobRepositoryPort(Protocol):
         limit: int = 500,
     ) -> Sequence[ExtractionSlice]: ...
 
+    async def reconcile_job_from_slices(
+        self,
+        *,
+        job_id: str,
+        updated_at_utc: datetime,
+    ) -> Result[tuple[ExtractionJob, tuple[ExtractionSlice, ...]], DomainError]: ...
+
 
 class DisconnectPolicyRepositoryPort(Protocol):
     """Repository port for DB-configurable Disconnect Policies."""
