@@ -10,8 +10,9 @@ from temporalio.client import WorkflowFailureError
 from temporalio.exceptions import ApplicationError
 
 from config import RuntimeSettings
-from energy.use_cases.outage_detection.contracts import (
+from energy.domain.catalog import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
+    OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
 from pubsub import BatchDisposition, ConsumerVerdict, ReceivedMessage
@@ -83,7 +84,7 @@ def test_default_cell_workflow_catalog_discovers_outage_stream_trigger() -> None
     assert spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
     assert spec.workflow_type_name is None
     assert spec.task_queue is None
-    assert spec.direct_handler_factory is not None
+    assert spec.inbound_handler_key == OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY
 
 
 @pytest.mark.unit

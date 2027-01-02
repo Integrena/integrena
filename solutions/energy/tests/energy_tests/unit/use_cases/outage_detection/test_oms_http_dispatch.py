@@ -1,10 +1,11 @@
-"""SRP unit tests for OmsHttpPublisher outage batching, cluster digests, and guards."""
+"""SRP unit tests for dispatch_outage_batch_to_oms + OmsHttpTransport batching and guards."""
 
 from __future__ import annotations
 
 import httpx
 import pytest
 
+from connectors.runtime.oms_delivery import OmsHttpTransport
 from delivery_ledger import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
     EnergyEntity,
@@ -13,7 +14,7 @@ from energy.domain.models import (
     MeterEventCategory,
     MeterEventSeverity,
 )
-from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
+from energy.use_cases.outage_detection.activities import dispatch_outage_batch_to_oms
 from http_client import HttpRetryPolicy, ResilientHttpClient
 
 from ...use_cases.dispatchers._transport_ledger_fakes import (
@@ -24,7 +25,7 @@ from ...use_cases.dispatchers._transport_ledger_fakes import (
 
 
 @pytest.mark.unit
-async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -> None:
+async def test_oms_dispatch_handles_empty_single_cluster_digest_http_errors() -> None:
     def _oms_handler(request: httpx.Request) -> httpx.Response:
         if "err" in str(request.url):
             return httpx.Response(503, json={"error": "oms unavailable"})
@@ -71,18 +72,22 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         retry_policy=HttpRetryPolicy(max_retries=0),
         transport=httpx.MockTransport(_oms_handler),
     ) as http_client:
-        oms = OmsHttpPublisher(
+        oms = OmsHttpTransport(
             endpoint_url="https://oms.utility.example/api/outages",
             http_client=http_client,
             delivery_executor=executor,
         )
         # Empty tuple rejected
         assert (
-            await oms.publish_outages((), idempotency_key="oms:empty")
+            await dispatch_outage_batch_to_oms((), oms_transport=oms, idempotency_key="oms:empty")
         ).unwrap_err().code == "EMPTY_OUTAGE_BATCH"
 
         # Single event uses EnergyEntity.METER_EVENT
-        single_receipt = (await oms.publish_outages((o1,), idempotency_key="oms:single:1")).unwrap()
+        single_receipt = (
+            await dispatch_outage_batch_to_oms(
+                (o1,), oms_transport=oms, idempotency_key="oms:single:1"
+            )
+        ).unwrap()
         assert single_receipt.published_count == 1
         assert (
             len(await repo.list_by_entity(entity_type=EnergyEntity.METER_EVENT, entity_id=o1.id))
@@ -90,8 +95,16 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         )
 
         # Distinct fallback clusters of same size on same feeder get distinct member-digest IDs (M14)
-        assert (await oms.publish_outages((o1, o2), idempotency_key="oms:c1")).is_ok
-        assert (await oms.publish_outages((o1, o3), idempotency_key="oms:c2")).is_ok
+        assert (
+            await dispatch_outage_batch_to_oms(
+                (o1, o2), oms_transport=oms, idempotency_key="oms:c1"
+            )
+        ).is_ok
+        assert (
+            await dispatch_outage_batch_to_oms(
+                (o1, o3), oms_transport=oms, idempotency_key="oms:c2"
+            )
+        ).is_ok
         r1 = await repo.get_by_idempotency_key("oms:c1")
         r2 = await repo.get_by_idempotency_key("oms:c2")
         assert r1 is not None and r2 is not None
@@ -100,13 +113,15 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
         assert r1.entity_id != r2.entity_id
 
         # HTTP 503 surfaces retryable OMS_HTTP_ERROR
-        oms_err = OmsHttpPublisher(
+        oms_err = OmsHttpTransport(
             endpoint_url="https://err.oms.utility.example/api/outages",
             http_client=http_client,
             delivery_executor=executor,
         )
         assert (
-            await oms_err.publish_outages((o1,), idempotency_key="oms:err:503")
+            await dispatch_outage_batch_to_oms(
+                (o1,), oms_transport=oms_err, idempotency_key="oms:err:503"
+            )
         ).unwrap_err().code == "OMS_HTTP_ERROR"
 
         # Non-OUTAGE MeterEvent (single or mixed batch) fails closed with NON_OUTAGE_METER_EVENT
@@ -121,18 +136,26 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
             )
         ).unwrap()
         assert (
-            await oms.publish_outages((tamper,), idempotency_key="oms:tamper:1")
+            await dispatch_outage_batch_to_oms(
+                (tamper,), oms_transport=oms, idempotency_key="oms:tamper:1"
+            )
         ).unwrap_err().code == "NON_OUTAGE_METER_EVENT"
         assert (
-            await oms.publish_outages((o1, tamper), idempotency_key="oms:mixed:1")
+            await dispatch_outage_batch_to_oms(
+                (o1, tamper), oms_transport=oms, idempotency_key="oms:mixed:1"
+            )
         ).unwrap_err().code == "NON_OUTAGE_METER_EVENT"
 
         # Cross-batch redelivery with different correlation_id succeeds idempotently (no payload mismatch)
         first_pub = (
-            await oms.publish_outages((o1,), idempotency_key="oms:xbatch:1", correlation_id="b-1")
+            await dispatch_outage_batch_to_oms(
+                (o1,), oms_transport=oms, idempotency_key="oms:xbatch:1", correlation_id="b-1"
+            )
         ).unwrap()
         second_pub = (
-            await oms.publish_outages((o1,), idempotency_key="oms:xbatch:1", correlation_id="b-2")
+            await dispatch_outage_batch_to_oms(
+                (o1,), oms_transport=oms, idempotency_key="oms:xbatch:1", correlation_id="b-2"
+            )
         ).unwrap()
         assert first_pub.was_idempotent_replay is False
         assert second_pub.was_idempotent_replay is True
@@ -161,7 +184,11 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
                 feeder_id=long_feeder,
             )
         ).unwrap()
-        (await oms.publish_outages((o_long_1, o_long_2), idempotency_key="oms:long:1")).unwrap()
+        (
+            await dispatch_outage_batch_to_oms(
+                (o_long_1, o_long_2), oms_transport=oms, idempotency_key="oms:long:1"
+            )
+        ).unwrap()
         long_entry = await repo.get_by_idempotency_key("oms:long:1")
         assert long_entry is not None
         assert long_entry.entity_id is not None
@@ -169,8 +196,9 @@ async def test_oms_publisher_handles_empty_single_cluster_digest_http_errors() -
 
         # Explicit cluster_ref_id > 128 chars is bounded safely and trace_id is persisted on delivery ledger
         (
-            await oms.publish_outages(
+            await dispatch_outage_batch_to_oms(
                 (o1, o2),
+                oms_transport=oms,
                 idempotency_key="oms:longcluster:1",
                 trace_id="ig_trc_oms_cluster_1",
                 cluster_ref_id="C" * 160,

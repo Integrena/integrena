@@ -49,6 +49,7 @@ class InboundPipelineRunner:
         workflow_index_repo: WorkflowIndexWritePort | None = None,
         stream_audit_tap: StreamAuditTapPort | None = None,
         trace_record_link_repo: TraceRecordLinkRepositoryPort | None = None,
+        object_storage: ObjectStoragePort | None = None,
         clock: Callable[[], datetime] = utc_now,
     ) -> None:
         self._raw_event_repo = raw_event_repo
@@ -57,6 +58,7 @@ class InboundPipelineRunner:
         self._workflow_index_repo = workflow_index_repo
         self._stream_audit_tap = stream_audit_tap
         self._trace_record_link_repo = trace_record_link_repo
+        self._object_storage = object_storage
         self._clock = clock
 
     async def run_batch(
@@ -130,6 +132,7 @@ class InboundPipelineRunner:
             workflow_index_repo=self._workflow_index_repo,
             stream_audit_tap=self._stream_audit_tap,
             trace_record_link_repo=self._trace_record_link_repo,
+            object_storage=self._object_storage,
             now_utc=now_utc,
             record_raw_audits=record_raw_audits,
             index_task_queue=index_task_queue,

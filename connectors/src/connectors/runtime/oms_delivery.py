@@ -1,4 +1,4 @@
-"""Domain-agnostic OMS HTTP outage transport with Two-Phase DeliveryLedger & OAuth2 rotation."""
+"""Multi-vendor domain-agnostic OMS HTTP transport with Two-Phase DeliveryLedger & OAuth2 rotation."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import json
 import time
 from collections.abc import Callable, Mapping
+from types import MappingProxyType
 from typing import Protocol
 
 from connections import (
@@ -16,7 +17,6 @@ from connections import (
     ResolvedConnectionAuth,
     resolve_connection_auth,
 )
-from connectors.apps.oms.client import OMS_INCIDENTS_PATH, OMS_TARGET_SYSTEM
 from connectors.runtime.http_delivery import execute_http_ledger_delivery
 from connectors.runtime.outbound import OutageAlertReceipt
 from delivery_ledger import DeliveryExecutorPort
@@ -27,6 +27,18 @@ from http_client.response_parsing import (
     validate_reserved_headers,
 )
 from seedwork import ConflictError, DomainError, JsonDict, Result, TransientError, ValidationError
+
+DEFAULT_OMS_INCIDENTS_PATH = "/oms/v1/outages"
+DEFAULT_OMS_TARGET_SYSTEM = "utility_oms"
+OMS_OUTAGES_PATH_CONFIG_KEY = "outages_path"
+
+DEFAULT_OMS_VENDOR_PATHS: Mapping[str, str] = MappingProxyType(
+    {
+        DEFAULT_OMS_TARGET_SYSTEM: DEFAULT_OMS_INCIDENTS_PATH,
+        "oms": DEFAULT_OMS_INCIDENTS_PATH,
+        "oms_core": DEFAULT_OMS_INCIDENTS_PATH,
+    }
+)
 
 _OMS_RESERVED_EXTRA_HEADERS: frozenset[str] = frozenset(
     {
@@ -46,15 +58,59 @@ class OmsConnectionLookupPort(Protocol):
     async def list_connections(self) -> tuple[ConnectionSpec, ...]: ...
 
 
-def resolve_oms_outages_endpoint(base_or_full_url: str) -> str:
-    """Resolve an OMS connection base URL (e.g. ``http://host/oms/core``) to its ingest endpoint."""
+class OmsTransportPort(Protocol):
+    """Vendor-agnostic outbound OMS transport contract consumed by vertical solutions."""
+
+    @property
+    def target_system(self) -> str: ...
+
+    async def resolve_active_vendor(self) -> Result[str, DomainError]: ...
+
+    async def post_outage_payload(
+        self,
+        *,
+        entity_type: str,
+        entity_id: str,
+        record_count: int,
+        payload: JsonDict,
+        idempotency_key: str,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
+    ) -> Result[OutageAlertReceipt, DomainError]: ...
+
+
+def resolve_oms_outages_endpoint(
+    base_or_full_url: str,
+    *,
+    incidents_path: str = DEFAULT_OMS_INCIDENTS_PATH,
+) -> str:
+    """Resolve an OMS connection base URL to its configured outage/incident ingest endpoint."""
     cleaned = validate_endpoint_url_format(base_or_full_url, field_name="endpoint_url").rstrip("/")
-    if cleaned.endswith(OMS_INCIDENTS_PATH):
+    normalized_path = (
+        incidents_path.strip()
+        if incidents_path.strip().startswith("/")
+        else f"/{incidents_path.strip()}"
+    )
+    if cleaned.endswith(normalized_path):
         return cleaned
-    return f"{cleaned}{OMS_INCIDENTS_PATH}"
+    return f"{cleaned}{normalized_path}"
 
 
-class OmsHttpTransport:
+def resolve_oms_connection_endpoint(
+    conn: ConnectionSpec,
+    *,
+    vendor_paths: Mapping[str, str] = DEFAULT_OMS_VENDOR_PATHS,
+) -> str:
+    """Resolve the full OMS incident ingest URL for a specific ``ConnectionSpec``."""
+    raw_override = conn.public_config_json.get(OMS_OUTAGES_PATH_CONFIG_KEY)
+    if isinstance(raw_override, str) and raw_override.strip():
+        incidents_path = raw_override.strip()
+    else:
+        incidents_path = vendor_paths.get(conn.vendor.strip().lower(), DEFAULT_OMS_INCIDENTS_PATH)
+    return resolve_oms_outages_endpoint(conn.endpoint_url, incidents_path=incidents_path)
+
+
+class OmsHttpTransport(OmsTransportPort):
     """Low-latency domain-agnostic OMS REST transport with Two-Phase Ledger & OAuth2 rotation."""
 
     def __init__(
@@ -63,6 +119,7 @@ class OmsHttpTransport:
         endpoint_url: str,
         http_client: HttpClientPort,
         delivery_executor: DeliveryExecutorPort,
+        target_system: str = DEFAULT_OMS_TARGET_SYSTEM,
         extra_headers: Mapping[str, str] | None = None,
         resolved_auth: ResolvedConnectionAuth | None = None,
         oauth2_token_manager: OAuth2TokenManagerPort | None = None,
@@ -70,6 +127,7 @@ class OmsHttpTransport:
         self._endpoint_url = validate_endpoint_url_format(endpoint_url, field_name="endpoint_url")
         self._http = http_client
         self._delivery = delivery_executor
+        self._target_system = target_system.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM
         validated_extra: dict[str, str] = {}
         if extra_headers:
             header_err = validate_reserved_headers(
@@ -85,7 +143,10 @@ class OmsHttpTransport:
 
     @property
     def target_system(self) -> str:
-        return OMS_TARGET_SYSTEM
+        return self._target_system
+
+    async def resolve_active_vendor(self) -> Result[str, DomainError]:
+        return Result.ok(self._target_system)
 
     def _on_token_rotated(self, rotated: ResolvedConnectionAuth) -> None:
         self._resolved_auth = rotated
@@ -152,8 +213,8 @@ class OmsHttpTransport:
         )
 
 
-class ConnectionBackedOmsTransport:
-    """Resolves the active OMS connection from Connections storage before posting payloads."""
+class ConnectionBackedOmsTransport(OmsTransportPort):
+    """Resolves the active OMS connection and vendor dynamically before posting payloads."""
 
     def __init__(
         self,
@@ -162,6 +223,7 @@ class ConnectionBackedOmsTransport:
         http_client: HttpClientPort,
         delivery_executor: DeliveryExecutorPort,
         oms_category: str = "OMS",
+        vendor_paths: Mapping[str, str] = DEFAULT_OMS_VENDOR_PATHS,
         secret_provider: ConnectionSecretLookupPort | None = None,
         oauth2_token_manager: OAuth2TokenManagerPort | None = None,
         mtls_configured: bool = True,
@@ -172,6 +234,7 @@ class ConnectionBackedOmsTransport:
         self._http = http_client
         self._delivery = delivery_executor
         self._oms_category = oms_category.strip().upper()
+        self._vendor_paths = vendor_paths
         self._secrets = secret_provider
         self._oauth2_tokens = oauth2_token_manager
         self._mtls_configured = mtls_configured
@@ -180,10 +243,11 @@ class ConnectionBackedOmsTransport:
         self._cache_lock = asyncio.Lock()
         self._cached_connections: tuple[ConnectionSpec, ...] | None = None
         self._cache_expires_at: float = 0.0
+        self._last_resolved_vendor: str = DEFAULT_OMS_TARGET_SYSTEM
 
     @property
     def target_system(self) -> str:
-        return OMS_TARGET_SYSTEM
+        return self._last_resolved_vendor
 
     async def invalidate_cache(self) -> None:
         async with self._cache_lock:
@@ -213,17 +277,7 @@ class ConnectionBackedOmsTransport:
                 self._cache_expires_at = 0.0
             return loaded
 
-    async def post_outage_payload(
-        self,
-        *,
-        entity_type: str,
-        entity_id: str,
-        record_count: int,
-        payload: JsonDict,
-        idempotency_key: str,
-        trace_id: str | None = None,
-        correlation_id: str | None = None,
-    ) -> Result[OutageAlertReceipt, DomainError]:
+    async def _resolve_active_connection(self) -> Result[ConnectionSpec, DomainError]:
         all_connections = await self._list_connections_cached()
         active_oms_list = [
             conn
@@ -265,6 +319,32 @@ class ConnectionBackedOmsTransport:
                     remediation_hint="Configure the Utility OMS connection with protocol=REST.",
                 )
             )
+        vendor_key = active_oms.vendor.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM
+        self._last_resolved_vendor = vendor_key
+        return Result.ok(active_oms)
+
+    async def resolve_active_vendor(self) -> Result[str, DomainError]:
+        conn_res = await self._resolve_active_connection()
+        if conn_res.is_err:
+            return Result.fail(conn_res.unwrap_err())
+        conn = conn_res.unwrap()
+        return Result.ok(conn.vendor.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM)
+
+    async def post_outage_payload(
+        self,
+        *,
+        entity_type: str,
+        entity_id: str,
+        record_count: int,
+        payload: JsonDict,
+        idempotency_key: str,
+        trace_id: str | None = None,
+        correlation_id: str | None = None,
+    ) -> Result[OutageAlertReceipt, DomainError]:
+        conn_res = await self._resolve_active_connection()
+        if conn_res.is_err:
+            return Result.fail(conn_res.unwrap_err())
+        active_oms = conn_res.unwrap()
         auth_res = await resolve_connection_auth(
             connection_id=active_oms.id,
             auth_type=active_oms.auth_type,
@@ -278,7 +358,10 @@ class ConnectionBackedOmsTransport:
             return Result.fail(auth_res.unwrap_err())
         resolved_auth = auth_res.unwrap()
         try:
-            endpoint_url = resolve_oms_outages_endpoint(active_oms.endpoint_url)
+            endpoint_url = resolve_oms_connection_endpoint(
+                active_oms,
+                vendor_paths=self._vendor_paths,
+            )
         except ValueError as exc:
             await self.invalidate_cache()
             return Result.fail(
@@ -288,10 +371,12 @@ class ConnectionBackedOmsTransport:
                     remediation_hint="Configure a valid HTTP(S) base URL on the OMS connection.",
                 )
             )
+        vendor_key = active_oms.vendor.strip().lower() or DEFAULT_OMS_TARGET_SYSTEM
         delegate = OmsHttpTransport(
             endpoint_url=endpoint_url,
             http_client=self._http,
             delivery_executor=self._delivery,
+            target_system=vendor_key,
             extra_headers=resolved_auth.headers,
             resolved_auth=resolved_auth,
             oauth2_token_manager=self._oauth2_tokens,
@@ -311,8 +396,15 @@ class ConnectionBackedOmsTransport:
 
 
 __all__ = [
+    "DEFAULT_OMS_INCIDENTS_PATH",
+    "DEFAULT_OMS_TARGET_SYSTEM",
+    "DEFAULT_OMS_VENDOR_PATHS",
+    "OMS_OUTAGES_PATH_CONFIG_KEY",
     "ConnectionBackedOmsTransport",
     "OmsConnectionLookupPort",
     "OmsHttpTransport",
+    "OmsTransportPort",
+    "OutageAlertReceipt",
+    "resolve_oms_connection_endpoint",
     "resolve_oms_outages_endpoint",
 ]

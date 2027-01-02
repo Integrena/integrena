@@ -14,9 +14,11 @@ from energy.domain.models import (
     MeterEventSeverity,
 )
 from energy.manifest import ENERGY_PASSTHROUGH_MODULES
-from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
-from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
-from energy.use_cases.outage_detection.escalation_workflow import OutageEscalationSweepWorkflow
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
+from energy.use_cases.outage_detection.workflow import (
+    OutageEscalationSweepInput,
+    OutageEscalationSweepWorkflow,
+)
 from notification import AlertCategory, NotificationSeverity, capture_notifications
 from temporal import (
     WorkflowCatalog,
@@ -25,7 +27,7 @@ from temporal import (
     replay_workflow_history_json,
 )
 
-from ._fakes import FakeOmsPublisher, InMemoryMeterEventRepo
+from ..workflows._fakes import FakeOmsTransport, InMemoryMeterEventRepo
 
 
 @pytest.mark.narrow_integration
@@ -69,10 +71,10 @@ async def test_outage_escalation_sweep_workflow_processes_multiple_chunks() -> N
             ).unwrap(),
         ]
     )
-    oms = FakeOmsPublisher()
+    oms = FakeOmsTransport()
     escalation_acts = OutageEscalationActivities(
         meter_event_repo=meter_event_repo,
-        oms_publisher=oms,
+        oms_transport=oms,
         clock=lambda: fixed_now,
     )
 

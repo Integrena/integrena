@@ -1,4 +1,4 @@
-"""Declarative manifest for the Outage Management System (OMS) REST connector."""
+"""Declarative manifest for the reference Utility OMS REST connector."""
 
 from __future__ import annotations
 
@@ -42,7 +42,7 @@ _FALLBACK_ENTITIES: tuple[DiscoveredEntitySchema, ...] = (
 MANIFEST = ConnectorManifest(
     catalog_item=ConnectorCatalogItemDto(
         vendor="utility_oms",
-        name="Outage Management System (OMS)",
+        name="Utility OMS (REST)",
         category="OMS",
         protocol=ConnectionProtocol.REST,
         description="Low-latency incident/outage alert ingestion and restoration dispatch.",
@@ -59,7 +59,7 @@ MANIFEST = ConnectorManifest(
     ),
     supports_egress_queue=True,
     default_max_rps=100.0,
-    client_factory_ref=CallableRef("connectors.apps.oms.client", "build_client"),
+    client_factory_ref=CallableRef("connectors.apps.utility_oms.client", "build_client"),
 )
 
 __all__ = ["MANIFEST"]

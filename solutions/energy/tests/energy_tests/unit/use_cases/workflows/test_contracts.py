@@ -15,7 +15,7 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     PlannedSliceDto,
     SliceDeliverRequestDto,
 )
-from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
+from energy.use_cases.outage_detection.workflow import OutageEscalationSweepInput
 from energy.use_cases.remote_disconnection.workflow import RemoteDisconnectInput
 from temporal import DEFAULT_EGRESS_RATE_LIMIT_RPS, WorkflowTaskQueue, egress_task_queue
 

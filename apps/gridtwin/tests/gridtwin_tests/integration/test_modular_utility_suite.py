@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from connectors.apps.itron_ee.entities.batches import ItronEeMdmEgressAdapter
+from connectors.runtime.oms_delivery import OmsHttpTransport
 from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
@@ -21,8 +22,7 @@ from energy.domain.models import (
     MeterLifecycleStatus,
     UtilityTopic,
 )
-from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
-from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
 from gridtwin.benchmarks import (
     InMemoryDeliveryLedgerStore,
     InMemoryMeterAssetStore,
@@ -46,6 +46,7 @@ from gridtwin.systems.hes.zonos import create_zonos_simulator_app
 from gridtwin.systems.mdm.itron_ee import create_itron_ee_mdm_simulator_app
 from gridtwin.world import FleetScale
 from http_client.soap import SoapMtlsClient
+from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import ConsumerVerdict, InMemoryEventBus, InMemoryMessagePublisher, ReceivedMessage
 from security import HmacSha256Verifier
 from storage.adapters.filesystem import FileSystemObjectStorage
@@ -200,7 +201,7 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
     topic, payloads, _corr = outage_bus.published_batches[0]
     assert topic == UtilityTopic.OUTAGES_REALTIME.value
 
-    # Feed emitted outage payloads through real OutageTelemetryStreamHandler into oms_core
+    # Feed emitted outage payloads through Root-1 InboundStreamBatchAdapter + OutageEscalationActivities into oms_core
     oms_entry = suite.get("oms_core").unwrap()
     meter_event_repo = InMemoryMeterEventStore()
     meter_assets = tuple(
@@ -217,15 +218,23 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
     ledger_repo = InMemoryDeliveryLedgerStore()
 
     async with AsgiHttpClientAdapter(oms_entry.app) as oms_http:
-        oms_pub = OmsHttpPublisher(
+        oms_transport = OmsHttpTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=oms_http,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=ledger_repo),
         )
-        handler = OutageTelemetryStreamHandler(
+        outage_acts = OutageEscalationActivities(
             meter_asset_repo=meter_repo,
             meter_event_repo=meter_event_repo,
-            oms_publisher=oms_pub,
+            oms_transport=oms_transport,
+        )
+        handler = InboundStreamBatchAdapter(
+            binding=outage_acts.build_inbound_binding(),
+            pipeline=InboundPipelineRunner(
+                raw_event_repo=None,
+                delivery_ledger_repo=None,
+                workflow_link_repo=None,
+            ),
         )
         batch_messages = [
             ReceivedMessage(
@@ -243,18 +252,17 @@ async def test_hes_critical_outage_burst_recovers_against_degraded_oms_zero_dupl
         ]
 
         # First attempt hits scripted 503 on OMS and returns NACK_ALL
-        first_disp, first_stats = await handler.process_batch(batch_messages)
+        first_disp = await handler.handle_batch(batch_messages)
         assert first_disp.default_verdict is ConsumerVerdict.NACK
-        assert first_stats.nacked_count == 5
         unbalanced = suite.reconcile()
         assert unbalanced.outages_emitted == 5
         assert unbalanced.oms_outages_received == 0
         assert unbalanced.healthy_reconciliation is False
 
         # Retry succeeds against OMS with zero duplicate deliveries
-        second_disp, second_stats = await handler.process_batch(batch_messages)
+        second_disp = await handler.handle_batch(batch_messages)
         assert second_disp.default_verdict is ConsumerVerdict.ACK
-        assert second_stats.upserted_count == 5
+        assert meter_event_repo.total_records == 5
 
     reconcile = suite.reconcile()
     assert reconcile.zero_duplicates_verified is True

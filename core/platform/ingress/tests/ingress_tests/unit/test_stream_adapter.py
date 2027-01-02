@@ -92,3 +92,57 @@ async def test_stream_adapter_routes_ack_reject_nack_with_audit_capture() -> Non
     all_retry = await adapter.handle_batch((m_retry,))
     assert all_retry.default_verdict is ConsumerVerdict.NACK
     assert all_retry.overrides == ()
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_stream_adapter_rejects_semantic_quarantine_reads_x_trace_id() -> None:
+    raw_repo = InMemoryRawEventRepo()
+
+    async def _handler(msgs: Sequence[InboundMessage]) -> tuple[InboundOutcome, ...]:
+        return tuple(
+            InboundOutcome(
+                disposition=InboundDisposition.QUARANTINED,
+                quarantine_code="INVALID_DOMAIN_EVENT",
+            )
+            if m.payload.get("bad")
+            else InboundOutcome(disposition=InboundDisposition.PROCESSED)
+            for m in msgs
+        )
+
+    binding = InboundBindingConfig(
+        handler_key="demo.strict_stream",
+        module_name="demo",
+        event_type="demo.strict_stream",
+        process_batch=_handler,
+        extract_vendor=lambda m: str(m.payload.get("partner_vendor") or "") or None,
+        reject_quarantined_on_stream=True,
+    )
+    adapter = InboundStreamBatchAdapter(
+        binding=binding,
+        pipeline=InboundPipelineRunner(
+            raw_event_repo=cast(RawEventAuditRepositoryPort, raw_repo),
+            delivery_ledger_repo=cast(DeliveryLedgerRepositoryPort, InMemoryDeliveryRepo()),
+            workflow_link_repo=None,
+            clock=lambda: T0_UTC,
+        ),
+        clock=lambda: T0_UTC,
+    )
+    m_ok = ReceivedMessage(
+        topic="demo.strict",
+        ack_token="0:0",
+        key="k-0",
+        payload_bytes=b'{"partner_vendor":"acme","bad":false}',
+        headers={"x-trace-id": "ig_trc_hdr_001"},
+        timestamp_utc=T0_UTC,
+        message_id="m-0",
+        partition=0,
+        offset=0,
+    )
+    m_bad = _msg("0:1", b'{"partner_vendor":"acme","bad":true}', offset=1)
+    disp = await adapter.handle_batch((m_ok, m_bad))
+    assert disp.verdict_for(m_ok) is ConsumerVerdict.ACK
+    assert disp.verdict_for(m_bad) is ConsumerVerdict.REJECT
+    assert raw_repo.saved[0].trace_id == "ig_trc_hdr_001"
+    assert raw_repo.saved[0].source_system == "acme"
+    assert raw_repo.saved[1].status is RawEventStatus.QUARANTINED

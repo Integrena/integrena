@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import datetime
 
 import structlog
@@ -19,9 +20,25 @@ from ingress.contracts import (
 )
 from ingress.pipeline import InboundPipelineRunner
 from pubsub import BatchDisposition, ConsumerVerdict, ReceivedMessage
-from seedwork import TRACE_ID_PREFIX, JsonDict, generate_id, utc_now
+from seedwork import (
+    TRACE_ID_PREFIX,
+    JsonDict,
+    generate_id,
+    reject_non_standard_json_constant,
+    utc_now,
+)
 
 logger = structlog.get_logger(__name__)
+
+_TRACE_ID_HEADERS: tuple[str, ...] = (
+    "x-integrena-trace-id",
+    "x-trace-id",
+    "trace_id",
+    "trace-id",
+)
+_REPLAY_ID_HEADERS: tuple[str, ...] = ("x-integrena-replay-id", "replay_id")
+_CORRELATION_ID_HEADERS: tuple[str, ...] = ("x-correlation-id", "correlation-id", "correlation_id")
+_VENDOR_HEADERS: tuple[str, ...] = ("x-source-system", "x-vendor")
 
 
 def _extract_header(msg: ReceivedMessage, *names: str) -> str | None:
@@ -41,15 +58,18 @@ def decode_pubsub_inbound_message(
 ) -> InboundMessage | None:
     """Decode one broker ReceivedMessage into a transport-agnostic InboundMessage."""
     try:
-        decoded = json.loads(msg.payload_bytes.decode("utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError):
+        decoded = json.loads(
+            msg.payload_bytes.decode("utf-8"),
+            parse_constant=reject_non_standard_json_constant,
+        )
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError):
         return None
     if not isinstance(decoded, dict):
         return None
 
     payload: JsonDict = {str(k): v for k, v in decoded.items()}
     trace_id = (
-        _extract_header(msg, "x-integrena-trace-id", "trace_id", "trace-id")
+        _extract_header(msg, *_TRACE_ID_HEADERS)
         or (
             str(payload["trace_id"]).strip()
             if isinstance(payload.get("trace_id"), str) and str(payload["trace_id"]).strip()
@@ -57,9 +77,9 @@ def decode_pubsub_inbound_message(
         )
         or generate_id(TRACE_ID_PREFIX)
     )
-    replay_id = _extract_header(msg, "x-integrena-replay-id", "replay_id")
+    replay_id = _extract_header(msg, *_REPLAY_ID_HEADERS)
     ext_corr = (
-        _extract_header(msg, "x-correlation-id", "correlation_id")
+        _extract_header(msg, *_CORRELATION_ID_HEADERS)
         or (
             str(payload["correlationId"]).strip()
             if isinstance(payload.get("correlationId"), str)
@@ -77,11 +97,7 @@ def decode_pubsub_inbound_message(
     source_system = (
         raw_vendor.strip().lower()
         if isinstance(raw_vendor, str) and raw_vendor.strip()
-        else (
-            _extract_header(msg, "x-source-system", "x-vendor")
-            or msg.topic.strip().lower()
-            or "stream"
-        )
+        else (_extract_header(msg, *_VENDOR_HEADERS) or msg.topic.strip().lower() or "stream")
     )
     source_stream_ref = (
         f"kafka://{msg.topic}/{msg.partition}@{msg.offset}"
@@ -89,7 +105,7 @@ def decode_pubsub_inbound_message(
         else f"kafka://{msg.topic}/{msg.message_id}"
     )
 
-    return InboundMessage(
+    candidate = InboundMessage(
         trace_id=trace_id,
         transport=InboundTransport.KAFKA,
         source_system=source_system,
@@ -103,6 +119,11 @@ def decode_pubsub_inbound_message(
         source_stream_ref=source_stream_ref,
         replay_id=replay_id,
     )
+    if binding.extract_vendor is not None:
+        extracted = binding.extract_vendor(candidate)
+        if extracted and extracted.strip():
+            return replace(candidate, source_system=extracted.strip().lower())
+    return candidate
 
 
 def _build_quarantine_message(
@@ -111,12 +132,8 @@ def _build_quarantine_message(
     binding: InboundBindingConfig,
     now_utc: datetime,
 ) -> InboundMessage:
-    trace_id = _extract_header(msg, "x-integrena-trace-id", "trace_id", "trace-id") or generate_id(
-        TRACE_ID_PREFIX
-    )
-    source_system = (
-        _extract_header(msg, "x-source-system", "x-vendor") or msg.topic.strip().lower() or "stream"
-    )
+    trace_id = _extract_header(msg, *_TRACE_ID_HEADERS) or generate_id(TRACE_ID_PREFIX)
+    source_system = _extract_header(msg, *_VENDOR_HEADERS) or msg.topic.strip().lower() or "stream"
     source_stream_ref = (
         f"kafka://{msg.topic}/{msg.partition}@{msg.offset}"
         if msg.partition is not None and msg.offset is not None
@@ -201,6 +218,11 @@ class InboundStreamBatchAdapter:
             for token, outcome in zip(batch_tokens, run_res.unwrap().outcomes, strict=True):
                 if outcome.disposition is InboundDisposition.RETRYABLE_ERROR:
                     overrides[token] = ConsumerVerdict.NACK
+                elif (
+                    self._binding.reject_quarantined_on_stream
+                    and outcome.disposition is InboundDisposition.QUARANTINED
+                ):
+                    overrides[token] = ConsumerVerdict.REJECT
 
         if not overrides:
             return BatchDisposition.ack_all()

@@ -42,6 +42,7 @@ from entity_map.testing import InMemoryGlobalEntityMapRepository
 from seedwork import (
     ConflictError,
     DomainError,
+    JsonDict,
     NotFoundError,
     OpsPage,
     Result,
@@ -830,33 +831,41 @@ class InMemoryMeterEventRepo:
         return Result.ok(updated)
 
 
-class FakeOmsPublisher:
+class FakeOmsTransport:
     def __init__(
         self,
         *,
+        vendor: str = "utility_oms",
         fail_publish: bool = False,
         fail_after_n_calls: int | None = None,
     ) -> None:
+        self._vendor = vendor
         self.fail_publish = fail_publish
         self.fail_after_n_calls = fail_after_n_calls
         self.call_count = 0
-        self.published: list[tuple[str, str | None, tuple[MeterEvent, ...]]] = []
+        self.published: list[tuple[str, str, JsonDict]] = []
         self.trace_ids: list[str | None] = []
         self.correlation_ids: list[str | None] = []
 
     @property
     def target_system(self) -> str:
-        return "oms"
+        return self._vendor
 
-    async def publish_outages(
+    async def resolve_active_vendor(self) -> Result[str, DomainError]:
+        return Result.ok(self._vendor)
+
+    async def post_outage_payload(
         self,
-        outages: tuple[MeterEvent, ...],
         *,
+        entity_type: str,
+        entity_id: str,
+        record_count: int,
+        payload: JsonDict,
         idempotency_key: str,
         trace_id: str | None = None,
         correlation_id: str | None = None,
-        cluster_ref_id: str | None = None,
     ) -> Result[OutageAlertReceipt, DomainError]:
+        _ = entity_type
         self.call_count += 1
         self.trace_ids.append(trace_id)
         self.correlation_ids.append(correlation_id)
@@ -864,13 +873,13 @@ class FakeOmsPublisher:
             self.fail_after_n_calls is not None and self.call_count > self.fail_after_n_calls
         ):
             return Result.fail(TransientError(code="OMS_UNAVAILABLE", message="OMS timeout"))
-        self.published.append((idempotency_key, cluster_ref_id, outages))
+        self.published.append((idempotency_key, entity_id, payload))
         return Result.ok(
             OutageAlertReceipt(
                 delivery_ledger_id=generate_id(DeliveryLedgerIdPrefix.DELIVERY_LEDGER),
                 idempotency_key=idempotency_key,
-                target_system="oms",
-                published_count=len(outages),
+                target_system=self._vendor,
+                published_count=record_count,
                 external_ack_id=f"oms-ack-{len(self.published)}",
             )
         )

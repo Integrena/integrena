@@ -1595,6 +1595,7 @@ depends_on = [
     "seedwork",
     "correlation.links_domain",
     "delivery_ledger",
+    "storage.ports",
     "strace",
 ]
 
@@ -1626,6 +1627,7 @@ depends_on = [
     "correlation.links_domain",
     "correlation.links_ports",
     "delivery_ledger",
+    "storage.ports",
     "strace",
     "temporal",
     "temporal.index.ports",
@@ -2094,7 +2096,7 @@ path = "connectors.apps.zonos.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
-path = "connectors.apps.oms.manifest"
+path = "connectors.apps.utility_oms.manifest"
 depends_on = ["seedwork", "connections.domain", "connections.manifests", "connectors.contracts"]
 
 [[modules]]
@@ -2119,7 +2121,7 @@ depends_on = [
     "connectors.apps.siemens.manifest",
     "connectors.apps.sensus.manifest",
     "connectors.apps.zonos.manifest",
-    "connectors.apps.oms.manifest",
+    "connectors.apps.utility_oms.manifest",
 ]
 
 [[modules]]
@@ -2524,25 +2526,25 @@ depends_on = [
 ]
 
 [[modules]]
-path = "connectors.apps.oms.transport"
+path = "connectors.runtime.oms_delivery"
 depends_on = [
     "seedwork",
     "connections",
     "delivery_ledger",
     "http_client",
     "http_client.response_parsing",
-    "connectors.apps.oms.client",
     "connectors.runtime.http_delivery",
     "connectors.runtime.outbound",
 ]
 
 [[modules]]
-path = "connectors.apps.oms.client"
+path = "connectors.apps.utility_oms.client"
 depends_on = [
     "seedwork",
     "connectors.contracts",
     "connectors.runtime",
     "connectors.runtime.context",
+    "connectors.runtime.oms_delivery",
 ]
 
 [[modules]]
@@ -2726,6 +2728,13 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.mappers.outage_telemetry"
+depends_on = [
+    "seedwork",
+    "energy.domain.models",
+]
+
+[[modules]]
 path = "energy.mappers"
 depends_on = []
 
@@ -2795,6 +2804,15 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.data.meter_events"
+depends_on = [
+    "seedwork",
+    "runtime",
+    "energy.domain.models",
+    "energy.data.api_state",
+]
+
+[[modules]]
 path = "energy.data.lakehouse"
 depends_on = [
     "seedwork",
@@ -2828,100 +2846,38 @@ path = "energy.data"
 depends_on = []
 
 # --- 4. use_cases/ (100% pure Energy business use-case slices — ZERO adapters/api/fastapi/wiring.py) ---
-# Slice: outage_detection
+# Slice: outage_detection (2-file V0 Gold Standard: workflow.py + activities.py via Root-1 Ingress)
 [[modules]]
-path = "energy.use_cases.outage_detection.contracts"
-depends_on = ["seedwork", "energy.domain.models"]
-
-[[modules]]
-path = "energy.use_cases.outage_detection.oms_gateway"
+path = "energy.use_cases.outage_detection.workflow"
 depends_on = [
-    "seedwork",
-    "connections",
-    "connectors.apps.oms.client",
-    "connectors.apps.oms.transport",
-    "connectors.runtime.outbound",
-    "delivery_ledger",
-    "http_client",
-    "energy.domain.models",
-    "energy.mappers.oms",
+    "temporal.contracts",
+    "temporal.errors",
+    "temporal.registry",
 ]
 
 [[modules]]
-path = "energy.use_cases.outage_detection.stream_ingestion"
+path = "energy.use_cases.outage_detection.activities"
 depends_on = [
     "seedwork",
     "security",
     "database",
-    "pubsub",
-    "audit",
-    "connections",
     "delivery_ledger.domain",
-    "storage",
+    "ingress",
     "strace",
-    "energy.domain.models",
-    "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.outage_detection.oms_gateway",
-]
-
-[[modules]]
-path = "energy.use_cases.outage_detection.escalation_workflow"
-depends_on = [
-    "temporal.contracts",
-    "temporal.tenancy_contracts",
+    "temporal",
     "temporal.errors",
-    "temporal.registry",
+    "notification",
+    "connectors.runtime.oms_delivery",
+    "energy.domain.catalog",
     "energy.domain.models",
-    "energy.use_cases.outage_detection.contracts",
-]
-
-[[modules]]
-path = "energy.use_cases.outage_detection.queries"
-depends_on = [
-    "seedwork",
-    "http_api",
-    "energy.domain.models",
-    "energy.data.repositories",
-]
-
-[[modules]]
-path = "energy.use_cases.outage_detection.endpoints"
-depends_on = [
-    "seedwork",
-    "authz",
-    "runtime",
-    "energy.domain.models",
-    "energy.data.api_state",
-    "energy.use_cases.outage_detection.queries",
+    "energy.mappers.oms",
+    "energy.mappers.outage_telemetry",
+    "energy.use_cases.outage_detection.workflow",
 ]
 
 [[modules]]
 path = "energy.use_cases.outage_detection"
-depends_on = [
-    "seedwork",
-    "security",
-    "secret_store",
-    "pubsub",
-    "runtime.worker",
-    "temporal",
-    "temporal.errors",
-    "notification",
-    "audit",
-    "connections",
-    "delivery_ledger",
-    "delivery_ledger.domain",
-    "entity_map",
-    "http_client",
-    "storage",
-    "storage.ports",
-    "connectors.runtime.outbound",
-    "energy.domain.models",
-    "energy.data.repositories",
-    "energy.mappers.parsers",
-    "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.outage_detection.oms_gateway",
-    "energy.use_cases.outage_detection.stream_ingestion",
-]
+depends_on = []
 
 # Slice: remote_disconnection (2-file V0 Gold Standard: workflow.py + activities.py)
 [[modules]]
@@ -3147,10 +3103,10 @@ depends_on = [
     "storage",
     "storage.ports",
     "storage.codecs",
-    "connectors.apps.oms.client",
     "connectors.apps.sap_isu.entities",
     "connectors.runtime.erp_registry",
     "connectors.runtime.manifest_loader",
+    "connectors.runtime.oms_delivery",
     "connectors.runtime.outbound",
     "energy.domain.models",
     "energy.domain.vee",
@@ -3159,6 +3115,7 @@ depends_on = [
     "energy.data.repositories",
     "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
+    "energy.mappers.oms",
     "energy.mappers.parsers",
     "energy.mappers.sap_isu",
     "energy.use_cases.replay.contracts",
@@ -3296,9 +3253,9 @@ depends_on = [
     "connectors.runtime.hes_command_transport",
     "connectors.runtime.manifest_loader",
     "connectors.runtime.mdm_delivery",
+    "connectors.runtime.oms_delivery",
     "correlation",
     "ingress",
-    "pubsub",
     "runtime.worker",
     "energy.domain.catalog",
     "energy.domain.models",
@@ -3307,9 +3264,7 @@ depends_on = [
     "energy.mappers.ingestors",
     "energy.mappers.zonos",
     "energy.use_cases.bulk_ami_extract",
-    "energy.use_cases.outage_detection",
-    "energy.use_cases.outage_detection.oms_gateway",
-    "energy.use_cases.outage_detection.stream_ingestion",
+    "energy.use_cases.outage_detection.activities",
     "energy.use_cases.profile_read.activities",
     "energy.use_cases.remote_disconnection.activities",
     "energy.use_cases.replay",
@@ -3331,7 +3286,6 @@ depends_on = [
     "energy.domain.policies",
     "energy.domain.tenant_overlays",
     "energy.mappers.registry",
-    "energy.use_cases.outage_detection.contracts",
 ]
 
 [[modules]]
@@ -3499,7 +3453,6 @@ depends_on = [
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
     "energy.use_cases.bulk_ami_extract.contracts",
-    "energy.use_cases.outage_detection.contracts",
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",
@@ -3611,7 +3564,7 @@ depends_on = [
     "temporal",
     "entity_sync",
     "energy.manifest",
-    "energy.use_cases.outage_detection.escalation_workflow",
+    "energy.use_cases.outage_detection.workflow",
     "energy.use_cases.remote_disconnection.workflow",
     "energy.use_cases.bulk_ami_extract.workflow",
     "energy.use_cases.bulk_ami_extract.child_workflow",
@@ -3628,21 +3581,20 @@ depends_on = [
     "delivery_ledger.executor",
     "entity_map",
     "entity_map.testing",
+    "ingress",
     "storage",
     "storage.ports",
     "storage.adapters",
     "pubsub",
     "temporal",
+    "connectors.runtime.oms_delivery",
     "connectors.runtime.outbound",
     "energy.domain.models",
     "energy.domain.vee",
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
     "energy.mappers.parsers",
-    "energy.use_cases.outage_detection",
-    "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.outage_detection.oms_gateway",
-    "energy.use_cases.outage_detection.stream_ingestion",
+    "energy.use_cases.outage_detection.activities",
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",

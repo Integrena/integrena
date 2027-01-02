@@ -27,7 +27,7 @@ flowchart LR
 
     subgraph INTEGRENA["Integrena Core (Our Platform)"]
         RP["Redpanda Event Stream\nenergy.outages.realtime"]
-        STREAM["Direct-Ingest Stream Worker\nOutageTelemetryStreamHandler\n(0 Temporal RPCs)"]
+        STREAM["Direct-Ingest Stream Worker\nRoot-1 InboundStreamBatchAdapter\n+ OutageEscalationActivities\n(0 Temporal RPCs)"]
         MASTER[("PostgreSQL\nMaster Data\nmeter_assets, grid_topology, consumers")]
         CONNDB[("PostgreSQL\nConnections Store\n(active OMS connection)")]
         OUTDB[("PostgreSQL\nraw_event_audit, trace_events, meter_events & delivery_ledger")]
@@ -189,7 +189,7 @@ uv run python -m gridtwin.control.cli reconcile
 ```
 
 ### Pass Criteria
-- Transient `503` responses cause `OutageTelemetryStreamHandler` to return `BatchDisposition.nack_all()`, holding the Kafka offset and retrying automatically until OMS recovers.
+- Transient `503` responses cause `OutageEscalationActivities.process_outage_batch` to return `RETRYABLE_ERROR`, which Root-1 `InboundStreamBatchAdapter` maps to `BatchDisposition.nack_all()`, holding the Kafka offset and retrying automatically until OMS recovers.
 - Final `oms_outages_received` still equals `outages_emitted`.
 - `zero_duplicates_verified: true` (`duplicate_attempts == 0` on OMS Core).
 

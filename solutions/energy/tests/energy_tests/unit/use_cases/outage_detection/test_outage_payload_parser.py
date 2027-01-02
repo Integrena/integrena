@@ -6,17 +6,18 @@ import json
 
 import pytest
 
-from energy.domain.models import UtilityTopic
-from energy.manifest import build_module
-from energy.use_cases.outage_detection.contracts import (
+from energy.domain.catalog import (
     DEFAULT_OUTAGE_CONSUMER_GROUP,
+    OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY,
     OUTAGE_TELEMETRY_TRIGGER_NAME,
 )
-from energy.use_cases.outage_detection.escalation_workflow import OutageEscalationSweepWorkflow
-from energy.use_cases.outage_detection.stream_ingestion import parse_outage_event_bytes
+from energy.domain.models import UtilityTopic
+from energy.manifest import build_module
+from energy.mappers.outage_telemetry import parse_outage_event_bytes
+from energy.use_cases.outage_detection.workflow import OutageEscalationSweepWorkflow
 from runtime.loader import resolve_callable_ref
-from runtime.worker import resolve_worker_modules, validate_stream_triggers_against_catalog
-from temporal import StreamDispatchMode, WorkflowCatalog, WorkflowTaskQueue
+from runtime.worker import resolve_worker_modules
+from temporal import WorkflowCatalog, WorkflowTaskQueue
 
 
 @pytest.mark.unit
@@ -24,17 +25,20 @@ def test_outage_telemetry_manifest_uses_direct_ingest_with_zero_temporal_workflo
     manifest = build_module()
     worker_spec = resolve_worker_modules((manifest,))[0]
     catalog = WorkflowCatalog.from_workflows(worker_spec.workflow_classes)
-    triggers = validate_stream_triggers_against_catalog((manifest,), catalog)
 
-    trigger_spec = triggers.get(OUTAGE_TELEMETRY_TRIGGER_NAME)
-    assert trigger_spec is not None
-    assert trigger_spec.dispatch_mode is StreamDispatchMode.DIRECT_INGEST
-    assert trigger_spec.workflow_type_name is None
-    assert trigger_spec.task_queue is None
-    assert trigger_spec.topic == UtilityTopic.OUTAGES_REALTIME.value
-    assert trigger_spec.consumer_group == DEFAULT_OUTAGE_CONSUMER_GROUP
-    assert trigger_spec.direct_handler_factory is not None
-    assert callable(resolve_callable_ref(trigger_spec.direct_handler_factory).unwrap())
+    inbound_spec = next(
+        (
+            h
+            for h in manifest.inbound_handlers
+            if h.handler_key == OUTAGE_TELEMETRY_INBOUND_HANDLER_KEY
+        ),
+        None,
+    )
+    assert inbound_spec is not None
+    assert inbound_spec.stream_trigger_name == OUTAGE_TELEMETRY_TRIGGER_NAME
+    assert inbound_spec.stream_topic == UtilityTopic.OUTAGES_REALTIME.value
+    assert inbound_spec.stream_consumer_group == DEFAULT_OUTAGE_CONSUMER_GROUP
+    assert callable(resolve_callable_ref(inbound_spec.factory).unwrap())
 
     critical_names = {
         catalog.workflow_type_names()[wf]

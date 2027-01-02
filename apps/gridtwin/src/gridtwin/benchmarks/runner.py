@@ -15,6 +15,7 @@ from pathlib import Path
 import pyarrow as pa
 import structlog
 
+from connectors.runtime.oms_delivery import OmsHttpTransport
 from delivery_ledger import (
     DeliveryExecutionRequest,
     DeliveryStatus,
@@ -42,8 +43,7 @@ from energy.domain.vee.ports import (
 )
 from energy.domain.vee.sinks.parquet_sink import ParquetSilverSink
 from energy.mappers.parsers.factory import default_vendor_parser_registry
-from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
-from energy.use_cases.outage_detection.stream_ingestion import OutageTelemetryStreamHandler
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
 from gridtwin.benchmarks.in_memory_stores import (
     InMemoryBatchManifestStore,
     InMemoryDeliveryLedgerStore,
@@ -64,6 +64,7 @@ from gridtwin.domain.payload_spec import (
 from gridtwin.systems.common.asgi_transport import AsgiHttpClientAdapter
 from gridtwin.systems.hes.landis_gyr.generator import iter_cmep_csv_chunks
 from gridtwin.systems.oms.core.server import create_oms_core_simulator_app
+from ingress import InboundPipelineRunner, InboundStreamBatchAdapter
 from pubsub import (
     BatchDisposition,
     InMemoryBatchConsumer,
@@ -148,9 +149,9 @@ def _write_stream_to_bronze_file_sync(
 
 
 class _PostOmsCrashOnceHandler:
-    """Runs OutageTelemetryStreamHandler to completion (DB + OMS), then crashes before offset ACK."""
+    """Runs InboundStreamBatchAdapter to completion (DB + OMS), then crashes before offset ACK."""
 
-    def __init__(self, inner: OutageTelemetryStreamHandler) -> None:
+    def __init__(self, inner: InboundStreamBatchAdapter) -> None:
         self._inner = inner
         self.crashed_once = False
 
@@ -352,15 +353,23 @@ class OutageBurstBenchmarkRunner:
         dest_uri = f"memory://{topic_name}"
 
         async with AsgiHttpClientAdapter(oms_app) as oms_http:
-            oms_publisher = OmsHttpPublisher(
+            oms_transport = OmsHttpTransport(
                 endpoint_url="http://simulator.local/oms/v1/outages",
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
             )
-            processor = OutageTelemetryStreamHandler(
+            outage_acts = OutageEscalationActivities(
                 meter_asset_repo=meter_store,
                 meter_event_repo=meter_event_store,
-                oms_publisher=oms_publisher,
+                oms_transport=oms_transport,
+            )
+            processor = InboundStreamBatchAdapter(
+                binding=outage_acts.build_inbound_binding(),
+                pipeline=InboundPipelineRunner(
+                    raw_event_repo=None,
+                    delivery_ledger_repo=None,
+                    workflow_link_repo=None,
+                ),
             )
             consumer = InMemoryBatchConsumer(
                 bus,
@@ -591,15 +600,23 @@ class OutageBurstBenchmarkRunner:
         (await publisher.publish_batch(dest_uri, envelopes)).unwrap()
 
         async with AsgiHttpClientAdapter(oms_app) as oms_http:
-            oms_publisher = OmsHttpPublisher(
+            oms_transport = OmsHttpTransport(
                 endpoint_url="http://simulator.local/oms/v1/outages",
                 http_client=oms_http,
                 delivery_executor=delivery_executor,
             )
-            processor = OutageTelemetryStreamHandler(
+            outage_acts = OutageEscalationActivities(
                 meter_asset_repo=meter_store,
                 meter_event_repo=meter_event_store,
-                oms_publisher=oms_publisher,
+                oms_transport=oms_transport,
+            )
+            processor = InboundStreamBatchAdapter(
+                binding=outage_acts.build_inbound_binding(),
+                pipeline=InboundPipelineRunner(
+                    raw_event_repo=None,
+                    delivery_ledger_repo=None,
+                    workflow_link_repo=None,
+                ),
             )
             crash_wrapper = _PostOmsCrashOnceHandler(processor)
             consumer = InMemoryBatchConsumer(

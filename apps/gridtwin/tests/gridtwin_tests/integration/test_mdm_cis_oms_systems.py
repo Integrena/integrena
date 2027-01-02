@@ -15,6 +15,7 @@ from connectors.apps.sap_isu.entities.operations import (
     SAP_WORK_ORDERS_PATH,
     SapIsuODataEntityClient,
 )
+from connectors.runtime.oms_delivery import OmsHttpTransport
 from connectors.runtime.outbound import BatchDeliveryMetadata
 from delivery_ledger.executor import TwoPhaseDeliveryExecutor
 from energy.domain.models import (
@@ -35,7 +36,7 @@ from energy.mappers.sap_isu import (
     build_service_order_payload,
     build_work_order_payload,
 )
-from energy.use_cases.outage_detection.oms_gateway import OmsHttpPublisher
+from energy.use_cases.outage_detection.activities import dispatch_outage_batch_to_oms
 from gridtwin.benchmarks import (
     InMemoryDeliveryLedgerStore,
     InMemoryGlobalEntityMapStore,
@@ -412,7 +413,7 @@ async def test_sap_isu_patch_decodes_odata_keys_blocks_crlf_injection() -> None:
 async def test_oms_simulator_publishes_outage_cluster_reports_stats() -> None:
     app, state = create_oms_core_simulator_app()
     async with AsgiHttpClientAdapter(app) as http_client:
-        oms = OmsHttpPublisher(
+        oms = OmsHttpTransport(
             endpoint_url="http://simulator.local/oms/v1/outages",
             http_client=http_client,
             delivery_executor=TwoPhaseDeliveryExecutor(ledger_repo=InMemoryDeliveryLedgerStore()),
@@ -432,8 +433,9 @@ async def test_oms_simulator_publishes_outage_cluster_reports_stats() -> None:
             ).unwrap()
             for i in range(3)
         )
-        res = await oms.publish_outages(
+        res = await dispatch_outage_batch_to_oms(
             records,
+            oms_transport=oms,
             idempotency_key="oms:cluster:1",
             cluster_ref_id="FDR-001",
         )

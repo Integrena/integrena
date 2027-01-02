@@ -151,20 +151,20 @@ sequenceDiagram
 ```
 
 ```python
-# Hot Burst Worker (runs outside per-meter Temporal workflows for <1s SLA)
-async def process_outage_microbatch(
-    events: Sequence[InboundMeterEvent],
+# Hot Burst Worker (runs via Root-1 InboundStreamBatchAdapter outside per-meter Temporal workflows)
+async def process_outage_batch(
+    messages: Sequence[InboundMessage],
     meter_asset_repo: MeterAssetRepositoryPort,
     meter_event_repo: MeterEventRepositoryPort,
-    oms: OmsPublisherPort,
-) -> None:
+    oms_transport: OmsTransportPort,
+) -> tuple[InboundOutcome, ...]:
     """Absorbs 500K Last-Gasp events/2min via topology lookup + single bulk DB upsert + batched OMS alert."""
     topo_by_serial = await meter_asset_repo.get_current_topology_by_serials(
         [e.meter_serial for e in events]
     )
     records = [MeterEvent.from_inbound(attach_topology(e, topo_by_serial)).unwrap() for e in events]
     persisted = (await meter_event_repo.bulk_upsert(records)).unwrap()  # Single PG upsert into meter_events
-    await oms.publish_outages(persisted, idempotency_key=...)            # Immediate <1s OMS notification
+    await dispatch_outage_batch_to_oms(persisted, oms_transport=oms_transport, idempotency_key=...)
 
 
 # Scheduled Escalation Sweep (Temporal Schedule every 2 min — zero 500K sleeping timers!)
@@ -182,7 +182,9 @@ async def sweep_overdue_open_outages(cmd: OutageEscalationSweepInput) -> OutageE
         )
     ).unwrap()
     for group in group_by_feeder_or_transformer(claimed):
-        pub_res = await oms_publisher.publish_outages(group, idempotency_key=...)
+        pub_res = await dispatch_outage_batch_to_oms(
+            group, oms_transport=oms_transport, idempotency_key=...
+        )
         if pub_res.is_ok:
             await meter_event_repo.confirm_escalated(
                 event_ids=[e.id for e in group],

@@ -1,4 +1,4 @@
-"""Unit tests for ConnectionBackedOmsPublisher multi-auth, fail-closed checks, and caching."""
+"""Unit tests for ConnectionBackedOmsTransport multi-auth, fail-closed checks, and multi-vendor routing."""
 
 from __future__ import annotations
 
@@ -14,6 +14,10 @@ from connections import (
     ResolvedConnectionAuth,
     resolve_connection_auth,
 )
+from connectors.runtime.oms_delivery import (
+    ConnectionBackedOmsTransport,
+    OmsHttpTransport,
+)
 from delivery_ledger import (
     DeliveryExecutionRequest,
     DeliveryExecutorPort,
@@ -28,10 +32,7 @@ from energy.domain.models import (
     MeterEventCategory,
     MeterEventSeverity,
 )
-from energy.use_cases.outage_detection.oms_gateway import (
-    ConnectionBackedOmsPublisher,
-    OmsHttpPublisher,
-)
+from energy.use_cases.outage_detection.activities import dispatch_outage_batch_to_oms
 from http_client import (
     DistributedOAuth2Config,
     HttpClientPort,
@@ -136,7 +137,7 @@ def _sample_outage() -> MeterEvent:
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_sends_bearer_token_strips_secret_caches_connection() -> None:
+async def test_oms_transport_sends_bearer_token_strips_secret_caches_connection() -> None:
     conn = ConnectionSpec.create(
         slug="oms-primary",
         name="Primary OMS",
@@ -149,15 +150,19 @@ async def test_oms_publisher_sends_bearer_token_strips_secret_caches_connection(
     ).unwrap()
     lookup = _CountingConnLookup((conn,))
     http = _CapturingHttp()
-    pub = ConnectionBackedOmsPublisher(
+    pub = ConnectionBackedOmsTransport(
         connection_repo=lookup,
         http_client=http,
         delivery_executor=_PassThroughDelivery(),
         secret_provider=_StubSecrets({"oms_bearer": "  tok-123\n"}),
         cache_ttl_seconds=10.0,
     )
-    r1 = await pub.publish_outages((_sample_outage(),), idempotency_key="k1")
-    r2 = await pub.publish_outages((_sample_outage(),), idempotency_key="k2")
+    r1 = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k1"
+    )
+    r2 = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k2"
+    )
     assert r1.is_ok and r2.is_ok
     assert lookup.calls == 1
     assert http.requests[0][2]["Authorization"] == "Bearer tok-123"
@@ -165,7 +170,7 @@ async def test_oms_publisher_sends_bearer_token_strips_secret_caches_connection(
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() -> None:
+async def test_oms_transport_fails_closed_on_ambiguous_multi_oms_bad_protocol() -> None:
     c1 = ConnectionSpec.create(
         slug="oms-a",
         name="OMS A",
@@ -182,12 +187,14 @@ async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
         protocol=ConnectionProtocol.REST,
         endpoint_url="https://oms-b.utility.internal",
     ).unwrap()
-    pub_multi = ConnectionBackedOmsPublisher(
+    pub_multi = ConnectionBackedOmsTransport(
         connection_repo=_CountingConnLookup((c1, c2)),
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
     )
-    res_multi = await pub_multi.publish_outages((_sample_outage(),), idempotency_key="k-multi")
+    res_multi = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub_multi, idempotency_key="k-multi"
+    )
     assert res_multi.is_err and res_multi.unwrap_err().code == "AMBIGUOUS_OMS_CONNECTIONS"
 
     kafka_oms = ConnectionSpec.create(
@@ -198,12 +205,14 @@ async def test_oms_publisher_fails_closed_on_ambiguous_multi_oms_bad_protocol() 
         protocol=ConnectionProtocol.KAFKA,
         endpoint_url="redpanda:9092",
     ).unwrap()
-    pub_proto = ConnectionBackedOmsPublisher(
+    pub_proto = ConnectionBackedOmsTransport(
         connection_repo=_CountingConnLookup((kafka_oms,)),
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
     )
-    res_proto = await pub_proto.publish_outages((_sample_outage(),), idempotency_key="k-proto")
+    res_proto = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub_proto, idempotency_key="k-proto"
+    )
     assert res_proto.is_err and res_proto.unwrap_err().code == "UNSUPPORTED_OMS_PROTOCOL"
 
 
@@ -255,7 +264,7 @@ async def test_oms_oauth2_401_rotation_failure_propagates_retryable_idp_error() 
         oauth2_config=oauth2_cfg,
         access_token="expired-tok",
     )
-    pub = OmsHttpPublisher(
+    pub = OmsHttpTransport(
         endpoint_url="https://oms.utility.internal/oms/v1/outages",
         http_client=http,
         delivery_executor=executor,
@@ -263,7 +272,9 @@ async def test_oms_oauth2_401_rotation_failure_propagates_retryable_idp_error() 
         resolved_auth=resolved_auth,
         oauth2_token_manager=_FailingOAuth2Manager(idp_err),
     )
-    res = await pub.publish_outages((_sample_outage(),), idempotency_key="k-401-idp")
+    res = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k-401-idp"
+    )
     assert res.is_err
     assert res.unwrap_err().code == "OAUTH2_TOKEN_FETCH_FAILED"
     assert executor.last_failure is not None
@@ -301,17 +312,21 @@ async def test_resolve_connection_auth_rejects_empty_control_chars_unconfigured_
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_oms_publisher_skips_missing_connection_cache_invalidates_on_error() -> None:
+async def test_oms_transport_skips_missing_connection_cache_invalidates_on_error() -> None:
     lookup = _CountingConnLookup(())
-    pub = ConnectionBackedOmsPublisher(
+    pub = ConnectionBackedOmsTransport(
         connection_repo=lookup,
         http_client=_CapturingHttp(),
         delivery_executor=_PassThroughDelivery(),
         cache_ttl_seconds=60.0,
     )
-    first = await pub.publish_outages((_sample_outage(),), idempotency_key="k-empty-1")
+    first = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k-empty-1"
+    )
     assert first.is_err and first.unwrap_err().code == "OMS_CONNECTION_NOT_CONFIGURED"
-    second = await pub.publish_outages((_sample_outage(),), idempotency_key="k-empty-2")
+    second = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k-empty-2"
+    )
     assert second.is_err
     assert lookup.calls == 2  # Negative lookup was never cached
 
@@ -326,6 +341,46 @@ async def test_oms_publisher_skips_missing_connection_cache_invalidates_on_error
         now_utc=datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC) + timedelta(seconds=1),
     ).unwrap()
     lookup.connections = (active_oms,)
-    ok_res = await pub.publish_outages((_sample_outage(),), idempotency_key="k-ok")
+    ok_res = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=pub, idempotency_key="k-ok"
+    )
     assert ok_res.is_ok
     assert lookup.calls == 3
+
+    # Multi-vendor OMS: custom vendor with outages_path override + fail-closed unknown mapper
+    custom_oms = ConnectionSpec.create(
+        slug="oracle-nms-prod",
+        name="Oracle NMS",
+        category=EnergyConnectionCategory.OMS,
+        vendor="oracle_nms",
+        protocol=ConnectionProtocol.REST,
+        endpoint_url="https://nms.utility.internal",
+        public_config_json={"outages_path": "/nms/v2/incidents"},
+        now_utc=datetime(2026, 6, 1, 10, 0, 0, tzinfo=UTC) + timedelta(seconds=2),
+    ).unwrap()
+    http_custom = _CapturingHttp()
+    custom_transport = ConnectionBackedOmsTransport(
+        connection_repo=_CountingConnLookup((custom_oms,)),
+        http_client=http_custom,
+        delivery_executor=_PassThroughDelivery(),
+    )
+    unsupported = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),), oms_transport=custom_transport, idempotency_key="k-nms-unreg"
+    )
+    assert unsupported.is_err and unsupported.unwrap_err().code == "UNSUPPORTED_OMS_VENDOR"
+
+    nms_res = await dispatch_outage_batch_to_oms(
+        (_sample_outage(),),
+        oms_transport=custom_transport,
+        idempotency_key="k-nms-ok",
+        payload_mappers={
+            "oracle_nms": lambda outages, *, cluster_ref_id=None: (
+                "meter_event",
+                outages[0].id,
+                {"incidentCount": len(outages), "cluster": cluster_ref_id},
+            )
+        },
+    )
+    assert nms_res.is_ok
+    assert nms_res.unwrap().target_system == "oracle_nms"
+    assert http_custom.requests[0][1] == "https://nms.utility.internal/nms/v2/incidents"

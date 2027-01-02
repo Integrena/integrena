@@ -1,34 +1,29 @@
-"""Strict JSON decoding, control/NUL sanitization, and broker-agnostic outage message decoding."""
+"""Pure strict validation & JSON decoding for HES Last-Gasp outage telemetry (zero I/O, zero pubsub)."""
 
 from __future__ import annotations
 
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping
 from datetime import UTC, datetime
-
-import structlog
 
 from energy.domain.models import (
     InboundMeterEvent,
     MeterEventCategory,
     MeterEventSeverity,
 )
-from pubsub import ReceivedMessage
-from security import scrub_string_value
-from seedwork import JsonDict, Result, ValidationError, unfreeze_json_mapping
-
-logger = structlog.get_logger(__name__)
+from seedwork import JsonDict, Result, ValidationError, reject_non_standard_json_constant
 
 INVALID_OUTAGE_PAYLOAD_CODE = "INVALID_OUTAGE_PAYLOAD"
 NON_OUTAGE_METER_EVENT_CODE = "NON_OUTAGE_METER_EVENT"
+OUTAGE_IDENTITY_CONFLICT_CODE = "OUTAGE_IDENTITY_CONFLICT"
 _MAX_ID_LENGTH = 128
 _MAX_VENDOR_LENGTH = 64
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _optional_bounded_str(
-    payload: dict[str, object], key: str, *, max_len: int
+    payload: Mapping[str, object], key: str, *, max_len: int
 ) -> Result[str | None, ValidationError]:
     raw = payload.get(key)
     if raw is None:
@@ -56,7 +51,7 @@ def _optional_bounded_str(
 
 
 def _required_bounded_str(
-    payload: dict[str, object], key: str, *, max_len: int
+    payload: Mapping[str, object], key: str, *, max_len: int
 ) -> Result[str, ValidationError]:
     raw = payload.get(key)
     if not isinstance(raw, str) or not raw.strip():
@@ -84,10 +79,6 @@ def _required_bounded_str(
     return Result.ok(cleaned)
 
 
-def _reject_non_standard_json_constant(token: str) -> object:
-    raise ValueError(f"Non-standard JSON numeric constant '{token}' is forbidden")
-
-
 def _contains_nul_byte(value: object) -> bool:
     if isinstance(value, str):
         return "\x00" in value
@@ -98,28 +89,10 @@ def _contains_nul_byte(value: object) -> bool:
     return False
 
 
-def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, ValidationError]:
-    """Parse and strictly validate a JSON-encoded Last-Gasp outage payload into InboundMeterEvent."""
-    try:
-        decoded = json.loads(
-            payload_bytes.decode("utf-8"),
-            parse_constant=_reject_non_standard_json_constant,
-        )
-    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
-        return Result.fail(
-            ValidationError(
-                code=INVALID_OUTAGE_PAYLOAD_CODE,
-                message=f"Invalid UTF-8 or JSON outage payload: {exc}",
-            )
-        )
-    if not isinstance(decoded, dict):
-        return Result.fail(
-            ValidationError(
-                code=INVALID_OUTAGE_PAYLOAD_CODE,
-                message="InboundMeterEvent payload must be a JSON object",
-            )
-        )
-
+def parse_outage_payload_dict(
+    decoded: Mapping[str, object],
+) -> Result[InboundMeterEvent, ValidationError]:
+    """Strictly validate a decoded JSON object into a canonical ``InboundMeterEvent``."""
     ext_res = _required_bounded_str(decoded, "external_outage_id", max_len=_MAX_ID_LENGTH)
     if ext_res.is_err:
         return Result.fail(ext_res.unwrap_err())
@@ -223,63 +196,34 @@ def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, 
     )
 
 
-def decode_outage_messages(
-    messages: Sequence[ReceivedMessage],
-    *,
-    correlation_id: str | None = None,
-) -> tuple[
-    list[tuple[ReceivedMessage, InboundMeterEvent]],
-    list[JsonDict],
-    list[str],
-]:
-    """Decode raw broker frames into validated InboundMeterEvent entries, snapshots, and reject tokens."""
-    rejected_tokens: list[str] = []
-    parsed_entries: list[tuple[ReceivedMessage, InboundMeterEvent]] = []
-    snapshots: list[JsonDict] = []
-
-    for msg in messages:
-        parsed_res = parse_outage_event_bytes(msg.payload_bytes)
-        if parsed_res.is_err:
-            err = parsed_res.unwrap_err()
-            logger.error(
-                "outage_telemetry_payload_rejected",
-                correlation_id=correlation_id,
-                message_id=msg.message_id,
-                topic=msg.topic,
-                error_code=err.code,
-                error=scrub_string_value(err.message),
-            )
-            rejected_tokens.append(msg.ack_token)
-            continue
-        ev = parsed_res.unwrap()
-        parsed_entries.append((msg, ev))
-        snapshots.append(
-            {
-                "messageId": msg.message_id,
-                "ackToken": msg.ack_token,
-                "partition": msg.partition,
-                "offset": msg.offset,
-                "externalEventId": ev.external_event_id,
-                "eventCategory": ev.event_category.value,
-                "eventTypeCode": ev.event_type_code,
-                "meterSerial": ev.meter_serial,
-                "hesVendor": ev.hes_vendor,
-                "severity": ev.severity.value,
-                "detectedAtUtc": ev.detected_at_utc.isoformat(),
-                "servicePointId": ev.service_point_id,
-                "transformerId": ev.transformer_id,
-                "feederId": ev.feeder_id,
-                "detailsJson": (
-                    unfreeze_json_mapping(ev.details_json) if ev.details_json is not None else None
-                ),
-            }
+def parse_outage_event_bytes(payload_bytes: bytes) -> Result[InboundMeterEvent, ValidationError]:
+    """Parse and strictly validate a JSON-encoded Last-Gasp outage payload into InboundMeterEvent."""
+    try:
+        decoded = json.loads(
+            payload_bytes.decode("utf-8"),
+            parse_constant=reject_non_standard_json_constant,
         )
-    return parsed_entries, snapshots, rejected_tokens
+    except (UnicodeDecodeError, json.JSONDecodeError, RecursionError, ValueError) as exc:
+        return Result.fail(
+            ValidationError(
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
+                message=f"Invalid UTF-8 or JSON outage payload: {exc}",
+            )
+        )
+    if not isinstance(decoded, dict):
+        return Result.fail(
+            ValidationError(
+                code=INVALID_OUTAGE_PAYLOAD_CODE,
+                message="InboundMeterEvent payload must be a JSON object",
+            )
+        )
+    return parse_outage_payload_dict(decoded)
 
 
 __all__ = [
     "INVALID_OUTAGE_PAYLOAD_CODE",
     "NON_OUTAGE_METER_EVENT_CODE",
-    "decode_outage_messages",
+    "OUTAGE_IDENTITY_CONFLICT_CODE",
     "parse_outage_event_bytes",
+    "parse_outage_payload_dict",
 ]

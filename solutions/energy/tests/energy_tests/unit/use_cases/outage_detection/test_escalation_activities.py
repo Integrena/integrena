@@ -14,10 +14,10 @@ from energy.domain.models import (
     MeterEventSeverity,
     MeterEventStatus,
 )
-from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
-from energy.use_cases.outage_detection.escalation_activities import OutageEscalationActivities
+from energy.use_cases.outage_detection.activities import OutageEscalationActivities
+from energy.use_cases.outage_detection.workflow import OutageEscalationSweepInput
 
-from ._fakes import FakeOmsPublisher, InMemoryMeterEventRepo
+from ..workflows._fakes import FakeOmsTransport, InMemoryMeterEventRepo
 
 
 def _open_outage(
@@ -65,8 +65,8 @@ async def test_outage_escalation_activity_groups_by_feeder_transformer_single() 
             _open_outage("o3", "M3", "itron", old_ts, MeterEventSeverity.SINGLE_METER),
         ]
     )
-    oms = FakeOmsPublisher()
-    acts = OutageEscalationActivities(meter_event_repo=repo, oms_publisher=oms, clock=lambda: now)
+    oms = FakeOmsTransport()
+    acts = OutageEscalationActivities(meter_event_repo=repo, oms_transport=oms, clock=lambda: now)
 
     res = await acts.sweep_overdue_open_outages(
         OutageEscalationSweepInput(escalation_threshold_seconds=300, batch_limit=50)
@@ -99,8 +99,8 @@ async def test_outage_escalation_releases_unconfirmed_claims_on_partial_oms_fail
         ]
     )
     # Succeed on F1, fail on F2
-    oms = FakeOmsPublisher(fail_after_n_calls=1)
-    acts = OutageEscalationActivities(meter_event_repo=repo, oms_publisher=oms, clock=lambda: now)
+    oms = FakeOmsTransport(fail_after_n_calls=1)
+    acts = OutageEscalationActivities(meter_event_repo=repo, oms_transport=oms, clock=lambda: now)
 
     with pytest.raises(ApplicationError):
         await acts.sweep_overdue_open_outages(
@@ -136,8 +136,8 @@ async def test_outage_escalation_generates_distinct_keys_for_same_feeder_across_
             ),
         ]
     )
-    oms = FakeOmsPublisher()
-    acts = OutageEscalationActivities(meter_event_repo=repo, oms_publisher=oms, clock=lambda: now)
+    oms = FakeOmsTransport()
+    acts = OutageEscalationActivities(meter_event_repo=repo, oms_transport=oms, clock=lambda: now)
 
     await acts.sweep_overdue_open_outages(
         OutageEscalationSweepInput(escalation_threshold_seconds=300, batch_limit=1)
@@ -164,8 +164,8 @@ async def test_outage_escalation_releases_remaining_groups_on_confirm_failure() 
             ),
         ]
     )
-    oms = FakeOmsPublisher()
-    acts = OutageEscalationActivities(meter_event_repo=repo, oms_publisher=oms, clock=lambda: now)
+    oms = FakeOmsTransport()
+    acts = OutageEscalationActivities(meter_event_repo=repo, oms_transport=oms, clock=lambda: now)
 
     with pytest.raises(ApplicationError):
         await acts.sweep_overdue_open_outages(
@@ -193,8 +193,8 @@ async def test_outage_escalation_excludes_non_outage_meter_events() -> None:
         )
     ).unwrap()
     await repo.bulk_upsert([tamper])
-    oms = FakeOmsPublisher()
-    acts = OutageEscalationActivities(meter_event_repo=repo, oms_publisher=oms, clock=lambda: now)
+    oms = FakeOmsTransport()
+    acts = OutageEscalationActivities(meter_event_repo=repo, oms_transport=oms, clock=lambda: now)
 
     res = await acts.sweep_overdue_open_outages(
         OutageEscalationSweepInput(escalation_threshold_seconds=300, batch_limit=50)
