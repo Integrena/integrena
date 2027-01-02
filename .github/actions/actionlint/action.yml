@@ -1,0 +1,20 @@
+name: Actionlint Workflow Validation
+description: Install inline-SHA-256-verified actionlint and validate all GitHub Actions workflows.
+
+runs:
+  using: composite
+  steps:
+    - name: Install actionlint v1.7.12 (SHA-256 verified) and lint workflows
+      shell: bash
+      run: |
+        set -euo pipefail
+        VERSION="1.7.12"
+        TARBALL="actionlint_${VERSION}_linux_amd64.tar.gz"
+        EXPECTED_SHA="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+        WORKDIR="${RUNNER_TEMP}/actionlint-bin"
+        mkdir -p "${WORKDIR}"
+        curl -fsSL -o "${WORKDIR}/${TARBALL}" "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/${TARBALL}"
+        echo "${EXPECTED_SHA}  ${WORKDIR}/${TARBALL}" | sha256sum -c -
+        tar -xzf "${WORKDIR}/${TARBALL}" -C "${WORKDIR}" actionlint
+        "${WORKDIR}/actionlint" -version
+        "${WORKDIR}/actionlint"

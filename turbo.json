@@ -3,7 +3,18 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
+      "env": ["VITE_*"],
       "outputs": ["dist/**"]
+    },
+    "dev": {
+      "dependsOn": ["^build"],
+      "cache": false,
+      "persistent": true,
+      "passThroughEnv": ["GRIDTWIN_*", "VITE_GRIDTWIN_*"]
+    },
+    "dev:stream": {
+      "cache": false,
+      "persistent": true
     },
     "lint": {
       "dependsOn": ["^build"]

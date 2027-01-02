@@ -1,0 +1,250 @@
+"""In-memory EnergyOpsStorePort mixin for health metrics, batches, extractions, and events."""
+
+from __future__ import annotations
+
+from datetime import datetime
+
+from delivery_ledger import DeliveryLedgerEntry
+from energy.domain.models import (
+    BatchManifest,
+    BatchStatus,
+    DeviceCommandBatch,
+    ExtractionJob,
+    ExtractionJobStatus,
+    ExtractionSlice,
+    MeterEvent,
+    MeterEventCategory,
+    MeterEventSeverity,
+    MeterEventStatus,
+)
+from http_api import OpsPage
+
+
+class _EnergyStoreQueriesMixin:
+    batches: dict[str, BatchManifest]
+    jobs: dict[str, ExtractionJob]
+    slices: dict[str, ExtractionSlice]
+    deliveries: dict[str, DeliveryLedgerEntry]
+    meter_events: dict[str, MeterEvent]
+    device_command_batches: dict[str, DeviceCommandBatch]
+
+    async def list_batches(
+        self,
+        *,
+        status: BatchStatus | str | None = None,
+        hes_vendor: str | None = None,
+        correlation_id: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        items = list(self.batches.values())
+        if status is not None:
+            st = status.value if isinstance(status, BatchStatus) else status.strip().upper()
+            items = [b for b in items if b.status.value == st]
+        if hes_vendor:
+            items = [b for b in items if b.hes_vendor.lower() == hes_vendor.strip().lower()]
+        if correlation_id:
+            items = [b for b in items if b.correlation_id == correlation_id.strip()]
+        if from_utc is not None:
+            items = [b for b in items if b.received_at_utc >= from_utc]
+        if to_utc is not None:
+            items = [b for b in items if b.received_at_utc <= to_utc]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def get_by_id(self, batch_id: str) -> BatchManifest | None:
+        return self.batches.get(batch_id)
+
+    async def get_batch_by_id(self, batch_id: str) -> BatchManifest | None:
+        return self.batches.get(batch_id)
+
+    async def list_silver_batches(
+        self,
+        *,
+        hes_vendor: str | None = None,
+        batch_id: str | None = None,
+        source_connection_id: str | None = None,
+        limit: int = 500,
+        offset: int = 0,
+    ) -> OpsPage[BatchManifest]:
+        items = [b for b in self.batches.values() if b.silver_uri is not None]
+        if hes_vendor and hes_vendor.strip():
+            items = [b for b in items if b.hes_vendor.lower() == hes_vendor.strip().lower()]
+        if batch_id and batch_id.strip():
+            items = [b for b in items if b.id == batch_id.strip()]
+        if source_connection_id and source_connection_id.strip():
+            items = [b for b in items if b.source_connection_id == source_connection_id.strip()]
+        items.sort(key=lambda b: b.received_at_utc, reverse=True)
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_extraction_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]:
+        items = list(self.jobs.values())
+        if status is not None:
+            st = status.value if isinstance(status, ExtractionJobStatus) else status.strip().upper()
+            items = [j for j in items if j.status.value == st]
+        if requested_by_system:
+            items = [
+                j
+                for j in items
+                if j.requested_by_system.lower() == requested_by_system.strip().lower()
+            ]
+        if hes_vendor:
+            target_v = hes_vendor.strip().lower()
+            matching_job_ids = {
+                s.job_id for s in self.slices.values() if s.hes_vendor.lower() == target_v
+            }
+            items = [j for j in items if j.id in matching_job_ids]
+        if from_utc is not None:
+            items = [j for j in items if j.created_at_utc >= from_utc]
+        if to_utc is not None:
+            items = [j for j in items if j.created_at_utc <= to_utc]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_jobs(
+        self,
+        *,
+        status: ExtractionJobStatus | str | None = None,
+        requested_by_system: str | None = None,
+        hes_vendor: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[ExtractionJob]:
+        return await self.list_extraction_jobs(
+            status=status,
+            requested_by_system=requested_by_system,
+            hes_vendor=hes_vendor,
+            from_utc=from_utc,
+            to_utc=to_utc,
+            limit=limit,
+            offset=offset,
+        )
+
+    async def get_job_by_id(self, job_id: str) -> ExtractionJob | None:
+        return self.jobs.get(job_id)
+
+    async def get_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None:
+        return await self.get_extraction_job_with_slices(job_id)
+
+    async def get_slice_by_id(self, slice_id: str) -> ExtractionSlice | None:
+        return self.slices.get(slice_id)
+
+    async def get_extraction_job_by_id(self, job_id: str) -> ExtractionJob | None:
+        return self.jobs.get(job_id)
+
+    async def get_extraction_job_with_slices(
+        self, job_id: str
+    ) -> tuple[ExtractionJob, tuple[ExtractionSlice, ...]] | None:
+        job = self.jobs.get(job_id)
+        if job is None:
+            return None
+        slices = tuple(s for s in self.slices.values() if s.job_id == job_id)
+        return (job, slices)
+
+    async def get_extraction_slice_by_id(self, slice_id: str) -> ExtractionSlice | None:
+        return self.slices.get(slice_id)
+
+    async def list_meter_events(
+        self,
+        *,
+        query: str | None = None,
+        event_category: MeterEventCategory | str | None = None,
+        severity: MeterEventSeverity | str | None = None,
+        status: MeterEventStatus | str | None = None,
+        hes_vendor: str | None = None,
+        feeder_id: str | None = None,
+        transformer_id: str | None = None,
+        meter_serial: str | None = None,
+        from_utc: datetime | None = None,
+        to_utc: datetime | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> OpsPage[MeterEvent]:
+        items = list(self.meter_events.values())
+        if query and query.strip():
+            q = query.strip().lower()
+            items = [
+                ev
+                for ev in items
+                if q in ev.id.lower()
+                or q in ev.external_event_id.lower()
+                or q in ev.meter_serial.lower()
+                or q in ev.event_category.value.lower()
+                or q in (ev.event_type_code or "").lower()
+                or q in ev.severity.value.lower()
+                or q in ev.status.value.lower()
+                or q in (ev.feeder_id or "").lower()
+                or q in (ev.transformer_id or "").lower()
+                or q in (ev.service_point_id or "").lower()
+                or q in ev.hes_vendor.lower()
+            ]
+        if event_category is not None:
+            cat = (
+                event_category.value
+                if isinstance(event_category, MeterEventCategory)
+                else event_category.strip().upper()
+            )
+            if cat:
+                items = [ev for ev in items if ev.event_category.value == cat]
+        if severity is not None:
+            sev = (
+                severity.value
+                if isinstance(severity, MeterEventSeverity)
+                else severity.strip().upper()
+            )
+            if sev:
+                items = [ev for ev in items if ev.severity.value == sev]
+        if status is not None:
+            st = status.value if isinstance(status, MeterEventStatus) else status.strip().upper()
+            if st:
+                items = [ev for ev in items if ev.status.value == st]
+        if hes_vendor and hes_vendor.strip():
+            hv = hes_vendor.strip().lower()
+            items = [ev for ev in items if ev.hes_vendor.lower() == hv]
+        if feeder_id and feeder_id.strip():
+            items = [ev for ev in items if ev.feeder_id == feeder_id.strip()]
+        if transformer_id and transformer_id.strip():
+            items = [ev for ev in items if ev.transformer_id == transformer_id.strip()]
+        if meter_serial and meter_serial.strip():
+            items = [ev for ev in items if ev.meter_serial == meter_serial.strip()]
+        if from_utc is not None:
+            items = [ev for ev in items if ev.detected_at_utc >= from_utc]
+        if to_utc is not None:
+            items = [ev for ev in items if ev.detected_at_utc <= to_utc]
+        items.sort(key=lambda ev: (ev.detected_at_utc, ev.id), reverse=True)
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))
+
+    async def list_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        return await self.list_device_command_batches(status=status, limit=limit, offset=offset)
+
+    async def list_device_command_batches(
+        self,
+        *,
+        status: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> OpsPage[DeviceCommandBatch]:
+        items = list(self.device_command_batches.values())
+        if status and status.strip():
+            items = [b for b in items if b.status.value == status.strip().upper()]
+        return OpsPage(items=tuple(items[offset : offset + limit]), total_count=len(items))

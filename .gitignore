@@ -4,9 +4,11 @@ __pycache__/
 *$py.class
 .venv/
 .pytest_cache/
+.hypothesis/
 .mypy_cache/
 .ruff_cache/
 .coverage
+coverage.json
 htmlcov/
 dist/
 build/
@@ -16,8 +18,10 @@ build/
 node_modules/
 .pnpm-store/
 .turbo/
-apps/ops-ui/dist/
-packages/ui-kit/dist/
+core/services/web/dist/
+core/ui/dist/
+playwright-report/
+test-results/
 *.tsbuildinfo
 
 # Local secrets & environment overrides

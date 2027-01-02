@@ -1,3 +1,7 @@
 packages:
-  - "packages/ui-kit"
-  - "apps/ops-ui"
+  - "core/ui"
+  - "core/services/web"
+  - "core/services/api"
+  - "core/services/worker"
+  - "apps/gridtwin"
+  - "apps/gridtwin/web"

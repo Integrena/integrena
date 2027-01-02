@@ -1,0 +1,125 @@
+name: Release SLA & 99.9% Uptime Certification
+
+on:
+  workflow_dispatch:
+    inputs:
+      k6_profile:
+        description: "Grafana k6 load/soak calibration profile"
+        required: true
+        default: "ci"
+        type: choice
+        options:
+          - local
+          - ci
+          - prod
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.24"
+  PYTHON_VERSION: "3.13"
+
+concurrency:
+  group: release-certification-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly-property-fuzz:
+    name: Deep Property & OpenAPI Fuzzing (Hypothesis Nightly Profile)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Run Hypothesis nightly profile (400 examples/invariant) & Schemathesis fuzzing
+        env:
+          HYPOTHESIS_PROFILE: nightly
+        run: |
+          cp .env.example .env
+          uv sync --frozen --all-packages --dev
+          uv run pytest -W error::ResourceWarning \
+            core/platform/security/tests/unit/test_security_properties.py \
+            core/platform/seedwork/tests/unit/test_validation_properties.py \
+            solutions/energy/tests/energy_tests/unit/domain/test_obis_vee_properties.py \
+            core/services/api/tests/api_tests/test_openapi_schemathesis_contract.py
+
+  sla-load-soak-chaos:
+    name: Live 99.9% Uptime k6 Load/Soak, Chaos & All-6-Flow Release Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm (from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js (from .node-version)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".node-version"
+          cache: pnpm
+
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Install frozen dependencies & boot live Utility Cell + Toxiproxy
+        run: |
+          cp .env.example .env
+          uv sync --frozen --all-packages --dev
+          pnpm install --frozen-lockfile
+          pnpm infra:up
+          pnpm infra:up:testing
+          pnpm db:migrate
+          pnpm db:seed
+
+      - name: Start Live Backend Services
+        run: |
+          nohup pnpm dev:backend > "${RUNNER_TEMP}/dev-backend.log" 2>&1 &
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/healthz >/dev/null 2>&1 && curl -fsS http://127.0.0.1:9100/healthz >/dev/null 2>&1; then
+              echo "Backend services are healthy."
+              exit 0
+            fi
+            sleep 2
+          done
+          tail -n 100 "${RUNNER_TEMP}/dev-backend.log" || true
+          exit 1
+
+      - name: Run Live Infra Contracts, Exhaustive 21/21 Workflows & 7-Category Chaos
+        run: |
+          pnpm certify:infra
+          uv run --env-file .env python -m gridtwin.certification.cli --profile exhaustive --output-json "${RUNNER_TEMP}/exhaustive-scorecard.json" --output-md "${RUNNER_TEMP}/exhaustive-scorecard.md"
+          cat "${RUNNER_TEMP}/exhaustive-scorecard.md" >> "${GITHUB_STEP_SUMMARY}"
+          uv run --env-file .env python -m gridtwin.certification.chaos_runner --output-json "${RUNNER_TEMP}/chaos-scorecard.json" --output-md "${RUNNER_TEMP}/chaos-scorecard.md"
+          cat "${RUNNER_TEMP}/chaos-scorecard.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Run Grafana k6 Load Burst & 99.9% Uptime Mixed-Traffic Soak
+        env:
+          K6_PROFILE_INPUT: ${{ inputs.k6_profile || 'ci' }}
+        run: |
+          uv run --env-file .env python -m gridtwin.certification.k6_runner --suite all --profile "${K6_PROFILE_INPUT}" --output-json "${RUNNER_TEMP}/k6-scorecard.json" --output-md "${RUNNER_TEMP}/k6-scorecard.md"
+          cat "${RUNNER_TEMP}/k6-scorecard.md" >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Tear down Docker Compose stack
+        if: always()
+        run: docker compose -f docker/docker-compose.local.yml --profile full --profile testing down -v --remove-orphans || true

@@ -1,0 +1,242 @@
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('../fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2');
+}
+
+:root {
+  /* Aligned 1:1 with Integrena website Deep Indigo & Ice palette (#3f51b5) */
+  --ig-bg: #f8f9fe;
+  --ig-card: #ffffff;
+  --ig-border: #dfe4f3;
+  --ig-input-border: #b8c2e0;
+  --ig-fg: #191d25;
+  --ig-muted: #626b80;
+  --ig-primary: #3f51b5;
+  --ig-primary-bright: #5369d0;
+  --ig-primary-hover: #32439b;
+  --ig-primary-ring: rgba(63, 81, 181, 0.22);
+  --ig-danger-bg: #fdf1f2;
+  --ig-danger-border: #f3b8c0;
+  --ig-danger-fg: #ac3544;
+  --ig-success-bg: #ecf9f3;
+  --ig-success-border: #a7e1c8;
+  --ig-success-fg: #167b52;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background-color: var(--ig-bg);
+  color: var(--ig-fg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.ig-auth-main {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 16px;
+}
+
+.ig-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: var(--ig-card);
+  border: 1px solid var(--ig-border);
+  border-radius: 12px;
+  padding: 32px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05), 0 4px 16px rgba(15, 23, 42, 0.04);
+}
+
+.ig-auth-brand {
+  margin: 0 auto 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ig-auth-logo {
+  display: block;
+  width: 184px;
+  height: auto;
+}
+
+.ig-auth-header {
+  text-align: center;
+  margin-bottom: 24px;
+}
+
+.ig-auth-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ig-fg);
+}
+
+.ig-auth-alert {
+  margin-bottom: 16px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  border: 1px solid var(--ig-border);
+  background: var(--ig-bg);
+  color: var(--ig-fg);
+}
+
+.ig-auth-alert--error {
+  background: var(--ig-danger-bg);
+  border-color: var(--ig-danger-border);
+  color: var(--ig-danger-fg);
+}
+
+.ig-auth-alert--success {
+  background: var(--ig-success-bg);
+  border-color: var(--ig-success-border);
+  color: var(--ig-success-fg);
+}
+
+#kc-form-login {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+#kc-form-login > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#kc-form-login label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  color: #334155;
+}
+
+#kc-form-login input[type='text'],
+#kc-form-login input[type='email'],
+#kc-form-login input[type='password'] {
+  width: 100%;
+  height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid var(--ig-input-border);
+  background: #ffffff;
+  color: var(--ig-fg);
+  font-size: 14px;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  outline: none;
+}
+
+#kc-form-login input[type='text']:focus,
+#kc-form-login input[type='email']:focus,
+#kc-form-login input[type='password']:focus {
+  border-color: var(--ig-primary);
+  box-shadow: 0 0 0 3px var(--ig-primary-ring);
+}
+
+#kc-form-login input[aria-invalid='true'] {
+  border-color: var(--ig-danger-fg);
+}
+
+#kc-form-login .input-error,
+#input-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ig-danger-fg);
+}
+
+#kc-form-options {
+  flex-direction: row !important;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#kc-form-options .checkbox label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ig-muted);
+  cursor: pointer;
+}
+
+#kc-form-buttons {
+  margin-top: 4px;
+}
+
+#kc-login,
+input[type='submit'],
+button[type='submit'] {
+  width: 100%;
+  height: 44px;
+  border: none;
+  border-radius: 12px;
+  background: var(--ig-primary);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, box-shadow 0.15s ease;
+  box-shadow: 0 1px 2px rgba(63, 81, 181, 0.25);
+}
+
+#kc-login:hover,
+input[type='submit']:hover,
+button[type='submit']:hover {
+  background: var(--ig-primary-hover);
+}
+
+#kc-login:focus-visible,
+input[type='submit']:focus-visible,
+button[type='submit']:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--ig-primary-ring);
+}
+
+/* Hide raw password visibility toggle button bloat if base emits unstyled control */
+#kc-form-login button[data-password-toggle] {
+  display: none;
+}
+
+.ig-auth-info {
+  margin-top: 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--ig-muted);
+}
+
+.ig-auth-info a {
+  color: var(--ig-primary);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.ig-auth-info a:hover {
+  text-decoration: underline;
+}

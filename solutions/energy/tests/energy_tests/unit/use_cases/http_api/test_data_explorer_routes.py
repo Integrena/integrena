@@ -1,0 +1,200 @@
+"""Focused SRP HTTP endpoint tests for Canonical Data Explorer catalog, lineage, and filtering."""
+
+from __future__ import annotations
+
+import pytest
+
+from ._energy_fakes import build_explorer_app
+
+
+@pytest.mark.unit
+async def test_data_explorer_lists_entity_catalog() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        catalog = await client.get("/api/v1/data/entities", headers=headers)
+        assert catalog.status_code == 200
+        entity_keys = [e["entity_key"] for e in catalog.json()["entities"]]
+        assert entity_keys == [
+            "consumers",
+            "premises",
+            "service_points",
+            "meter_assets",
+            "meter_hes_bindings",
+            "grid_topology",
+            "service_orders",
+            "work_orders",
+            "meter_events",
+            "interval_readings",
+        ]
+
+
+@pytest.mark.unit
+async def test_data_explorer_lists_records_for_all_entities() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        for entity_key, pk_field, expected_val in (
+            ("consumers", "account_number", "ACCT-100"),
+            ("premises", "premise_code", "PREM-100"),
+            ("service_points", "service_point_code", "SP-100"),
+            ("meter_assets", "meter_serial", "LG-100001"),
+            ("meter_hes_bindings", "meter_serial", "LG-100001"),
+            ("grid_topology", "service_point_code", "SP-100"),
+            ("service_orders", "external_order_id", "CIS-SO-EXP-1"),
+            ("work_orders", "external_work_order_id", "SAP-WO-EXP-1"),
+            ("meter_events", "external_event_id", "HES-OUT-EXP-1"),
+            ("interval_readings", "meter_serial", "LG-100001"),
+        ):
+            resp = await client.get(f"/api/v1/data/entities/{entity_key}/records", headers=headers)
+            assert resp.status_code == 200
+            body = resp.json()
+            assert body["entity_key"] == entity_key
+            assert body["total_count"] >= 1
+            assert any(row[pk_field] == expected_val for row in body["rows"])
+
+
+@pytest.mark.unit
+async def test_data_explorer_detail_returns_record_fields_without_db() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        meter_detail = await client.get(
+            "/api/v1/data/entities/meter_assets/records/LG-100001",
+            headers=headers,
+        )
+        assert meter_detail.status_code == 200
+        m_body = meter_detail.json()
+        assert m_body["data"]["meter_serial"] == "LG-100001"
+        assert m_body["data"]["service_point_code"] == "SP-100"
+
+        so_detail = await client.get(
+            "/api/v1/data/entities/service_orders/records/CIS-SO-EXP-1",
+            headers=headers,
+        )
+        assert so_detail.status_code == 200
+        assert so_detail.json()["data"]["external_order_id"] == "CIS-SO-EXP-1"
+
+
+@pytest.mark.unit
+async def test_data_explorer_detail_returns_not_found_for_missing_record() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        missing = await client.get(
+            "/api/v1/data/entities/meter_assets/records/DOES-NOT-EXIST",
+            headers=headers,
+        )
+        assert missing.status_code == 404
+
+
+@pytest.mark.unit
+async def test_data_explorer_filters_silver_readings_by_obis_code() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        filtered_miss = await client.get(
+            "/api/v1/data/entities/interval_readings/records?obis_code=NO-SUCH-OBIS",
+            headers=headers,
+        )
+        assert filtered_miss.status_code == 200
+        assert filtered_miss.json()["total_count"] == 0
+
+
+@pytest.mark.unit
+async def test_data_explorer_reports_orphan_quality_checks() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        orphans = await client.get("/api/v1/data/quality/orphans", headers=headers)
+        assert orphans.status_code == 200
+        o_body = orphans.json()
+        assert o_body["total_orphan_count"] == 2
+        checks = {c["check_key"]: c for c in o_body["checks"]}
+        assert checks["service_points_missing_premise"]["orphan_count"] == 1
+        assert checks["service_points_missing_premise"]["sample_keys"] == ["SP-ORPHAN"]
+        assert checks["service_points_missing_consumer"]["orphan_count"] == 1
+
+
+@pytest.mark.unit
+async def test_data_explorer_meter_event_record_detail_exposes_details_json() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        resp = await client.get(
+            "/api/v1/data/entities/meter_events/records/HES-OUT-EXP-1",
+            headers=headers,
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["entity_key"] == "meter_events"
+        assert body["data"]["external_event_id"] == "HES-OUT-EXP-1"
+        assert body["data"]["event_category"] == "OUTAGE"
+        assert body["data"]["details_json"] == {
+            "voltage_v": 0.0,
+            "phases": ["A", "B"],
+            "meta": {"code": "3.26.0.85"},
+        }
+
+
+@pytest.mark.unit
+async def test_data_explorer_meter_events_filters_by_category_severity() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        matched = await client.get(
+            "/api/v1/data/entities/meter_events/records?event_category=OUTAGE&severity=FEEDER",
+            headers=headers,
+        )
+        assert matched.status_code == 200
+        body = matched.json()
+        assert body["total_count"] == 1
+        assert body["rows"][0]["details_json"] == {
+            "voltage_v": 0.0,
+            "phases": ["A", "B"],
+            "meta": {"code": "3.26.0.85"},
+        }
+
+        unmatched = await client.get(
+            "/api/v1/data/entities/meter_events/records?event_category=TAMPER",
+            headers=headers,
+        )
+        assert unmatched.status_code == 200
+        assert unmatched.json()["total_count"] == 0
+
+
+@pytest.mark.unit
+async def test_data_explorer_meter_events_rejects_invalid_enum_filters() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        invalid_cat = await client.get(
+            "/api/v1/data/entities/meter_events/records?event_category=INVALID",
+            headers=headers,
+        )
+        assert invalid_cat.status_code == 422
+
+        invalid_sev = await client.get(
+            "/api/v1/data/entities/meter_events/records?severity=BOGUS",
+            headers=headers,
+        )
+        assert invalid_sev.status_code == 422
+
+
+@pytest.mark.unit
+async def test_data_explorer_masks_premises_pii_without_pii_viewer() -> None:
+    harness, _energy_store, _platform_store, client = build_explorer_app()
+    headers = {"Authorization": f"Bearer {harness.mint_token('usr_viewer')}"}
+    async with client:
+        listed = await client.get("/api/v1/data/entities/premises/records", headers=headers)
+        assert listed.status_code == 200
+        rows = listed.json()["rows"]
+        assert rows
+        assert "*" in rows[0]["street_address"]
+
+        detail = await client.get(
+            "/api/v1/data/entities/premises/records/PREM-100",
+            headers=headers,
+        )
+        assert detail.status_code == 200
+        assert "*" in detail.json()["data"]["street_address"]

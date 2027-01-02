@@ -1,20 +1,144 @@
-FROM python:3.13-slim AS base
+# syntax=docker/dockerfile:1.7
+
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962 AS builder
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
-    PATH="/app/.venv/bin:$PATH"
+    UV_LINK_MODE=copy
 
-COPY --from=ghcr.io/astral-sh/uv:0.6.3 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.11.24@sha256:99ea34acedc870ba4ad11a1f540a1c04267c9f30aadc465a94406f52dfda2c36 /uv /usr/local/bin/uv
 
 WORKDIR /app
-COPY pyproject.toml uv.lock ./
-COPY packages/ ./packages/
-COPY apps/ops-api/ ./apps/ops-api/
 
-RUN uv sync --frozen --all-packages --no-dev \
-    && useradd --create-home --uid 10001 integrena \
-    && chown -R integrena:integrena /app
+# Copy workspace manifests first for deterministic dependency layer caching
+COPY pyproject.toml uv.lock README.md ./
+COPY core/platform/seedwork/pyproject.toml ./core/platform/seedwork/pyproject.toml
+COPY core/platform/config/pyproject.toml ./core/platform/config/pyproject.toml
+COPY core/platform/observability/pyproject.toml ./core/platform/observability/pyproject.toml
+COPY core/platform/secret_store/pyproject.toml ./core/platform/secret_store/pyproject.toml
+COPY core/platform/security/pyproject.toml ./core/platform/security/pyproject.toml
+COPY core/platform/authz/pyproject.toml ./core/platform/authz/pyproject.toml
+COPY core/platform/database/pyproject.toml ./core/platform/database/pyproject.toml
+COPY core/platform/pubsub/pyproject.toml ./core/platform/pubsub/pyproject.toml
+COPY core/platform/temporal/pyproject.toml ./core/platform/temporal/pyproject.toml
+COPY core/platform/strace/pyproject.toml ./core/platform/strace/pyproject.toml
+COPY core/platform/replay/pyproject.toml ./core/platform/replay/pyproject.toml
+COPY core/platform/notification/pyproject.toml ./core/platform/notification/pyproject.toml
+COPY core/platform/audit/pyproject.toml ./core/platform/audit/pyproject.toml
+COPY core/platform/connections/pyproject.toml ./core/platform/connections/pyproject.toml
+COPY core/platform/correlation/pyproject.toml ./core/platform/correlation/pyproject.toml
+COPY core/platform/delivery_ledger/pyproject.toml ./core/platform/delivery_ledger/pyproject.toml
+COPY core/platform/entity_map/pyproject.toml ./core/platform/entity_map/pyproject.toml
+COPY core/platform/entity_sync/pyproject.toml ./core/platform/entity_sync/pyproject.toml
+COPY core/platform/ingress/pyproject.toml ./core/platform/ingress/pyproject.toml
+COPY core/platform/command_dispatch/pyproject.toml ./core/platform/command_dispatch/pyproject.toml
+COPY core/platform/webhooks/pyproject.toml ./core/platform/webhooks/pyproject.toml
+COPY core/platform/policies/pyproject.toml ./core/platform/policies/pyproject.toml
+COPY core/platform/calendars/pyproject.toml ./core/platform/calendars/pyproject.toml
+COPY core/platform/runtime/pyproject.toml ./core/platform/runtime/pyproject.toml
+COPY core/platform/http_api/pyproject.toml ./core/platform/http_api/pyproject.toml
+COPY core/platform/storage/pyproject.toml ./core/platform/storage/pyproject.toml
+COPY core/platform/sftp/pyproject.toml ./core/platform/sftp/pyproject.toml
+COPY core/platform/http_client/pyproject.toml ./core/platform/http_client/pyproject.toml
+COPY core/platform/olap/pyproject.toml ./core/platform/olap/pyproject.toml
+COPY connectors/pyproject.toml ./connectors/pyproject.toml
+COPY solutions/energy/pyproject.toml ./solutions/energy/pyproject.toml
+# Manifest-only copies for uv workspace lockfile resolution; api/http-api/fastapi/uvicorn/mt-saas/gridtwin are NEVER installed into Dedicated Cell runtime worker images.
+COPY core/platform/sharding/pyproject.toml ./core/platform/sharding/pyproject.toml
+COPY core/platform/identity/pyproject.toml ./core/platform/identity/pyproject.toml
+COPY core/control-plane/pyproject.toml ./core/control-plane/pyproject.toml
+COPY apps/sample_saas/pyproject.toml ./apps/sample_saas/pyproject.toml
+COPY apps/gridtwin/pyproject.toml ./apps/gridtwin/pyproject.toml
+COPY core/services/api/pyproject.toml ./core/services/api/pyproject.toml
+COPY core/services/worker/pyproject.toml ./core/services/worker/pyproject.toml
 
-USER 10001
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-install-workspace \
+    --extra worker \
+    --extra clients \
+    --extra parsers \
+    --extra migrations \
+    --package runtime \
+    --package connectors \
+    --package energy \
+    --package worker
+
+# Copy ONLY Worker/Migrator Python source trees (explicitly excludes api, http_api, ui, web, gridtwin)
+COPY core/platform/seedwork/ ./core/platform/seedwork/
+COPY core/platform/config/ ./core/platform/config/
+COPY core/platform/observability/ ./core/platform/observability/
+COPY core/platform/secret_store/ ./core/platform/secret_store/
+COPY core/platform/security/ ./core/platform/security/
+COPY core/platform/authz/ ./core/platform/authz/
+COPY core/platform/database/ ./core/platform/database/
+COPY core/platform/pubsub/ ./core/platform/pubsub/
+COPY core/platform/temporal/ ./core/platform/temporal/
+COPY core/platform/strace/ ./core/platform/strace/
+COPY core/platform/replay/ ./core/platform/replay/
+COPY core/platform/notification/ ./core/platform/notification/
+COPY core/platform/audit/ ./core/platform/audit/
+COPY core/platform/connections/ ./core/platform/connections/
+COPY core/platform/correlation/ ./core/platform/correlation/
+COPY core/platform/delivery_ledger/ ./core/platform/delivery_ledger/
+COPY core/platform/entity_map/ ./core/platform/entity_map/
+COPY core/platform/entity_sync/ ./core/platform/entity_sync/
+COPY core/platform/ingress/ ./core/platform/ingress/
+COPY core/platform/command_dispatch/ ./core/platform/command_dispatch/
+COPY core/platform/webhooks/ ./core/platform/webhooks/
+COPY core/platform/policies/ ./core/platform/policies/
+COPY core/platform/calendars/ ./core/platform/calendars/
+COPY core/platform/runtime/ ./core/platform/runtime/
+COPY core/platform/storage/ ./core/platform/storage/
+COPY core/platform/sftp/ ./core/platform/sftp/
+COPY core/platform/http_client/ ./core/platform/http_client/
+COPY core/platform/olap/ ./core/platform/olap/
+COPY connectors/ ./connectors/
+COPY solutions/energy/ ./solutions/energy/
+COPY core/services/worker/ ./core/services/worker/
+COPY migrations/ ./migrations/
+
+# Install workspace packages non-editably into .venv so runtime needs ONLY /app/.venv + /app/migrations.
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --no-dev --no-editable \
+    --extra worker \
+    --extra clients \
+    --extra parsers \
+    --extra migrations \
+    --package runtime \
+    --package connectors \
+    --package energy \
+    --package worker \
+    && chmod -R a-w /app/.venv /app/migrations
+
+
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962 AS runtime
+
+LABEL org.opencontainers.image.title="integrena-runtime" \
+      org.opencontainers.image.description="Integrena Cell Temporal Worker & Schema Migrator Runtime" \
+      org.opencontainers.image.source="https://github.com/Integrena/integrena" \
+      org.opencontainers.image.vendor="Integrena"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && apt-get -o APT::Keep-Downloaded-Packages=true upgrade -y --no-install-recommends \
+    && groupadd --gid 10001 integrena \
+    && useradd --create-home --uid 10001 --gid 10001 integrena
+
+WORKDIR /app
+
+# Immutable read-only non-editable runtime owned by root:10001 (avoids OverlayFS copy-up, zero raw workspace source trees)
+COPY --from=builder --chown=root:10001 /app/.venv /app/.venv
+COPY --from=builder --chown=root:10001 /app/migrations /app/migrations
+
+USER 10001:10001
+# Enforce strict Worker/API separation, test/prod isolation, migrator completeness, and module entry-point registration.
+RUN python -c "import importlib.metadata, importlib.util, pathlib, sys; from alembic.script import ScriptDirectory; from runtime.migrate import build_alembic_config; from runtime.worker import resolve_worker_modules; forbidden = ('gridtwin', 'plugins', 'api', 'http_api', 'fastapi', 'uvicorn', 'duckdb', 'sharding', 'identity', 'control_plane', 'sample_saas'); required = ('alembic', 'seedwork', 'config', 'observability', 'secret_store', 'security', 'authz', 'database', 'pubsub', 'temporal', 'strace', 'replay', 'audit', 'connections', 'correlation', 'delivery_ledger', 'entity_map', 'entity_sync', 'ingress', 'command_dispatch', 'webhooks', 'policies', 'calendars', 'runtime', 'storage', 'sftp', 'http_client', 'olap', 'connectors', 'connectors.runtime', 'lxml', 'polars', 'pyiceberg', 'notification', 'energy', 'worker'); bad = [m for m in forbidden if importlib.util.find_spec(m) is not None] + [m for m in required if importlib.util.find_spec(m) is None]; bad_dirs = [p for p in ('/app/core', '/app/connectors', '/app/solutions', '/app/core/ui', '/app/core/platform/plugins', '/app/core/platform/http_api', '/app/core/platform/sharding', '/app/core/platform/identity', '/app/core/control-plane', '/app/apps', '/app/core/services/api', '/app/core/services/web') if pathlib.Path(p).exists()]; module_eps = {ep.name for ep in importlib.metadata.entry_points(group='integrena.modules')}; legacy_eps = list(importlib.metadata.entry_points(group='integrena.api_plugins')) + list(importlib.metadata.entry_points(group='integrena.worker_plugins')); bad_eps = ('energy' not in module_eps) or bool(legacy_eps); cfg, _ = build_alembic_config(alembic_ini=pathlib.Path('/app/migrations/alembic.ini'), enabled_modules=('energy',)); heads = set(ScriptDirectory.from_config(cfg).get_heads()); bad_heads = not (any(h.startswith('platform_') for h in heads) and any(h.startswith('energy_') for h in heads)); import energy.manifest; resolve_worker_modules((energy.manifest.build_module(),)); leaked = [m for m in ('energy.data.api_state', 'runtime.api', 'http_api', 'fastapi', 'uvicorn', 'api', 'sharding', 'identity', 'control_plane', 'sample_saas') if m in sys.modules]; sys.exit(1 if bad or bad_dirs or bad_eps or leaked or bad_heads else 0)"
+
+STOPSIGNAL SIGTERM
 ENTRYPOINT ["python", "-m"]

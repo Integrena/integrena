@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="108" fill="#3F51B5" />
+  <g
+    stroke="#FFFFFF"
+    stroke-width="54.0"
+    stroke-linecap="butt"
+    stroke-linejoin="miter"
+    stroke-miterlimit="4"
+    transform="translate(256 256) scale(0.8036) translate(-273.8 -155.0)"
+  >
+    <path d="M 245.5 64.5 A 128.0 128.0 0 1 0 245.5 245.5 L 336.0 155.0 L 302.0 121.0" />
+    <path d="M 302.0 245.5 A 128.0 128.0 0 1 0 302.0 64.5 L 211.5 155.0 L 245.5 189.0" />
+  </g>
+</svg>

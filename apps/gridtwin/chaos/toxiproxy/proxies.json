@@ -1,0 +1,48 @@
+{
+  "proxies": [
+    {
+      "name": "postgres_pg16",
+      "listen": "0.0.0.0:15432",
+      "upstream": "postgres:5432",
+      "enabled": true
+    },
+    {
+      "name": "redpanda_kafka",
+      "listen": "0.0.0.0:29092",
+      "upstream": "redpanda:9092",
+      "enabled": true
+    },
+    {
+      "name": "rustfs_s3",
+      "listen": "0.0.0.0:19000",
+      "upstream": "rustfs:9000",
+      "enabled": true
+    }
+  ],
+  "toxic_presets": {
+    "latency_350ms": {
+      "type": "latency",
+      "stream": "downstream",
+      "toxicity": 1.0,
+      "attributes": { "latency": 350, "jitter": 25 }
+    },
+    "bandwidth_50kbps": {
+      "type": "bandwidth",
+      "stream": "downstream",
+      "toxicity": 1.0,
+      "attributes": { "rate": 50 }
+    },
+    "reset_peer": {
+      "type": "reset_peer",
+      "stream": "downstream",
+      "toxicity": 1.0,
+      "attributes": { "timeout": 0 }
+    },
+    "timeout_cut": {
+      "type": "timeout",
+      "stream": "downstream",
+      "toxicity": 1.0,
+      "attributes": { "timeout": 0 }
+    }
+  }
+}

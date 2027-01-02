@@ -1,0 +1,130 @@
+# syntax=docker/dockerfile:1.7
+
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962 AS builder
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy
+
+COPY --from=ghcr.io/astral-sh/uv:0.11.24@sha256:99ea34acedc870ba4ad11a1f540a1c04267c9f30aadc465a94406f52dfda2c36 /uv /usr/local/bin/uv
+
+WORKDIR /app
+
+# Copy workspace manifests first for deterministic dependency layer caching
+COPY pyproject.toml uv.lock README.md ./
+COPY core/platform/seedwork/pyproject.toml ./core/platform/seedwork/pyproject.toml
+COPY core/platform/config/pyproject.toml ./core/platform/config/pyproject.toml
+COPY core/platform/observability/pyproject.toml ./core/platform/observability/pyproject.toml
+COPY core/platform/secret_store/pyproject.toml ./core/platform/secret_store/pyproject.toml
+COPY core/platform/security/pyproject.toml ./core/platform/security/pyproject.toml
+COPY core/platform/authz/pyproject.toml ./core/platform/authz/pyproject.toml
+COPY core/platform/database/pyproject.toml ./core/platform/database/pyproject.toml
+COPY core/platform/pubsub/pyproject.toml ./core/platform/pubsub/pyproject.toml
+COPY core/platform/temporal/pyproject.toml ./core/platform/temporal/pyproject.toml
+COPY core/platform/strace/pyproject.toml ./core/platform/strace/pyproject.toml
+COPY core/platform/replay/pyproject.toml ./core/platform/replay/pyproject.toml
+COPY core/platform/notification/pyproject.toml ./core/platform/notification/pyproject.toml
+COPY core/platform/audit/pyproject.toml ./core/platform/audit/pyproject.toml
+COPY core/platform/connections/pyproject.toml ./core/platform/connections/pyproject.toml
+COPY core/platform/correlation/pyproject.toml ./core/platform/correlation/pyproject.toml
+COPY core/platform/delivery_ledger/pyproject.toml ./core/platform/delivery_ledger/pyproject.toml
+COPY core/platform/entity_map/pyproject.toml ./core/platform/entity_map/pyproject.toml
+COPY core/platform/entity_sync/pyproject.toml ./core/platform/entity_sync/pyproject.toml
+COPY core/platform/ingress/pyproject.toml ./core/platform/ingress/pyproject.toml
+COPY core/platform/command_dispatch/pyproject.toml ./core/platform/command_dispatch/pyproject.toml
+COPY core/platform/webhooks/pyproject.toml ./core/platform/webhooks/pyproject.toml
+COPY core/platform/policies/pyproject.toml ./core/platform/policies/pyproject.toml
+COPY core/platform/calendars/pyproject.toml ./core/platform/calendars/pyproject.toml
+COPY core/platform/runtime/pyproject.toml ./core/platform/runtime/pyproject.toml
+COPY core/platform/http_api/pyproject.toml ./core/platform/http_api/pyproject.toml
+COPY core/platform/storage/pyproject.toml ./core/platform/storage/pyproject.toml
+COPY core/platform/sftp/pyproject.toml ./core/platform/sftp/pyproject.toml
+COPY core/platform/http_client/pyproject.toml ./core/platform/http_client/pyproject.toml
+COPY core/platform/olap/pyproject.toml ./core/platform/olap/pyproject.toml
+COPY connectors/pyproject.toml ./connectors/pyproject.toml
+COPY solutions/energy/pyproject.toml ./solutions/energy/pyproject.toml
+# Manifest-only copies for uv workspace lockfile resolution; worker/sftp/olap/mt-saas/gridtwin are NEVER installed into Dedicated Cell api images.
+COPY core/platform/sharding/pyproject.toml ./core/platform/sharding/pyproject.toml
+COPY core/platform/identity/pyproject.toml ./core/platform/identity/pyproject.toml
+COPY core/control-plane/pyproject.toml ./core/control-plane/pyproject.toml
+COPY apps/sample_saas/pyproject.toml ./apps/sample_saas/pyproject.toml
+COPY apps/gridtwin/pyproject.toml ./apps/gridtwin/pyproject.toml
+COPY core/services/api/pyproject.toml ./core/services/api/pyproject.toml
+COPY core/services/worker/pyproject.toml ./core/services/worker/pyproject.toml
+
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-install-workspace
+
+# Copy ONLY API-required Python source trees (producer-only pubsub allowed; zero sftp, zero olap, zero core/ui, zero worker, zero gridtwin)
+COPY core/platform/seedwork/ ./core/platform/seedwork/
+COPY core/platform/config/ ./core/platform/config/
+COPY core/platform/observability/ ./core/platform/observability/
+COPY core/platform/secret_store/ ./core/platform/secret_store/
+COPY core/platform/security/ ./core/platform/security/
+COPY core/platform/authz/ ./core/platform/authz/
+COPY core/platform/database/ ./core/platform/database/
+COPY core/platform/pubsub/ ./core/platform/pubsub/
+COPY core/platform/temporal/ ./core/platform/temporal/
+COPY core/platform/strace/ ./core/platform/strace/
+COPY core/platform/replay/ ./core/platform/replay/
+COPY core/platform/notification/ ./core/platform/notification/
+COPY core/platform/audit/ ./core/platform/audit/
+COPY core/platform/connections/ ./core/platform/connections/
+COPY core/platform/correlation/ ./core/platform/correlation/
+COPY core/platform/delivery_ledger/ ./core/platform/delivery_ledger/
+COPY core/platform/entity_map/ ./core/platform/entity_map/
+COPY core/platform/entity_sync/ ./core/platform/entity_sync/
+COPY core/platform/ingress/ ./core/platform/ingress/
+COPY core/platform/command_dispatch/ ./core/platform/command_dispatch/
+COPY core/platform/webhooks/ ./core/platform/webhooks/
+COPY core/platform/policies/ ./core/platform/policies/
+COPY core/platform/calendars/ ./core/platform/calendars/
+COPY core/platform/runtime/ ./core/platform/runtime/
+COPY core/platform/http_api/ ./core/platform/http_api/
+COPY core/platform/storage/ ./core/platform/storage/
+COPY core/platform/http_client/ ./core/platform/http_client/
+COPY connectors/ ./connectors/
+COPY solutions/energy/ ./solutions/energy/
+COPY core/services/api/ ./core/services/api/
+
+# Install workspace packages non-editably into .venv so runtime needs ONLY /app/.venv (zero raw source trees).
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --frozen --package api --package energy --package connectors --extra api --no-dev --no-editable \
+    && chmod -R a-w /app/.venv
+
+
+FROM python:3.13.17-slim@sha256:d98cc29d3266e535dd9da1099688d9cb3ca4753813571e071763d17725460962 AS runtime
+
+LABEL org.opencontainers.image.title="integrena-api" \
+      org.opencontainers.image.description="Integrena Cell HTTP API Service" \
+      org.opencontainers.image.source="https://github.com/Integrena/integrena" \
+      org.opencontainers.image.vendor="Integrena"
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PATH="/app/.venv/bin:$PATH"
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt/lists,sharing=locked \
+    apt-get update \
+    && apt-get -o APT::Keep-Downloaded-Packages=true upgrade -y --no-install-recommends \
+    && groupadd --gid 10001 integrena \
+    && useradd --create-home --uid 10001 --gid 10001 integrena
+
+WORKDIR /app
+
+# Copy immutable non-editable virtualenv owned by root:10001 (avoids OverlayFS copy-up, zero raw workspace source trees)
+COPY --from=builder --chown=root:10001 /app/.venv /app/.venv
+
+USER 10001:10001
+# Enforce strict API/Worker, platform-only boot & test/prod isolation at image build time (packaging + entry points + runtime sys.modules).
+RUN python -c "import importlib.metadata, importlib.util, pathlib, sys; forbidden = ('gridtwin', 'plugins', 'worker', 'sftp', 'olap', 'alembic', 'polars', 'duckdb', 'pyiceberg', 'sharding', 'identity', 'control_plane', 'sample_saas'); required = ('seedwork', 'config', 'observability', 'secret_store', 'security', 'authz', 'database', 'pubsub', 'temporal', 'strace', 'replay', 'notification', 'audit', 'connections', 'correlation', 'delivery_ledger', 'entity_map', 'entity_sync', 'ingress', 'command_dispatch', 'webhooks', 'policies', 'calendars', 'runtime', 'http_api', 'storage', 'http_client', 'connectors', 'energy', 'api'); bad = [m for m in forbidden if importlib.util.find_spec(m) is not None] + [m for m in required if importlib.util.find_spec(m) is None]; bad_dirs = [p for p in ('/app/core', '/app/connectors', '/app/solutions', '/app/core/ui', '/app/core/platform/plugins', '/app/core/platform/sftp', '/app/core/platform/olap', '/app/core/platform/sharding', '/app/core/platform/identity', '/app/core/control-plane', '/app/apps', '/app/core/services/worker', '/app/core/services/web') if pathlib.Path(p).exists()]; module_eps = {ep.name for ep in importlib.metadata.entry_points(group='integrena.modules')}; legacy_eps = list(importlib.metadata.entry_points(group='integrena.api_plugins')) + list(importlib.metadata.entry_points(group='integrena.worker_plugins')); bad_eps = ('energy' not in module_eps) or bool(legacy_eps); import connectors; import api.main; from config import RuntimeSettings; api.main.create_app(settings=RuntimeSettings.from_env({'INTEGRENA_ENV': 'local', 'INTEGRENA_ENABLED_MODULES': ''})); leaked = [m for m in ('runtime.worker', 'connectors.runtime', 'polars', 'duckdb', 'pyiceberg', 'lxml', 'sharding', 'identity', 'control_plane', 'sample_saas') if m in sys.modules] + [m for m in sys.modules if m == 'energy' or m.startswith('energy.')]; sys.exit(1 if bad or bad_dirs or bad_eps or leaked else 0)"
+
+EXPOSE 8000
+STOPSIGNAL SIGTERM
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD ["python", "-c", "import sys, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=3); status = resp.status; resp.close(); sys.exit(0 if status == 200 else 1)"]
+
+CMD ["uvicorn", "api.main:create_production_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--timeout-graceful-shutdown", "30"]

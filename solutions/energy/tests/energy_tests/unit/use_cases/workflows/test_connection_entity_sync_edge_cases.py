@@ -1,0 +1,422 @@
+"""Unit tests for ConnectionEntitySyncActivities error, Claim-Check, and webhook edge cases."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import replace
+from datetime import UTC, datetime
+from typing import cast
+
+import pytest
+from temporalio.exceptions import ApplicationError
+
+from audit import (
+    RawEventAudit,
+    RawEventAuditRepositoryPort,
+)
+from connections import (
+    ConnectionAuthType,
+    ConnectionEntityConfig,
+    ConnectionProtocol,
+    ConnectionRepositoryPort,
+    ConnectionSpec,
+    EntityBatchPage,
+    EntityDiscoveryPort,
+    SyncRun,
+    SyncRunRepositoryPort,
+    SyncRunStatus,
+    SyncStrategy,
+    SyncTriggerType,
+)
+from connections.domain import PlatformConnectionCategory
+from energy.domain.models import EnergyEntity
+from energy.mappers.ingestors import (
+    EntityRecordIngestorPort,
+    EntityRecordIngestorRegistry,
+    IngestedRecordRef,
+)
+from entity_sync.connection_sync.activities import (
+    ConnectionEntitySyncActivities,
+)
+from entity_sync.connection_sync.contracts import (
+    ConnectionEntitySyncInput,
+)
+from entity_sync.connection_sync.run_lifecycle import (
+    parse_sync_strategy as _parse_sync_strategy,
+)
+from entity_sync.connection_sync.run_lifecycle import (
+    parse_trigger_type as _parse_trigger_type,
+)
+from seedwork import DomainError, JsonDict, Result, TransientError, ValidationError
+from storage import (
+    ObjectStoragePort,
+    StorageLayer,
+)
+from strace import (
+    TraceEvent,
+    TraceEventType,
+    TraceRecordLink,
+    TraceRecordLinkRepositoryPort,
+    TraceRepositoryPort,
+)
+
+_NOW = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
+
+
+def _make_conn(auth_type: ConnectionAuthType = ConnectionAuthType.NONE) -> ConnectionSpec:
+    return ConnectionSpec.create(
+        slug="sap-cis-prod",
+        name="SAP CIS",
+        category=PlatformConnectionCategory.ERP,
+        vendor="sap_isu",
+        protocol=ConnectionProtocol.REST,
+        endpoint_url="https://sap.utility.local",
+        auth_type=auth_type,
+        secret_ref="sap_key" if auth_type is ConnectionAuthType.API_KEY else None,
+        now_utc=_NOW,
+    ).unwrap()
+
+
+def _make_entity(conn_id: str) -> ConnectionEntityConfig:
+    return ConnectionEntityConfig.create(
+        connection_id=conn_id,
+        source_entity_name="premises",
+        canonical_entity_type=EnergyEntity.PREMISE,
+        now_utc=_NOW,
+    ).unwrap()
+
+
+class _FakeConnectionRepo:
+    def __init__(self, conn: ConnectionSpec, entity: ConnectionEntityConfig) -> None:
+        self._conn = conn
+        self._entity = entity
+        self.fail_progress: DomainError | None = None
+
+    async def get_by_id(self, connection_id: str) -> ConnectionSpec | None:
+        return self._conn if connection_id == self._conn.id else None
+
+    async def get_entity_by_id(self, entity_id: str) -> ConnectionEntityConfig | None:
+        return self._entity if entity_id == self._entity.id else None
+
+    async def record_entity_sync_progress(
+        self,
+        *,
+        entity_id: str,
+        checkpoint_cursor: str | None,
+        records_synced_delta: int,
+        synced_at_utc: datetime,
+    ) -> Result[ConnectionEntityConfig, DomainError]:
+        _ = (entity_id, checkpoint_cursor, records_synced_delta, synced_at_utc)
+        if self.fail_progress is not None:
+            return Result.fail(self.fail_progress)
+        return Result.ok(self._entity)
+
+
+class _FakeSyncRunRepo:
+    def __init__(self, *, fail_save: DomainError | None = None) -> None:
+        self.runs: dict[str, SyncRun] = {}
+        self.fail_save = fail_save
+
+    async def get_run_by_id(self, run_id: str) -> SyncRun | None:
+        return self.runs.get(run_id)
+
+    async def save_run(self, run: SyncRun) -> Result[SyncRun, DomainError]:
+        if self.fail_save is not None:
+            return Result.fail(self.fail_save)
+        self.runs[run.id] = run
+        return Result.ok(run)
+
+
+class _FakeRawEventRepo:
+    def __init__(
+        self,
+        events: dict[str, RawEventAudit] | None = None,
+        *,
+        fail_save: DomainError | None = None,
+    ) -> None:
+        self.events = dict(events or {})
+        self.fail_save = fail_save
+
+    async def get_by_id(self, event_id: str) -> RawEventAudit | None:
+        return self.events.get(event_id)
+
+    async def get_by_dedup_key(
+        self, *, source_system: str, event_type: str, external_dedup_key: str
+    ) -> RawEventAudit | None:
+        _ = (source_system, event_type, external_dedup_key)
+        return None
+
+    async def save(self, event: RawEventAudit) -> Result[RawEventAudit, DomainError]:
+        if self.fail_save is not None:
+            return Result.fail(self.fail_save)
+        self.events[event.id] = event
+        return Result.ok(event)
+
+
+class _FakeObjectStorage:
+    def __init__(
+        self,
+        *,
+        get_result: Result[bytes, DomainError] | None = None,
+        put_result: Result[str, DomainError] | None = None,
+    ) -> None:
+        self._get_result = get_result or Result.ok(b"{}")
+        self._put_result = put_result or Result.ok("s3://bucket/claim.json")
+
+    async def get_bytes(self, uri: str) -> Result[bytes, DomainError]:
+        _ = uri
+        return self._get_result
+
+    async def put_partitioned(
+        self,
+        *,
+        layer: StorageLayer,
+        stream_name: str,
+        batch_id: str,
+        data: bytes,
+        extension: str,
+        content_type: str,
+        partition_date_utc: datetime,
+    ) -> Result[str, DomainError]:
+        _ = (layer, stream_name, batch_id, data, extension, content_type, partition_date_utc)
+        return self._put_result
+
+
+class _FakeDiscovery:
+    def __init__(self, page: EntityBatchPage | None = None) -> None:
+        self._page = page or EntityBatchPage(entity_name="premises", records=())
+
+    async def fetch_entity_batch(
+        self,
+        endpoint_url: str,
+        *,
+        entity_name: str,
+        cursor: str | None = None,
+        headers: Mapping[str, str] | None = None,
+    ) -> Result[EntityBatchPage, DomainError]:
+        _ = (endpoint_url, entity_name, cursor, headers)
+        return Result.ok(self._page)
+
+
+class _StubIngestor:
+    def __init__(self, *, fail_error: DomainError | None = None) -> None:
+        self._fail_error = fail_error
+        self.seen: list[JsonDict] = []
+
+    @property
+    def entity_type(self) -> EnergyEntity:
+        return EnergyEntity.PREMISE
+
+    async def ingest_record(
+        self,
+        *,
+        record: JsonDict,
+        correlation_id: str,
+        now_utc: datetime,
+        source_connection_id: str | None = None,
+        source_event_id: str | None = None,
+    ) -> Result[IngestedRecordRef, DomainError]:
+        _ = (correlation_id, now_utc, source_connection_id, source_event_id)
+        if self._fail_error is not None:
+            return Result.fail(self._fail_error)
+        self.seen.append(record)
+        code = str(record.get("premise_code") or f"PRM-{len(self.seen)}")
+        return Result.ok(
+            IngestedRecordRef(
+                entity_key=EnergyEntity.PREMISE.explorer_key,
+                record_id=f"ig_prm_{len(self.seen)}",
+                display_key=code,
+            )
+        )
+
+
+def _build_activities(
+    *,
+    conn: ConnectionSpec | None = None,
+    sync_runs: _FakeSyncRunRepo | None = None,
+    raw_events: _FakeRawEventRepo | None = None,
+    object_storage: _FakeObjectStorage | None = None,
+    discovery: _FakeDiscovery | None = None,
+    ingestor: _StubIngestor | None = None,
+) -> tuple[
+    ConnectionEntitySyncActivities, ConnectionSpec, ConnectionEntityConfig, _FakeSyncRunRepo
+]:
+    resolved_conn = conn or _make_conn()
+    entity = _make_entity(resolved_conn.id)
+    run_repo = sync_runs or _FakeSyncRunRepo()
+    registry = EntityRecordIngestorRegistry(
+        (cast("EntityRecordIngestorPort", ingestor or _StubIngestor()),)
+    )
+    activities = ConnectionEntitySyncActivities(
+        connection_repo=cast(
+            "ConnectionRepositoryPort", _FakeConnectionRepo(resolved_conn, entity)
+        ),
+        sync_run_repo=cast("SyncRunRepositoryPort", run_repo),
+        discovery_connector=cast("EntityDiscoveryPort", discovery or _FakeDiscovery()),
+        ingestor_registry=registry,
+        raw_event_repo=cast("RawEventAuditRepositoryPort", raw_events) if raw_events else None,
+        object_storage=cast("ObjectStoragePort", object_storage) if object_storage else None,
+        clock=lambda: _NOW,
+    )
+    return activities, resolved_conn, entity, run_repo
+
+
+@pytest.mark.unit
+def test_parse_sync_trigger_strategy_fallbacks() -> None:
+    assert _parse_trigger_type("UNKNOWN") is SyncTriggerType.MANUAL
+    assert (
+        _parse_sync_strategy("FULL_REFRESH", SyncStrategy.INCREMENTAL) is SyncStrategy.FULL_REFRESH
+    )
+    assert _parse_sync_strategy("BOGUS", SyncStrategy.INCREMENTAL) is SyncStrategy.INCREMENTAL
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_raises_retryable_when_auth_secret_provider_missing() -> None:
+    conn = _make_conn(auth_type=ConnectionAuthType.API_KEY)
+    activities, conn, entity, _ = _build_activities(conn=conn)
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-auth",
+    )
+
+    with pytest.raises(ApplicationError, match="SECRET_STORE_UNAVAILABLE"):
+        await activities.execute_connection_entity_sync(cmd)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_returns_failed_outcome_on_non_retryable_auth_error() -> None:
+    conn = replace(_make_conn(auth_type=ConnectionAuthType.API_KEY), secret_ref=None)
+    activities, conn, entity, _ = _build_activities(conn=conn)
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-auth-nonretry",
+    )
+
+    outcome = await activities.execute_connection_entity_sync(cmd)
+
+    assert outcome.status == SyncRunStatus.FAILED.value
+    assert outcome.error_detail is not None
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_raises_on_retryable_ingestor_error() -> None:
+    retryable = TransientError(
+        code="DB_DEADLOCK",
+        message="Deadlock detected",
+        remediation_hint="Retry",
+    )
+    activities, conn, entity, _ = _build_activities(
+        discovery=_FakeDiscovery(
+            EntityBatchPage(entity_name="premises", records=({"premise_code": "P-1"},))
+        ),
+        ingestor=_StubIngestor(fail_error=retryable),
+    )
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-retry",
+    )
+
+    with pytest.raises(ApplicationError, match="Deadlock detected"):
+        await activities.execute_connection_entity_sync(cmd)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_fails_non_retryably_when_raw_event_save_fails() -> None:
+    save_err = ValidationError(
+        code="RAW_SAVE_INVALID",
+        message="Raw event rejected",
+        remediation_hint="Fix",
+    )
+    activities, conn, entity, _ = _build_activities(
+        discovery=_FakeDiscovery(
+            EntityBatchPage(entity_name="premises", records=({"premise_code": "P-1"},))
+        ),
+        raw_events=_FakeRawEventRepo(fail_save=save_err),
+    )
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-raw-err",
+    )
+
+    with pytest.raises(ApplicationError, match="Raw event rejected"):
+        await activities.execute_connection_entity_sync(cmd)
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_pull_sync_emits_trace_events_with_record_links() -> None:
+    saved_events: list[TraceEvent] = []
+    saved_link_batches: list[list[TraceRecordLink]] = []
+
+    class _FakeTraceRepo:
+        async def save_trace_event(self, event: TraceEvent) -> Result[None, DomainError]:
+            saved_events.append(event)
+            return Result.ok(None)
+
+    class _FakeTraceRecordLinkRepo:
+        async def bulk_upsert(
+            self, links: tuple[TraceRecordLink, ...] | list[TraceRecordLink]
+        ) -> Result[int, DomainError]:
+            batch = list(links)
+            saved_link_batches.append(batch)
+            return Result.ok(len(batch))
+
+    conn = _make_conn()
+    entity = _make_entity(conn.id)
+    run_repo = _FakeSyncRunRepo()
+    raw_repo = _FakeRawEventRepo()
+    activities = ConnectionEntitySyncActivities(
+        connection_repo=cast("ConnectionRepositoryPort", _FakeConnectionRepo(conn, entity)),
+        sync_run_repo=cast("SyncRunRepositoryPort", run_repo),
+        discovery_connector=cast(
+            "EntityDiscoveryPort",
+            _FakeDiscovery(
+                EntityBatchPage(
+                    entity_name="premises",
+                    records=({"premise_code": "PRM-001"}, {"premise_code": "PRM-002"}),
+                )
+            ),
+        ),
+        ingestor_registry=EntityRecordIngestorRegistry(
+            (cast("EntityRecordIngestorPort", _StubIngestor()),)
+        ),
+        raw_event_repo=cast("RawEventAuditRepositoryPort", raw_repo),
+        trace_repo=cast("TraceRepositoryPort", _FakeTraceRepo()),
+        trace_record_link_repo=cast("TraceRecordLinkRepositoryPort", _FakeTraceRecordLinkRepo()),
+        clock=lambda: _NOW,
+    )
+    cmd = ConnectionEntitySyncInput(
+        connection_id=conn.id,
+        connection_entity_id=entity.id,
+        trigger_type=SyncTriggerType.MANUAL.value,
+        correlation_id="corr-traced-sync",
+        trace_id="ig_trc_sync_001",
+    )
+
+    outcome = await activities.execute_connection_entity_sync(cmd)
+
+    assert outcome.status == SyncRunStatus.COMPLETED.value
+    assert outcome.trace_id == "ig_trc_sync_001"
+    assert outcome.records_synced == 2
+    assert [e.event_type for e in saved_events] == [
+        TraceEventType.STARTED.value,
+        TraceEventType.COMPLETED.value,
+    ]
+    assert all(e.trace_id == "ig_trc_sync_001" for e in saved_events)
+    assert len(raw_repo.events) == 1
+    assert next(iter(raw_repo.events.values())).trace_id == "ig_trc_sync_001"
+    assert len(saved_link_batches) == 1
+    assert [link.display_key for link in saved_link_batches[0]] == ["PRM-001", "PRM-002"]
+    assert all(link.trace_id == "ig_trc_sync_001" for link in saved_link_batches[0])

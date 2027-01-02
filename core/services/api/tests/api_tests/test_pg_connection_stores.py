@@ -1,0 +1,123 @@
+"""Narrow PostgreSQL SAVEPOINT integration tests for DatabaseProvider connection and raw stores."""
+
+from __future__ import annotations
+
+import hashlib
+from datetime import UTC, datetime
+
+import pytest
+
+from audit import DatabaseProviderRawEventRepository, RawEventAudit
+from connections import (
+    ConnectionAuthType,
+    ConnectionEntityConfig,
+    ConnectionProtocol,
+    ConnectionsIdPrefix,
+    ConnectionSpec,
+    DatabaseProviderConnectionRepository,
+    DatabaseProviderSyncRunRepository,
+    PlatformConnectionCategory,
+    SyncMode,
+    SyncRun,
+    SyncTriggerType,
+)
+from database import DatabaseProvider
+from seedwork import generate_id
+
+from ._pg_savepoint import savepoint_db_provider
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_database_provider_connection_stores_pg(
+    db_provider: DatabaseProvider,
+) -> None:
+    async with savepoint_db_provider(db_provider) as sp_provider:
+        conn_store = DatabaseProviderConnectionRepository(sp_provider)
+        run_store = DatabaseProviderSyncRunRepository(sp_provider)
+        raw_store = DatabaseProviderRawEventRepository(sp_provider)
+        tag = generate_id(ConnectionsIdPrefix.CONNECTION)[-10:]
+        now = datetime.now(UTC)
+
+        spec = ConnectionSpec.create(
+            slug=f"api-pg-{tag}",
+            name=f"API PG Conn {tag}",
+            category=PlatformConnectionCategory.GENERIC,
+            vendor="sap_isu",
+            protocol=ConnectionProtocol.REST,
+            endpoint_url=f"https://sap-{tag}.utility.internal/api",
+            auth_type=ConnectionAuthType.API_KEY,
+            secret_ref=f"sap_key_{tag}",
+            now_utc=now,
+        ).unwrap()
+        raw_payload = f'{{"tag":"{tag}"}}'.encode()
+        raw_event = RawEventAudit.received(
+            source_system="sap_isu",
+            event_type="webhook.push",
+            payload_sha256=hashlib.sha256(raw_payload).hexdigest(),
+            payload_bytes=len(raw_payload),
+            request_payload_json={"tag": tag},
+            external_dedup_key=f"dedup-{tag}",
+            received_at_utc=now,
+        ).unwrap()
+
+        saved_conn = (await conn_store.save_connection(spec)).unwrap()
+        assert (await conn_store.get_by_id(saved_conn.id)) is not None
+        assert (await conn_store.get_by_slug(saved_conn.slug)) is not None
+        assert any(c.id == saved_conn.id for c in await conn_store.list_connections())
+
+        entity = ConnectionEntityConfig.create(
+            connection_id=saved_conn.id,
+            source_entity_name="MeterAssets",
+            canonical_entity_type="meter_asset",
+            sync_mode=SyncMode.MANUAL,
+            now_utc=now,
+        ).unwrap()
+        saved_entity = (await conn_store.save_entity(entity)).unwrap()
+        assert (await conn_store.get_entity_by_id(saved_entity.id)) is not None
+        assert len(await conn_store.list_entities(saved_conn.id)) == 1
+        assert any(e.id == saved_entity.id for e in await conn_store.list_all_entities())
+
+        prog = await conn_store.record_entity_sync_progress(
+            entity_id=saved_entity.id,
+            checkpoint_cursor="cur-api-1",
+            records_synced_delta=4,
+            synced_at_utc=now,
+        )
+        assert prog.is_ok
+        assert prog.unwrap().total_records_synced == 4
+
+        missing_prog = await conn_store.record_entity_sync_progress(
+            entity_id="ig_ent_missing_rollback",
+            checkpoint_cursor="cur-x",
+            records_synced_delta=1,
+            synced_at_utc=now,
+        )
+        assert missing_prog.is_err
+
+        run = SyncRun.queued(
+            connection_entity_id=saved_entity.id,
+            trigger_type=SyncTriggerType.MANUAL,
+            correlation_id=f"corr-run-{tag}",
+            temporal_workflow_id=f"wf-run-{tag}",
+            now_utc=now,
+        )
+        saved_run = (await run_store.save_run(run)).unwrap()
+        assert (await run_store.get_run_by_id(saved_run.id)) is not None
+        assert len(await run_store.list_runs_by_connection(saved_conn.id)) == 1
+        assert await run_store.count_runs_by_connection(saved_conn.id) == 1
+
+        saved_raw = (await raw_store.save(raw_event)).unwrap()
+        assert (await raw_store.get_by_id(saved_raw.id)) is not None
+        assert (await raw_store.get_by_sha256(saved_raw.payload_sha256)) is not None
+        assert (
+            await raw_store.get_by_dedup_key(
+                source_system="sap_isu",
+                event_type="webhook.push",
+                external_dedup_key=f"dedup-{tag}",
+            )
+            is not None
+        )
+
+        assert (await conn_store.delete_entity(saved_entity.id)).unwrap() is True
+        assert (await conn_store.delete_connection(saved_conn.id)).unwrap() is True

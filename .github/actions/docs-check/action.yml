@@ -1,0 +1,9 @@
+name: Documentation Link and Hygiene Check
+description: Validate relative Markdown links and documentation hygiene rules with zero external dependencies.
+
+runs:
+  using: composite
+  steps:
+    - name: Validate relative Markdown links and docs hygiene
+      shell: bash
+      run: python3 scripts/ci/check_docs.py --repo-root .

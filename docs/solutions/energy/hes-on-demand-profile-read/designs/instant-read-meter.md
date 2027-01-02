@@ -1,0 +1,371 @@
+# Design & Flow — Instant Read (Meter Read)
+
+> **Use Case:** `INSTANTANEOUS_PROFILE` — `Meter`  
+> **Profile OBIS:** `1.0.94.91.0.255`  
+> **Inbound API:** `POST /api/v1/cmd/bulk/profile/async` (`PlatformCapability.OPS_OPERATOR`)  
+> **Destination Kafka Topic:** `INSTANTANEOUS_PROFILE` (message key: `deviceId`, encoding: UTF-8 JSON array)  
+> **Functional Specification:** [use-cases/instant-read-meter.md](../use-cases/instant-read-meter.md)  
+> **Shared Master-Data Catalog:** [OBIS Code Catalog](../../obis-code-catalog.md)
+
+---
+
+## 1. Scope & Architectural Principles
+
+This document is the standalone technical design and execution flow for **Instant Read — Meter Read**. It polls the current live instantaneous electrical snapshot (voltage, current, cumulative energy, power factor, frequency) directly from the physical meter.
+
+### Non-Negotiable Invariants
+1. **Live Meter-Only Execution & Omitted Date Window:** Targets `commandTo = "Meter"` exclusively over AMI/field communications and **never** silently falls back to `HESDB`. **Both `startDate` and `endDate` MUST BE OMITTED** — supplying either field is rejected synchronously with `400 Bad Request` (`UNEXPECTED_DATE_RANGE`).
+2. **Data Placement Boundary (Control State vs. Profile Payload — Platform-Wide Rule):**
+   - **PostgreSQL 16 stores control-plane & command-tracking state ONLY** (`profile_read_batches`, `profile_read_commands`, `raw_event_audit`, `delivery_ledger`, and master data). **Zero** instantaneous register reading rows are ever persisted in PostgreSQL.
+   - **Object Storage (RustFS / S3 Bronze WORM)** stores the immutable raw HES live-read JSON payload (`sha256`-verified, referenced by `bronze_uri`).
+   - **Destination Kafka (`INSTANTANEOUS_PROFILE`)** carries the mapped MDMS JSON array downstream.
+3. **Store-Before-Forward & Crash-Safe Dispatch:** Control-plane rows (with deterministic `temporal_workflow_id = "profile-read:{batch_id}"`) commit durably to PostgreSQL **before** returning `202 Accepted` or dispatching Temporal work. On identical-fingerprint replay while `status == RECEIVED`, `start_command_workflow` is re-invoked (`WorkflowAlreadyStarted` treated as `Ok`) so a transient `503` cannot orphan the batch.
+4. **First-Class Errors (`Result[T, DomainError]`):** Every layer returns typed `Result[T, DomainError]` values (`core/platform/seedwork`) — zero exception-driven control flow.
+5. **Zero External I/O Inside DB Transactions:** DB sessions close strictly before live HES meter polls, Bronze writes, or Kafka publishes.
+6. **3-Root Option A Isolation:** Unchanged `core/platform/*`; pure read-only ZONOS meter-read client in `connectors/apps/zonos/entities/profiles.py` (zero `delivery_ledger`); clean 4-folder Option A layout inside `solutions/energy/` using an OCP `HesProfileReaderPort` registry and `connections.ports.JsonMessagePublisherPort`.
+7. **Terminal Guarantee:** Every requested `devices[]` item (`deviceId` + `trackingId`) produces a terminal UTF-8 JSON array message on `INSTANTANEOUS_PROFILE` (including `NO_DATA`, `FAILED`, and `EXPIRED` with `profileData: []` and structured `error`).
+
+---
+
+## 2. End-to-End Architecture & Data Flow
+
+```mermaid
+flowchart LR
+    Caller["MDMS / SOA Caller"] -->|"POST /api/v1/cmd/bulk/profile/async<br/>(no startDate/endDate)"| Route["energy.use_cases.profile_read.routes<br/>(Raw JSON -> MDMS 400/202 Envelope)"]
+    Route -->|"AuthZ (OIDC + Local PDP: OPS_OPERATOR)"| AuthZ["core/platform/authz"]
+    Route -->|"1. Validate & Atomic Persist (before 202)"| PG[("PostgreSQL 16<br/>raw_event_audit,<br/>profile_read_batches,<br/>profile_read_commands")]
+    Route -->|"2. Start Workflow (batch_id < 500 B)"| WF["InstantaneousMeterProfileReadWorkflow<br/>(Temporal @workflow.defn, DEFAULT)"]
+
+    WF -->|"3. Load keyset chunk (250 devices)<br/>@activity_tier(DEFAULT)"| ActLoad["load_due_chunk"]
+    ActLoad -->|"4. Single batch lookup (IN clause)"| Master[("Master Data & Config<br/>meter_assets, meter_hes_bindings,<br/>obis_code_definitions, connections, policies")]
+
+    WF -->|"5. Per-vendor egress bulkhead<br/>@activity_tier(EGRESS) -> egress.<vendor>"| ActExec["execute_meter_profile_chunk"]
+    ActExec -->|"6. HesProfileReaderPort registry"| ZonosConn["connectors.apps.zonos.entities.profiles<br/>(fetch_meter_profile, read-only)"]
+    ZonosConn -->|"7. POST /api/meter/profiles/read"| HES["External HES -> Physical Meter"]
+    HES -->|"8. Raw JSON bytes (sha256)"| Bronze[("Bronze WORM Storage<br/>(RustFS / S3 via obstore)")]
+    HES -->|"9. Pure ZONOS -> Canonical -> MDMS JSON"| Mappers["mappers.zonos.profile_mapper +<br/>mappers.mdms_profile_kafka.serializer"]
+    Mappers -->|"10. Two-Phase Delivery Ledger"| Ledger["DeliveryExecutorPort +<br/>JsonMessagePublisherPort (connections)"]
+    Ledger -->|"11. Publish raw [...] bytes (key=deviceId)"| Kafka["Destination Kafka<br/>Topic: INSTANTANEOUS_PROFILE<br/>(+ optional PROFILE_COMMAND_STATUS)"]
+    ActExec -->|"12. Update attempt / retry / terminal state"| PG
+    PG -.->|"Declarative EntityTableSpec<br/>(connection_scoped=False)"| Cockpit["Operations Cockpit Data Explorer<br/>(Layer-1 PlatformEntityCatalogService)"]
+```
+
+### Destination Kafka Resolution & Audit Contract
+- **Connection Lookup:** Resolved dynamically from `connections` where `category in (EnergyConnectionCategory.MDM, PlatformConnectionCategory.MESSAGING)` (or pinned via `policy.destination_kafka_connection_slug`) **and** `protocol == ConnectionProtocol.KAFKA`, failing closed on 0 or `> 1` matches.
+- **JSON-Array Ledger Audit:** `DeliveryExecutionRequest.payload_bytes` carries the exact UTF-8 JSON array `[ { ... } ]`, while `request_payload_json` holds a scrubbed `JsonDict` audit wrapper `{"topic": "INSTANTANEOUS_PROFILE", "key": device_id, "items": [...]}` (or spills above `100 KiB`).
+
+---
+
+## 3. Detailed Execution Sequences
+
+### 3.1 Synchronous Request Acceptance, Validation & Idempotency
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Caller as MDMS / SOA Caller
+    participant Route as profile_read/routes.py
+    participant PDP as Layer-1 AuthZ PDP
+    participant UC as SubmitBulkProfileReadUseCase
+    participant PG as PostgreSQL 16
+    participant Temporal as IngressTemporalDispatcher
+
+    Caller->>Route: POST /api/v1/cmd/bulk/profile/async
+    Route->>PDP: Verify JWT + PlatformCapability.OPS_OPERATOR (fail-closed 401/403/503)
+    PDP-->>Route: AuthenticatedOperator
+    Route->>Route: Parse raw JSON body (avoid FastAPI 422; malformed JSON -> ValidationError)
+    Route->>UC: execute(SubmitBulkProfileReadCommand)
+    UC->>UC: Validate envelope & (INSTANTANEOUS_PROFILE, Meter) catalog rules
+    Note over UC: profileType=PROFILES, profileName=INSTANTANEOUS_PROFILE, commandTo=Meter,<br/>startDate & endDate MUST BOTH BE OMITTED,<br/>retryCount non-negative integer string or omitted, unique trackingIds, <= max_bulk_devices
+    alt Validation fails (including if startDate or endDate supplied)
+        UC-->>Route: Result.fail(ValidationError)
+        Route-->>Caller: 400 Bad Request {requestId, result:false, data:[], message, error:{code, description}, timestamp}
+    end
+    alt Bulk size exceeds policy cap
+        UC-->>Route: Result.fail(PayloadTooLargeError)
+        Route-->>Caller: 413 Payload Too Large {requestId, result:false, data:[], error:{code:BULK_LIMIT_EXCEEDED, description}, timestamp}
+    end
+    UC->>UC: Compute canonical request_fingerprint_sha256
+    UC->>PG: BEGIN TX: lookup UNIQUE(source_system, request_id)
+    alt Identical fingerprint replay
+        PG-->>UC: Existing batch row (status, temporal_workflow_id, ack_timestamp_utc)
+        opt batch.status == RECEIVED (guards against prior Temporal 503)
+            UC->>Temporal: start_command_workflow(workflow_id=batch.temporal_workflow_id)
+            Temporal-->>UC: Started / AlreadyStarted (idempotent Ok)
+        end
+        UC-->>Route: Original 202 ack (zero duplicate execution)
+        Route-->>Caller: 202 Accepted
+    else Conflicting fingerprint
+        PG-->>UC: Mismatch
+        UC-->>Route: Result.fail(ConflictError)
+        Route-->>Caller: 409 Conflict (MDMS error envelope)
+    else New request_id
+        UC->>PG: INSERT raw_event_audit + profile_read_batches (temporal_workflow_id=profile-read:{batch_id}) + profile_read_commands (1,000-row chunks)
+        UC->>PG: COMMIT (durable acceptance BEFORE 202)
+        UC->>Temporal: start_command_workflow(workflow_id=profile-read:{batch_id}, payload={batch_id, policy_key})
+        Temporal-->>UC: Started / AlreadyStarted
+        UC-->>Route: AcceptedAckDto
+        Route-->>Caller: 202 Accepted {profileName:["INSTANTANEOUS_PROFILE"], commandTriggered:"Bulk"}
+    end
+```
+
+### 3.2 Asynchronous Live Meter Instant Snapshot Poll, Retry, Expiry & Kafka Delivery
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant WF as InstantaneousMeterProfileReadWorkflow
+    participant Load as load_due_chunk [DEFAULT]
+    participant Exec as execute_meter_profile_chunk [EGRESS]
+    participant PG as PostgreSQL 16
+    participant Zonos as HesProfileReaderPort (zonos)
+    participant Bronze as RustFS / S3
+    participant Kafka as Kafka (INSTANTANEOUS_PROFILE)
+
+    loop While unfinished commands remain (continue_as_new every 200 rounds)
+        WF->>Load: load_due_chunk(batch_id, now_utc, limit=250)
+        Load->>PG: 1) Reclaim stale DISPATCHING leases<br/>2) Mark expired commands EXPIRED<br/>3) Keyset SELECT & claim due commands (set lease)<br/>4) Batch lookup meter_assets + meter_hes_bindings + connections
+        Load-->>WF: expired_ids + vendor_grouped_chunks + next_wake_utc
+
+        opt Expired commands exist
+            WF->>Exec: publish_expired_outcomes [DEFAULT](batch_id, expired_ids)
+            Exec->>Kafka: Two-Phase DeliveryLedger -> publish raw [...] (responseFrom=Meter, profileData=[], error.code=COMMAND_EXPIRED or METER_NOT_REACHABLE)
+            Exec->>PG: Persist delivery_ledger_id + completed_at_utc
+        end
+
+        loop For each vendor chunk (task_queue = egress.<vendor>)
+            WF->>Exec: execute_meter_profile_chunk(batch_id, vendor, command_ids)
+            alt deviceId missing in master data
+                Exec->>Kafka: Publish terminal FAILED (responseFrom=Meter, error.code=DEVICE_NOT_FOUND, profileData=[])
+                Exec->>PG: Mark command FAILED
+            else Meter binding resolved
+                Exec->>Zonos: fetch_meter_profile(hes_device_id, profile_obis=1-0:94.91.0*255, start_utc=None, end_utc=None, timeout=min(meter_attempt_timeout, remaining_to_expiry))
+                alt Meter poll succeeds (HTTP 200 JSON)
+                    Exec->>Bronze: Put raw JSON bytes (bronze/profile_read/zonos/{batch_id}/{tracking_id}_a{n}.json + sha256)
+                    Exec->>Exec: Map ZONOS JSON -> CanonicalInstantSnapshot -> MDMS JSON array (dotted OBIS, local TZ, responseFrom=Meter)
+                    alt Hard deadline expired before publish
+                        Exec->>Kafka: Suppress stale payload; publish EXPIRED (profileData=[])
+                        Exec->>PG: Mark command EXPIRED
+                    else Valid before deadline
+                        Exec->>Kafka: Two-Phase DeliveryLedger -> publish_json(topic=INSTANTANEOUS_PROFILE, key=deviceId, payload_bytes=[...])
+                        opt policy.publish_status_topic == True
+                            Exec->>Kafka: Publish completion summary to PROFILE_COMMAND_STATUS (key=deviceId)
+                        end
+                        Exec->>PG: Mark command terminal (SUCCESS / PARTIAL_SUCCESS / NO_DATA) + bronze_uri + delivery_ledger_id
+                    end
+                else Non-retryable error OR retry_count exhausted
+                    Exec->>Kafka: Publish terminal FAILED (responseFrom=Meter, profileData=[], error={code, message})
+                    Exec->>PG: Mark command FAILED + error_code
+                else Retryable meter/comm failure AND retries/expiry remain
+                    Exec->>PG: attempts_used += 1, status=RETRY_SCHEDULED, next_attempt_at_utc = now + retry_interval, dispatch_lease_expires_at_utc = NULL
+                end
+            end
+        end
+
+        opt next_wake_utc is not None
+            WF->>WF: await workflow.sleep(next_wake_utc - workflow.now())
+        end
+    end
+
+    WF->>PG: finalize_batch [DEFAULT](batch_id) -> COMPLETED / PARTIAL / FAILED / EXPIRED
+```
+
+---
+
+## 4. Device Command State Machine & First-Class Error Model
+
+### 4.1 Per-Device State Machine (With Crash-Recovery Lease)
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING : Batch committed (202 Accepted)
+    PENDING --> EXPIRED : expiryTimestamp elapsed before first poll
+    PENDING --> DISPATCHING : Claimed in due chunk (lease set)
+    DISPATCHING --> RETRY_SCHEDULED : Worker crash / dispatch_lease_expires_at_utc elapsed (reclaimed safely; delivery_ledger deduplicates)
+    DISPATCHING --> SUCCESS : Live instantaneous snapshot read from meter and published
+    DISPATCHING --> PARTIAL_SUCCESS : Partial instantaneous registers read and published
+    DISPATCHING --> NO_DATA : Meter returned empty snapshot and published
+    DISPATCHING --> RETRY_SCHEDULED : Retryable meter/comm failure and retries or expiry remain
+    DISPATCHING --> FAILED : Non-retryable failure or retryCount exhausted
+    DISPATCHING --> EXPIRED : Hard deadline reached during poll or before publish
+    RETRY_SCHEDULED --> DISPATCHING : next_attempt_at_utc reached (lease set)
+    RETRY_SCHEDULED --> EXPIRED : expiryTimestamp reached before next retry
+    SUCCESS --> [*]
+    PARTIAL_SUCCESS --> [*]
+    NO_DATA --> [*]
+    FAILED --> [*]
+    EXPIRED --> [*]
+```
+
+### 4.2 Retry & Expiry Decision Matrix (`domain/rules/profile_read_rules.py`)
+
+| `retryCount` | `expiryTimestamp` | Execution Behavior |
+|---|---|---|
+| `"5"` supplied | Supplied | 1 initial meter poll + up to 5 retries spaced by `retryInterval` (default `15 mins`). Stop at count exhaustion (`FAILED`) or deadline (`EXPIRED`), whichever occurs first. |
+| `"5"` supplied | Omitted | 1 initial meter poll + up to 5 retries; no request-level expiry (bounded by policy safety ceiling). |
+| Omitted | Supplied | **Time-based retries** spaced by `retryInterval` until `expiryTimestamp` (never default to `0`). |
+| Omitted | Omitted | Effective `retryCount = 0` — initial poll only. |
+| `"0"` supplied | Either | Initial poll only; supplied deadline still applies. |
+
+### 4.3 First-Class Error Model (`Result[T, DomainError]`)
+
+`profile_read/routes.py` parses raw JSON and serializes `Result.err` into the MDMS wire envelope (`400` for `ValidationError`), leaving global `http_api/errors.py` `422` semantics unchanged for Cockpit routes.
+
+#### Synchronous Ingestion Errors (`ProfileReadValidationErrorCode(StrEnum)`)
+
+| Failure Condition | Typed Error Code | `seedwork` Error Class | `retryable` | HTTP Status |
+|---|---|---|---|---:|
+| Malformed JSON or unsupported `profileName` / `profileType` / `commandTo` | `INVALID_REQUEST_BODY`, `INVALID_PROFILE_NAME`, `INVALID_PROFILE_TYPE`, `INVALID_COMMAND_DESTINATION` | `ValidationError` | `False` | `400` |
+| **`startDate` or `endDate` supplied on live Meter Instant Read** | `UNEXPECTED_DATE_RANGE` | `ValidationError` | `False` | `400` |
+| Invalid `retryCount` / `retryInterval` / empty `devices` / duplicate `trackingId` | `INVALID_RETRY_CONFIG`, `EMPTY_DEVICES`, `DUPLICATE_TRACKING_ID` | `ValidationError` | `False` | `400` |
+| Missing/invalid JWT or `OPS_OPERATOR` capability | `UNAUTHENTICATED` / `FORBIDDEN` | `AuthenticationError` / `AuthorizationError` | `False` | `401` / `403` |
+| Duplicate `requestId` with different canonical fingerprint | `DUPLICATE_REQUEST_ID_CONFLICT` | `ConflictError` | `False` | `409` |
+| `len(devices) > policy.max_bulk_devices` | `BULK_LIMIT_EXCEEDED` | `PayloadTooLargeError` | `False` | `413` |
+| Request-rate / active-batch concurrency throttle exceeded | `RATE_LIMIT_EXCEEDED` | `RateLimitedError` | `True` | `429` |
+| PostgreSQL or Temporal unavailable | `OPS_STORE_UNAVAILABLE` / `TEMPORAL_UNAVAILABLE` | `TransientError` | `True` | `503` |
+
+#### Asynchronous Meter-Poll Errors (`ProfileReadErrorCode(StrEnum)`)
+
+| Error Code | `seedwork` Error Class | `retryable` (Meter) | Cause & Outcome |
+|---|---|---|---|
+| `DEVICE_NOT_FOUND` | `NotFoundError` | `False` (`FAILED`) | `deviceId` absent in `meter_assets`/`meter_hes_bindings` or HES 404 |
+| `PROFILE_NOT_SUPPORTED` | `ValidationError` | `False` (`FAILED`) | Physical meter does not support OBIS `1.0.94.91.0.255` |
+| `AUTHENTICATION_FAILED` | `UpstreamFailureError` | `False` (`FAILED`) | DLMS/COSEM meter or HES auth failure |
+| `METER_NOT_REACHABLE` | `TransientError` | `True` | Physical meter unreachable / powered off / field network interruption |
+| `METER_RESPONSE_TIMEOUT` | `TransientError` | `True` | Meter did not answer within bounded attempt timeout |
+| `COMMUNICATION_FAILURE` | `TransientError` | `True` | HES `5xx` or field-network transport error |
+| `DATA_NOT_AVAILABLE` | `NotFoundError` | `False` (`FAILED` / `NO_DATA`) | Instantaneous register readout unavailable |
+| `INTERNAL_ERROR` | `UpstreamFailureError` / `InternalError` | Bounded | Unexpected HES payload or runtime failure |
+| `PARTIAL_DATA_AVAILABLE` | Typed outcome (non-error) | `False` (`PARTIAL_SUCCESS`) | Subset of instantaneous registers returned |
+| `COMMAND_EXPIRED` | Typed deadline outcome | `False` (`EXPIRED`) | Hard `expiryTimestamp` reached before completion |
+
+---
+
+## 5. Master-Data Resolution & Transformation Contract
+
+| Master Data Table / Registry | Columns Read | Role in `INSTANTANEOUS_PROFILE / Meter` |
+|---|---|---|
+| `meter_hes_bindings` | `meter_serial`, `hes_vendor`, `hes_endpoint_key`, `hes_device_id`, `source_connection_id` | Routes `deviceId` to owning HES vendor, connection, and external `hes_device_id` |
+| `meter_assets` (`is_current = true`) | `meter_serial`, `iana_timezone`, `lifecycle_status` | Supplies `iana_timezone` for live snapshot timestamp formatting (`Asia/Kolkata` fallback) |
+| `connections` | `id`, `slug`, `category` (`HES` / `MDM` / `MESSAGING`), `protocol` (`REST` / `KAFKA`), `endpoint_url`, `auth_type`, `secret_ref`, `config_json` | Resolves HES live-read endpoint and destination Kafka broker (`protocol == KAFKA`) |
+| `obis_code_definitions` (TTL-cached) | `obis_code_canonical`, `obis_code_dotted`, `display_name`, `plain_english_description`, `unit`, `is_diagnostic_sentinel` | Normalizes instantaneous register OBIS codes to 6-octet dotted notation and drives plain-English UI rendering ([OBIS Code Catalog](../../obis-code-catalog.md)) |
+| `policies` (`energy.profile_read`) | `iana_timezone`, `default_retry_interval_mins`, `meter_attempt_timeout_seconds`, `max_bulk_devices`, `destination_kafka_connection_slug`, `publish_status_topic` | Runtime operational configuration |
+
+### Instantaneous Live Meter Register Coverage
+- **Core Instantaneous Registers (pre-seeded in `obis_code_definitions`):** `1.0.12.7.0.255` (Instantaneous Voltage, `V`), `1.0.11.7.0.255` (Instantaneous Current, `A`), `1.0.1.8.0.255` (Cumulative Active Energy Import, `kWh`), `1.0.13.0.0.255` (Power Factor, `1`), `1.0.14.7.0.255` (Frequency, `Hz`), plus 3-phase L1/L2/L3 voltages & currents.
+- **No Date-Window Filtering:** Because live meter instant reads omit `startDate`/`endDate`, the live capture returned by the meter is formatted to `ZoneInfo(tz)` (`YYYY-MM-DDTHH:mm:ss`) without date-window exclusion.
+- **Outbound Envelope:** `profile = "INSTANTANEOUS_PROFILE"`, `profileObis = "1.0.94.91.0.255"`, `responseFrom = "Meter"`.
+
+---
+
+## 6. Database Schema & Scalability Guarantees (`0003_energy_profile_reads.py`)
+
+- **Alembic Chain:** `revision = "energy_0003"`, `down_revision = "energy_0002"` (following `0002_energy_obis_catalog.py`). Zero `tenant_id` columns in dedicated utility cells.
+
+```mermaid
+erDiagram
+    profile_read_batches ||--o{ profile_read_commands : "contains (1..N)"
+    profile_read_batches {
+        varchar id PK "ig_prb_..."
+        varchar source_system "UK1 part 1"
+        varchar request_id "UK1 part 2"
+        char request_fingerprint_sha256 "64-char SHA-256"
+        varchar profile_name "INSTANTANEOUS_PROFILE"
+        varchar profile_obis "1.0.94.91.0.255"
+        varchar command_to "Meter"
+        timestamptz start_date_utc "NULL (MUST BE OMITTED)"
+        timestamptz end_date_utc "NULL (MUST BE OMITTED)"
+        timestamptz expiry_at_utc "nullable"
+        integer retry_count_limit "nullable = time-based"
+        integer retry_interval_seconds
+        integer total_devices
+        varchar status "RECEIVED|PROCESSING|COMPLETED|PARTIAL|FAILED|EXPIRED"
+        varchar temporal_workflow_id "profile-read:{batch_id}"
+    }
+    profile_read_commands {
+        varchar id PK "ig_prc_..."
+        varchar batch_id FK "indexed"
+        varchar device_id "meter_serial"
+        varchar tracking_id "UK(batch_id, tracking_id)"
+        varchar status "PENDING|DISPATCHING|RETRY_SCHEDULED|SUCCESS|PARTIAL_SUCCESS|NO_DATA|FAILED|EXPIRED"
+        integer attempts_used
+        timestamptz next_attempt_at_utc "keyset index WHERE NOT NULL"
+        timestamptz dispatch_lease_expires_at_utc "nullable; stale-lease reclaim"
+        varchar bronze_uri
+        varchar delivery_ledger_id
+        varchar error_code
+    }
+```
+
+- **Idempotency:** `UNIQUE (source_system, request_id)` + `request_fingerprint_sha256`; `UNIQUE (batch_id, tracking_id)`.
+- **Keyset & Lease Indexes:** `(batch_id, next_attempt_at_utc, id) WHERE next_attempt_at_utc IS NOT NULL` and `(batch_id, dispatch_lease_expires_at_utc) WHERE status = 'DISPATCHING'`.
+- **Kafka Deduplication & Enums:** `DeliveryExecutorPort` key `pr:{batch_id}:{tracking_id}:terminal` (`entity_type=EnergyEntity.PROFILE_READ_COMMAND`, `contains_pii=False`, `EnergyIdPrefix.PROFILE_READ_BATCH` / `PROFILE_READ_COMMAND`, `EnergyEntity.PROFILE_READ_COMMAND.explorer_key` with `connection_scoped=False`); consumer key `requestId + trackingId + deviceId + profileObis + profileData[].meterDateTime`.
+
+---
+
+## 7. 3-Root Option A Module Layout & Acyclic Dependency DAG
+
+```mermaid
+flowchart LR
+    ZC["connectors.apps.zonos.entities.profiles<br/>(pure read-only fetch_meter_profile)"] --> SW["seedwork"] & HC["http_client"] & RP["http_client.response_parsing"]
+    DOM["energy.domain<br/>(models/obis, models/profile_read,<br/>rules/profile_read_rules, policies/profile_read,<br/>entity_specs_profile)"] --> SW & POL["policies"] & RT["runtime.entity_specs"]
+    MAP["energy.mappers<br/>(zonos/profile_mapper,<br/>mdms_profile_kafka/serializer)"] --> SW & DOM
+    DAT["energy.data<br/>(tables/_profile_reads,<br/>repositories/profile_read_repository,<br/>migrations/0003_energy_profile_reads)"] --> SW & DB["database"] & DOM
+    UC_CORE["energy.use_cases.profile_read<br/>(contracts, ports, workflow, activities,<br/>commands, routes)"] --> SW & RT & CON["connections.ports"] & HA["http_api"] & DL["delivery_ledger"] & ST["storage"] & DOM & MAP & DAT
+    UC_WIRE["energy.use_cases.profile_read.wiring<br/>(OCP HesProfileReaderPort registry)"] --> UC_CORE & ZC
+    MAN["energy.manifest"] --> RT & DOM & MAP & UC_CORE
+```
+
+- **Activity Tiers:** `@activity_tier(ActivityQueueTarget.DEFAULT)` on `load_due_chunk`, `publish_expired_outcomes`, `finalize_batch`; `@activity_tier(ActivityQueueTarget.EGRESS)` on `execute_meter_profile_chunk`.
+- **Manifest Hooks:** `ENERGY_PASSTHROUGH_MODULES`, `ENERGY_WORKFLOW_CATALOG`, `ENERGY_DELIVERY_WORKFLOW_ID_RULES`, `ENERGY_WORKFLOW_PRESENTATION_RULES` (`profile-read:`), `PROFILE_READ_COMMANDS_SPEC` (`connection_scoped=False`), and `EnergyApiState.profile_read_repo`.
+
+---
+
+## 8. Local Kubernetes Simulation & Verification Plan
+
+```mermaid
+flowchart LR
+    subgraph SimNS["Namespace: integrena-gridtwin (Local-Only Overlay)"]
+        Verifier["mdms-profile-verifier"]
+        ZonosSim["integrena-gridtwin:9100<br/>POST /api/meter/profiles/read"]
+    end
+    subgraph CellNS["Namespace: integrena-cell (Production Chart)"]
+        API["integrena-api"]
+        WRK["integrena-worker"]
+        PG[("PostgreSQL 16")]
+        TMP["Temporal"]
+        RP["Redpanda (Topic: INSTANTANEOUS_PROFILE)"]
+        RFS["RustFS (Bronze WORM)"]
+    end
+    subgraph ObsNS["Namespace: integrena-observability"]
+        OO["OpenObserve (OTLP)"]
+    end
+
+    Verifier -->|"POST /api/v1/cmd/bulk/profile/async (INSTANTANEOUS_PROFILE, Meter)"| API
+    API --> PG & TMP
+    WRK --> PG & TMP & RFS
+    WRK -->|"POST /api/meter/profiles/read (1-0:94.91.0*255)"| ZonosSim
+    WRK -->|"Produce UTF-8 JSON array (key=deviceId)"| RP
+    Verifier -->|"Consume INSTANTANEOUS_PROFILE & reconcile"| RP
+    API & WRK -.->|"Traces & Logs"| OO
+```
+
+### 5-Layer Verification Scenarios
+1. **L1 Pure Unit:** Verify `(INSTANTANEOUS_PROFILE, Meter)` **rejects** any `startDate` or `endDate` (`400 UNEXPECTED_DATE_RANGE`), dotted OBIS (`1.0.12.7.0.255`, `1.0.11.7.0.255`, `1.0.1.8.0.255`), 5 retry/expiry cases.
+2. **L2 Contract & Golden:** Single live snapshot `profileData[]` JSON array with `responseFrom == "Meter"`, HTTP `202` (including post-`503` replay recovery)/`400` MDMS envelope/`401`/`403`/`409`/`413`/`503`.
+3. **L3 Temporal Time-Skipping & Replayer:** `METER_NOT_REACHABLE` virtual-sleep retry recovery, stale `DISPATCHING` lease reclaim, hard-deadline `EXPIRED` suppressing stale responses, golden Replayer history.
+4. **L4 PG16 `SAVEPOINT` Integration:** Idempotent `202` replay, `409` conflict, 1K chunked inserts, keyset chunk fetch & lease reclaim, `DeliveryExecutionRequest` JSON-array + `JsonDict` audit wrapper.
+5. **L5 Live `kind-integrena-local` E2E:** Chaos batch (`OK`, `FAIL_ONCE_THEN_OK`, `UNREACHABLE`, `TIMEOUT`, `DEVICE_NOT_FOUND`, `EXPIRED`) reconciled on `INSTANTANEOUS_PROFILE` with OpenObserve traces.
+
+---
+
+## 9. Policy Defaults Requiring Confirmation
+
+| # | Decision | Proposed Default | Policy Configurable (`energy.profile_read`) |
+|---|---|---|---|
+| 1 | **Authentication / AuthZ** | Layer-1 OIDC JWT + Local PDP (`PlatformCapability.OPS_OPERATOR`, fail-closed `401`/`403`/`503`) | Platform AuthZ |
+| 2 | **Timezone** | `Asia/Kolkata` (overridden by `MeterAsset.iana_timezone`) | Yes |
+| 3 | **Date Window** | **Must be omitted** (`startDate = None`, `endDate = None`) | Domain invariant |
+| 4 | **Retry Defaults & Live Meter Timeout** | Default interval `15 mins`, max retry count `20`, per-attempt meter timeout `45s` | Yes |
+| 5 | **Max Devices per Request** | `10,000` devices (`413 PayloadTooLargeError` above cap) | Yes |
+| 6 | **`PROFILE_COMMAND_STATUS` Topic** | Implemented and gated by policy toggle (`publish_status_topic`) | Yes |

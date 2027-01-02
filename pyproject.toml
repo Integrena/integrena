@@ -1,14 +1,47 @@
 [tool.uv.workspace]
 members = [
-    "packages/integrena-canonical",
-    "packages/integrena-ami",
-    "packages/integrena-connectors",
-    "packages/integrena-runtime",
-    "apps/ops-api",
+    "core/platform/seedwork",
+    "core/platform/config",
+    "core/platform/observability",
+    "core/platform/secret_store",
+    "core/platform/security",
+    "core/platform/authz",
+    "core/platform/identity",
+    "core/control-plane",
+    "core/platform/database",
+    "core/platform/sharding",
+    "core/platform/pubsub",
+    "core/platform/temporal",
+    "core/platform/strace",
+    "core/platform/replay",
+    "core/platform/notification",
+    "core/platform/audit",
+    "core/platform/connections",
+    "core/platform/correlation",
+    "core/platform/delivery_ledger",
+    "core/platform/entity_map",
+    "core/platform/entity_sync",
+    "core/platform/ingress",
+    "core/platform/command_dispatch",
+    "core/platform/webhooks",
+    "core/platform/policies",
+    "core/platform/calendars",
+    "core/platform/runtime",
+    "core/platform/http_api",
+    "core/platform/storage",
+    "core/platform/sftp",
+    "core/platform/http_client",
+    "core/platform/olap",
+    "connectors",
+    "solutions/energy",
+    "core/services/api",
+    "core/services/worker",
+    "apps/sample_saas",
+    "apps/gridtwin",
 ]
 
 [project]
-name = "integrena-core"
+name = "integrena"
 version = "0.1.0"
 description = "Integrena Cloud-Agnostic Energy & AMI Integration Platform Core Workspace"
 readme = "README.md"
@@ -17,12 +50,19 @@ dependencies = []
 
 [dependency-groups]
 dev = [
+    "alembic>=1.14.0",
     "mypy>=1.14.0",
     "pytest>=8.3.0",
     "pytest-asyncio>=0.25.0",
+    "pytest-cov>=6.0.0",
     "ruff>=0.9.0",
     "tach>=0.24.0",
     "httpx>=0.28.0",
+    "lxml-stubs>=0.5.1",
+    "pyarrow-stubs>=19.0",
+    "sqlalchemy>=2.0.36",
+    "hypothesis>=6.179.0",
+    "schemathesis>=4.36.5",
 ]
 
 [tool.ruff]
@@ -42,16 +82,59 @@ select = [
     "ASYNC",
     "RUF",
     "T20",
+    "S101",
+    "BLE001",
+    "SLF",
 ]
 ignore = ["E501"]
 
+[tool.ruff.lint.per-file-ignores]
+"**/tests/**/*.py" = ["S101", "SLF001"]
+
+[tool.ruff.lint.pep8-naming]
+classmethod-decorators = ["sqlalchemy.orm.declared_attr"]
+
 [tool.ruff.lint.isort]
 known-first-party = [
-    "integrena_canonical",
-    "integrena_ami",
-    "integrena_connectors",
-    "integrena_runtime",
-    "integrena_ops_api",
+    "seedwork",
+    "config",
+    "observability",
+    "secret_store",
+    "security",
+    "authz",
+    "identity",
+    "control_plane",
+    "database",
+    "sharding",
+    "pubsub",
+    "temporal",
+    "strace",
+    "replay",
+    "notification",
+    "audit",
+    "connections",
+    "correlation",
+    "delivery_ledger",
+    "ingress",
+    "command_dispatch",
+    "entity_map",
+    "entity_sync",
+    "webhooks",
+    "policies",
+    "calendars",
+    "runtime",
+    "http_api",
+    "storage",
+    "sftp",
+    "http_client",
+    "olap",
+    "connectors",
+    "energy",
+    "api",
+    "worker",
+    "sample_saas",
+    "gridtwin",
+    "scripts",
 ]
 
 [tool.mypy]
@@ -66,20 +149,151 @@ no_implicit_optional = true
 namespace_packages = true
 explicit_package_bases = true
 mypy_path = [
-    "packages/integrena-canonical/src",
-    "packages/integrena-ami/src",
-    "packages/integrena-connectors/src",
-    "packages/integrena-runtime/src",
-    "apps/ops-api/src",
+    "core/platform/seedwork/src",
+    "core/platform/config/src",
+    "core/platform/observability/src",
+    "core/platform/secret_store/src",
+    "core/platform/security/src",
+    "core/platform/authz/src",
+    "core/platform/identity/src",
+    "core/control-plane/src",
+    "core/platform/database/src",
+    "core/platform/sharding/src",
+    "core/platform/pubsub/src",
+    "core/platform/temporal/src",
+    "core/platform/strace/src",
+    "core/platform/replay/src",
+    "core/platform/notification/src",
+    "core/platform/audit/src",
+    "core/platform/connections/src",
+    "core/platform/correlation/src",
+    "core/platform/delivery_ledger/src",
+    "core/platform/ingress/src",
+    "core/platform/command_dispatch/src",
+    "core/platform/entity_map/src",
+    "core/platform/entity_sync/src",
+    "core/platform/webhooks/src",
+    "core/platform/policies/src",
+    "core/platform/calendars/src",
+    "core/platform/runtime/src",
+    "core/platform/http_api/src",
+    "core/platform/storage/src",
+    "core/platform/sftp/src",
+    "core/platform/http_client/src",
+    "core/platform/olap/src",
+    "connectors/src",
+    "solutions/energy/src",
+    "core/services/api/src",
+    "core/services/worker/src",
+    "apps/sample_saas/src",
+    "apps/gridtwin/src",
 ]
 
+[[tool.mypy.overrides]]
+module = ["asyncpg", "asyncpg.*"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
+addopts = ["--strict-markers"]
+filterwarnings = ["error::ResourceWarning"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "unit: Pure domain and helper unit tests (zero mocks, zero external I/O)",
+    "narrow_integration: Narrow integration tests against local Postgres SAVEPOINT, RustFS, Redpanda, or Temporal time-skipping",
+    "integration: Multi-service Utility Cell workflow integration tests",
+    "e2e: End-to-end simulator, multi-stage replay, and outage burst tests",
+]
 testpaths = [
-    "packages/integrena-canonical/tests",
-    "packages/integrena-ami/tests",
-    "packages/integrena-connectors/tests",
-    "packages/integrena-runtime/tests",
-    "apps/ops-api/tests",
+    "core/platform/seedwork/tests",
+    "core/platform/config/tests",
+    "core/platform/observability/tests",
+    "core/platform/secret_store/tests",
+    "core/platform/security/tests",
+    "core/platform/authz/tests",
+    "core/platform/identity/tests",
+    "core/control-plane/tests",
+    "core/platform/database/tests",
+    "core/platform/sharding/tests",
+    "core/platform/pubsub/tests",
+    "core/platform/temporal/tests",
+    "core/platform/strace/tests",
+    "core/platform/replay/tests",
+    "core/platform/notification/tests",
+    "core/platform/audit/tests",
+    "core/platform/connections/tests",
+    "core/platform/correlation/tests",
+    "core/platform/delivery_ledger/tests",
+    "core/platform/ingress/tests",
+    "core/platform/command_dispatch/tests",
+    "core/platform/entity_map/tests",
+    "core/platform/entity_sync/tests",
+    "core/platform/webhooks/tests",
+    "core/platform/policies/tests",
+    "core/platform/calendars/tests",
+    "core/platform/runtime/tests",
+    "core/platform/http_api/tests",
+    "core/platform/storage/tests",
+    "core/platform/sftp/tests",
+    "core/platform/http_client/tests",
+    "core/platform/olap/tests",
+    "connectors/tests",
+    "solutions/energy/tests",
+    "core/services/api/tests",
+    "core/services/worker/tests",
+    "apps/sample_saas/tests",
+    "apps/gridtwin/tests",
+    "scripts/tests",
+]
+
+[tool.coverage.run]
+branch = true
+source = [
+    "core/platform/seedwork/src",
+    "core/platform/config/src",
+    "core/platform/observability/src",
+    "core/platform/secret_store/src",
+    "core/platform/security/src",
+    "core/platform/authz/src",
+    "core/platform/identity/src",
+    "core/control-plane/src",
+    "core/platform/database/src",
+    "core/platform/sharding/src",
+    "core/platform/pubsub/src",
+    "core/platform/temporal/src",
+    "core/platform/strace/src",
+    "core/platform/replay/src",
+    "core/platform/notification/src",
+    "core/platform/audit/src",
+    "core/platform/connections/src",
+    "core/platform/correlation/src",
+    "core/platform/delivery_ledger/src",
+    "core/platform/ingress/src",
+    "core/platform/command_dispatch/src",
+    "core/platform/entity_map/src",
+    "core/platform/entity_sync/src",
+    "core/platform/webhooks/src",
+    "core/platform/policies/src",
+    "core/platform/calendars/src",
+    "core/platform/runtime/src",
+    "core/platform/http_api/src",
+    "core/platform/storage/src",
+    "core/platform/sftp/src",
+    "core/platform/http_client/src",
+    "core/platform/olap/src",
+    "connectors/src",
+    "solutions/energy/src",
+    "core/services/api/src",
+    "core/services/worker/src",
+    "apps/sample_saas/src",
+    "apps/gridtwin/src",
+]
+
+[tool.coverage.report]
+show_missing = true
+exclude_also = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "^\\s*\\.\\.\\.\\s*$",
+    "class .*\\bProtocol\\):",
 ]

@@ -1,0 +1,242 @@
+name: Release Universal OCI Images
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Immutable SemVer release version (e.g. 0.2.0 — never 'latest')"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  OCI_REGISTRY: ghcr.io
+  COSIGN_OIDC_ISSUER: https://token.actions.githubusercontent.com
+  REQUIRED_CI_CHECK: quality-gates
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  validate-release:
+    name: Validate Release Ref, SemVer & Passing CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+      owner: ${{ steps.resolve.outputs.owner }}
+      short_sha: ${{ steps.resolve.outputs.short_sha }}
+    steps:
+      - name: Validate release branch/tag, strict SemVer, and passing Python CI
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REPO_OWNER: ${{ github.repository_owner }}
+          COMMIT_SHA: ${{ github.sha }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" == "push" ]]; then
+            if [[ ! "${REF_NAME}" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?)$ ]]; then
+              echo "ERROR: tag '${REF_NAME}' must match strict SemVer 'vX.Y.Z' (optional prerelease)." >&2
+              exit 1
+            fi
+            VERSION="${BASH_REMATCH[1]}"
+          else
+            if [[ "${REF_NAME}" != "main" && "${REF_NAME}" != "development" ]]; then
+              echo "ERROR: manual image releases are permitted only from 'main' or 'development' (got '${REF_NAME}')." >&2
+              exit 1
+            fi
+            VERSION="${INPUT_VERSION#v}"
+            if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+              echo "ERROR: version '${INPUT_VERSION}' must match strict SemVer 'X.Y.Z' (mutable tags like 'latest' are forbidden)." >&2
+              exit 1
+            fi
+          fi
+
+          PASSED_GATES="$(gh api \
+            "repos/${GITHUB_REPOSITORY}/commits/${COMMIT_SHA}/check-runs?per_page=100" \
+            --jq "[.check_runs[] | select(.name == \"${REQUIRED_CI_CHECK}\" and .conclusion == \"success\")] | length")"
+          if [[ "${PASSED_GATES}" -lt 1 ]]; then
+            echo "ERROR: commit ${COMMIT_SHA} has no passing '${REQUIRED_CI_CHECK}' check-run; wait for CI before releasing." >&2
+            exit 1
+          fi
+
+          OWNER="${REPO_OWNER,,}"
+          SHORT_SHA="${COMMIT_SHA:0:12}"
+          {
+            echo "version=${VERSION}"
+            echo "owner=${OWNER}"
+            echo "short_sha=${SHORT_SHA}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "Validated universal image release version: ${VERSION} (sha-${SHORT_SHA}, quality-gates passed)"
+
+  # Stage 1: Build and Trivy-scan ALL 3 images with zero registry write permissions.
+  # Guarantees zero partial/torn releases if any single image fails build checks or CRITICAL CVE scanning.
+  build-and-scan:
+    name: Build & Trivy Scan (${{ matrix.image }})
+    needs: [validate-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: integrena-api
+            dockerfile: docker/Dockerfile.api
+            cache_scope: api
+          - image: integrena-runtime
+            dockerfile: docker/Dockerfile.runtime
+            cache_scope: integrena-runtime
+          - image: integrena-web
+            dockerfile: docker/Dockerfile.web
+            cache_scope: integrena-web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build ${{ matrix.image }} (linux/amd64) with commit-scoped cache
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: false
+          load: true
+          tags: ${{ matrix.image }}:scan
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.validate-release.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.cache_scope }}
+          cache-to: type=gha,mode=max,scope=release-${{ matrix.image }}-${{ needs.validate-release.outputs.short_sha }}
+
+      - name: Trivy Security Scan — ${{ matrix.image }} (CRITICAL CVEs block release)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}:scan
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+  # Stage 2: Runs ONLY after all 3 images pass build isolation checks and Trivy CRITICAL scan.
+  publish-and-sign:
+    name: Push & Cosign Sign (${{ matrix.image }})
+    needs: [validate-release, build-and-scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - image: integrena-api
+            dockerfile: docker/Dockerfile.api
+          - image: integrena-runtime
+            dockerfile: docker/Dockerfile.runtime
+          - image: integrena-web
+            dockerfile: docker/Dockerfile.web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Single GHCR login shared by imagetools, docker/build-push-action, and cosign (auto-logout in post-job).
+      - name: Log in to GHCR OCI registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.OCI_REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Enforce immutable SemVer tag (reject overwrite of existing release)
+        shell: bash
+        env:
+          IMAGE_OWNER: ${{ needs.validate-release.outputs.owner }}
+          IMAGE_NAME: ${{ matrix.image }}
+          IMAGE_VERSION: ${{ needs.validate-release.outputs.version }}
+        run: |
+          set -euo pipefail
+          TAG_REF="${OCI_REGISTRY}/${IMAGE_OWNER}/${IMAGE_NAME}:${IMAGE_VERSION}"
+          if docker buildx imagetools inspect "${TAG_REF}" >/dev/null 2>&1; then
+            echo "ERROR: immutable SemVer tag '${TAG_REF}' already exists in GHCR; bump version instead of mutating a released tag." >&2
+            exit 1
+          fi
+          echo "Verified tag '${TAG_REF}' does not yet exist in GHCR."
+
+      - name: Push ${{ matrix.image }} to GHCR from scanned commit cache
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          push: true
+          provenance: true
+          sbom: true
+          tags: |
+            ${{ env.OCI_REGISTRY }}/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:${{ needs.validate-release.outputs.version }}
+            ${{ env.OCI_REGISTRY }}/${{ needs.validate-release.outputs.owner }}/${{ matrix.image }}:sha-${{ needs.validate-release.outputs.short_sha }}
+          labels: |
+            org.opencontainers.image.title=${{ matrix.image }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ needs.validate-release.outputs.version }}
+          cache-from: type=gha,scope=release-${{ matrix.image }}-${{ needs.validate-release.outputs.short_sha }}
+
+      - name: Sign and verify ${{ matrix.image }} digest with Cosign OIDC
+        shell: bash
+        env:
+          IMAGE_NAME: ${{ matrix.image }}
+          IMAGE_OWNER: ${{ needs.validate-release.outputs.owner }}
+          IMAGE_VERSION: ${{ needs.validate-release.outputs.version }}
+          IMAGE_DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "${IMAGE_DIGEST}" =~ ^sha256:[0-9a-f]{64}$ ]] || {
+            echo "ERROR: unexpected image digest '${IMAGE_DIGEST}'." >&2
+            exit 1
+          }
+          IMAGE_REF="${OCI_REGISTRY}/${IMAGE_OWNER}/${IMAGE_NAME}@${IMAGE_DIGEST}"
+          cosign sign --yes "${IMAGE_REF}"
+          cosign verify \
+            --certificate-oidc-issuer "${COSIGN_OIDC_ISSUER}" \
+            --certificate-identity-regexp "^https://github\.com/${GITHUB_REPOSITORY}/\.github/workflows/release-images\.yml@refs/(tags/v.+|heads/(main|development))$" \
+            "${IMAGE_REF}"
+          {
+            echo "### ${IMAGE_NAME}:${IMAGE_VERSION}"
+            echo "- **Immutable Ref:** \`${IMAGE_REF}\`"
+            echo "- **Digest:** \`${IMAGE_DIGEST}\`"
+            echo "- **Cosign OIDC:** Verified"
+          } >> "${GITHUB_STEP_SUMMARY}"

@@ -1,0 +1,496 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [development, main]
+  push:
+    branches: [development, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  UV_VERSION: "0.11.24"
+  PYTHON_VERSION: "3.13"
+  SEMGREP_VERSION: "1.165.0"
+  TRIVY_CONFIG_PATH: ".github/trivy-config.yaml"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: Detect Changed Domains
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      workflows: ${{ steps.resolve.outputs.workflows }}
+      docs: ${{ steps.resolve.outputs.docs }}
+      python: ${{ steps.resolve.outputs.python }}
+      web: ${{ steps.resolve.outputs.web }}
+      docker_py_matrix: ${{ steps.resolve.outputs.docker_py_matrix }}
+      docker_web: ${{ steps.resolve.outputs.docker_web }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Detect changed paths on pull requests
+        if: github.event_name == 'pull_request'
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            ci_config:
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+              - '.github/trivy-config.yaml'
+              - 'scripts/ci/**'
+            workflows:
+              - '.github/workflows/**'
+              - '.github/actions/**'
+            docs:
+              - 'docs/**'
+              - '*.md'
+              - '**/README.md'
+            python:
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'tach.toml'
+              - '.env.example'
+              - '.semgrep/**'
+              - 'core/platform/**'
+              - 'connectors/**'
+              - 'core/control-plane/**'
+              - 'core/services/api/**'
+              - 'core/services/worker/**'
+              - 'solutions/**'
+              - 'migrations/**'
+              - 'scripts/**'
+              - 'apps/**'
+            web:
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'turbo.json'
+              - '.node-version'
+              - '.env.example'
+              - 'core/ui/**'
+              - 'core/services/web/**'
+              - 'core/services/api/package.json'
+              - 'core/services/worker/package.json'
+              - 'apps/gridtwin/package.json'
+              - 'apps/gridtwin/web/**'
+            docker_runtime:
+              - 'docker/Dockerfile.runtime'
+              - '.dockerignore'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'core/platform/**'
+              - 'connectors/**'
+              - 'core/control-plane/**'
+              - 'core/services/worker/**'
+              - 'solutions/**'
+              - 'migrations/**'
+              - 'apps/sample_saas/pyproject.toml'
+              - 'core/services/api/pyproject.toml'
+              - 'apps/gridtwin/pyproject.toml'
+            docker_api:
+              - 'docker/Dockerfile.api'
+              - '.dockerignore'
+              - 'pyproject.toml'
+              - 'uv.lock'
+              - 'core/platform/**'
+              - 'connectors/**'
+              - 'solutions/energy/**'
+              - 'core/services/api/**'
+              - '**/pyproject.toml'
+            docker_web:
+              - 'docker/Dockerfile.web'
+              - 'docker/nginx.web.conf'
+              - 'docker/nginx-security-headers.conf'
+              - '.dockerignore'
+
+      - name: Resolve final domain and Docker matrix outputs
+        id: resolve
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          F_CI_CONFIG: ${{ steps.filter.outputs.ci_config }}
+          F_WORKFLOWS: ${{ steps.filter.outputs.workflows }}
+          F_DOCS: ${{ steps.filter.outputs.docs }}
+          F_PYTHON: ${{ steps.filter.outputs.python }}
+          F_WEB: ${{ steps.filter.outputs.web }}
+          F_DOCKER_RUNTIME: ${{ steps.filter.outputs.docker_runtime }}
+          F_DOCKER_API: ${{ steps.filter.outputs.docker_api }}
+          F_DOCKER_WEB: ${{ steps.filter.outputs.docker_web }}
+        run: |
+          set -euo pipefail
+          if [[ "${EVENT_NAME}" != "pull_request" || "${F_CI_CONFIG}" == "true" ]]; then
+            WORKFLOWS="true"
+            DOCS="true"
+            PYTHON="true"
+            WEB="true"
+            DOCKER_RUNTIME="true"
+            DOCKER_API="true"
+            DOCKER_WEB="true"
+          else
+            WORKFLOWS="${F_WORKFLOWS:-false}"
+            DOCS="${F_DOCS:-false}"
+            PYTHON="${F_PYTHON:-false}"
+            WEB="${F_WEB:-false}"
+            DOCKER_RUNTIME="${F_DOCKER_RUNTIME:-false}"
+            DOCKER_API="${F_DOCKER_API:-false}"
+            DOCKER_WEB="false"
+            if [[ "${WEB}" == "true" || "${F_DOCKER_WEB:-false}" == "true" ]]; then
+              DOCKER_WEB="true"
+            fi
+          fi
+
+          MATRIX="$(jq -cn \
+            --arg rt "${DOCKER_RUNTIME}" \
+            --arg api "${DOCKER_API}" \
+            '[]
+            + (if $rt == "true" then [{"image":"integrena-runtime","dockerfile":"docker/Dockerfile.runtime","cache_scope":"integrena-runtime"}] else [] end)
+            + (if $api == "true" then [{"image":"integrena-api","dockerfile":"docker/Dockerfile.api","cache_scope":"api"}] else [] end)')"
+
+          {
+            echo "workflows=${WORKFLOWS}"
+            echo "docs=${DOCS}"
+            echo "python=${PYTHON}"
+            echo "web=${WEB}"
+            echo "docker_py_matrix=${MATRIX}"
+            echo "docker_web=${DOCKER_WEB}"
+          } >> "${GITHUB_OUTPUT}"
+
+          echo "Resolved CI routing: workflows=${WORKFLOWS} docs=${DOCS} python=${PYTHON} web=${WEB} docker_web=${DOCKER_WEB} docker_py_matrix=${MATRIX}"
+
+  actionlint:
+    name: Validate GitHub Actions Workflows
+    needs: [changes]
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run actionlint
+        uses: ./.github/actions/actionlint
+
+  docs-check:
+    name: Documentation Links & Hygiene
+    needs: [changes]
+    if: needs.changes.outputs.docs == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run documentation check
+        uses: ./.github/actions/docs-check
+
+  secret-scan:
+    name: Secret Scan (Trivy)
+    needs: [changes]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan repository filesystem for leaked secrets
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: secret
+          trivy-config: ${{ env.TRIVY_CONFIG_PATH }}
+          format: table
+          exit-code: "1"
+          severity: HIGH,CRITICAL
+
+  validate:
+    name: Lint, Typecheck, Tach & Semgrep
+    needs: [changes]
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Prepare environment and install frozen dependencies
+        run: |
+          cp .env.example .env
+          uv sync --frozen --all-packages --dev
+
+      - name: Lint & Format Check (ruff)
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Strict Type Check (mypy)
+        run: uv run mypy core connectors solutions apps scripts migrations
+
+      - name: Architecture Boundary Check (tach)
+        run: uv run tach check
+
+      - name: Enterprise & Cloud-Agnostic Static Analysis (Semgrep)
+        run: uv run --with "semgrep==${SEMGREP_VERSION}" semgrep --metrics=off --config=.semgrep/integrena-rules.yml --error core connectors solutions apps scripts migrations
+
+  test-pyramid:
+    name: Unit + Postgres Narrow Integration & Coverage Gate (>=90% Domain / >=80% Packages)
+    needs: [changes]
+    if: needs.changes.outputs.python == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: integrena
+          POSTGRES_PASSWORD: integrena_local
+          POSTGRES_DB: integrena
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv and Python 3.13
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ env.PYTHON_VERSION }}
+          enable-cache: true
+          cache-dependency-glob: "uv.lock"
+
+      - name: Prepare environment and install frozen dependencies
+        run: |
+          cp .env.example .env
+          uv sync --frozen --all-packages --dev
+
+      - name: Apply Alembic Utility Cell migrations to PostgreSQL 16
+        run: uv run --env-file .env python -m runtime.migrate upgrade heads
+
+      - name: Run Unit + Narrow Integration Tests & Branch+Statement Coverage Thresholds
+        env:
+          INTEGRENA_DATABASE_URL: postgresql+asyncpg://integrena:integrena_local@localhost:5432/integrena
+        run: |
+          uv run pytest -W error::ResourceWarning --cov --cov-report=term-missing --cov-report=json:coverage.json
+          uv run python scripts/check_coverage.py
+
+      - name: Temporal Replay Non-Determinism CI Gate (Golden Histories)
+        run: uv run python -m gridtwin.replay_gate.cli --history-dir apps/gridtwin/tests/fixtures/temporal_histories --require-all-workflows
+
+  web-quality:
+    name: Lint, Typecheck, Test & Build (@integrena/ui + @integrena/web)
+    needs: [changes]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm (from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Setup Node.js (from .node-version)
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: ".node-version"
+          cache: pnpm
+
+      - name: Prepare Single Source of Truth .env
+        run: cp .env.example .env
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Hygiene check (zero legacy brand, multi-tenant, or forbidden UI kit leaks)
+        run: |
+          if grep -rniE "soopa|tenant_id|tenantId|@base-ui|axios" core/ui/src core/ui/package.json core/services/web/src core/services/web/package.json apps/gridtwin/web/src apps/gridtwin/web/package.json; then
+            echo "ERROR: Forbidden legacy brand, multi-tenant identifier, or banned library found!"
+            exit 1
+          fi
+
+      - name: Lint web workspace (oxlint)
+        run: pnpm run lint:web
+
+      - name: Typecheck web workspace (tsr generate + tsc --noEmit)
+        run: pnpm run typecheck:web
+
+      - name: Run Vitest test suites
+        run: pnpm run test:web
+
+      - name: Build web workspace
+        run: pnpm run build:web
+
+  docker-build-scan-python:
+    name: Docker Build & Trivy Scan (${{ matrix.image }})
+    needs: [changes, validate]
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.docker_py_matrix != '[]' &&
+      (needs.validate.result == 'success' || needs.validate.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.changes.outputs.docker_py_matrix) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build ${{ matrix.image }} OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./${{ matrix.dockerfile }}
+          push: false
+          load: true
+          tags: ${{ matrix.image }}:ci
+          cache-from: type=gha,scope=${{ matrix.cache_scope }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache_scope }}
+
+      - name: Trivy Security Scan — ${{ matrix.image }} (CRITICAL CVEs block merge)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ matrix.image }}:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+  docker-build-scan-web:
+    name: Docker Build & Trivy Scan (integrena-web)
+    needs: [changes, web-quality]
+    if: >-
+      always() &&
+      needs.changes.result == 'success' &&
+      needs.changes.outputs.docker_web == 'true' &&
+      (needs.web-quality.result == 'success' || needs.web-quality.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build integrena-web OCI image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./docker/Dockerfile.web
+          push: false
+          load: true
+          tags: integrena-web:ci
+          cache-from: type=gha,scope=integrena-web
+          cache-to: type=gha,mode=max,scope=integrena-web
+
+      - name: Trivy Security Scan — integrena-web (CRITICAL CVEs block merge)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: integrena-web:ci
+          format: table
+          exit-code: "1"
+          ignore-unfixed: true
+          severity: CRITICAL
+
+  quality-gates:
+    name: quality-gates
+    needs:
+      - changes
+      - actionlint
+      - docs-check
+      - secret-scan
+      - validate
+      - test-pyramid
+      - web-quality
+      - docker-build-scan-python
+      - docker-build-scan-web
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: always()
+    steps:
+      - name: Verify All Required Quality Gates Passed
+        shell: bash
+        env:
+          RES_CHANGES: ${{ needs.changes.result }}
+          RES_ACTIONLINT: ${{ needs.actionlint.result }}
+          RES_DOCS: ${{ needs.docs-check.result }}
+          RES_SECRET: ${{ needs.secret-scan.result }}
+          RES_VALIDATE: ${{ needs.validate.result }}
+          RES_PYRAMID: ${{ needs.test-pyramid.result }}
+          RES_WEB: ${{ needs.web-quality.result }}
+          RES_DOCKER_PY: ${{ needs.docker-build-scan-python.result }}
+          RES_DOCKER_WEB: ${{ needs.docker-build-scan-web.result }}
+        run: |
+          set -euo pipefail
+          if [[ "${RES_CHANGES}" != "success" || "${RES_SECRET}" != "success" ]]; then
+            echo "ERROR: Mandatory baseline job failed (changes=${RES_CHANGES}, secret-scan=${RES_SECRET})." >&2
+            exit 1
+          fi
+
+          for pair in \
+            "actionlint:${RES_ACTIONLINT}" \
+            "docs-check:${RES_DOCS}" \
+            "validate:${RES_VALIDATE}" \
+            "test-pyramid:${RES_PYRAMID}" \
+            "web-quality:${RES_WEB}" \
+            "docker-build-scan-python:${RES_DOCKER_PY}" \
+            "docker-build-scan-web:${RES_DOCKER_WEB}"; do
+            name="${pair%%:*}"
+            result="${pair#*:}"
+            if [[ "${result}" != "success" && "${result}" != "skipped" ]]; then
+              echo "ERROR: Gate '${name}' did not succeed (result=${result})." >&2
+              exit 1
+            fi
+          done
+
+          echo "All Integrena CI quality gates passed."
