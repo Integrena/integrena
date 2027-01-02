@@ -41,10 +41,18 @@ _CORRELATION_ID_HEADERS: tuple[str, ...] = ("x-correlation-id", "correlation-id"
 _VENDOR_HEADERS: tuple[str, ...] = ("x-source-system", "x-vendor")
 
 
-def _extract_header(msg: ReceivedMessage, *names: str) -> str | None:
+def _normalize_headers(msg: ReceivedMessage) -> dict[str, str] | None:
+    if not msg.headers:
+        return None
     lowered = {k.strip().lower(): v.strip() for k, v in msg.headers.items() if v and v.strip()}
+    return lowered or None
+
+
+def _lookup_header(lowered: dict[str, str] | None, names: tuple[str, ...]) -> str | None:
+    if lowered is None:
+        return None
     for name in names:
-        val = lowered.get(name.lower())
+        val = lowered.get(name)
         if val:
             return val
     return None
@@ -67,29 +75,27 @@ def decode_pubsub_inbound_message(
     if not isinstance(decoded, dict):
         return None
 
-    payload: JsonDict = {str(k): v for k, v in decoded.items()}
+    payload: JsonDict = decoded
+    lowered_headers = _normalize_headers(msg)
+    raw_trace = payload.get("trace_id")
     trace_id = (
-        _extract_header(msg, *_TRACE_ID_HEADERS)
-        or (
-            str(payload["trace_id"]).strip()
-            if isinstance(payload.get("trace_id"), str) and str(payload["trace_id"]).strip()
-            else None
-        )
+        _lookup_header(lowered_headers, _TRACE_ID_HEADERS)
+        or (raw_trace.strip() if isinstance(raw_trace, str) and raw_trace.strip() else None)
         or generate_id(TRACE_ID_PREFIX)
     )
-    replay_id = _extract_header(msg, *_REPLAY_ID_HEADERS)
+    replay_id = _lookup_header(lowered_headers, _REPLAY_ID_HEADERS)
+    raw_corr_camel = payload.get("correlationId")
+    raw_corr_snake = payload.get("correlation_id")
     ext_corr = (
-        _extract_header(msg, *_CORRELATION_ID_HEADERS)
+        _lookup_header(lowered_headers, _CORRELATION_ID_HEADERS)
         or (
-            str(payload["correlationId"]).strip()
-            if isinstance(payload.get("correlationId"), str)
-            and str(payload["correlationId"]).strip()
+            raw_corr_camel.strip()
+            if isinstance(raw_corr_camel, str) and raw_corr_camel.strip()
             else None
         )
         or (
-            str(payload["correlation_id"]).strip()
-            if isinstance(payload.get("correlation_id"), str)
-            and str(payload["correlation_id"]).strip()
+            raw_corr_snake.strip()
+            if isinstance(raw_corr_snake, str) and raw_corr_snake.strip()
             else None
         )
     )
@@ -97,7 +103,11 @@ def decode_pubsub_inbound_message(
     source_system = (
         raw_vendor.strip().lower()
         if isinstance(raw_vendor, str) and raw_vendor.strip()
-        else (_extract_header(msg, *_VENDOR_HEADERS) or msg.topic.strip().lower() or "stream")
+        else (
+            _lookup_header(lowered_headers, _VENDOR_HEADERS)
+            or msg.topic.strip().lower()
+            or "stream"
+        )
     )
     source_stream_ref = (
         f"kafka://{msg.topic}/{msg.partition}@{msg.offset}"
@@ -132,8 +142,11 @@ def _build_quarantine_message(
     binding: InboundBindingConfig,
     now_utc: datetime,
 ) -> InboundMessage:
-    trace_id = _extract_header(msg, *_TRACE_ID_HEADERS) or generate_id(TRACE_ID_PREFIX)
-    source_system = _extract_header(msg, *_VENDOR_HEADERS) or msg.topic.strip().lower() or "stream"
+    lowered_headers = _normalize_headers(msg)
+    trace_id = _lookup_header(lowered_headers, _TRACE_ID_HEADERS) or generate_id(TRACE_ID_PREFIX)
+    source_system = (
+        _lookup_header(lowered_headers, _VENDOR_HEADERS) or msg.topic.strip().lower() or "stream"
+    )
     source_stream_ref = (
         f"kafka://{msg.topic}/{msg.partition}@{msg.offset}"
         if msg.partition is not None and msg.offset is not None

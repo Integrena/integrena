@@ -136,3 +136,28 @@ def test_zonos_mapper_rejects_non_primitive_register_value() -> None:
     res = map_zonos_profile_envelopes([bad])
     assert res.is_err
     assert res.unwrap_err().code == ProfileReadErrorCode.INTERNAL_ERROR.value
+
+
+@pytest.mark.unit
+def test_zonos_mapper_falls_back_to_captured_at_when_measured_at_is_empty() -> None:
+    env: JsonDict = {
+        "success": True,
+        "value": [
+            {
+                "capturedAt": "2026-10-14T18:30:00Z",
+                "meteredValues": [
+                    {
+                        "registerId": "1-0:1.8.0*255",
+                        "value": 42.0,
+                        "unit": "kWh",
+                        "measuredAt": "",
+                    }
+                ],
+            }
+        ],
+    }
+    res = map_zonos_profile_envelopes([env])
+    assert res.is_ok
+    captures = res.unwrap()
+    assert len(captures) == 1
+    assert captures[0].values[0].captured_at_utc == datetime(2026, 10, 14, 18, 30, 0, tzinfo=UTC)

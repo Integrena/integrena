@@ -15,9 +15,10 @@ _OBIS_DOTTED_PATTERN = re.compile(
     r"^(?P<a>\d{1,3})\.(?P<b>\d{1,3})\.(?P<c>\d{1,3})\.(?P<d>\d{1,3})\.(?P<e>\d{1,3})\.(?P<f>\d{1,3})$"
 )
 INVALID_OBIS_CODE_ERROR = "INVALID_OBIS_CODE"
+_MAX_OBIS_STR_LEN = 23  # "255-255:255.255.255*255"
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class ObisCode:
     """Validated IEC 62056-61 6-group OBIS identifier (A-B:C.D.E*F / A.B.C.D.E.F)."""
 
@@ -45,7 +46,11 @@ class ObisCode:
     @classmethod
     def parse(cls, raw: str) -> Result[ObisCode, DomainError]:
         cleaned = raw.strip()
-        match = _OBIS_DASH_PATTERN.match(cleaned) or _OBIS_DOTTED_PATTERN.match(cleaned)
+        match = (
+            _OBIS_DASH_PATTERN.match(cleaned) or _OBIS_DOTTED_PATTERN.match(cleaned)
+            if len(cleaned) <= _MAX_OBIS_STR_LEN
+            else None
+        )
         if not match:
             return Result.fail(
                 ValidationError(
@@ -57,15 +62,14 @@ class ObisCode:
                     ),
                 )
             )
-        groups = (
-            int(match.group("a")),
-            int(match.group("b")),
-            int(match.group("c")),
-            int(match.group("d")),
-            int(match.group("e")),
-            int(match.group("f")) if match.group("f") is not None else 255,
-        )
-        if any(value < 0 or value > 255 for value in groups):
+        raw_a, raw_b, raw_c, raw_d, raw_e, raw_f = match.groups()
+        a = int(raw_a)
+        b = int(raw_b)
+        c = int(raw_c)
+        d = int(raw_d)
+        e = int(raw_e)
+        f = int(raw_f) if raw_f is not None else 255
+        if a > 255 or b > 255 or c > 255 or d > 255 or e > 255 or f > 255:
             return Result.fail(
                 ValidationError(
                     code=INVALID_OBIS_CODE_ERROR,
@@ -73,7 +77,7 @@ class ObisCode:
                     remediation_hint="Each OBIS group (A..F) must be an integer between 0 and 255.",
                 )
             )
-        return Result.ok(cls(*groups))
+        return Result.ok(cls(a, b, c, d, e, f))
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
@@ -10,6 +11,8 @@ from enum import StrEnum
 from seedwork.errors import DomainError, ValidationError
 from seedwork.result import Result
 from seedwork.types import JsonValue
+
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
 
 
 def utc_now() -> datetime:
@@ -24,7 +27,7 @@ def require_aware_now(clock: Callable[[], datetime]) -> Result[datetime, DomainE
 
 def is_valid_sha256(value: str) -> bool:
     """Return True when ``value`` is a 64-character lowercase hex SHA-256 digest."""
-    return len(value) == 64 and all(ch in "0123456789abcdef" for ch in value)
+    return len(value) == 64 and _SHA256_RE.fullmatch(value) is not None
 
 
 def require_aware_utc(ts: datetime, field_name: str) -> DomainError | None:

@@ -29,7 +29,7 @@ from ingress.contracts import (
     IngressErrorCode,
 )
 from ingress.correlation_binder import LateLinkRecord
-from seedwork import DomainError, JsonDict, Result, TransientError
+from seedwork import DomainError, JsonDict, Result, TransientError, canonical_json_bytes
 from storage.ports import ObjectStoragePort, StorageLayer
 from strace import TraceRecordLink, TraceRecordLinkRepositoryPort
 from temporal import WorkflowExecutionStatus, WorkflowExecutionSummary
@@ -47,7 +47,7 @@ def _safe_storage_segment(raw: str, fallback: str) -> str:
 
 
 def _raw_bytes_for_message(msg: InboundMessage) -> bytes:
-    return json.dumps(msg.payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return canonical_json_bytes(msg.payload)
 
 
 def _status_for_disposition(disposition: InboundDisposition) -> RawEventStatus:

@@ -10,7 +10,14 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from audit.stream_archive.ports import BundleCodec, StreamAuditTapFrame
-from seedwork import DomainError, PayloadTooLargeError, Result, ValidationError
+from seedwork import (
+    DomainError,
+    JsonDict,
+    PayloadTooLargeError,
+    Result,
+    ValidationError,
+    canonical_json_bytes,
+)
 
 BUNDLE_FORMAT_VERSION = 1
 MAX_FRAME_DECOMPRESSED_BYTES = 16 * 1024 * 1024  # 16 MiB ceiling per single audit frame
@@ -39,7 +46,7 @@ class PackedAuditBundle:
 
 def serialize_tap_frame_json(frame: StreamAuditTapFrame) -> bytes:
     """Encode a ``StreamAuditTapFrame`` as compact UTF-8 JSON bytes for Kafka tap or bundle."""
-    payload: dict[str, object] = {
+    payload: JsonDict = {
         "v": BUNDLE_FORMAT_VERSION,
         "trace_id": frame.trace_id,
         "inbound_b64": base64.b64encode(frame.inbound_bytes).decode("ascii"),
@@ -50,7 +57,7 @@ def serialize_tap_frame_json(frame: StreamAuditTapFrame) -> bytes:
         ),
         "transform_meta": dict(frame.transform_meta),
     }
-    return json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    return canonical_json_bytes(payload)
 
 
 def deserialize_tap_frame_json(raw_json_bytes: bytes) -> Result[StreamAuditTapFrame, DomainError]:

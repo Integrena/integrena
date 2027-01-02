@@ -172,3 +172,20 @@ def test_delivery_ledger_entry_clears_audit_spill_pending_on_finalize() -> None:
     assert delivered.request_payload_json is not None
     assert "_audit_spill_pending" not in delivered.request_payload_json
     assert delivered.request_payload_json.get("_audit_spilled") is True
+
+
+@pytest.mark.unit
+def test_delivered_direct_rejects_naive_delivered_at_utc() -> None:
+    res = DeliveryLedgerEntry.delivered_direct(
+        idempotency_key="idem-direct-naive",
+        target_system="mdms",
+        transport=DeliveryTransport.KAFKA,
+        payload_sha256=_SHA_A,
+        record_count=1,
+        delivered_at_utc=datetime(2026, 7, 1, 12, 0),
+        payload_hot_ref="kafka://integrena.audit.payloads/0@1",
+    )
+    assert res.is_err
+    err = res.unwrap_err()
+    assert err.code == "NAIVE_TIMESTAMP"
+    assert "delivered_at_utc" in err.message

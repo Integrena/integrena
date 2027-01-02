@@ -61,6 +61,7 @@ def _build_stream_adapter(
 
 
 @pytest.mark.unit
+@pytest.mark.sla
 @pytest.mark.asyncio
 async def test_outage_stream_handler_s01_storm_burst_groups_feeders_under_1s() -> None:
     """S-01: 1,000-meter storm burst processes via Root-1 Ingress in <1s with feeder-grouped OMS."""

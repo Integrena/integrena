@@ -3,15 +3,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 
 from connections import JsonBatchMessage
 from connectors.runtime.result_delivery import resolve_kafka_target
-from correlation import (
-    WorkflowLink,
-    format_scoped_correlation_key,
-    parse_scoped_correlation_key,
-)
+from correlation import WorkflowLink, WorkflowLinkStatus, parse_scoped_correlation_key
 from delivery_ledger import DeliveryTransport
 from energy.domain.catalog import (
     PROFILE_READ_INBOUND_HANDLER_KEY,
@@ -32,6 +29,7 @@ from energy.domain.models import (
 )
 from energy.domain.policies.profile_read import resolve_profile_read_policy
 from energy.mappers.mdms_profile_kafka.response_normalizer import (
+    extract_profile_correlation_pair,
     extract_profile_payload_fields,
     normalize_profile_response_to_mdms,
 )
@@ -63,14 +61,35 @@ from strace import TraceRecordLink
 from temporal.errors import raise_temporal_for_domain_error
 
 
+@dataclass(frozen=True, slots=True)
+class _PendingEmissionSpec:
+    """Pre-publish emission metadata deferred until broker ACKs are assigned."""
+
+    idempotency_key: str
+    entity_id: str
+    record_count: int
+    payload_bytes: bytes
+    audit_json: JsonDict | None
+
+
+@dataclass(frozen=True, slots=True)
+class _PendingProcessedOutcome:
+    """Deferred InboundOutcome fields assembled once after batch Kafka publish."""
+
+    outcome_index: int
+    workflow_type: str
+    record_links: tuple[TraceRecordLink, ...]
+    link_status: WorkflowLinkStatus
+    request_id: str
+    emissions: tuple[_PendingEmissionSpec, ...]
+
+
 def extract_profile_correlation_key(message: InboundMessage) -> str | None:
     """Return ``{vendor}:{hesJobId}`` correlation key for Platform WorkflowLink binding."""
-    parsed = extract_profile_payload_fields(
+    pair = extract_profile_correlation_pair(
         message.payload, default_source_system=message.source_system
     )
-    if not parsed.vendor or not parsed.hes_job_id:
-        return None
-    return format_scoped_correlation_key(parsed.vendor, parsed.hes_job_id)
+    return f"{pair[0]}:{pair[1]}" if pair is not None else None
 
 
 def _make_emission(
@@ -217,19 +236,18 @@ async def process_inbound_profile_batch(
     )
     sentinels = await load_diagnostic_sentinels(obis_repo)
 
-    outcomes: list[InboundOutcome] = []
+    outcomes: list[InboundOutcome | None] = [None] * len(messages)
     outbound_kafka: list[JsonBatchMessage] = []
+    pending_processed: list[_PendingProcessedOutcome] = []
     terminal_updates: list[ProfileReadCommandTerminalUpdate] = []
     touched_batches: list[str] = []
 
-    for msg, parsed in zip(messages, parsed_list, strict=True):
+    for out_idx, (msg, parsed) in enumerate(zip(messages, parsed_list, strict=True)):
         if parsed.hes_job_id is None:
-            outcomes.append(
-                InboundOutcome(
-                    disposition=InboundDisposition.QUARANTINED,
-                    quarantine_code="MISSING_HES_JOB_ID",
-                    remediation_hint="Inbound HES profile payload is missing hesJobId/jobId.",
-                )
+            outcomes[out_idx] = InboundOutcome(
+                disposition=InboundDisposition.QUARANTINED,
+                quarantine_code="MISSING_HES_JOB_ID",
+                remediation_hint="Inbound HES profile payload is missing hesJobId/jobId.",
             )
             continue
         cmd = commands_by_key.get((parsed.vendor, parsed.hes_job_id))
@@ -240,14 +258,12 @@ async def process_inbound_profile_batch(
                 if cmd is None
                 else ProfileReadInboundOutcome.BATCH_NOT_FOUND.value
             )
-            outcomes.append(
-                InboundOutcome(
-                    disposition=InboundDisposition.QUARANTINED,
-                    quarantine_code=qcode,
-                    remediation_hint=(
-                        f"No matching ProfileReadCommand/Batch for ({parsed.vendor}, {parsed.hes_job_id})."
-                    ),
-                )
+            outcomes[out_idx] = InboundOutcome(
+                disposition=InboundDisposition.QUARANTINED,
+                quarantine_code=qcode,
+                remediation_hint=(
+                    f"No matching ProfileReadCommand/Batch for ({parsed.vendor}, {parsed.hes_job_id})."
+                ),
             )
             continue
 
@@ -278,14 +294,13 @@ async def process_inbound_profile_batch(
                 correlation_id=msg.trace_id,
             )
         )
-        emissions = [
-            _make_emission(
-                term_key,
-                target_system,
-                cmd.id,
-                len(norm.captures),
-                norm.outcome_bytes,
-                norm.outcome_audit_json,
+        em_specs: list[_PendingEmissionSpec] = [
+            _PendingEmissionSpec(
+                idempotency_key=term_key,
+                entity_id=cmd.id,
+                record_count=len(norm.captures),
+                payload_bytes=norm.outcome_bytes,
+                audit_json=norm.outcome_audit_json,
             )
         ]
         if norm.status_topic and norm.status_bytes is not None:
@@ -298,14 +313,13 @@ async def process_inbound_profile_batch(
                     correlation_id=msg.trace_id,
                 )
             )
-            emissions.append(
-                _make_emission(
-                    f"pr:{batch.id}:{cmd.tracking_id}:status",
-                    target_system,
-                    cmd.id,
-                    1,
-                    norm.status_bytes,
-                    norm.status_audit_json,
+            em_specs.append(
+                _PendingEmissionSpec(
+                    idempotency_key=f"pr:{batch.id}:{cmd.tracking_id}:status",
+                    entity_id=cmd.id,
+                    record_count=1,
+                    payload_bytes=norm.status_bytes,
+                    audit_json=norm.status_audit_json,
                 )
             )
         terminal_updates.append(
@@ -324,9 +338,9 @@ async def process_inbound_profile_batch(
             )
         )
         touched_batches.append(batch.id)
-        record_links: list[TraceRecordLink] = []
+        record_links: tuple[TraceRecordLink, ...] = ()
         if batch.trace_id and batch.trace_id.strip():
-            record_links.append(
+            record_links = (
                 TraceRecordLink.create(
                     trace_id=batch.trace_id.strip(),
                     entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
@@ -337,16 +351,16 @@ async def process_inbound_profile_batch(
                     status=norm.command_status.value,
                     delivery_status="DELIVERED",
                     created_at_utc=now_utc,
-                )
+                ),
             )
-        outcomes.append(
-            InboundOutcome(
-                disposition=InboundDisposition.PROCESSED,
-                workflow_type_for_index=wf_type,
-                emissions=tuple(emissions),
-                record_links=tuple(record_links),
-                terminal_link_status=norm.link_status,
-                correlation_id_for_audit=batch.request_id,
+        pending_processed.append(
+            _PendingProcessedOutcome(
+                outcome_index=out_idx,
+                workflow_type=wf_type,
+                record_links=record_links,
+                link_status=norm.link_status,
+                request_id=batch.request_id,
+                emissions=tuple(em_specs),
             )
         )
 
@@ -358,27 +372,23 @@ async def process_inbound_profile_batch(
             return _retry_all(messages, pub_res.unwrap_err().message)
         broker_msg_ids = pub_res.unwrap()
         kafka_cursor = 0
-        enriched_outcomes: list[InboundOutcome] = []
-        for out in outcomes:
-            if not out.emissions:
-                enriched_outcomes.append(out)
-                continue
-            updated_emissions: list[OutboundEmission] = []
-            for em in out.emissions:
-                if kafka_cursor < len(outbound_kafka) and kafka_cursor < len(broker_msg_ids):
+        total_kmsgs = len(outbound_kafka)
+        total_acks = len(broker_msg_ids)
+        for pending in pending_processed:
+            built_emissions: list[OutboundEmission] = []
+            for spec in pending.emissions:
+                if kafka_cursor < total_kmsgs and kafka_cursor < total_acks:
                     kmsg = outbound_kafka[kafka_cursor]
                     ack_id = broker_msg_ids[kafka_cursor]
                     kafka_cursor += 1
-                    updated_emissions.append(
-                        OutboundEmission(
-                            idempotency_key=em.idempotency_key,
-                            target_system=em.target_system,
-                            transport=em.transport,
-                            entity_type=em.entity_type,
-                            entity_id=em.entity_id,
-                            record_count=em.record_count,
-                            payload_bytes=em.payload_bytes,
-                            audit_json=em.audit_json,
+                    built_emissions.append(
+                        _make_emission(
+                            spec.idempotency_key,
+                            target_system,
+                            spec.entity_id,
+                            spec.record_count,
+                            spec.payload_bytes,
+                            spec.audit_json,
                             response_payload_json={
                                 "transport": "KAFKA",
                                 "topic": kmsg.topic,
@@ -388,24 +398,27 @@ async def process_inbound_profile_batch(
                                 "status": "BROKER_ACKNOWLEDGED",
                             },
                             external_ack_id=ack_id,
-                            contains_pii=em.contains_pii,
                         )
                     )
                 else:
-                    updated_emissions.append(em)
-            enriched_outcomes.append(
-                InboundOutcome(
-                    disposition=out.disposition,
-                    workflow_type_for_index=out.workflow_type_for_index,
-                    emissions=tuple(updated_emissions),
-                    record_links=out.record_links,
-                    quarantine_code=out.quarantine_code,
-                    remediation_hint=out.remediation_hint,
-                    terminal_link_status=out.terminal_link_status,
-                    correlation_id_for_audit=out.correlation_id_for_audit,
-                )
+                    built_emissions.append(
+                        _make_emission(
+                            spec.idempotency_key,
+                            target_system,
+                            spec.entity_id,
+                            spec.record_count,
+                            spec.payload_bytes,
+                            spec.audit_json,
+                        )
+                    )
+            outcomes[pending.outcome_index] = InboundOutcome(
+                disposition=InboundDisposition.PROCESSED,
+                workflow_type_for_index=pending.workflow_type,
+                emissions=tuple(built_emissions),
+                record_links=pending.record_links,
+                terminal_link_status=pending.link_status,
+                correlation_id_for_audit=pending.request_id,
             )
-        outcomes = enriched_outcomes
 
     if terminal_updates:
         upd_res = await profile_repo.mark_commands_terminal_batch(
@@ -418,7 +431,12 @@ async def process_inbound_profile_batch(
         )
         if fin_res.is_err:
             return _retry_all(messages, fin_res.unwrap_err().message)
-    return tuple(outcomes)
+    resolved_outcomes: list[InboundOutcome] = []
+    for idx, out in enumerate(outcomes):
+        if out is None:
+            raise RuntimeError(f"Profile Read inbound outcome slot {idx} was not populated.")
+        resolved_outcomes.append(out)
+    return tuple(resolved_outcomes)
 
 
 async def process_single_profile_inbound_response(

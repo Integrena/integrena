@@ -125,3 +125,15 @@ def test_registry_rejects_invalid_custom_obis_registration() -> None:
         description="Invalid",
     )
     assert registry.register(bad).is_err
+
+
+def test_parse_obis_strips_surrounding_whitespace() -> None:
+    parsed = ObisCode.parse(" 1-0:1.8.0*255 ")
+    assert parsed.is_ok
+    assert parsed.unwrap().canonical == "1-0:1.8.0*255"
+
+
+def test_parse_obis_rejects_oversized_malformed_string() -> None:
+    res = ObisCode.parse("X" * 1024)
+    assert res.is_err
+    assert res.unwrap_err().code == "INVALID_OBIS_CODE"

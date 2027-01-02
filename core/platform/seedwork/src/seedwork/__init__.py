@@ -21,7 +21,7 @@ from seedwork.errors import (
     ValidationError,
 )
 from seedwork.events import DOMAIN_EVENT_ID_PREFIX, DomainEvent
-from seedwork.hashing import canonical_json_bytes, canonical_json_sha256
+from seedwork.hashing import canonical_json_bytes, canonical_json_sha256, compact_json_bytes
 from seedwork.ids import TRACE_ID_PREFIX, generate_id
 from seedwork.pagination import OpsPage
 from seedwork.protocols import ConnectionProtocol, ReplayKind
@@ -98,6 +98,7 @@ __all__ = [
     "canonical_json_sha256",
     "chunk_sequence",
     "clamp_attempt_timeout",
+    "compact_json_bytes",
     "evaluate_retry_decision",
     "freeze_json_mapping",
     "freeze_json_value",

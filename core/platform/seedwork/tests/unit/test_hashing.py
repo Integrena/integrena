@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from seedwork import canonical_json_bytes, canonical_json_sha256, is_valid_sha256
+from seedwork import (
+    canonical_json_bytes,
+    canonical_json_sha256,
+    compact_json_bytes,
+    is_valid_sha256,
+)
 
 
 def test_canonical_json_sha256_is_order_independent_for_object_keys() -> None:
@@ -21,3 +26,8 @@ def test_canonical_json_sha256_distinguishes_value_changes() -> None:
 def test_canonical_json_bytes_emits_compact_sorted_utf8() -> None:
     raw = canonical_json_bytes({"z": 1, "a": "café"})
     assert raw == '{"a":"café","z":1}'.encode()
+
+
+def test_compact_json_bytes_preserves_key_order_without_whitespace() -> None:
+    raw = compact_json_bytes({"z": 1, "a": "café"})
+    assert raw == '{"z":1,"a":"café"}'.encode()

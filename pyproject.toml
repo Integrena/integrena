@@ -203,6 +203,7 @@ markers = [
     "narrow_integration: Narrow integration tests against local Postgres SAVEPOINT, RustFS, Redpanda, or Temporal time-skipping",
     "integration: Multi-service Utility Cell workflow integration tests",
     "e2e: End-to-end simulator, multi-stage replay, and outage burst tests",
+    "sla: Wall-clock latency, throughput, and memory SLA tests (run uninstrumented without coverage tracing)",
 ]
 testpaths = [
     "core/platform/seedwork/tests",
