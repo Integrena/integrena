@@ -115,6 +115,17 @@ async def bind_inbound_correlations(
             or (binding.workflow_type_resolver(msg) if binding.workflow_type_resolver else None)
             or binding.handler_key
         )
+        if msg.connection_id is not None:
+            resolved_vendor: str | None = msg.source_system
+        elif binding.extract_vendor is not None:
+            extracted_vendor = binding.extract_vendor(msg)
+            resolved_vendor = (
+                extracted_vendor.strip().lower()
+                if extracted_vendor and extracted_vendor.strip()
+                else None
+            )
+        else:
+            resolved_vendor = msg.source_system
         candidates.append(
             (
                 idx,
@@ -126,7 +137,7 @@ async def bind_inbound_correlations(
                     child_workflow_type=child_wf_type,
                     child_trace_id=msg.trace_id,
                     connection_id=msg.connection_id,
-                    vendor=msg.source_system,
+                    vendor=resolved_vendor,
                 ),
             )
         )
@@ -161,13 +172,13 @@ async def bind_inbound_correlations(
             and outcome.link is not None
             and outcome.status
             in (
-                WorkflowLinkBindStatus.DUPLICATE_CALLBACK,
+                WorkflowLinkBindStatus.DUPLICATE_RESPONSE,
                 WorkflowLinkBindStatus.ALREADY_EXPIRED,
             )
         ):
             ready_indices.append(idx)
             ready_messages.append(replace(msg, matched_link=outcome.link, is_replay_append=True))
-        elif outcome.status is WorkflowLinkBindStatus.DUPLICATE_CALLBACK:
+        elif outcome.status is WorkflowLinkBindStatus.DUPLICATE_RESPONSE:
             pre_outcomes[idx] = InboundOutcome(
                 disposition=InboundDisposition.DUPLICATE,
             )

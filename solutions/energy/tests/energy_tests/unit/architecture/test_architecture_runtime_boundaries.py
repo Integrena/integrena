@@ -77,7 +77,6 @@ def test_energy_workflow_definitions_exclude_host_io() -> None:
         "energy.domain.models",
         "energy.domain.rules",
         "energy.use_cases.outage_detection.contracts",
-        "energy.use_cases.remote_disconnection.contracts",
         "energy.use_cases.bulk_ami_extract.contracts",
         "energy.use_cases.replay.contracts",
     ]

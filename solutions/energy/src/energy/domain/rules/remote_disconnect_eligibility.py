@@ -1,13 +1,11 @@
-"""Pure per-meter eligibility screening and command enrichment helper for DispatchPlanner."""
+"""Pure per-meter eligibility screening and command enrichment rules for Remote Disconnection."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, replace
 from datetime import datetime
-
-import structlog
 
 from energy.domain.models import (
     Consumer,
@@ -19,14 +17,11 @@ from energy.domain.models import (
     MeterHesBinding,
     MeterTopologySnapshot,
 )
-from energy.domain.rules import (
+from energy.domain.rules.disconnect_rules import (
     MeterBillingStatusSnapshot,
     MeterEligibilityContext,
     evaluate_meter_eligibility,
 )
-from energy.use_cases.remote_disconnection.activities._common import heartbeat_if_active
-
-logger = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True)
@@ -36,11 +31,11 @@ class EvaluatedBatchCommands:
     updated_commands: tuple[DeviceCommand, ...]
     pre_terminal_commands: tuple[DeviceCommand, ...]
     grouped_counts: dict[tuple[str, str | None], int]
+    transition_failures: tuple[tuple[str, str, str, str], ...] = ()
 
 
 def evaluate_batch_commands(
     *,
-    batch_id: str,
     active_commands: list[DeviceCommand],
     assets_by_serial: Mapping[str, MeterAsset],
     topologies_by_serial: Mapping[str, MeterTopologySnapshot],
@@ -53,15 +48,17 @@ def evaluate_batch_commands(
     feeder_moratoriums: Mapping[str, str],
     policy: DisconnectPolicy,
     now_utc: datetime,
+    on_progress: Callable[[int], None] | None = None,
 ) -> EvaluatedBatchCommands:
     """Screen each active DeviceCommand for safety, outage, billing, and HES routing eligibility."""
     updated_commands: list[DeviceCommand] = []
     pre_terminal_commands: list[DeviceCommand] = []
     grouped_counts: dict[tuple[str, str | None], int] = {}
+    transition_failures: list[tuple[str, str, str, str]] = []
 
     for idx, cmd in enumerate(active_commands):
-        if idx % 500 == 0:
-            heartbeat_if_active(("plan_eval", idx))
+        if on_progress is not None and idx % 500 == 0:
+            on_progress(idx)
         asset = assets_by_serial.get(cmd.meter_serial)
         topo = topologies_by_serial.get(cmd.meter_serial)
         binding: MeterHesBinding | None = bindings_by_serial.get(cmd.meter_serial)
@@ -88,14 +85,7 @@ def evaluate_batch_commands(
             )
             if term_res.is_err:
                 err = term_res.unwrap_err()
-                logger.error(
-                    "disconnect_plan_missing_asset_transition_failed",
-                    batch_id=batch_id,
-                    command_id=cmd.id,
-                    current_status=cmd.status.value,
-                    error_code=err.code,
-                    error=err.message,
-                )
+                transition_failures.append((cmd.id, cmd.status.value, err.code, err.message))
                 continue
             term_cmd = term_res.unwrap()
             updated_commands.append(term_cmd)
@@ -131,15 +121,7 @@ def evaluate_batch_commands(
             )
             if term_res.is_err:
                 err = term_res.unwrap_err()
-                logger.error(
-                    "disconnect_plan_ineligible_transition_failed",
-                    batch_id=batch_id,
-                    command_id=cmd.id,
-                    current_status=cmd.status.value,
-                    target_status=terminal_status.value,
-                    error_code=err.code,
-                    error=err.message,
-                )
+                transition_failures.append((cmd.id, cmd.status.value, err.code, err.message))
                 continue
             term_cmd = term_res.unwrap()
             updated_commands.append(term_cmd)
@@ -167,4 +149,8 @@ def evaluate_batch_commands(
         updated_commands=tuple(updated_commands),
         pre_terminal_commands=tuple(pre_terminal_commands),
         grouped_counts=grouped_counts,
+        transition_failures=tuple(transition_failures),
     )
+
+
+__all__ = ["EvaluatedBatchCommands", "evaluate_batch_commands"]

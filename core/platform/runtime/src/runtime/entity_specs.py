@@ -188,6 +188,7 @@ class EntityTableSpec:
     detail_order_by: tuple[EntitySortKeySpec, ...] = ()
     supports_detail: bool = True
     connection_scoped: bool = True
+    explorer_visible: bool = True
     non_pii_lineage_payload: bool = False
     count_sum_table: str | None = None
     count_sum_column: str | None = None

@@ -64,6 +64,7 @@ async def fetch_run_tree(
         completed=by_status.get(WorkflowLinkStatus.COMPLETED.value, 0),
         failed=by_status.get(WorkflowLinkStatus.FAILED.value, 0),
         expired=by_status.get(WorkflowLinkStatus.EXPIRED.value, 0),
+        cancelled=by_status.get(WorkflowLinkStatus.CANCELLED.value, 0),
         late_suppressed=by_status.get(WorkflowLinkStatus.LATE_SUPPRESSED.value, 0),
     )
 

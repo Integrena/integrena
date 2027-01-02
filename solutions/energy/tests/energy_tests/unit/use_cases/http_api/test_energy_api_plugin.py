@@ -54,8 +54,9 @@ def test_energy_module_manifest_composes_full_api_catalog() -> None:
     assert len(catalog.workflow_catalog) == expected_workflow_count
     assert "energy.OutageEscalationSweepWorkflow" in catalog.non_pii_workflow_types
     assert "energy.OutageBatchWorkflow" not in catalog.non_pii_workflow_types
-    assert "energy.RemoteDisconnectBatchWorkflow" not in catalog.non_pii_workflow_types
-    assert "energy.RemoteDisconnectBatchWorkflow" in catalog.webhook_command_workflows
+    assert "energy.RemoteDisconnectWorkflow" not in catalog.non_pii_workflow_types
+    assert "energy.RemoteDisconnectWorkflow" in catalog.webhook_command_workflows
+    assert "energy.RemoteDisconnectResponseWorkflow" in catalog.webhook_command_workflows
     assert catalog.policy_type_registry.get(ENERGY_REMOTE_DISCONNECT_POLICY_TYPE) is not None
     assert catalog.discovery_catalog.normalize_canonical_entity_type("meter_asset") == "METER_ASSET"
     assert len(catalog.pipeline_specs) == 3

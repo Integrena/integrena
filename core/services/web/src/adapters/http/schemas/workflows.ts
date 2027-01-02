@@ -6,6 +6,7 @@ import {
   WorkflowLinkKind,
   WorkflowLinkStatus,
   WorkflowPipelineStages,
+  WorkflowRecordsTabMode,
   WorkflowTriggerKind,
 } from '../../../domain';
 import {
@@ -85,17 +86,18 @@ export const WorkflowCatalogItemWireSchema = z.object({
 });
 
 const WorkflowLinkKindSchema = z.enum([
-  WorkflowLinkKind.ASYNC_CALLBACK,
+  WorkflowLinkKind.ASYNC_RESPONSE,
   WorkflowLinkKind.CHILD_WORKFLOW,
   WorkflowLinkKind.CONTINUATION,
   WorkflowLinkKind.EXPIRY_SWEEP,
-  WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+  WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED,
   WorkflowLinkKind.REPLAY,
 ]);
 
 const WorkflowLinkStatusSchema = z.enum([
   WorkflowLinkStatus.WAITING, WorkflowLinkStatus.RUNNING, WorkflowLinkStatus.COMPLETED,
-  WorkflowLinkStatus.FAILED, WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.LATE_SUPPRESSED,
+  WorkflowLinkStatus.FAILED, WorkflowLinkStatus.EXPIRED, WorkflowLinkStatus.CANCELLED,
+  WorkflowLinkStatus.LATE_SUPPRESSED,
 ]);
 
 export const WorkflowLinkNodeWireSchema = z.object({
@@ -133,6 +135,7 @@ export const WorkflowLinkStatusCountsWireSchema = z.object({
   completed: z.number().int().nonnegative().default(0),
   failed: z.number().int().nonnegative().default(0),
   expired: z.number().int().nonnegative().default(0),
+  cancelled: z.number().int().nonnegative().default(0),
   late_suppressed: z.number().int().nonnegative().default(0),
   total: z.number().int().nonnegative().default(0),
 });
@@ -219,6 +222,13 @@ export const WorkflowDetailWireSchema = z.object({
   deliveries: z.array(LineageDeliverySummaryWireSchema).optional(),
   batch_records: z.array(WorkflowBatchRecordWireSchema).optional(),
   batch_records_total: z.number().int().nonnegative().optional(),
+  records_tab_mode: z
+    .enum([
+      WorkflowRecordsTabMode.HIDDEN,
+      WorkflowRecordsTabMode.SYNCED,
+      WorkflowRecordsTabMode.ITEMS,
+    ])
+    .optional(),
   traces: z.array(LineageTraceItemWireSchema).optional(),
   pipeline_summary: WorkflowRunPipelineSummaryWireSchema.nullable().optional(),
 });

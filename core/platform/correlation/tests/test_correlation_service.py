@@ -130,7 +130,7 @@ async def test_resolve_signal_target_matches_primary_key() -> None:
         module_name="energy",
         correlation_key="cmd-42",
         workflow_id="wf-42",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=lambda: _NOW,
     )
@@ -156,7 +156,7 @@ async def test_resolve_signal_target_falls_back_to_secondary_key() -> None:
         secondary_key="ext-900",
         vendor="zonos",
         workflow_id="wf-900",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=lambda: _NOW,
     )

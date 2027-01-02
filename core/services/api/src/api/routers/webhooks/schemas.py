@@ -27,7 +27,7 @@ class IngressAcceptedResponse(BaseModel):
     sync_run_id: str | None = None
     workflow_id: str | None = None
     records_accepted: int = 0
-    late_callback_recorded: bool = False
+    late_response_recorded: bool = False
 
 
 class WebhookEventRouteResponse(BaseModel):

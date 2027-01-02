@@ -21,7 +21,7 @@ def test_create_populates_normalized_defaults() -> None:
         module_name=" Energy ",
         correlation_key=" cmd-100 ",
         workflow_id="wf-remote-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         vendor=" ZONOS ",
         connection_id=" conn-1 ",
@@ -44,7 +44,7 @@ def test_with_secondary_key_updates_timestamp() -> None:
         module_name="energy",
         correlation_key="cmd-100",
         workflow_id="wf-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=_fixed_clock,
     )
@@ -60,7 +60,7 @@ def test_mark_terminal_sets_terminal_flag() -> None:
         module_name="energy",
         correlation_key="cmd-100",
         workflow_id="wf-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=_fixed_clock,
     )
@@ -76,7 +76,7 @@ def test_record_late_signal_increments_counter() -> None:
         module_name="energy",
         correlation_key="cmd-100",
         workflow_id="wf-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=_fixed_clock,
     )
@@ -92,7 +92,7 @@ def test_matches_scope_enforces_connection_ownership() -> None:
         module_name="energy",
         correlation_key="cmd-100",
         workflow_id="wf-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         connection_id="conn-a",
         vendor="zonos",
@@ -106,7 +106,7 @@ def test_matches_scope_enforces_connection_ownership() -> None:
         module_name="energy",
         correlation_key="cmd-101",
         workflow_id="wf-2",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         clock=_fixed_clock,
     )

@@ -142,7 +142,7 @@ def _build_client() -> tuple[TestClient, OidcTestHarness, ConnectionSpec, Connec
         event_pattern="disconnect.requested",
         payload_semantic=PayloadSemantic.COMMAND,
         dispatch_mode=WebhookDispatchMode.START_WORKFLOW,
-        target_ref="energy.RemoteDisconnectBatchWorkflow",
+        target_ref="sample.CommandWorkflow",
         now_utc=_NOW,
     ).unwrap()
     wh_repo.endpoints[endpoint.id] = endpoint

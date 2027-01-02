@@ -38,7 +38,7 @@ export class InMemoryWebhooksStore {
           eventPattern: 'mdm.remote_disconnect.requested',
           payloadSemantic: WebhookPayloadSemantic.COMMAND,
           dispatchMode: WebhookDispatchMode.START_WORKFLOW,
-          targetRef: 'energy.RemoteDisconnectBatchWorkflow',
+          targetRef: 'energy.RemoteDisconnectWorkflow',
           correlationKeyPath: 'batch_id',
           priority: 10,
           isActive: true,

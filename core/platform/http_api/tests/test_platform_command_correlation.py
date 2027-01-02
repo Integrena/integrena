@@ -112,7 +112,7 @@ async def test_webhook_resolver_matches_primary_key_with_connection_scope() -> N
         module_name="energy",
         correlation_key="cmd-1",
         workflow_id="wf-1",
-        workflow_type="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type="sample.CommandWorkflow",
         signal_name="hes_command_result",
         connection_id="conn-a",
         clock=lambda: _NOW,
@@ -151,7 +151,7 @@ async def test_webhook_resolver_fans_out_group_signal() -> None:
                 correlation_key="cmd-1",
                 group_key="acct-9",
                 workflow_id="wf-a",
-                workflow_type="energy.RemoteDisconnectBatchWorkflow",
+                workflow_type="sample.CommandWorkflow",
                 signal_name="payment_cleared",
                 clock=lambda: _NOW,
             ),
@@ -160,7 +160,7 @@ async def test_webhook_resolver_fans_out_group_signal() -> None:
                 correlation_key="cmd-2",
                 group_key="acct-9",
                 workflow_id="wf-b",
-                workflow_type="energy.RemoteDisconnectBatchWorkflow",
+                workflow_type="sample.CommandWorkflow",
                 signal_name="payment_cleared",
                 clock=lambda: _NOW,
             ),
@@ -187,7 +187,7 @@ async def test_webhook_resolver_records_late_callback_payload() -> None:
     repo = _FakeCorrelationRepo()
     resolver = PlatformCommandCorrelationResolver(repository=repo)
 
-    res = await resolver.record_late_callback(
+    res = await resolver.record_late_response(
         matched_command_id="corr_1",
         raw_event_id="evt_1",
         correlation_id="corr-xyz",

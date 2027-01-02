@@ -93,7 +93,7 @@ def test_gridtwin_admin_headers_omits_auth_when_token_blank() -> None:
 def test_scenario_bootstrap_constants_match_canonical_gridtwin_contracts() -> None:
     assert ORACLE_MDM_CONNECTION_SLUG == "gridtwin-oracle-mdm"
     assert REMOTE_DISCONNECT_EVENT_NAME == "meter.remote_disconnect"
-    assert REMOTE_DISCONNECT_WORKFLOW_TYPE == "energy.RemoteDisconnectBatchWorkflow"
+    assert REMOTE_DISCONNECT_WORKFLOW_TYPE == "energy.RemoteDisconnectWorkflow"
     assert CIS_COMPONENT_ID == "cis_sap_isu"
     assert EAM_COMPONENT_ID == "eam_maximo"
     assert MDM_COMPONENT_ID == "mdm_oracle"

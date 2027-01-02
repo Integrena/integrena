@@ -275,3 +275,141 @@ async def test_device_command_bulk_queries_pg(db_session: AsyncSession) -> None:
     ).unwrap()
     persisted_cancelled = (await cmd_repo.save_batch(cancelled_batch)).unwrap()
     assert persisted_cancelled.cancelled_count == 3
+
+
+@pytest.mark.asyncio
+async def test_device_command_bulk_lookup_by_keys_pg(db_session: AsyncSession) -> None:
+    cmd_repo = SqlAlchemyDeviceCommandRepository(db_session)
+    now = datetime.now(UTC)
+
+    batch = DeviceCommandBatch.create(
+        external_batch_id="MDM-LOOKUP-PG-1",
+        source_system="oracle_mdm",
+        source_transport=ConnectionProtocol.WEBHOOK,
+        command_type=DeviceCommandType.REMOTE_DISCONNECT,
+        response_mode=CommandResponseMode.AGGREGATED_FINAL,
+        callback_transport=ConnectionProtocol.WEBHOOK,
+        expires_at_utc=now + timedelta(hours=2),
+        total_count=2,
+        temporal_workflow_id="wf-lookup-pg-1",
+        now_utc=now,
+    ).unwrap()
+    c1 = (
+        DeviceCommand.create(
+            batch_id=batch.id,
+            external_command_id="EXT-LK-1",
+            meter_serial="MTR-LK-1",
+            expires_at_utc=now + timedelta(hours=2),
+        )
+        .unwrap()
+        .mark_dispatched_async(
+            hes_vendor="landis_gyr",
+            hes_connection_id=None,
+            hes_transport=ConnectionProtocol.REST,
+            hes_device_id="DEV-LK-1",
+            hes_command_id="HES-LK-1",
+            hes_delivery_ledger_id=None,
+            dispatched_at_utc=now,
+        )
+        .unwrap()
+    )
+    c2 = (
+        DeviceCommand.create(
+            batch_id=batch.id,
+            external_command_id="EXT-LK-2",
+            meter_serial="MTR-LK-2",
+            expires_at_utc=now + timedelta(hours=2),
+        )
+        .unwrap()
+        .mark_dispatched_async(
+            hes_vendor="itron",
+            hes_connection_id=None,
+            hes_transport=ConnectionProtocol.REST,
+            hes_device_id="DEV-LK-2",
+            hes_command_id="HES-LK-2",
+            hes_delivery_ledger_id=None,
+            dispatched_at_utc=now,
+        )
+        .unwrap()
+    )
+    (await cmd_repo.create_batch_with_commands(batch, (c1, c2))).unwrap()
+
+    by_id, by_hes, batches_by_id = await cmd_repo.get_commands_and_batches_by_lookup_keys(
+        command_ids=(c1.id,),
+        hes_keys=(("itron", "HES-LK-2"),),
+    )
+    assert set(by_id.keys()) == {c1.id, c2.id}
+    assert ("landis_gyr", "HES-LK-1") in by_hes
+    assert ("itron", "HES-LK-2") in by_hes
+    assert batch.id in batches_by_id
+
+
+@pytest.mark.asyncio
+async def test_device_command_atomic_batch_finalization_pg(db_session: AsyncSession) -> None:
+    cmd_repo = SqlAlchemyDeviceCommandRepository(db_session)
+    now = datetime.now(UTC)
+
+    batch = DeviceCommandBatch.create(
+        external_batch_id="MDM-ATOMIC-PG-1",
+        source_system="oracle_mdm",
+        source_transport=ConnectionProtocol.WEBHOOK,
+        command_type=DeviceCommandType.REMOTE_DISCONNECT,
+        response_mode=CommandResponseMode.AGGREGATED_FINAL,
+        callback_transport=ConnectionProtocol.WEBHOOK,
+        expires_at_utc=now + timedelta(hours=2),
+        total_count=2,
+        temporal_workflow_id="wf-atomic-pg-1",
+        now_utc=now,
+    ).unwrap()
+    c1 = DeviceCommand.create(
+        batch_id=batch.id,
+        external_command_id="EXT-AT-1",
+        meter_serial="MTR-AT-1",
+        expires_at_utc=now + timedelta(hours=2),
+    ).unwrap()
+    c2 = DeviceCommand.create(
+        batch_id=batch.id,
+        external_command_id="EXT-AT-2",
+        meter_serial="MTR-AT-2",
+        expires_at_utc=now + timedelta(hours=2),
+    ).unwrap()
+    (await cmd_repo.create_batch_with_commands(batch, (c1, c2))).unwrap()
+
+    # While commands are non-terminal, try_finalize returns None.
+    pending_fin = (
+        await cmd_repo.try_finalize_batch_if_all_terminal(
+            batch_id=batch.id, now_utc=now + timedelta(seconds=5)
+        )
+    ).unwrap()
+    assert pending_fin is None
+
+    # Mark both terminal -> first call wins, second call returns None (idempotent).
+    t1 = c1.mark_terminal(
+        status=DeviceCommandStatus.SUCCEEDED,
+        reason_code=DisconnectReasonCode.HES_DISCONNECTED,
+        detail="Opened",
+        completed_at_utc=now + timedelta(seconds=10),
+    ).unwrap()
+    t2 = c2.mark_terminal(
+        status=DeviceCommandStatus.SUCCEEDED,
+        reason_code=DisconnectReasonCode.HES_DISCONNECTED,
+        detail="Opened",
+        completed_at_utc=now + timedelta(seconds=11),
+    ).unwrap()
+    (await cmd_repo.save_commands((t1, t2))).unwrap()
+
+    first_fin = (
+        await cmd_repo.try_finalize_batch_if_all_terminal(
+            batch_id=batch.id, now_utc=now + timedelta(seconds=15)
+        )
+    ).unwrap()
+    assert first_fin is not None
+    assert first_fin.status is DeviceCommandBatchStatus.COMPLETED
+    assert first_fin.succeeded_count == 2
+
+    second_fin = (
+        await cmd_repo.try_finalize_batch_if_all_terminal(
+            batch_id=batch.id, now_utc=now + timedelta(seconds=20)
+        )
+    ).unwrap()
+    assert second_fin is None

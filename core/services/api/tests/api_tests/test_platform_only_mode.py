@@ -258,7 +258,7 @@ async def test_create_webhook_event_route_platform_only_rejects_unallowlisted_wo
             event_pattern="disconnect.requested",
             payload_semantic=PayloadSemantic.COMMAND,
             dispatch_mode=WebhookDispatchMode.START_WORKFLOW,
-            target_ref="energy.RemoteDisconnectBatchWorkflow",
+            target_ref="sample.CommandWorkflow",
         ),
         operator=_make_operator("usr_admin", ("admin",)),
     )

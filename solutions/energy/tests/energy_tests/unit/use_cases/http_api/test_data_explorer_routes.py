@@ -25,7 +25,6 @@ async def test_data_explorer_lists_entity_catalog() -> None:
             "service_orders",
             "work_orders",
             "meter_events",
-            "device_commands",
             "interval_readings",
         ]
 

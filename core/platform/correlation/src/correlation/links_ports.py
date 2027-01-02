@@ -65,7 +65,7 @@ class WorkflowLinkRepositoryPort(Protocol):
         now_utc: datetime | None = None,
     ) -> Result[tuple[WorkflowLinkBindOutcome, ...], DomainError]: ...
 
-    async def record_late_callback_link(
+    async def record_late_response_link(
         self,
         *,
         parent_link: WorkflowLink,
@@ -75,7 +75,7 @@ class WorkflowLinkRepositoryPort(Protocol):
         now_utc: datetime | None = None,
     ) -> Result[WorkflowLink, DomainError]: ...
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
@@ -106,6 +106,13 @@ class WorkflowLinkRepositoryPort(Protocol):
         child_workflow_id: str,
         status: WorkflowLinkStatus,
         completed_at_utc: datetime | None = None,
+    ) -> Result[int, DomainError]: ...
+
+    async def cancel_waiting_links_by_parent(
+        self,
+        *,
+        parent_workflow_id: str,
+        now_utc: datetime | None = None,
     ) -> Result[int, DomainError]: ...
 
     async def reconcile_terminal_children(

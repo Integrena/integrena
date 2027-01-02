@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from datetime import datetime
 
 from calendars.adapters import DatabaseProviderCalendarRepository
@@ -33,7 +33,17 @@ from energy.data.repositories import (
     DatabaseProviderServicePointRepository,
     DatabaseProviderWorkOrderRepository,
 )
+from energy.domain.catalog import (
+    PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS,
+    EnergyWorkflowType,
+)
 from energy.domain.models import EnergyConnectionCategory
+from energy.mappers.command_adapters import (
+    ENERGY_HES_COMMANDS_TOPIC_PREFIX,
+    CisBillingStatusAdapter,
+    ConnectionHesDeviceCommandAdapter,
+    MdmCommandResultAdapter,
+)
 from energy.mappers.ingestors import build_default_entity_ingestor_registry
 from energy.mappers.zonos.profile_reader import (
     build_hes_profile_payload_mappers,
@@ -47,12 +57,9 @@ from energy.use_cases.profile_read.activities import (
     ProfileReadActivities,
     handle_expired_profile_links,
 )
-from energy.use_cases.remote_disconnection.activities import RemoteDisconnectActivities
-from energy.use_cases.remote_disconnection.gateways import (
-    ENERGY_HES_COMMANDS_TOPIC_PREFIX,
-    CisBillingGateway,
-    HesDeviceCommandGateway,
-    MdmCommandCallbackGateway,
+from energy.use_cases.remote_disconnection.activities import (
+    RemoteDisconnectActivities,
+    handle_expired_disconnect_links,
 )
 from energy.use_cases.replay.activities import ReplayActivities
 from ingress import InboundBindingConfig
@@ -97,8 +104,9 @@ def build_outage_stream_handler(context: RuntimeContext) -> BatchMessageHandler:
     return handler.handle_batch
 
 
-def build_remote_disconnect_activities(context: RuntimeContext) -> tuple[object, ...]:
-    """Assemble remote disconnect activities backed by Root-2 HES/CIS/MDM connectors."""
+def _build_remote_disconnect_activities_instance(
+    context: RuntimeContext,
+) -> RemoteDisconnectActivities:
     db = context.db_provider
     hes_transport = ConnectionRoutedHesCommandTransport(
         connection_repo=context.connection_repo,
@@ -132,25 +140,36 @@ def build_remote_disconnect_activities(context: RuntimeContext) -> tuple[object,
         oauth2_token_manager=context.oauth2_token_manager,
         mtls_configured=context.mtls_configured,
     )
-    return (
-        RemoteDisconnectActivities(
-            command_repo=DatabaseProviderDeviceCommandRepository(db),
-            policy_repo=DatabaseProviderDisconnectPolicyRepository(db),
-            calendar_repo=DatabaseProviderCalendarRepository(db),
-            meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
-            service_point_repo=DatabaseProviderServicePointRepository(db),
-            consumer_repo=DatabaseProviderConsumerRepository(db),
-            meter_event_repo=DatabaseProviderMeterEventRepository(db),
-            meter_hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
-            cis_billing_port=CisBillingGateway(client=cis_client),
-            hes_command_port=HesDeviceCommandGateway(transport=hes_transport),
-            mdm_callback_port=MdmCommandCallbackGateway(transport=mdm_transport),
-            raw_event_repo=context.raw_event_repo,
-            object_storage=context.object_storage,
-            correlation_repo=context.correlation_repo,
-            trace_record_link_repo=context.trace_record_link_repo,
-        ),
+    return RemoteDisconnectActivities(
+        ctx=context,
+        command_repo=DatabaseProviderDeviceCommandRepository(db),
+        policy_repo=DatabaseProviderDisconnectPolicyRepository(db),
+        calendar_repo=DatabaseProviderCalendarRepository(db),
+        meter_asset_repo=DatabaseProviderMeterAssetRepository(db),
+        service_point_repo=DatabaseProviderServicePointRepository(db),
+        consumer_repo=DatabaseProviderConsumerRepository(db),
+        meter_event_repo=DatabaseProviderMeterEventRepository(db),
+        meter_hes_binding_repo=DatabaseProviderMeterHesBindingRepository(db),
+        cis_billing_port=CisBillingStatusAdapter(client=cis_client),
+        hes_command_port=ConnectionHesDeviceCommandAdapter(transport=hes_transport),
+        mdm_result_port=MdmCommandResultAdapter(transport=mdm_transport),
+        raw_event_repo=context.raw_event_repo,
+        object_storage=context.object_storage,
+        correlation_repo=context.correlation_repo,
+        workflow_link_repo=context.workflow_link_repo,
+        trace_record_link_repo=context.trace_record_link_repo,
+        clock=context.clock,
     )
+
+
+def build_remote_disconnect_activities(context: RuntimeContext) -> tuple[object, ...]:
+    """Assemble remote disconnect activities backed by Root-2 HES/CIS/MDM connectors."""
+    return (_build_remote_disconnect_activities_instance(context),)
+
+
+def build_remote_disconnect_inbound_binding(context: RuntimeContext) -> InboundBindingConfig:
+    """Assemble the Platform InboundBindingConfig for async HES disconnect callbacks."""
+    return _build_remote_disconnect_activities_instance(context).build_inbound_binding()
 
 
 def build_bulk_ami_extract_activities(context: RuntimeContext) -> tuple[object, ...]:
@@ -258,19 +277,58 @@ def build_profile_read_inbound_binding(context: RuntimeContext) -> InboundBindin
     return _build_profile_read_activities_instance(context).build_inbound_binding()
 
 
-def build_profile_read_expiry_handler(context: RuntimeContext) -> ExpiredCorrelationHandlerFn:
-    """Assemble the CorrelationExpirySweeper hook for overdue Energy profile links."""
+async def route_expired_energy_links(
+    *,
+    links: Sequence[WorkflowLink],
+    now_utc: datetime,
+    handle_profile_links: Callable[[Sequence[WorkflowLink], datetime], Awaitable[int]],
+    handle_disconnect_links: Callable[[Sequence[WorkflowLink], datetime], Awaitable[int]],
+) -> int:
+    """Partition overdue Energy WorkflowLinks by child_workflow_type across Energy use cases."""
+    disconnect_response_wf = EnergyWorkflowType.REMOTE_DISCONNECT_RESPONSE.value
+    profile_links = tuple(
+        lnk for lnk in links if lnk.child_workflow_type in PROFILE_READ_INBOUND_RESPONSE_WORKFLOWS
+    )
+    disconnect_links = tuple(
+        lnk for lnk in links if lnk.child_workflow_type == disconnect_response_wf
+    )
+    handled = 0
+    if profile_links:
+        handled += await handle_profile_links(profile_links, now_utc)
+    if disconnect_links:
+        handled += await handle_disconnect_links(disconnect_links, now_utc)
+    return handled
+
+
+def build_energy_expiry_handler(context: RuntimeContext) -> ExpiredCorrelationHandlerFn:
+    """Route overdue Energy WorkflowLinks by child_workflow_type across Profile Read & Disconnect."""
     db = context.db_provider
     profile_repo = DatabaseProviderProfileReadRepository(db)
     meter_asset_repo = DatabaseProviderMeterAssetRepository(db)
+    disconnect_activities = _build_remote_disconnect_activities_instance(context)
 
-    async def _handle(links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+    async def _handle_profile(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
         return await handle_expired_profile_links(
             ctx=context,
             profile_repo=profile_repo,
             meter_asset_repo=meter_asset_repo,
-            expired_links=links,
+            expired_links=expired_links,
             now_utc=now_utc,
+        )
+
+    async def _handle_disconnect(expired_links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        return await handle_expired_disconnect_links(
+            activities=disconnect_activities,
+            expired_links=expired_links,
+            now_utc=now_utc,
+        )
+
+    async def _handle(links: Sequence[WorkflowLink], now_utc: datetime) -> int:
+        return await route_expired_energy_links(
+            links=links,
+            now_utc=now_utc,
+            handle_profile_links=_handle_profile,
+            handle_disconnect_links=_handle_disconnect,
         )
 
     return _handle
@@ -278,11 +336,13 @@ def build_profile_read_expiry_handler(context: RuntimeContext) -> ExpiredCorrela
 
 __all__ = [
     "build_bulk_ami_extract_activities",
+    "build_energy_expiry_handler",
     "build_outage_activities",
     "build_outage_stream_handler",
     "build_profile_read_activities",
-    "build_profile_read_expiry_handler",
     "build_profile_read_inbound_binding",
     "build_remote_disconnect_activities",
+    "build_remote_disconnect_inbound_binding",
     "build_replay_activities",
+    "route_expired_energy_links",
 ]

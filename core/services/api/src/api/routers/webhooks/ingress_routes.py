@@ -83,6 +83,7 @@ async def receive_ingress_webhook(
         res = await ReceiveIngressWebhookUseCase(
             webhook_endpoint_repo=runtime.webhook_endpoint_repo,
             raw_event_repo=runtime.raw_event_repo,
+            trace_repo=runtime.trace_repo,
             connection_repo=runtime.connection_repo,
             data_webhook_ingress=runtime.data_webhook_ingress,
             ingress_dispatcher=runtime.ingress_dispatcher,
@@ -118,5 +119,5 @@ async def receive_ingress_webhook(
         sync_run_id=dto.sync_run_id,
         workflow_id=dto.workflow_id,
         records_accepted=dto.records_accepted,
-        late_callback_recorded=dto.late_callback_recorded,
+        late_response_recorded=dto.late_response_recorded,
     )

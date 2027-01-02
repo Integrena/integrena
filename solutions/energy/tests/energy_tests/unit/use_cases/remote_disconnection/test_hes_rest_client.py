@@ -17,7 +17,7 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.gateways import HesDeviceCommandGateway
+from energy.mappers.command_adapters import ConnectionHesDeviceCommandAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import Result
 
@@ -56,7 +56,7 @@ async def test_rest_hes_adapter_returns_sync_terminal_on_http_200() -> None:
         ]
     )
     executor = StubDeliveryExecutor()
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),
@@ -107,7 +107,7 @@ async def test_rest_hes_adapter_returns_async_accepted_on_http_202() -> None:
             )
         ]
     )
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(
@@ -164,7 +164,7 @@ async def test_rest_hes_adapter_maps_sync_relay_fault_failure() -> None:
             )
         ]
     )
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(
@@ -214,7 +214,7 @@ async def test_rest_hes_adapter_cancels_command_on_connection() -> None:
             )
         ]
     )
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(
@@ -275,7 +275,7 @@ async def test_rest_hes_adapter_preserves_no_relay_failure_on_idempotent_replay(
         ]
     )
     executor = StubDeliveryExecutor()
-    gateway = HesDeviceCommandGateway(
+    gateway = ConnectionHesDeviceCommandAdapter(
         transport=ConnectionRoutedHesCommandTransport(
             connection_repo=FakeConnectionRepo((conn,)),
             rest_transport=RestHesCommandTransport(http_client=http, delivery_executor=executor),

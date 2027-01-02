@@ -38,6 +38,7 @@ import type {
   WorkflowExecutionStatusValue,
   WorkflowLinkKindValue,
   WorkflowLinkStatusValue,
+  WorkflowRecordsTabModeValue,
   WorkflowTriggerKindValue,
 } from './enums';
 
@@ -772,6 +773,7 @@ export interface WorkflowLinkStatusCounts {
   readonly completed: number;
   readonly failed: number;
   readonly expired: number;
+  readonly cancelled: number;
   readonly lateSuppressed: number;
   readonly total: number;
 }
@@ -869,6 +871,7 @@ export interface WorkflowExecutionDetail {
   readonly deliveries?: readonly LineageDeliverySummary[];
   readonly batchRecords?: readonly WorkflowBatchRecord[];
   readonly batchRecordsTotal?: number;
+  readonly recordsTabMode?: WorkflowRecordsTabModeValue;
   readonly traces?: readonly LineageTraceItem[];
   readonly pipelineSummary?: WorkflowRunPipelineSummary | null;
 }

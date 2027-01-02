@@ -71,7 +71,7 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
             )
         )
 
-    async def record_late_callback_link(
+    async def record_late_response_link(
         self,
         *,
         parent_link: WorkflowLink,
@@ -83,7 +83,7 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
         _ = (child_workflow_id, child_workflow_type, child_trace_id, now_utc)
         return Result.ok(parent_link)
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
@@ -124,6 +124,15 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
         _ = (child_workflow_id, status, completed_at_utc)
         return Result.ok(0)
 
+    async def cancel_waiting_links_by_parent(
+        self,
+        *,
+        parent_workflow_id: str,
+        now_utc: datetime | None = None,
+    ) -> Result[int, DomainError]:
+        _ = (parent_workflow_id, now_utc)
+        return Result.ok(0)
+
     async def reconcile_terminal_children(
         self,
         *,
@@ -161,6 +170,7 @@ class StubWorkflowLinkRepo(WorkflowLinkRepositoryPort):
             completed=sum(1 for x in children if x.status is WorkflowLinkStatus.COMPLETED),
             failed=sum(1 for x in children if x.status is WorkflowLinkStatus.FAILED),
             expired=sum(1 for x in children if x.status is WorkflowLinkStatus.EXPIRED),
+            cancelled=sum(1 for x in children if x.status is WorkflowLinkStatus.CANCELLED),
             late_suppressed=sum(
                 1 for x in children if x.status is WorkflowLinkStatus.LATE_SUPPRESSED
             ),

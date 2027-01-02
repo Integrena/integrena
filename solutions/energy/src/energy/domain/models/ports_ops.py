@@ -290,6 +290,25 @@ class DeviceCommandRepositoryPort(Protocol):
         self, *, hes_vendor: str, hes_command_id: str
     ) -> DeviceCommand | None: ...
 
+    async def get_commands_and_batches_by_lookup_keys(
+        self,
+        *,
+        command_ids: Sequence[str] = (),
+        hes_keys: Sequence[tuple[str, str]] = (),
+    ) -> tuple[
+        dict[str, DeviceCommand],
+        dict[tuple[str, str], DeviceCommand],
+        dict[str, DeviceCommandBatch],
+    ]: ...
+
+    async def try_finalize_batch_if_all_terminal(
+        self,
+        *,
+        batch_id: str,
+        now_utc: datetime,
+        cancelled: bool = False,
+    ) -> Result[DeviceCommandBatch | None, DomainError]: ...
+
     async def list_commands_by_batch(
         self,
         batch_id: str,

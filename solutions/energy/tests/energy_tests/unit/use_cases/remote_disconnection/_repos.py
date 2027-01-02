@@ -1,4 +1,4 @@
-"""Typed in-memory repository fakes for RemoteDisconnectBatchWorkflow tests."""
+"""Typed in-memory repository fakes for RemoteDisconnectWorkflow tests."""
 
 from __future__ import annotations
 
@@ -10,8 +10,10 @@ from datetime import date, datetime
 from audit import RawEventAudit
 from calendars.domain import OperationalCalendarEvent
 from energy.domain.models import (
+    TERMINAL_DEVICE_COMMAND_STATUSES,
     DeviceCommand,
     DeviceCommandBatch,
+    DeviceCommandBatchStatus,
     DeviceCommandStatus,
     DisconnectPolicy,
     MeterHesBinding,
@@ -142,6 +144,85 @@ class InMemoryDeviceCommandRepo:
             if c.hes_vendor == hes_vendor and c.hes_command_id == hes_command_id:
                 return c
         return None
+
+    async def get_commands_and_batches_by_lookup_keys(
+        self,
+        *,
+        command_ids: Sequence[str] = (),
+        hes_keys: Sequence[tuple[str, str]] = (),
+    ) -> tuple[
+        dict[str, DeviceCommand],
+        dict[tuple[str, str], DeviceCommand],
+        dict[str, DeviceCommandBatch],
+    ]:
+        id_set = {cid.strip() for cid in command_ids if cid and cid.strip()}
+        hes_set = {
+            (v.strip().lower(), h.strip())
+            for v, h in hes_keys
+            if v and v.strip() and h and h.strip()
+        }
+        by_id: dict[str, DeviceCommand] = {}
+        by_hes: dict[tuple[str, str], DeviceCommand] = {}
+        batch_ids: set[str] = set()
+        for cmd in self.commands.values():
+            matched = cmd.id in id_set
+            if not matched and cmd.hes_vendor and cmd.hes_command_id:
+                matched = (cmd.hes_vendor.strip().lower(), cmd.hes_command_id.strip()) in hes_set
+            if not matched:
+                continue
+            by_id[cmd.id] = cmd
+            if cmd.hes_vendor and cmd.hes_command_id:
+                by_hes[(cmd.hes_vendor.strip().lower(), cmd.hes_command_id.strip())] = cmd
+            batch_ids.add(cmd.batch_id)
+        batches = {bid: self.batches[bid] for bid in batch_ids if bid in self.batches}
+        return by_id, by_hes, batches
+
+    async def try_finalize_batch_if_all_terminal(
+        self,
+        *,
+        batch_id: str,
+        now_utc: datetime,
+        cancelled: bool = False,
+    ) -> Result[DeviceCommandBatch | None, DomainError]:
+        batch = self.batches.get(batch_id.strip())
+        if batch is None or batch.is_terminal:
+            return Result.ok(None)
+        counts = await self.count_commands_by_status(batch.id)
+        non_terminal = sum(
+            cnt for st, cnt in counts.items() if st not in TERMINAL_DEVICE_COMMAND_STATUSES
+        )
+        if non_terminal > 0:
+            return Result.ok(None)
+        succeeded = counts.get(DeviceCommandStatus.SUCCEEDED, 0)
+        failed = counts.get(DeviceCommandStatus.FAILED, 0)
+        skipped = counts.get(DeviceCommandStatus.SKIPPED, 0)
+        blocked = counts.get(DeviceCommandStatus.BLOCKED, 0)
+        expired = counts.get(DeviceCommandStatus.EXPIRED, 0)
+        cancelled_cnt = counts.get(DeviceCommandStatus.CANCELLED, 0)
+        if cancelled and cancelled_cnt > 0 and succeeded == 0:
+            target_status = DeviceCommandBatchStatus.CANCELLED
+        elif expired == batch.total_count and batch.total_count > 0:
+            target_status = DeviceCommandBatchStatus.EXPIRED
+        elif failed == 0 and expired == 0 and cancelled_cnt == 0:
+            target_status = DeviceCommandBatchStatus.COMPLETED
+        else:
+            target_status = DeviceCommandBatchStatus.PARTIAL
+        completed_at = max(now_utc, batch.created_at_utc)
+        tr_res = batch.transition(
+            status=target_status,
+            succeeded_count=succeeded,
+            failed_count=failed,
+            skipped_count=skipped,
+            blocked_count=blocked,
+            expired_count=expired,
+            cancelled_count=cancelled_cnt,
+            completed_at_utc=completed_at,
+        )
+        if tr_res.is_err:
+            return Result.fail(tr_res.unwrap_err())
+        updated = tr_res.unwrap()
+        self.batches[updated.id] = updated
+        return Result.ok(updated)
 
     async def list_commands_by_batch(
         self,

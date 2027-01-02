@@ -688,6 +688,9 @@ def _make_emission(
     count: int,
     payload_bytes: bytes,
     audit_json: JsonDict | None,
+    *,
+    response_payload_json: JsonDict | None = None,
+    external_ack_id: str | None = None,
 ) -> OutboundEmission:
     return OutboundEmission(
         idempotency_key=key,
@@ -698,6 +701,8 @@ def _make_emission(
         record_count=count,
         payload_bytes=payload_bytes,
         audit_json=audit_json,
+        response_payload_json=response_payload_json,
+        external_ack_id=external_ack_id,
     )
 
 
@@ -1051,23 +1056,11 @@ class ProfileReadActivities:
                 )
             )
             touched_batches.append(batch.id)
-            record_links: list[TraceRecordLink] = [
-                TraceRecordLink.create(
-                    trace_id=msg.trace_id,
-                    entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
-                    record_id=cmd.id,
-                    display_key=cmd.tracking_id,
-                    secondary_key=cmd.device_id,
-                    summary=f"{batch.profile_name.value} ({parsed.vendor or cmd.hes_vendor or ''})".strip(),
-                    status=norm.command_status.value,
-                    delivery_status="DELIVERED",
-                    created_at_utc=now_utc,
-                )
-            ]
-            if batch.trace_id and batch.trace_id.strip() and batch.trace_id.strip() != msg.trace_id:
+            record_links: list[TraceRecordLink] = []
+            if batch.trace_id and batch.trace_id.strip():
                 record_links.append(
                     TraceRecordLink.create(
-                        trace_id=batch.trace_id,
+                        trace_id=batch.trace_id.strip(),
                         entity_key=EnergyEntity.PROFILE_READ_COMMAND.explorer_key,
                         record_id=cmd.id,
                         display_key=cmd.tracking_id,
@@ -1095,6 +1088,56 @@ class ProfileReadActivities:
             )
             if pub_res.is_err:
                 return _retry_all(messages, pub_res.unwrap_err().message)
+            broker_msg_ids = pub_res.unwrap()
+            kafka_cursor = 0
+            enriched_outcomes: list[InboundOutcome] = []
+            for out in outcomes:
+                if not out.emissions:
+                    enriched_outcomes.append(out)
+                    continue
+                updated_emissions: list[OutboundEmission] = []
+                for em in out.emissions:
+                    if kafka_cursor < len(outbound_kafka) and kafka_cursor < len(broker_msg_ids):
+                        kmsg = outbound_kafka[kafka_cursor]
+                        ack_id = broker_msg_ids[kafka_cursor]
+                        kafka_cursor += 1
+                        updated_emissions.append(
+                            OutboundEmission(
+                                idempotency_key=em.idempotency_key,
+                                target_system=em.target_system,
+                                transport=em.transport,
+                                entity_type=em.entity_type,
+                                entity_id=em.entity_id,
+                                record_count=em.record_count,
+                                payload_bytes=em.payload_bytes,
+                                audit_json=em.audit_json,
+                                response_payload_json={
+                                    "transport": "KAFKA",
+                                    "topic": kmsg.topic,
+                                    "partition_key": kmsg.key,
+                                    "event_type": kmsg.event_type,
+                                    "message_id": ack_id,
+                                    "status": "BROKER_ACKNOWLEDGED",
+                                },
+                                external_ack_id=ack_id,
+                                contains_pii=em.contains_pii,
+                            )
+                        )
+                    else:
+                        updated_emissions.append(em)
+                enriched_outcomes.append(
+                    InboundOutcome(
+                        disposition=out.disposition,
+                        workflow_type_for_index=out.workflow_type_for_index,
+                        emissions=tuple(updated_emissions),
+                        record_links=out.record_links,
+                        quarantine_code=out.quarantine_code,
+                        remediation_hint=out.remediation_hint,
+                        terminal_link_status=out.terminal_link_status,
+                        correlation_id_for_audit=out.correlation_id_for_audit,
+                    )
+                )
+            outcomes = enriched_outcomes
         if terminal_updates:
             upd_res = await self._profile_repo.mark_commands_terminal_batch(
                 updates=terminal_updates, now_utc=now_utc

@@ -67,7 +67,7 @@ class PlatformCommandCorrelationResolver(CommandCorrelationResolverPort):
             return CommandSignalTarget(workflow_ids=unique_wf_ids, matched_command_id=None)
         return CommandSignalTarget()
 
-    async def record_late_callback(
+    async def record_late_response(
         self,
         *,
         matched_command_id: str,

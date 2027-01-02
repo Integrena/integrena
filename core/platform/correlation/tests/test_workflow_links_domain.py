@@ -35,7 +35,7 @@ def test_workflow_link_create_normalizes_identifiers_timestamps() -> None:
         parent_workflow_id="  wf-parent-1  ",
         parent_workflow_type="  billing.OrderDispatchWorkflow  ",
         child_workflow_type="  billing.OrderCallbackWorkflow  ",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         correlation_key="  corr-1001  ",
         secondary_key="  ext-ref-9  ",
         item_label="  Order #1001  ",
@@ -91,7 +91,7 @@ def test_workflow_link_rejects_blank_required_fields() -> None:
             root_workflow_id="wf-root",
             parent_workflow_id="wf-parent",
             parent_workflow_type="billing.Dispatch",
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             correlation_key="k1",
             clock=lambda: _NOW,
         )
@@ -102,7 +102,7 @@ def test_workflow_link_rejects_blank_required_fields() -> None:
             root_workflow_id="wf-root",
             parent_workflow_id="wf-parent",
             parent_workflow_type="billing.Dispatch",
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             correlation_key=" ",
             clock=lambda: _NOW,
         )
@@ -115,7 +115,7 @@ def test_workflow_link_matches_scope_enforces_connection_vendor() -> None:
         root_workflow_id="wf-root",
         parent_workflow_id="wf-root",
         parent_workflow_type="billing.Dispatch",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         correlation_key="job-42",
         connection_id="conn-a",
         vendor="vendor-alpha",
@@ -132,13 +132,13 @@ def test_workflow_link_matches_scope_enforces_connection_vendor() -> None:
 
 @pytest.mark.unit
 def test_workflow_link_enforces_status_child_kind_invariants() -> None:
-    with pytest.raises(ValueError, match="LATE_CALLBACK_SUPPRESSED"):
+    with pytest.raises(ValueError, match="LATE_RESPONSE_SUPPRESSED"):
         WorkflowLink.create(
             module_name="billing",
             root_workflow_id="wf-root",
             parent_workflow_id="wf-root",
             parent_workflow_type="billing.Dispatch",
-            link_kind=WorkflowLinkKind.LATE_CALLBACK_SUPPRESSED,
+            link_kind=WorkflowLinkKind.LATE_RESPONSE_SUPPRESSED,
             status=WorkflowLinkStatus.WAITING,
             correlation_key="job-42",
             clock=lambda: _NOW,
@@ -150,7 +150,7 @@ def test_workflow_link_enforces_status_child_kind_invariants() -> None:
             root_workflow_id="wf-root",
             parent_workflow_id="wf-root",
             parent_workflow_type="billing.Dispatch",
-            link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
             status=WorkflowLinkStatus.RUNNING,
             child_workflow_id="   ",
             correlation_key="job-43",
@@ -162,7 +162,7 @@ def test_workflow_link_enforces_status_child_kind_invariants() -> None:
         root_workflow_id="wf-root",
         parent_workflow_id="wf-root",
         parent_workflow_type="billing.Dispatch",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.WAITING,
         child_workflow_id="   ",
         correlation_key="job-44",

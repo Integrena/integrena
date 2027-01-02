@@ -1,4 +1,4 @@
-"""Domain-agnostic MDM outbound callback delivery over HTTP/Webhook and Kafka (Root 2)."""
+"""Domain-agnostic MDM outbound result delivery over HTTP/Webhook and Kafka (Root 2)."""
 
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ from seedwork import DomainError, JsonDict, JsonValue, Result, TransientError, V
 
 logger = structlog.get_logger(__name__)
 
-DEFAULT_MDM_CALLBACK_TOPIC = "mdm.command_callbacks"
+DEFAULT_MDM_RESULT_TOPIC = "mdm.command_results"
 DEFAULT_MDM_TARGET_SYSTEM = "mdm"
 
 
@@ -143,8 +143,8 @@ async def publish_mdm_topic_messages(
 
 
 @dataclass(frozen=True)
-class MdmCallbackPayloadPart:
-    """One size-bounded JSON part for MDM outbound callback delivery."""
+class MdmResultPayloadPart:
+    """One size-bounded JSON part for MDM outbound result delivery."""
 
     payload_dict: JsonDict
     payload_bytes: bytes
@@ -152,27 +152,27 @@ class MdmCallbackPayloadPart:
 
 
 @dataclass(frozen=True)
-class MdmCallbackDeliveryRequest:
-    """Domain-agnostic request to deliver callback parts to a configured MDM connection."""
+class MdmResultDeliveryRequest:
+    """Domain-agnostic request to deliver result parts to a configured MDM connection."""
 
     batch_id: str
     external_batch_id: str
     source_system: str
-    callback_transport: ConnectionProtocol
-    callback_target: str | None
+    result_transport: ConnectionProtocol
+    result_target: str | None
     entity_type: str
     event_kind: str
     idempotency_key: str
     correlation_id: str
     command_count: int
-    parts: tuple[MdmCallbackPayloadPart, ...]
+    parts: tuple[MdmResultPayloadPart, ...]
     mdm_category: str = "MDM"
-    default_kafka_topic: str = DEFAULT_MDM_CALLBACK_TOPIC
+    default_kafka_topic: str = DEFAULT_MDM_RESULT_TOPIC
     contains_pii: bool = True
 
 
 class MdmOutboundDeliveryTransport:
-    """Idempotent MDM callback transport over HTTP/Webhook (SSRF-checked) and Kafka."""
+    """Idempotent MDM result transport over HTTP/Webhook (SSRF-checked) and Kafka."""
 
     def __init__(
         self,
@@ -193,23 +193,21 @@ class MdmOutboundDeliveryTransport:
         self._oauth2_tokens = oauth2_token_manager
         self._mtls_configured = mtls_configured
 
-    async def deliver(
-        self, req: MdmCallbackDeliveryRequest
-    ) -> Result[DeliveryReceipt, DomainError]:
+    async def deliver(self, req: MdmResultDeliveryRequest) -> Result[DeliveryReceipt, DomainError]:
         all_conns = await self._connections.list_connections()
         source_slug = req.source_system.strip().lower()
-        if req.callback_transport is ConnectionProtocol.KAFKA:
+        if req.result_transport is ConnectionProtocol.KAFKA:
             return await self._deliver_kafka(all_conns, source_slug=source_slug, req=req)
-        if req.callback_transport in (ConnectionProtocol.REST, ConnectionProtocol.WEBHOOK):
+        if req.result_transport in (ConnectionProtocol.REST, ConnectionProtocol.WEBHOOK):
             return await self._deliver_http(all_conns, source_slug=source_slug, req=req)
         return Result.fail(
             ValidationError(
-                code="UNSUPPORTED_MDM_CALLBACK_TRANSPORT",
+                code="UNSUPPORTED_MDM_RESULT_TRANSPORT",
                 message=(
-                    f"Unsupported MDM callback transport '{req.callback_transport.value}' "
+                    f"Unsupported MDM result transport '{req.result_transport.value}' "
                     f"for batch '{req.batch_id}'."
                 ),
-                remediation_hint="Use REST, WEBHOOK, or KAFKA for MDM callback_transport.",
+                remediation_hint="Use REST, WEBHOOK, or KAFKA for MDM result_transport.",
             )
         )
 
@@ -218,7 +216,7 @@ class MdmOutboundDeliveryTransport:
         all_conns: tuple[ConnectionSpec, ...],
         *,
         source_slug: str,
-        req: MdmCallbackDeliveryRequest,
+        req: MdmResultDeliveryRequest,
     ) -> Result[DeliveryReceipt, DomainError]:
         target_res = resolve_mdm_http_target(
             all_conns,
@@ -226,11 +224,11 @@ class MdmOutboundDeliveryTransport:
             mdm_category=req.mdm_category,
             batch_id=req.batch_id,
             source_system=req.source_system,
-            callback_target=req.callback_target,
+            result_target=req.result_target,
         )
         if target_res.is_err:
             return Result.fail(target_res.unwrap_err())
-        mdm_conn, callback_url = target_res.unwrap()
+        mdm_conn, target_url = target_res.unwrap()
 
         auth_headers: dict[str, str] = {}
         if mdm_conn is not None:
@@ -247,17 +245,17 @@ class MdmOutboundDeliveryTransport:
             auth_headers = dict(auth_res.unwrap().headers)
 
         logger.info(
-            "mdm_command_callback_delivering",
+            "mdm_command_result_delivering",
             batch_id=req.batch_id,
             source_system=req.source_system,
             event_kind=req.event_kind,
             command_count=req.command_count,
             part_count=len(req.parts),
-            callback_transport=req.callback_transport.value,
+            result_transport=req.result_transport.value,
             correlation_id=scrub_string_value(req.correlation_id),
         )
         return await self._send_http_parts(
-            callback_url=callback_url,
+            target_url=target_url,
             auth_headers=auth_headers,
             parts=req.parts,
             req=req,
@@ -266,10 +264,10 @@ class MdmOutboundDeliveryTransport:
     async def _send_http_parts(
         self,
         *,
-        callback_url: str,
+        target_url: str,
         auth_headers: dict[str, str],
-        parts: Sequence[MdmCallbackPayloadPart],
-        req: MdmCallbackDeliveryRequest,
+        parts: Sequence[MdmResultPayloadPart],
+        req: MdmResultDeliveryRequest,
     ) -> Result[DeliveryReceipt, DomainError]:
         last_receipt: DeliveryReceipt | None = None
         for idx, part in enumerate(parts, start=1):
@@ -287,7 +285,7 @@ class MdmOutboundDeliveryTransport:
             part_res = await execute_http_ledger_delivery(
                 http_client=self._http,
                 delivery_executor=self._delivery,
-                endpoint_url=callback_url,
+                endpoint_url=target_url,
                 headers=headers,
                 idempotency_key=part_idem,
                 target_system=req.source_system,
@@ -297,9 +295,9 @@ class MdmOutboundDeliveryTransport:
                 payload_dict=part.payload_dict,
                 payload_bytes=part.payload_bytes,
                 correlation_id=req.correlation_id,
-                error_code_prefix="MDM_CALLBACK",
+                error_code_prefix="MDM_RESULT",
                 target_label=f"MDM {req.source_system}",
-                extract_ack=lambda body: extract_ack_id(body, fallback=f"mdm_cb:{req.batch_id}"),
+                extract_ack=lambda body: extract_ack_id(body, fallback=f"mdm_res:{req.batch_id}"),
                 contains_pii=req.contains_pii,
             )
             if part_res.is_err:
@@ -308,9 +306,9 @@ class MdmOutboundDeliveryTransport:
         if last_receipt is None:
             return Result.fail(
                 ValidationError(
-                    code="EMPTY_CALLBACK_PARTS",
-                    message="No HTTP callback parts were generated for MDM batch delivery.",
-                    remediation_hint="Ensure callback chunking produces at least one part.",
+                    code="EMPTY_RESULT_PARTS",
+                    message="No HTTP result parts were generated for MDM batch delivery.",
+                    remediation_hint="Ensure result chunking produces at least one part.",
                 )
             )
         return Result.ok(last_receipt)
@@ -320,13 +318,13 @@ class MdmOutboundDeliveryTransport:
         all_conns: tuple[ConnectionSpec, ...],
         *,
         source_slug: str,
-        req: MdmCallbackDeliveryRequest,
+        req: MdmResultDeliveryRequest,
     ) -> Result[DeliveryReceipt, DomainError]:
         if self._kafka is None:
             return Result.fail(
                 TransientError(
-                    code="KAFKA_MDM_CALLBACK_UNAVAILABLE",
-                    message="Kafka publisher is not configured for MDM command callbacks.",
+                    code="KAFKA_MDM_RESULT_UNAVAILABLE",
+                    message="Kafka publisher is not configured for MDM command results.",
                     remediation_hint="Wire MessagePublisherPort on worker dependencies.",
                 )
             )
@@ -344,23 +342,23 @@ class MdmOutboundDeliveryTransport:
         allowed_topics: set[str] = {req.default_kafka_topic}
         default_topic = req.default_kafka_topic
         if mdm_kafka_conn is not None:
-            cfg_topic = mdm_kafka_conn.public_config_json.get("callback_topic")
+            cfg_topic = mdm_kafka_conn.public_config_json.get("result_topic")
             if isinstance(cfg_topic, str) and cfg_topic.strip():
                 default_topic = cfg_topic.strip()
                 allowed_topics.add(default_topic)
-            extra_topics = mdm_kafka_conn.public_config_json.get("allowed_callback_topics")
+            extra_topics = mdm_kafka_conn.public_config_json.get("allowed_result_topics")
             if isinstance(extra_topics, list):
                 allowed_topics.update(
                     t.strip() for t in extra_topics if isinstance(t, str) and t.strip()
                 )
-        topic = (req.callback_target or "").strip() or default_topic
+        topic = (req.result_target or "").strip() or default_topic
         if "://" in topic or topic not in allowed_topics:
             return Result.fail(
                 ValidationError(
-                    code="MDM_CALLBACK_TOPIC_NOT_ALLOWED",
-                    message=f"Kafka callback topic '{topic}' is not allowlisted for MDM callbacks.",
+                    code="MDM_RESULT_TOPIC_NOT_ALLOWED",
+                    message=f"Kafka result topic '{topic}' is not allowlisted for MDM results.",
                     remediation_hint=(
-                        "Use the registered MDM callback_topic or allowlist it on the MDM connection."
+                        "Use the registered MDM result_topic or allowlist it on the MDM connection."
                     ),
                 )
             )
@@ -388,7 +386,7 @@ class MdmOutboundDeliveryTransport:
                 audit_payload_json=part.payload_dict,
                 payload_bytes=part.payload_bytes,
                 correlation_id=req.correlation_id,
-                fallback_ack_id=f"mdm_cb:{req.batch_id}",
+                fallback_ack_id=f"mdm_res:{req.batch_id}",
                 is_retryable_fn=is_retryable_transport_error,
             )
             if part_res.is_err:
@@ -397,21 +395,21 @@ class MdmOutboundDeliveryTransport:
         if last_receipt is None:
             return Result.fail(
                 ValidationError(
-                    code="EMPTY_CALLBACK_PARTS",
-                    message="No Kafka callback parts were generated for MDM batch delivery.",
-                    remediation_hint="Ensure callback chunking produces at least one part.",
+                    code="EMPTY_RESULT_PARTS",
+                    message="No Kafka result parts were generated for MDM batch delivery.",
+                    remediation_hint="Ensure result chunking produces at least one part.",
                 )
             )
         return Result.ok(last_receipt)
 
 
 __all__ = [
-    "DEFAULT_MDM_CALLBACK_TOPIC",
+    "DEFAULT_MDM_RESULT_TOPIC",
     "DEFAULT_MDM_TARGET_SYSTEM",
-    "MdmCallbackDeliveryRequest",
-    "MdmCallbackPayloadPart",
     "MdmKafkaTargetPort",
     "MdmOutboundDeliveryTransport",
+    "MdmResultDeliveryRequest",
+    "MdmResultPayloadPart",
     "MdmTopicMessage",
     "publish_mdm_topic_messages",
     "resolve_mdm_kafka_target",

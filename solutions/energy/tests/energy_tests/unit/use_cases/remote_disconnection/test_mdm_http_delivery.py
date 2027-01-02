@@ -1,4 +1,4 @@
-"""SRP unit tests for MdmCommandCallbackAdapter HTTP webhook delivery and origin guards."""
+"""SRP unit tests for MdmCommandResultAdapter HTTP webhook delivery and origin guards."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from connections import (
 )
 from connectors.runtime.mdm_delivery import MdmOutboundDeliveryTransport
 from energy.domain.models import EnergyConnectionCategory
-from energy.use_cases.remote_disconnection.gateways import MdmCommandCallbackGateway
+from energy.mappers.command_adapters import MdmCommandResultAdapter
 from http_client import HttpResponseSnapshot
 from seedwork import NotFoundError, Result
 
@@ -52,7 +52,7 @@ async def test_mdm_callback_adapter_delivers_webhook_payload() -> None:
         vendor="oracle_mdm",
         endpoint_url="https://mdm.example.com",
     )
-    adapter = MdmCommandCallbackGateway(
+    adapter = MdmCommandResultAdapter(
         transport=MdmOutboundDeliveryTransport(
             connection_repo=FakeConnectionRepo((mdm_conn,)),
             http_client=http,
@@ -61,7 +61,7 @@ async def test_mdm_callback_adapter_delivers_webhook_payload() -> None:
     )
     batch = make_batch()
     cmd = make_cmd(batch.id)
-    res = await adapter.deliver_command_callback(
+    res = await adapter.deliver_command_result(
         batch=batch,
         commands=(cmd,),
         event_kind="AGGREGATED_FINAL",
@@ -87,7 +87,7 @@ async def test_mdm_callback_adapter_blocks_untrusted_callback_origin() -> None:
         endpoint_url="https://trusted-mdm.example.com",
     )
     http = FakeHttpClient([])
-    adapter = MdmCommandCallbackGateway(
+    adapter = MdmCommandResultAdapter(
         transport=MdmOutboundDeliveryTransport(
             connection_repo=FakeConnectionRepo((mdm_conn,)),
             http_client=http,
@@ -96,7 +96,7 @@ async def test_mdm_callback_adapter_blocks_untrusted_callback_origin() -> None:
     )
     batch = make_batch()
     cmd = make_cmd(batch.id)
-    res = await adapter.deliver_command_callback(
+    res = await adapter.deliver_command_result(
         batch=batch,
         commands=(cmd,),
         event_kind="AGGREGATED_FINAL",
@@ -104,7 +104,7 @@ async def test_mdm_callback_adapter_blocks_untrusted_callback_origin() -> None:
         correlation_id="cor-cb-evil",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "MDM_CALLBACK_ORIGIN_MISMATCH"
+    assert res.unwrap_err().code == "MDM_RESULT_ORIGIN_MISMATCH"
     assert http.calls == []
 
 
@@ -142,7 +142,7 @@ async def test_mdm_callback_adapter_blocks_non_mdm_connection_credential_theft()
             )
         ]
     )
-    adapter = MdmCommandCallbackGateway(
+    adapter = MdmCommandResultAdapter(
         transport=MdmOutboundDeliveryTransport(
             connection_repo=FakeConnectionRepo((sap_conn, mdm_conn)),
             http_client=http,
@@ -153,7 +153,7 @@ async def test_mdm_callback_adapter_blocks_non_mdm_connection_credential_theft()
         make_batch(callback_target="https://sap-isu.internal/admin"),
         source_system="sap-isu",
     )
-    res = await adapter.deliver_command_callback(
+    res = await adapter.deliver_command_result(
         batch=batch,
         commands=(make_cmd(batch.id),),
         event_kind="AGGREGATED_FINAL",
@@ -161,7 +161,7 @@ async def test_mdm_callback_adapter_blocks_non_mdm_connection_credential_theft()
         correlation_id="cor-cd",
     )
     assert res.is_err
-    assert res.unwrap_err().code == "MDM_CALLBACK_ORIGIN_MISMATCH"
+    assert res.unwrap_err().code == "MDM_RESULT_ORIGIN_MISMATCH"
     assert http.calls == []
 
 
@@ -176,7 +176,7 @@ async def test_mdm_callback_adapter_rejects_malformed_origin_urls() -> None:
         endpoint_url="https://mdm.example.com",
         auth_type=ConnectionAuthType.NONE,
     ).unwrap()
-    adapter = MdmCommandCallbackGateway(
+    adapter = MdmCommandResultAdapter(
         transport=MdmOutboundDeliveryTransport(
             connection_repo=FakeConnectionRepo((mdm_conn,)),
             http_client=FakeHttpClient([]),
@@ -188,7 +188,7 @@ async def test_mdm_callback_adapter_rejects_malformed_origin_urls() -> None:
         "https://user:pass@mdm.example.com/cb",
     ):
         batch = make_batch(callback_target=bad_url)
-        res = await adapter.deliver_command_callback(
+        res = await adapter.deliver_command_result(
             batch=batch,
             commands=(),
             event_kind="AGGREGATED_FINAL",
@@ -196,12 +196,12 @@ async def test_mdm_callback_adapter_rejects_malformed_origin_urls() -> None:
             correlation_id="cor-bad",
         )
         assert res.is_err
-        assert res.unwrap_err().code == "INVALID_MDM_CALLBACK_URL"
+        assert res.unwrap_err().code == "INVALID_MDM_RESULT_URL"
 
 
 @pytest.mark.unit
 async def test_mdm_callback_adapter_returns_not_found_without_target() -> None:
-    adapter = MdmCommandCallbackGateway(
+    adapter = MdmCommandResultAdapter(
         transport=MdmOutboundDeliveryTransport(
             connection_repo=FakeConnectionRepo(()),
             http_client=FakeHttpClient([]),
@@ -209,7 +209,7 @@ async def test_mdm_callback_adapter_returns_not_found_without_target() -> None:
         )
     )
     batch = make_batch(callback_target=None)
-    res = await adapter.deliver_command_callback(
+    res = await adapter.deliver_command_result(
         batch=batch,
         commands=(),
         event_kind="AGGREGATED_FINAL",

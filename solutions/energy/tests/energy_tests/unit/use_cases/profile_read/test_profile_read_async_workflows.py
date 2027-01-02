@@ -27,7 +27,10 @@ from energy.use_cases.profile_read.workflow import (
     ProfileReadInboundOutcome,
     ProfileReadResponseWorkflowInput,
 )
-from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
+from energy.use_cases.remote_disconnection.workflow import (
+    RemoteDisconnectInput,
+    RemoteDisconnectResponseWorkflowInput,
+)
 from temporal.contracts import WorkflowTaskQueue
 from temporal.runtime import build_sandbox_runner
 
@@ -54,10 +57,15 @@ def test_webhook_command_workflow_inputs_deserialize_full_dispatch_payload() -> 
     assert cb_in.connection_id == "ig_con_zonos_1"
     assert cb_in.policy_key == "custom_policy"
 
-    disc_in = converter.from_payloads(wire, [RemoteDisconnectBatchInput])[0]
-    assert isinstance(disc_in, RemoteDisconnectBatchInput)
+    disc_in = converter.from_payloads(wire, [RemoteDisconnectInput])[0]
+    assert isinstance(disc_in, RemoteDisconnectInput)
     assert disc_in.raw_event_id == "ig_raw_01JTEST"
     assert disc_in.connection_id == "ig_con_zonos_1"
+
+    resp_in = converter.from_payloads(wire, [RemoteDisconnectResponseWorkflowInput])[0]
+    assert isinstance(resp_in, RemoteDisconnectResponseWorkflowInput)
+    assert resp_in.raw_event_id == "ig_raw_01JTEST"
+    assert resp_in.connection_id == "ig_con_zonos_1"
     assert disc_in.policy_key == "custom_policy"
 
 

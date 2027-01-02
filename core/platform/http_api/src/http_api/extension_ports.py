@@ -34,7 +34,7 @@ class CommandCorrelationResolverPort(Protocol):
         correlation_value: str,
     ) -> CommandSignalTarget: ...
 
-    async def record_late_callback(
+    async def record_late_response(
         self,
         *,
         matched_command_id: str,

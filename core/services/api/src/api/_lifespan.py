@@ -84,6 +84,7 @@ from runtime.api import (
 from runtime.catalog import ApiModuleCatalog
 from security import SsrfPolicy
 from storage import ObjectStoragePort
+from strace import DatabaseProviderTraceRepository
 from temporal import TemporalConnectionConfig
 from temporal.index import DatabaseProviderWorkflowIndexRepository
 from webhooks import DatabaseProviderWebhookEndpointRepository
@@ -192,6 +193,7 @@ def build_production_lifespan(
             sync_route_repo = DatabaseProviderEntitySyncRouteRepository(db_provider=db_provider)
             syncable_entities = compose_syncable_entities(resolved_manifests, db_provider)
             raw_event_repo = DatabaseProviderRawEventRepository(db_provider=db_provider)
+            trace_repo = DatabaseProviderTraceRepository(db_provider=db_provider)
             webhook_endpoint_repo = CachingWebhookEndpointRepository(
                 DatabaseProviderWebhookEndpointRepository(db_provider=db_provider),
                 tenant_scope_resolver=tenant_scope_resolver,
@@ -409,6 +411,7 @@ def build_production_lifespan(
                 sync_run_repo=sync_run_repo,
                 raw_event_repo=raw_event_repo,
                 raw_event_query=raw_event_repo,
+                trace_repo=trace_repo,
                 webhook_endpoint_repo=webhook_endpoint_repo,
                 webhook_directory=(
                     tenancy_bundle.webhook_directory if tenancy_bundle is not None else None

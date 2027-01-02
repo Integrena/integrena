@@ -59,7 +59,7 @@ async def test_webhook_endpoint_routes_round_trip_with_kafka_connection_pg(
         event_pattern="meter.remote_disconnect",
         payload_semantic=PayloadSemantic.COMMAND,
         dispatch_mode=WebhookDispatchMode.START_WORKFLOW,
-        target_ref="energy.RemoteDisconnectBatchWorkflow",
+        target_ref="energy.RemoteDisconnectWorkflow",
         priority=10,
     ).unwrap()
     (await wh_repo.save_route(cmd_route)).unwrap()

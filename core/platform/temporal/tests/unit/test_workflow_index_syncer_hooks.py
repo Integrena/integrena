@@ -23,7 +23,7 @@ def _make_exec(workflow_id: str, *, status: WorkflowExecutionStatus) -> Workflow
     return WorkflowExecutionSummary(
         workflow_id=workflow_id,
         run_id=f"run-{workflow_id}",
-        workflow_type="orders.CallbackWorkflow",
+        workflow_type="orders.ResponseWorkflow",
         status=status,
         task_queue="default",
         start_time_utc=_NOW,

@@ -15,6 +15,12 @@ from connections import (
     PipelineStageMetricSpec,
     PipelineStageNode,
 )
+from correlation import (
+    SqlAlchemyWorkflowLinkRepository,
+    WorkflowLink,
+    WorkflowLinkKind,
+    WorkflowLinkStatus,
+)
 from database import DatabaseProvider
 from delivery_ledger import (
     DeliveryLedgerEntry,
@@ -317,3 +323,188 @@ async def test_pg16_observability_24h_composite_indexes_exist_index_scanned(
             plan_lines = (await session.execute(text(sql), params)).scalars().all()
             plan_text = "\n".join(plan_lines)
             assert "Index" in plan_text, f"Expected Index Scan in plan, got:\n{plan_text}"
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_pg16_workflow_enricher_resolves_webhook_command_workflow_via_trace_event(
+    db_provider: DatabaseProvider,
+) -> None:
+    """Verify cmd:<slug>:<hash> workflows resolve raw_event and trace_id via trace_events."""
+    async with savepoint_db_provider(db_provider) as sp_provider:
+        tag = generate_id("ig_cmd")[-10:]
+        now = datetime.now(UTC)
+        trace_id = f"ig_trc_cmd_{tag}"
+        wf_id = f"cmd:erp-commands:{tag}"
+        sha = hashlib.sha256(f"cmd-{tag}".encode()).hexdigest()
+
+        raw_ev = RawEventAudit.received(
+            source_system="erp-commands",
+            event_type="order.cancel",
+            payload_sha256=sha,
+            payload_bytes=96,
+            request_payload_json={"external_batch_id": f"BATCH-{tag}"},
+            external_dedup_key=f"dedup-cmd-{tag}",
+            trace_id=trace_id,
+            correlation_id=None,
+            received_at_utc=now,
+        ).unwrap()
+
+        async with sp_provider.session() as session:
+            raw_repo = SqlAlchemyRawEventAuditRepository(session)
+            assert (await raw_repo.save(raw_ev)).is_ok
+            session.add(
+                trace_event_to_record(
+                    TraceEvent(
+                        id=f"ig_tev_cmd_{tag}",
+                        trace_id=trace_id,
+                        correlation_id=wf_id,
+                        event_type="STARTED",
+                        actor="erp-commands",
+                        metadata={"workflow_id": wf_id, "raw_event_id": raw_ev.id},
+                        created_at=now,
+                    )
+                )
+            )
+            await session.commit()
+
+        enricher = PlatformWorkflowEnricher(db_provider=sp_provider)
+        ctx = await enricher.resolve_workflow_context(
+            workflow_id=wf_id,
+            workflow_type="orders.CancelOrderWorkflow",
+        )
+        assert ctx.trace_id == trace_id
+        assert ctx.raw_event is not None
+        assert ctx.raw_event.id == raw_ev.id
+        assert len(ctx.traces) >= 1
+
+
+@pytest.mark.narrow_integration
+@pytest.mark.asyncio
+async def test_pg16_workflow_enricher_isolates_linked_steps(
+    db_provider: DatabaseProvider,
+) -> None:
+    """Step 1 must never bleed Step 2's raw_event or deliveries (and vice versa)."""
+    async with savepoint_db_provider(db_provider) as sp_provider:
+        tag = generate_id("ig_iso")[-10:]
+        now = datetime.now(UTC)
+        step1_wf = f"profile-read:ig_prb_{tag}"
+        step2_wf = f"ig_trc_s2_{tag}"
+        step1_trace = f"ig_trc_s1_{tag}"
+        step2_trace = f"ig_trc_s2_{tag}"
+        shared_req_id = f"REQ-SHARED-{tag}"
+        sha1 = hashlib.sha256(f"s1-{tag}".encode()).hexdigest()
+        sha2 = hashlib.sha256(f"s2-{tag}".encode()).hexdigest()
+
+        raw_s1 = RawEventAudit.received(
+            source_system="ORACLE_MDMS",
+            event_type="cmd.profile_read.instantaneous_profile.hesdb",
+            payload_sha256=sha1,
+            payload_bytes=120,
+            request_payload_json={"requestId": shared_req_id},
+            response_payload_json={"result": True, "requestId": shared_req_id},
+            http_status_code=202,
+            trace_id=step1_trace,
+            correlation_id=shared_req_id,
+            received_at_utc=now - timedelta(seconds=10),
+        ).unwrap()
+        raw_s2 = RawEventAudit.received(
+            source_system="zonos",
+            event_type="energy.profile_read.response",
+            payload_sha256=sha2,
+            payload_bytes=240,
+            request_payload_json={"hesJobId": f"job-{tag}", "readings": []},
+            response_payload_json=None,
+            trace_id=step2_trace,
+            correlation_id=shared_req_id,
+            received_at_utc=now - timedelta(seconds=2),
+        ).unwrap()
+
+        dlv_s1 = DeliveryLedgerEntry.delivered_direct(
+            idempotency_key=f"idem-s1-{tag}",
+            target_system="zonos",
+            transport=DeliveryTransport.REST,
+            entity_type="PROFILE_READ_COMMAND",
+            entity_id=f"cmd-{tag}",
+            trace_id=step1_trace,
+            correlation_id=shared_req_id,
+            payload_sha256=sha1,
+            record_count=1,
+            http_status_code=202,
+            request_payload_json={"deviceId": "DEV-1"},
+            response_payload_json={"accepted": True, "hesJobId": f"job-{tag}"},
+            delivered_at_utc=now - timedelta(seconds=9),
+        ).unwrap()
+        dlv_s2 = DeliveryLedgerEntry.delivered_direct(
+            idempotency_key=f"idem-s2-{tag}",
+            target_system="oracle_mdms",
+            transport=DeliveryTransport.KAFKA,
+            entity_type="PROFILE_READ_COMMAND",
+            entity_id=f"cmd-{tag}",
+            trace_id=step2_trace,
+            correlation_id=shared_req_id,
+            payload_sha256=sha2,
+            record_count=1,
+            request_payload_json={"deviceId": "DEV-1", "values": [1.5]},
+            response_payload_json={
+                "transport": "KAFKA",
+                "topic": "INSTANTANEOUS_PROFILE",
+                "message_id": f"INSTANTANEOUS_PROFILE:0:{tag}",
+                "status": "BROKER_ACKNOWLEDGED",
+            },
+            external_ack_id=f"INSTANTANEOUS_PROFILE:0:{tag}",
+            delivered_at_utc=now - timedelta(seconds=1),
+        ).unwrap()
+
+        link = WorkflowLink.create(
+            module_name="energy",
+            root_workflow_id=step1_wf,
+            parent_workflow_id=step1_wf,
+            parent_workflow_type="energy.InstantaneousHesdbProfileReadWorkflow",
+            child_workflow_id=step2_wf,
+            child_workflow_type="energy.InstantaneousHesdbProfileResponseWorkflow",
+            link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
+            status=WorkflowLinkStatus.COMPLETED,
+            correlation_key=f"zonos:job-{tag}",
+            root_trace_id=step1_trace,
+            child_trace_id=step2_trace,
+            vendor="zonos",
+            clock=lambda: now,
+        )
+
+        async with sp_provider.session() as session:
+            raw_repo = SqlAlchemyRawEventAuditRepository(session)
+            assert (await raw_repo.save(raw_s1)).is_ok
+            assert (await raw_repo.save(raw_s2)).is_ok
+            dlv_repo = SqlAlchemyDeliveryLedgerRepository(session)
+            assert (await dlv_repo.record_delivered_batch((dlv_s1, dlv_s2))).is_ok
+            wf_link_repo = SqlAlchemyWorkflowLinkRepository(session)
+            assert (await wf_link_repo.register_links((link,))).is_ok
+            await session.commit()
+
+        enricher = PlatformWorkflowEnricher(db_provider=sp_provider)
+
+        ctx1 = await enricher.resolve_workflow_context(
+            workflow_id=step1_wf,
+            workflow_type="energy.InstantaneousHesdbProfileReadWorkflow",
+        )
+        assert ctx1.trace_id == step1_trace
+        assert ctx1.raw_event is not None and ctx1.raw_event.id == raw_s1.id
+        assert ctx1.raw_event.response_payload_json == {"result": True, "requestId": shared_req_id}
+        assert len(ctx1.deliveries) == 1
+        assert ctx1.deliveries[0].target_system == "zonos"
+        assert ctx1.deliveries[0].response_payload_json == {
+            "accepted": True,
+            "hesJobId": f"job-{tag}",
+        }
+
+        ctx2 = await enricher.resolve_workflow_context(
+            workflow_id=step2_wf,
+            workflow_type="energy.InstantaneousHesdbProfileResponseWorkflow",
+        )
+        assert ctx2.trace_id == step2_trace
+        assert ctx2.raw_event is not None and ctx2.raw_event.id == raw_s2.id
+        assert len(ctx2.deliveries) == 1
+        assert ctx2.deliveries[0].target_system == "oracle_mdms"
+        assert ctx2.deliveries[0].response_payload_json is not None
+        assert ctx2.deliveries[0].response_payload_json["status"] == "BROKER_ACKNOWLEDGED"

@@ -2665,6 +2665,22 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.mappers.command_adapters"
+depends_on = [
+    "seedwork",
+    "connections",
+    "delivery_ledger",
+    "connectors.apps.sap_isu.entities",
+    "connectors.runtime.hes_command_router",
+    "connectors.runtime.mdm_delivery",
+    "energy.domain.models",
+    "energy.domain.rules",
+    "energy.mappers.cis",
+    "energy.mappers.hes_commands",
+    "energy.mappers.mdms_profile_kafka",
+]
+
+[[modules]]
 path = "energy.mappers.hes_commands"
 depends_on = [
     "seedwork",
@@ -2767,6 +2783,18 @@ depends_on = [
 ]
 
 [[modules]]
+path = "energy.data.command_batches"
+depends_on = [
+    "seedwork",
+    "audit",
+    "runtime",
+    "runtime.read_model_contracts",
+    "energy.domain.catalog",
+    "energy.domain.models",
+    "energy.data.api_state",
+]
+
+[[modules]]
 path = "energy.data.lakehouse"
 depends_on = [
     "seedwork",
@@ -2787,6 +2815,7 @@ depends_on = [
     "connections",
     "runtime.worker",
     "energy.data.repositories",
+    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
 ]
 
@@ -2894,127 +2923,40 @@ depends_on = [
     "energy.use_cases.outage_detection.stream_ingestion",
 ]
 
-# Slice: remote_disconnection
-[[modules]]
-path = "energy.use_cases.remote_disconnection.contracts"
-depends_on = ["seedwork", "energy.domain.models"]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection.ports"
-depends_on = [
-    "seedwork",
-    "delivery_ledger.domain",
-    "energy.domain.models",
-    "energy.domain.rules",
-]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection.gateways"
-depends_on = [
-    "seedwork",
-    "connectors.apps.sap_isu.entities",
-    "connectors.runtime.hes_command_router",
-    "connectors.runtime.mdm_delivery",
-    "delivery_ledger.domain",
-    "energy.domain.models",
-    "energy.domain.rules",
-    "energy.mappers.cis",
-    "energy.mappers.hes_commands",
-    "energy.mappers.mdms_profile_kafka",
-    "energy.use_cases.remote_disconnection.ports",
-]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection._helpers"
-depends_on = [
-    "temporal.contracts",
-    "temporal.errors",
-    "energy.domain.models",
-    "energy.domain.rules",
-    "energy.use_cases.remote_disconnection.contracts",
-]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection._dispatch"
-depends_on = [
-    "temporal.contracts",
-    "temporal.errors",
-    "energy.domain.models",
-    "energy.domain.rules",
-    "energy.use_cases.remote_disconnection.contracts",
-    "energy.use_cases.remote_disconnection._helpers",
-]
-
+# Slice: remote_disconnection (2-file V0 Gold Standard: workflow.py + activities.py)
 [[modules]]
 path = "energy.use_cases.remote_disconnection.workflow"
 depends_on = [
     "temporal.contracts",
-    "temporal.tenancy_contracts",
     "temporal.errors",
     "temporal.registry",
+    "energy.domain.rules",
+]
+
+[[modules]]
+path = "energy.use_cases.remote_disconnection.activities"
+depends_on = [
+    "seedwork",
+    "runtime.worker",
+    "temporal",
+    "audit",
+    "calendars",
+    "calendars.domain",
+    "connections",
+    "correlation",
+    "delivery_ledger",
+    "ingress",
+    "storage.ports",
+    "strace",
     "energy.domain.models",
     "energy.domain.rules",
-    "energy.use_cases.remote_disconnection.contracts",
-    "energy.use_cases.remote_disconnection._helpers",
-    "energy.use_cases.remote_disconnection._dispatch",
-]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection.commands"
-depends_on = [
-    "seedwork",
-    "audit",
-    "http_api",
-    "energy.domain.models",
-    "energy.data.repositories",
-]
-
-[[modules]]
-path = "energy.use_cases.remote_disconnection.endpoints"
-depends_on = [
-    "seedwork",
-    "authz",
-    "http_api",
-    "runtime",
-    "energy.domain.models",
-    "energy.data.api_state",
-    "energy.use_cases.remote_disconnection.commands",
+    "energy.mappers.command_adapters",
+    "energy.use_cases.remote_disconnection.workflow",
 ]
 
 [[modules]]
 path = "energy.use_cases.remote_disconnection"
-depends_on = [
-    "seedwork",
-    "security",
-    "secret_store",
-    "runtime.worker",
-    "temporal",
-    "temporal.errors",
-    "audit",
-    "connections",
-    "correlation",
-    "delivery_ledger",
-    "delivery_ledger.domain",
-    "entity_map",
-    "http_client",
-    "http_client.ports",
-    "calendars",
-    "calendars.adapters",
-    "calendars.domain",
-    "calendars.ports",
-    "policies",
-    "storage",
-    "storage.ports",
-    "strace",
-    "connectors.runtime.outbound",
-    "energy.domain.models",
-    "energy.domain.policies",
-    "energy.domain.rules",
-    "energy.data.repositories",
-    "energy.use_cases.remote_disconnection.contracts",
-    "energy.use_cases.remote_disconnection.ports",
-    "energy.use_cases.remote_disconnection.gateways",
-]
+depends_on = []
 
 # Slice: bulk_ami_extract
 [[modules]]
@@ -3215,6 +3157,7 @@ depends_on = [
     "energy.domain.vee.ports",
     "energy.domain.vee.schemas",
     "energy.data.repositories",
+    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
     "energy.mappers.parsers",
     "energy.mappers.sap_isu",
@@ -3357,8 +3300,10 @@ depends_on = [
     "ingress",
     "pubsub",
     "runtime.worker",
+    "energy.domain.catalog",
     "energy.domain.models",
     "energy.data.repositories",
+    "energy.mappers.command_adapters",
     "energy.mappers.ingestors",
     "energy.mappers.zonos",
     "energy.use_cases.bulk_ami_extract",
@@ -3366,8 +3311,7 @@ depends_on = [
     "energy.use_cases.outage_detection.oms_gateway",
     "energy.use_cases.outage_detection.stream_ingestion",
     "energy.use_cases.profile_read.activities",
-    "energy.use_cases.remote_disconnection",
-    "energy.use_cases.remote_disconnection.gateways",
+    "energy.use_cases.remote_disconnection.activities",
     "energy.use_cases.replay",
 ]
 
@@ -3388,7 +3332,6 @@ depends_on = [
     "energy.domain.tenant_overlays",
     "energy.mappers.registry",
     "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.remote_disconnection.contracts",
 ]
 
 [[modules]]
@@ -3557,7 +3500,6 @@ depends_on = [
     "energy.domain.vee.schemas",
     "energy.use_cases.bulk_ami_extract.contracts",
     "energy.use_cases.outage_detection.contracts",
-    "energy.use_cases.remote_disconnection.contracts",
     "gridtwin.domain",
     "gridtwin.chaos",
     "gridtwin.world",

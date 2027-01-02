@@ -34,7 +34,6 @@ import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRouteImport } fr
 import { Route as CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRouteImport } from './routes/_cockpit/workflows.$workflowId_.records.$entityKey.$recordId'
 import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRouteImport } from './routes/_cockpit/connections.$connectionId_.entities.$entityId_.records.$recordId'
 import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRouteImport } from './routes/_cockpit/connections.$connectionId_.entities.$entityId_.runs.$workflowId'
-import { Route as CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRouteImport } from './routes/_cockpit/workflows.definitions.$workflowType_.records.$entityKey.$recordId'
 import { Route as CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRouteImport } from './routes/_cockpit/connections.$connectionId_.entities.$entityId_.runs.$workflowId_.records.$recordId'
 
 const CockpitRoute = CockpitRouteImport.update({
@@ -174,14 +173,6 @@ const CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute =
       getParentRoute: () => CockpitRoute,
     } as any,
   )
-const CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute =
-  CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRouteImport.update(
-    {
-      id: '/workflows/definitions/$workflowType_/records/$entityKey/$recordId',
-      path: '/workflows/definitions/$workflowType/records/$entityKey/$recordId',
-      getParentRoute: () => CockpitRoute,
-    } as any,
-  )
 const CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute =
   CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRouteImport.update(
     {
@@ -216,7 +207,6 @@ export interface FileRoutesByFullPath {
   '/workflows/$workflowId/records/$entityKey/$recordId': typeof CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRoute
   '/connections/$connectionId/entities/$entityId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
   '/connections/$connectionId/entities/$entityId/runs/$workflowId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute
-  '/workflows/definitions/$workflowType/records/$entityKey/$recordId': typeof CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute
   '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute
 }
 export interface FileRoutesByTo {
@@ -244,7 +234,6 @@ export interface FileRoutesByTo {
   '/workflows/$workflowId/records/$entityKey/$recordId': typeof CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRoute
   '/connections/$connectionId/entities/$entityId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
   '/connections/$connectionId/entities/$entityId/runs/$workflowId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute
-  '/workflows/definitions/$workflowType/records/$entityKey/$recordId': typeof CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute
   '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute
 }
 export interface FileRoutesById {
@@ -274,7 +263,6 @@ export interface FileRoutesById {
   '/_cockpit/workflows/$workflowId_/records/$entityKey/$recordId': typeof CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRoute
   '/_cockpit/connections/$connectionId_/entities/$entityId_/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
   '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute
-  '/_cockpit/workflows/definitions/$workflowType_/records/$entityKey/$recordId': typeof CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute
   '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId_/records/$recordId': typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute
 }
 export interface FileRouteTypes {
@@ -304,7 +292,6 @@ export interface FileRouteTypes {
     | '/workflows/$workflowId/records/$entityKey/$recordId'
     | '/connections/$connectionId/entities/$entityId/records/$recordId'
     | '/connections/$connectionId/entities/$entityId/runs/$workflowId'
-    | '/workflows/definitions/$workflowType/records/$entityKey/$recordId'
     | '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -332,7 +319,6 @@ export interface FileRouteTypes {
     | '/workflows/$workflowId/records/$entityKey/$recordId'
     | '/connections/$connectionId/entities/$entityId/records/$recordId'
     | '/connections/$connectionId/entities/$entityId/runs/$workflowId'
-    | '/workflows/definitions/$workflowType/records/$entityKey/$recordId'
     | '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId'
   id:
     | '__root__'
@@ -361,7 +347,6 @@ export interface FileRouteTypes {
     | '/_cockpit/workflows/$workflowId_/records/$entityKey/$recordId'
     | '/_cockpit/connections/$connectionId_/entities/$entityId_/records/$recordId'
     | '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId'
-    | '/_cockpit/workflows/definitions/$workflowType_/records/$entityKey/$recordId'
     | '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId_/records/$recordId'
   fileRoutesById: FileRoutesById
 }
@@ -546,13 +531,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRouteImport
       parentRoute: typeof CockpitRoute
     }
-    '/_cockpit/workflows/definitions/$workflowType_/records/$entityKey/$recordId': {
-      id: '/_cockpit/workflows/definitions/$workflowType_/records/$entityKey/$recordId'
-      path: '/workflows/definitions/$workflowType/records/$entityKey/$recordId'
-      fullPath: '/workflows/definitions/$workflowType/records/$entityKey/$recordId'
-      preLoaderRoute: typeof CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRouteImport
-      parentRoute: typeof CockpitRoute
-    }
     '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId_/records/$recordId': {
       id: '/_cockpit/connections/$connectionId_/entities/$entityId_/runs/$workflowId_/records/$recordId'
       path: '/connections/$connectionId/entities/$entityId/runs/$workflowId/records/$recordId'
@@ -588,7 +566,6 @@ interface CockpitRouteChildren {
   CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRoute: typeof CockpitWorkflowsWorkflowIdRecordsEntityKeyRecordIdRoute
   CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute
   CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute
-  CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute: typeof CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute
   CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute: typeof CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute
 }
 
@@ -623,8 +600,6 @@ const CockpitRouteChildren: CockpitRouteChildren = {
     CockpitConnectionsConnectionIdEntitiesEntityIdRecordsRecordIdRoute,
   CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute:
     CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRoute,
-  CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute:
-    CockpitWorkflowsDefinitionsWorkflowTypeRecordsEntityKeyRecordIdRoute,
   CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute:
     CockpitConnectionsConnectionIdEntitiesEntityIdRunsWorkflowIdRecordsRecordIdRoute,
 }

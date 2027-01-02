@@ -42,6 +42,7 @@ from seedwork import (
     generate_id,
 )
 from storage import ObjectStoragePort, StorageLayer
+from strace import TraceRepositoryPort
 from webhooks import (
     DataWebhookIngressPort,
     PayloadSemantic,
@@ -73,6 +74,7 @@ class ReceiveIngressWebhookUseCase:
         *,
         webhook_endpoint_repo: WebhookEndpointRepositoryPort | None,
         raw_event_repo: RawEventAuditRepositoryPort | None,
+        trace_repo: TraceRepositoryPort | None = None,
         connection_repo: ConnectionRepositoryPort | None = None,
         data_webhook_ingress: DataWebhookIngressPort | None = None,
         ingress_dispatcher: IngressTemporalDispatcherPort | None = None,
@@ -86,6 +88,7 @@ class ReceiveIngressWebhookUseCase:
     ) -> None:
         self._endpoints = webhook_endpoint_repo
         self._raw_events = raw_event_repo
+        self._trace_repo = trace_repo
         self._connections = connection_repo
         self._data_ingress = data_webhook_ingress
         self._dispatcher = ingress_dispatcher
@@ -333,6 +336,7 @@ class ReceiveIngressWebhookUseCase:
 
         return await dispatch_command_route(
             raw_event_repo=self._raw_events,
+            trace_repo=self._trace_repo,
             connection_repo=self._connections,
             ingress_dispatcher=self._dispatcher,
             command_correlation_resolver=self._command_correlation_resolver,

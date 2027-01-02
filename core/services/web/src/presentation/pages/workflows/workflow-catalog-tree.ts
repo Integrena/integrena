@@ -15,6 +15,8 @@ export interface WorkflowCatalogDirectoryNode {
   readonly totalWaitingCount: number;
   readonly latestRunStatus: WorkflowExecutionStatusValue | null;
   readonly latestRunStartedAtUtc: string | null;
+  readonly activeScheduleCount: number;
+  readonly nextScheduledRunUtc: string | null;
 }
 
 export interface WorkflowCatalogFileNode {
@@ -80,6 +82,17 @@ function resolveLatestRun(items: readonly WorkflowCatalogItem[]): {
   return { status: latestStatus, startedAtUtc: latestStarted };
 }
 
+function resolveEarliestNextRun(items: readonly WorkflowCatalogItem[]): string | null {
+  let earliest: string | null = null;
+  for (const item of items) {
+    if (!item.nextScheduledRunUtc) continue;
+    if (earliest === null || item.nextScheduledRunUtc < earliest) {
+      earliest = item.nextScheduledRunUtc;
+    }
+  }
+  return earliest;
+}
+
 export function buildWorkflowCatalogTree(
   items: readonly WorkflowCatalogItem[],
 ): readonly WorkflowCatalogTreeNode[] {
@@ -122,6 +135,11 @@ export function buildWorkflowCatalogTree(
       0,
     );
     const latest = resolveLatestRun(children);
+    const activeScheduleCount = children.reduce(
+      (sum, child) => sum + child.activeScheduleCount,
+      0,
+    );
+    const nextScheduledRunUtc = resolveEarliestNextRun(children);
     nodes.push({
       kind: 'directory',
       id: `group:${entry.key}`,
@@ -133,6 +151,8 @@ export function buildWorkflowCatalogTree(
       totalWaitingCount,
       latestRunStatus: latest.status,
       latestRunStartedAtUtc: latest.startedAtUtc,
+      activeScheduleCount,
+      nextScheduledRunUtc,
     });
   }
   return nodes;

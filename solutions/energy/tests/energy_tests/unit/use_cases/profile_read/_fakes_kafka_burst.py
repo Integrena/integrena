@@ -192,7 +192,7 @@ class _FastBulkStore:
                 parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
                 child_workflow_id=None,
                 child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-                link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+                link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
                 status=WorkflowLinkStatus.WAITING,
                 correlation_key=f"zonos:{job_id}",
                 item_label=dev,
@@ -231,7 +231,7 @@ class _FastBulkStore:
         _ = (child_workflow_types, now_utc)
         return Result.ok(len(child_statuses))
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],

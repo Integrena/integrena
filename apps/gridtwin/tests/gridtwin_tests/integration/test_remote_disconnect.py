@@ -31,10 +31,10 @@ from energy.domain.models import (
     EnergyConnectionCategory,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.gateways import (
-    CisBillingGateway,
-    HesDeviceCommandGateway,
-    MdmCommandCallbackGateway,
+from energy.mappers.command_adapters import (
+    CisBillingStatusAdapter,
+    ConnectionHesDeviceCommandAdapter,
+    MdmCommandResultAdapter,
 )
 from gridtwin.benchmarks import InMemoryDeliveryLedgerStore
 from gridtwin.systems.cis.sap_isu import (
@@ -178,7 +178,7 @@ async def test_cis_simulator_returns_live_billing_overrides() -> None:
     )
 
     async with AsgiHttpClientAdapter(sap_app) as http_client:
-        adapter = CisBillingGateway(
+        adapter = CisBillingStatusAdapter(
             client=CisBillingStatusClient(
                 connection_repo=_StaticConnectionRepo((cis_conn,)),
                 http_client=http_client,
@@ -245,7 +245,7 @@ async def test_hes_itron_simulator_executes_sync_terminal_disconnect() -> None:
     )
 
     async with AsgiHttpClientAdapter(itron_sim.app) as http_client:
-        adapter = HesDeviceCommandGateway(
+        adapter = ConnectionHesDeviceCommandAdapter(
             transport=ConnectionRoutedHesCommandTransport(
                 connection_repo=_StaticConnectionRepo((hes_conn,)),
                 rest_transport=RestHesCommandTransport(
@@ -287,7 +287,7 @@ async def test_hes_landis_simulator_accepts_async_dispatch_with_cancel() -> None
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = HesDeviceCommandGateway(
+        adapter = ConnectionHesDeviceCommandAdapter(
             transport=ConnectionRoutedHesCommandTransport(
                 connection_repo=_StaticConnectionRepo((hes_conn,)),
                 rest_transport=RestHesCommandTransport(
@@ -351,7 +351,7 @@ async def test_hes_landis_simulator_reports_sync_relay_fault() -> None:
     )
 
     async with AsgiHttpClientAdapter(landis_sim.app) as http_client:
-        adapter = HesDeviceCommandGateway(
+        adapter = ConnectionHesDeviceCommandAdapter(
             transport=ConnectionRoutedHesCommandTransport(
                 connection_repo=_StaticConnectionRepo((hes_conn,)),
                 rest_transport=RestHesCommandTransport(
@@ -411,7 +411,7 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
     cmd = _make_command(cmd_id="dcmd_cb001", batch_id="dbat_cb001")
 
     async with AsgiHttpClientAdapter(mdm_app) as http_client:
-        adapter = MdmCommandCallbackGateway(
+        adapter = MdmCommandResultAdapter(
             transport=MdmOutboundDeliveryTransport(
                 connection_repo=_StaticConnectionRepo((mdm_conn,)),
                 http_client=http_client,
@@ -420,7 +420,7 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
                 ),
             )
         )
-        first = await adapter.deliver_command_callback(
+        first = await adapter.deliver_command_result(
             batch=batch,
             commands=(cmd,),
             event_kind="AGGREGATED_FINAL",
@@ -434,7 +434,7 @@ async def test_mdm_simulator_records_idempotent_command_callbacks() -> None:
         assert rec.batch_id == "dbat_cb001"
         assert rec.command_count == 1
 
-        replay = await adapter.deliver_command_callback(
+        replay = await adapter.deliver_command_result(
             batch=batch,
             commands=(cmd,),
             event_kind="AGGREGATED_FINAL",

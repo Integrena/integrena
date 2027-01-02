@@ -7,12 +7,25 @@ from datetime import datetime
 
 import structlog
 
-from api.application.webhooks._shared import extract_dotted_value, mark_raw_event_failed
+from api.application.webhooks._shared import (
+    extract_dotted_value,
+    mark_raw_event_failed,
+    record_raw_event_response,
+)
 from api.application.webhooks.responses import IngressAcceptedDto
 from audit import RawEventAudit, RawEventAuditRepositoryPort
 from connections import ConnectionRepositoryPort
 from http_api import CommandCorrelationResolverPort, IngressTemporalDispatcherPort
-from seedwork import DomainError, JsonDict, NotFoundError, Result, TransientError, ValidationError
+from seedwork import (
+    DomainError,
+    JsonDict,
+    NotFoundError,
+    Result,
+    TransientError,
+    ValidationError,
+    generate_id,
+)
+from strace import TRACE_EVENT_ID_PREFIX, TraceEvent, TraceEventType, TraceRepositoryPort
 from webhooks import PayloadSemantic, WebhookDispatchMode, WebhookEndpoint, WebhookEventRoute
 
 logger = structlog.get_logger(__name__)
@@ -21,6 +34,7 @@ logger = structlog.get_logger(__name__)
 async def dispatch_command_route(
     *,
     raw_event_repo: RawEventAuditRepositoryPort | None,
+    trace_repo: TraceRepositoryPort | None = None,
     connection_repo: ConnectionRepositoryPort | None,
     ingress_dispatcher: IngressTemporalDispatcherPort | None,
     command_correlation_resolver: CommandCorrelationResolverPort | None,
@@ -102,6 +116,50 @@ async def dispatch_command_route(
                 now=now,
             )
             return Result.fail(start_err)
+        started_wf_id = start_res.unwrap()
+        if trace_repo is not None:
+            trace_res = await trace_repo.save_trace_event(
+                TraceEvent(
+                    id=generate_id(TRACE_EVENT_ID_PREFIX),
+                    trace_id=trace_id,
+                    correlation_id=started_wf_id,
+                    event_type=TraceEventType.STARTED.value,
+                    actor=endpoint.endpoint_slug,
+                    created_at=now,
+                    metadata={
+                        "workflow_id": started_wf_id,
+                        "workflow_type": route.target_ref,
+                        "raw_event_id": saved_raw.id,
+                    },
+                )
+            )
+            if trace_res.is_err:
+                trace_err = trace_res.unwrap_err()
+                logger.error(
+                    "ingress_command_trace_link_save_failed",
+                    workflow_id=started_wf_id,
+                    trace_id=trace_id,
+                    error_code=trace_err.code,
+                    error_message=trace_err.message,
+                )
+        ack_payload: JsonDict = {
+            "raw_event_id": saved_raw.id,
+            "trace_id": trace_id,
+            "correlation_id": correlation_id,
+            "endpoint_slug": endpoint.endpoint_slug,
+            "event_name": event_name,
+            "payload_semantic": PayloadSemantic.COMMAND.value,
+            "dispatch_mode": WebhookDispatchMode.START_WORKFLOW.value,
+            "target_ref": route.target_ref,
+            "workflow_id": started_wf_id,
+            "records_accepted": 1,
+        }
+        await record_raw_event_response(
+            raw_event_repo,
+            saved_raw,
+            http_status_code=202,
+            response_payload_json=ack_payload,
+        )
         return Result.ok(
             IngressAcceptedDto(
                 raw_event_id=saved_raw.id,
@@ -112,7 +170,7 @@ async def dispatch_command_route(
                 payload_semantic=PayloadSemantic.COMMAND,
                 dispatch_mode=WebhookDispatchMode.START_WORKFLOW,
                 target_ref=route.target_ref,
-                workflow_id=start_res.unwrap(),
+                workflow_id=started_wf_id,
                 records_accepted=1,
             )
         )
@@ -205,7 +263,7 @@ async def dispatch_command_route(
                     f"No active command or workflow matched correlation key '{corr_value}' "
                     f"for endpoint '{endpoint.endpoint_slug}'."
                 ),
-                remediation_hint="Verify the callback correlation key matches a dispatched command or account.",
+                remediation_hint="Verify the response correlation key matches a dispatched command or account.",
             )
         )
 
@@ -247,7 +305,7 @@ async def dispatch_command_route(
         and matched_command_id is not None
         and command_correlation_resolver is not None
     ):
-        late_res = await command_correlation_resolver.record_late_callback(
+        late_res = await command_correlation_resolver.record_late_response(
             matched_command_id=matched_command_id,
             raw_event_id=saved_raw.id,
             correlation_id=correlation_id or trace_id,
@@ -267,6 +325,25 @@ async def dispatch_command_route(
             return Result.fail(late_err)
         late_recorded = late_res.unwrap()
 
+    signal_ack_payload: JsonDict = {
+        "raw_event_id": saved_raw.id,
+        "trace_id": trace_id,
+        "correlation_id": correlation_id,
+        "endpoint_slug": endpoint.endpoint_slug,
+        "event_name": event_name,
+        "payload_semantic": PayloadSemantic.COMMAND.value,
+        "dispatch_mode": WebhookDispatchMode.SIGNAL_WORKFLOW.value,
+        "target_ref": route.target_ref,
+        "workflow_id": first_wf_id,
+        "records_accepted": 1,
+        "late_response_recorded": late_recorded,
+    }
+    await record_raw_event_response(
+        raw_event_repo,
+        saved_raw,
+        http_status_code=202,
+        response_payload_json=signal_ack_payload,
+    )
     return Result.ok(
         IngressAcceptedDto(
             raw_event_id=saved_raw.id,
@@ -279,6 +356,6 @@ async def dispatch_command_route(
             target_ref=route.target_ref,
             workflow_id=first_wf_id,
             records_accepted=1,
-            late_callback_recorded=late_recorded,
+            late_response_recorded=late_recorded,
         )
     )

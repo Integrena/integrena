@@ -70,7 +70,6 @@ describe('WorkflowDetailPage 3-Stage Pipeline Inspector', () => {
     expect(onNavigate).toHaveBeenCalledWith({
       to: '/workflows/definitions/$workflowType',
       workflowType: 'energy.OutageEscalationSweepWorkflow',
-      tab: 'runs',
     });
   });
 

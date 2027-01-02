@@ -190,6 +190,7 @@ export class InMemoryWorkflowsStore {
       completed: children.filter((x) => x.status === WorkflowLinkStatus.COMPLETED).length,
       failed: children.filter((x) => x.status === WorkflowLinkStatus.FAILED).length,
       expired: children.filter((x) => x.status === WorkflowLinkStatus.EXPIRED).length,
+      cancelled: children.filter((x) => x.status === WorkflowLinkStatus.CANCELLED).length,
       lateSuppressed: children.filter((x) => x.status === WorkflowLinkStatus.LATE_SUPPRESSED)
         .length,
       total: children.length,

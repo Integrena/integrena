@@ -2,28 +2,23 @@ import {
   Alert,
   AlertDescription,
   AlertTitle,
+  formatLocalTimestamp,
   formatRelativeTime,
   PageHeader,
   Skeleton,
   StatusBadge,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
 } from '@integrena/ui';
-import { AlertTriangle, Database, Workflow } from 'lucide-react';
-import React, { useMemo, useState } from 'react';
+import { AlertTriangle } from 'lucide-react';
+import React, { useMemo } from 'react';
 import { useOperatorSession, useWorkflowCatalog, useWorkflowSchedules } from '../../application';
-import { canOperateCockpit, WorkflowTriggerKind } from '../../domain';
+import { canOperateCockpit } from '../../domain';
 import {
   ApiProblemBanner,
   type CockpitNavigateFn,
   getCategoryBadgeClass,
   mapOpsStatusTone,
-  type WorkflowDefinitionTab,
 } from '../shared';
 import { formatTriggerKindLabel } from './workflows/workflow-helpers';
-import { WorkflowDefinitionDataTab } from './workflows/WorkflowDefinitionDataTab';
 import { WorkflowDefinitionHeaderActions } from './workflows/WorkflowDefinitionHeaderActions';
 import { WorkflowRunsTab } from './workflows/WorkflowRunsTab';
 import {
@@ -35,7 +30,6 @@ export interface WorkflowDefinitionPageProps {
   readonly workflowType: string;
   readonly connectionId?: string;
   readonly entityId?: string;
-  readonly initialTab?: WorkflowDefinitionTab;
   readonly onNavigate: CockpitNavigateFn;
 }
 
@@ -43,7 +37,6 @@ export function WorkflowDefinitionPage({
   workflowType,
   connectionId,
   entityId,
-  initialTab,
   onNavigate,
 }: WorkflowDefinitionPageProps): React.JSX.Element {
   const { capabilities } = useOperatorSession();
@@ -52,11 +45,6 @@ export function WorkflowDefinitionPage({
   const trimmedConnId = connectionId?.trim() || null;
   const trimmedEntityId = entityId?.trim() || null;
 
-  const tabScopeKey = `${trimmedType}::${trimmedConnId ?? ''}::${trimmedEntityId ?? ''}::${initialTab ?? ''}`;
-  const [selectedTab, setSelectedTab] = useState<{
-    readonly key: string;
-    readonly tab: WorkflowDefinitionTab;
-  } | null>(null);
   const scheduleControls = useWorkflowScheduleControls();
 
   const catalogQuery = useWorkflowCatalog();
@@ -79,20 +67,6 @@ export function WorkflowDefinitionPage({
   );
   const schedules = schedulesQuery.data?.items ?? [];
   const singleSchedule = schedules.length === 1 ? (schedules[0] ?? null) : null;
-  const hasDataTab = Boolean(
-    workflow && (workflow.entityKeys.length > 0 || workflow.bulkView !== null),
-  );
-  const prefersDataDefault = Boolean(
-    hasDataTab &&
-      workflow &&
-      workflow.bulkView === null &&
-      workflow.triggerKinds.some(
-        (kind) => kind === WorkflowTriggerKind.WEBHOOK || kind === WorkflowTriggerKind.STREAM,
-      ),
-  );
-  const defaultTab: WorkflowDefinitionTab =
-    initialTab ?? (prefersDataDefault ? 'data' : 'runs');
-  const activeTab = selectedTab?.key === tabScopeKey ? selectedTab.tab : defaultTab;
 
   const subtitle = useMemo(() => {
     if (!workflow) return undefined;
@@ -104,7 +78,9 @@ export function WorkflowDefinitionPage({
       parts.push(singleSchedule.cadenceLabel);
     }
     if (workflow.nextScheduledRunUtc && !singleSchedule?.paused) {
-      parts.push(`Next run ${formatRelativeTime(workflow.nextScheduledRunUtc)}`);
+      parts.push(
+        `Next run ${formatRelativeTime(workflow.nextScheduledRunUtc)} (${formatLocalTimestamp(workflow.nextScheduledRunUtc)})`,
+      );
     }
     return parts.join(' · ');
   }, [workflow, singleSchedule]);
@@ -182,47 +158,18 @@ export function WorkflowDefinitionPage({
           </AlertDescription>
         </Alert>
       ) : (
-        <Tabs
+        <WorkflowRunsTab
           key={
             workflow.connectionEntityId
               ? `${workflow.workflowType}:${workflow.connectionEntityId}`
               : workflow.workflowType
           }
-          value={activeTab === 'data' && !hasDataTab ? 'runs' : activeTab}
-          onValueChange={(val) =>
-            setSelectedTab({ key: tabScopeKey, tab: val === 'data' ? 'data' : 'runs' })
-          }
-          className="space-y-4"
-        >
-          <TabsList variant="underline">
-            {hasDataTab ? (
-              <TabsTrigger value="data" variant="underline" className="gap-1.5">
-                <Database aria-hidden="true" className="h-4 w-4" />
-                <span>Data</span>
-              </TabsTrigger>
-            ) : null}
-            <TabsTrigger value="runs" variant="underline" className="gap-1.5">
-              <Workflow aria-hidden="true" className="h-4 w-4" />
-              <span>Runs</span>
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="runs" className="mt-0">
-            <WorkflowRunsTab
-              catalogItems={catalogItems}
-              autoRefresh={false}
-              fixedWorkflowType={workflow.workflowType}
-              fixedWorkflowIdPrefix={workflow.workflowIdPrefix ?? undefined}
-              onNavigate={onNavigate}
-            />
-          </TabsContent>
-
-          {hasDataTab ? (
-            <TabsContent value="data" className="mt-0">
-              <WorkflowDefinitionDataTab workflow={workflow} onNavigate={onNavigate} />
-            </TabsContent>
-          ) : null}
-        </Tabs>
+          catalogItems={catalogItems}
+          autoRefresh={false}
+          fixedWorkflowType={workflow.workflowType}
+          fixedWorkflowIdPrefix={workflow.workflowIdPrefix ?? undefined}
+          onNavigate={onNavigate}
+        />
       )}
 
       <WorkflowScheduleDialogs {...scheduleControls.dialogProps} />

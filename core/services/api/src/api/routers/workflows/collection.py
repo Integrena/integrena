@@ -25,7 +25,6 @@ from api.routers.workflows._shared import (
     require_workflow_ops,
     sync_workflow_types,
 )
-from api.routers.workflows._trace_detail import STREAM_DIRECT_TASK_QUEUE
 from api.runtime import get_api_runtime
 from authz import PlatformCapability
 from connections import ConnectionEntityConfig, ConnectionSpec, SyncRun, SyncRunQueryPort
@@ -177,25 +176,26 @@ async def list_workflows(
     is_unified_runs_query = catalog_entry is not None and (
         bool(catalog_entry.run_workflow_types) or catalog_entry.include_entity_sync_runs
     )
-    is_stream_direct_query = (
-        task_queue is not None and task_queue.strip() == STREAM_DIRECT_TASK_QUEUE
-    ) or (
-        catalog_entry is not None
-        and catalog_entry.task_queue == STREAM_DIRECT_TASK_QUEUE
-        and not is_unified_runs_query
-    )
-    if is_unified_runs_query and runtime.workflow_index is not None and catalog_entry is not None:
-        conn_entities: tuple[ConnectionEntityConfig, ...] = ()
-        if catalog_entry.include_entity_sync_runs and runtime.connection_repo is not None:
-            conn_entities = tuple(await runtime.connection_repo.list_all_entities())
-        match_filters = build_unified_run_match_filters(
-            catalog_entry,
-            default_sync_workflow_name=bundle.default_connection_sync_workflow_name,
-            entities=conn_entities,
-            entity_definitions=bundle.entities,
-        )
+    if runtime.workflow_index is not None:
+        match_filters: tuple[tuple[str, str | None], ...] | None = None
+        effective_wf_type = workflow_type
+        if is_unified_runs_query and catalog_entry is not None:
+            conn_entities: tuple[ConnectionEntityConfig, ...] = ()
+            if catalog_entry.include_entity_sync_runs and runtime.connection_repo is not None:
+                conn_entities = tuple(await runtime.connection_repo.list_all_entities())
+            match_filters = build_unified_run_match_filters(
+                catalog_entry,
+                default_sync_workflow_name=bundle.default_connection_sync_workflow_name,
+                entities=conn_entities,
+                entity_definitions=bundle.entities,
+            )
+            effective_wf_type = None
+        elif tag_types is not None:
+            match_filters = tuple((wt, None) for wt in tag_types)
+            effective_wf_type = None
         offset = int(next_page_token) if next_page_token and next_page_token.isdigit() else 0
         idx_res = await runtime.workflow_index.list_executions(
+            workflow_type=effective_wf_type,
             match_filters=match_filters,
             status=status,
             task_queue=task_queue,
@@ -209,22 +209,6 @@ async def list_workflows(
         has_more = len(idx_rows) > page_size
         raw_items = idx_rows[:page_size]
         page_next_token: str | None = str(offset + page_size) if has_more else None
-    elif is_stream_direct_query and runtime.workflow_index is not None:
-        offset = int(next_page_token) if next_page_token and next_page_token.isdigit() else 0
-        idx_res = await runtime.workflow_index.list_executions(
-            workflow_type=workflow_type,
-            status=status,
-            task_queue=task_queue or STREAM_DIRECT_TASK_QUEUE,
-            workflow_id_prefix=workflow_id_prefix,
-            limit=page_size + 1,
-            offset=offset,
-        )
-        if idx_res.is_err:
-            raise_http_for_domain_error(idx_res.unwrap_err())
-        idx_rows = idx_res.unwrap()
-        has_more = len(idx_rows) > page_size
-        raw_items = idx_rows[:page_size]
-        page_next_token = str(offset + page_size) if has_more else None
     else:
         workflow_ops = require_workflow_ops(runtime)
         use_case = ListWorkflowsUseCase(workflow_ops=workflow_ops)

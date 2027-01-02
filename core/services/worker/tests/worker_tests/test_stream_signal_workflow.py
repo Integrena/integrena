@@ -192,7 +192,7 @@ async def test_stream_bridge_signal_uses_fallback_correlation_path() -> None:
         trigger_name="hes_command_responses",
         topic="energy.hes.command_responses",
         consumer_group="g-hes",
-        workflow_type_name="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type_name="sample.CommandWorkflow",
         task_queue=WorkflowTaskQueue.DEFAULT,
         dispatch_mode=StreamDispatchMode.SIGNAL_WORKFLOW,
         signal_name="hes_command_result",

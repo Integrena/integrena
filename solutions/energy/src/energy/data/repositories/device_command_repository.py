@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
+from datetime import datetime
 
-from sqlalchemy import ColumnElement, desc, func, select
+from sqlalchemy import ColumnElement, desc, func, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from database.exceptions import DatabaseError, DuplicateEntityError, ForeignKeyViolationError
@@ -716,3 +717,119 @@ class SqlAlchemyDeviceCommandRepository(DeviceCommandRepositoryPort):
             items=tuple(device_command_batch_to_domain(r) for r in rows),
             total_count=total,
         )
+
+    async def get_commands_and_batches_by_lookup_keys(
+        self,
+        *,
+        command_ids: Sequence[str] = (),
+        hes_keys: Sequence[tuple[str, str]] = (),
+    ) -> tuple[
+        dict[str, DeviceCommand],
+        dict[tuple[str, str], DeviceCommand],
+        dict[str, DeviceCommandBatch],
+    ]:
+        """Batch-load commands by id or (hes_vendor, hes_command_id) + owning batches (zero N+1)."""
+        clean_ids = list(dict.fromkeys(cid.strip() for cid in command_ids if cid and cid.strip()))
+        clean_hes = list(
+            dict.fromkeys(
+                (v.strip().lower(), h.strip())
+                for v, h in hes_keys
+                if v and v.strip() and h and h.strip()
+            )
+        )
+        if not clean_ids and not clean_hes:
+            return {}, {}, {}
+
+        by_id: dict[str, DeviceCommand] = {}
+        by_hes: dict[tuple[str, str], DeviceCommand] = {}
+        batch_ids: set[str] = set()
+
+        def _ingest(rows: Sequence[DeviceCommandRecord]) -> None:
+            for rec in rows:
+                dom = device_command_to_domain(rec)
+                by_id[dom.id] = dom
+                if dom.hes_vendor and dom.hes_command_id:
+                    by_hes[(dom.hes_vendor.strip().lower(), dom.hes_command_id.strip())] = dom
+                batch_ids.add(dom.batch_id)
+
+        for offset in range(0, len(clean_ids), _COMMAND_QUERY_CHUNK_SIZE):
+            id_chunk = clean_ids[offset : offset + _COMMAND_QUERY_CHUNK_SIZE]
+            stmt = select(DeviceCommandRecord).where(DeviceCommandRecord.id.in_(id_chunk))
+            _ingest((await self._session.execute(stmt)).scalars().all())
+
+        for offset in range(0, len(clean_hes), _COMMAND_QUERY_CHUNK_SIZE):
+            hes_chunk = clean_hes[offset : offset + _COMMAND_QUERY_CHUNK_SIZE]
+            stmt = select(DeviceCommandRecord).where(
+                tuple_(
+                    DeviceCommandRecord.hes_vendor,
+                    DeviceCommandRecord.hes_command_id,
+                ).in_(hes_chunk)
+            )
+            _ingest((await self._session.execute(stmt)).scalars().all())
+
+        batches = await self.get_batches_by_ids(sorted(batch_ids)) if batch_ids else ()
+        return by_id, by_hes, {b.id: b for b in batches}
+
+    async def try_finalize_batch_if_all_terminal(
+        self,
+        *,
+        batch_id: str,
+        now_utc: datetime,
+        cancelled: bool = False,
+    ) -> Result[DeviceCommandBatch | None, DomainError]:
+        """Atomically finalize a batch under SELECT FOR UPDATE when 0 non-terminal commands remain."""
+        existing = (
+            await self._session.execute(
+                select(DeviceCommandBatchRecord)
+                .where(DeviceCommandBatchRecord.id == batch_id.strip())
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).scalar_one_or_none()
+        if existing is None:
+            return Result.ok(None)
+        batch = device_command_batch_to_domain(existing)
+        if batch.is_terminal:
+            return Result.ok(None)
+
+        counts = await self.count_commands_by_status(batch.id)
+        non_terminal = sum(
+            cnt for status, cnt in counts.items() if status not in TERMINAL_DEVICE_COMMAND_STATUSES
+        )
+        if non_terminal > 0:
+            return Result.ok(None)
+
+        succeeded = counts.get(DeviceCommandStatus.SUCCEEDED, 0)
+        failed = counts.get(DeviceCommandStatus.FAILED, 0)
+        skipped = counts.get(DeviceCommandStatus.SKIPPED, 0)
+        blocked = counts.get(DeviceCommandStatus.BLOCKED, 0)
+        expired = counts.get(DeviceCommandStatus.EXPIRED, 0)
+        cancelled_cnt = counts.get(DeviceCommandStatus.CANCELLED, 0)
+
+        if cancelled and cancelled_cnt > 0 and succeeded == 0:
+            target_status = DeviceCommandBatchStatus.CANCELLED
+        elif expired == batch.total_count and batch.total_count > 0:
+            target_status = DeviceCommandBatchStatus.EXPIRED
+        elif failed == 0 and expired == 0 and cancelled_cnt == 0:
+            target_status = DeviceCommandBatchStatus.COMPLETED
+        else:
+            target_status = DeviceCommandBatchStatus.PARTIAL
+
+        completed_at = max(now_utc, batch.created_at_utc)
+        tr_res = batch.transition(
+            status=target_status,
+            succeeded_count=succeeded,
+            failed_count=failed,
+            skipped_count=skipped,
+            blocked_count=blocked,
+            expired_count=expired,
+            cancelled_count=cancelled_cnt,
+            completed_at_utc=completed_at,
+        )
+        if tr_res.is_err:
+            return Result.fail(tr_res.unwrap_err())
+        updated = tr_res.unwrap()
+        save_res = await self.save_batch(updated)
+        if save_res.is_err:
+            return Result.fail(save_res.unwrap_err())
+        return Result.ok(save_res.unwrap())

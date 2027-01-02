@@ -1,22 +1,29 @@
-"""Thin zero-HTTP gateways bridging Remote Disconnection ports to Root-2 connectors + mappers."""
+"""Thin Energy domain <-> Root-2 connector adapters for HES commands, MDM results, & CIS billing."""
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
+from enum import StrEnum
+from typing import Protocol
 
+from connections import ConnectionProtocol
 from connectors.apps.sap_isu.entities.billing_status import CisBillingStatusClient
 from connectors.runtime.hes_command_router import ConnectionRoutedHesCommandTransport
 from connectors.runtime.mdm_delivery import (
-    MdmCallbackDeliveryRequest,
     MdmOutboundDeliveryTransport,
+    MdmResultDeliveryRequest,
 )
-from delivery_ledger.domain import DeliveryReceipt
+from delivery_ledger import DeliveryReceipt
 from energy.domain.models import (
     DeviceCommand,
     DeviceCommandBatch,
+    DeviceCommandStatus,
     DeviceCommandType,
+    DisconnectReasonCode,
     EnergyConnectionCategory,
     EnergyEntity,
+    HesDispatchMode,
 )
 from energy.domain.rules import MeterBillingStatusSnapshot
 from energy.mappers.cis import map_cis_wire_to_billing_snapshots
@@ -25,22 +32,112 @@ from energy.mappers.hes_commands import (
     build_hes_dispatch_wire_request,
     classify_hes_wire_dispatch_outcome,
 )
-from energy.mappers.mdms_profile_kafka.command_payloads import build_mdm_callback_parts
-from energy.use_cases.remote_disconnection.ports import (
-    CisBillingPort,
-    HesCommandCancelResult,
-    HesCommandDispatchResult,
-    HesDeviceCommandPort,
-    MdmCommandCallbackPort,
-)
+from energy.mappers.mdms_profile_kafka.command_payloads import build_mdm_result_parts
 from seedwork import DomainError, Result
 
 ENERGY_HES_COMMANDS_TOPIC_PREFIX = "energy.hes.commands"
-ENERGY_MDM_CALLBACK_TOPIC = "energy.mdm.command_callbacks"
+ENERGY_MDM_RESULT_TOPIC = "energy.mdm.command_results"
 
 
-class HesDeviceCommandGateway(HesDeviceCommandPort):
-    """Maps DeviceCommand -> Root-2 ConnectionRoutedHesCommandTransport (zero raw HTTP)."""
+class MdmResultEventKind(StrEnum):
+    """Canonical outbound MDM result event kinds emitted by remote disconnect activities."""
+
+    COMMAND_RESULT = "COMMAND_RESULT"
+    BATCH_COMPLETED = "BATCH_COMPLETED"
+    AGGREGATED_FINAL = "AGGREGATED_FINAL"
+
+
+def _require_aware(dt: datetime, name: str) -> None:
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        raise ValueError(f"{name} must be timezone-aware UTC")
+
+
+@dataclass(frozen=True)
+class HesCommandDispatchResult:
+    """Typed result returned when dispatching a remote meter command to a vendor HES."""
+
+    hes_vendor: str
+    hes_connection_id: str | None
+    hes_transport: ConnectionProtocol
+    hes_command_id: str
+    dispatch_mode: HesDispatchMode
+    dispatched_at_utc: datetime
+    terminal_status: DeviceCommandStatus | None = None
+    outcome_reason_code: DisconnectReasonCode | None = None
+    outcome_detail: str | None = None
+    delivery_ledger_id: str | None = None
+    was_idempotent_replay: bool = False
+
+    def __post_init__(self) -> None:
+        if not self.hes_vendor.strip() or not self.hes_command_id.strip():
+            raise ValueError("hes_vendor and hes_command_id must be non-empty")
+        _require_aware(self.dispatched_at_utc, "dispatched_at_utc")
+
+
+@dataclass(frozen=True)
+class HesCommandCancelResult:
+    """Best-effort HES command cancellation receipt on TTL expiry or operator cancel."""
+
+    hes_vendor: str
+    hes_command_id: str
+    cancelled: bool
+    detail: str
+    delivery_ledger_id: str | None = None
+
+
+class HesDeviceCommandPort(Protocol):
+    """Transport-agnostic HES remote device command dispatcher (Sync REST, Async REST, Kafka)."""
+
+    async def dispatch_device_command(
+        self,
+        *,
+        batch_id: str,
+        command: DeviceCommand,
+        hes_vendor: str,
+        hes_device_id: str,
+        hes_connection_id: str | None,
+        command_type: DeviceCommandType,
+        correlation_id: str,
+        expires_at_utc: datetime,
+    ) -> Result[HesCommandDispatchResult, DomainError]: ...
+
+    async def cancel_device_command(
+        self,
+        *,
+        batch_id: str,
+        command: DeviceCommand,
+        reason: str,
+        correlation_id: str,
+    ) -> Result[HesCommandCancelResult, DomainError]: ...
+
+
+class MdmCommandResultPort(Protocol):
+    """Idempotent outbound MDM command outcome publisher (REST or Kafka)."""
+
+    async def deliver_command_result(
+        self,
+        *,
+        batch: DeviceCommandBatch,
+        commands: tuple[DeviceCommand, ...],
+        event_kind: str,
+        idempotency_key: str,
+        correlation_id: str,
+    ) -> Result[DeliveryReceipt, DomainError]: ...
+
+
+class CisBillingPort(Protocol):
+    """Live CIS / Billing status check port (SAP IS-U / Oracle CC&B) — fail-closed."""
+
+    async def fetch_billing_status(
+        self,
+        account_numbers: tuple[str, ...],
+        *,
+        correlation_id: str,
+    ) -> Result[dict[str, MeterBillingStatusSnapshot], DomainError]: ...
+
+
+class ConnectionHesDeviceCommandAdapter(HesDeviceCommandPort):
+    """Maps DeviceCommand -> Root-2 ConnectionRoutedHesCommandTransport."""
 
     def __init__(self, *, transport: ConnectionRoutedHesCommandTransport) -> None:
         self._transport = transport
@@ -117,13 +214,13 @@ class HesDeviceCommandGateway(HesDeviceCommandPort):
         )
 
 
-class MdmCommandCallbackGateway(MdmCommandCallbackPort):
-    """Maps DeviceCommandBatch -> Root-2 MdmOutboundDeliveryTransport (zero raw HTTP)."""
+class MdmCommandResultAdapter(MdmCommandResultPort):
+    """Maps DeviceCommandBatch -> Root-2 MdmOutboundDeliveryTransport."""
 
     def __init__(self, *, transport: MdmOutboundDeliveryTransport) -> None:
         self._transport = transport
 
-    async def deliver_command_callback(
+    async def deliver_command_result(
         self,
         *,
         batch: DeviceCommandBatch,
@@ -132,19 +229,19 @@ class MdmCommandCallbackGateway(MdmCommandCallbackPort):
         idempotency_key: str,
         correlation_id: str,
     ) -> Result[DeliveryReceipt, DomainError]:
-        parts = build_mdm_callback_parts(
+        parts = build_mdm_result_parts(
             batch=batch,
             commands=commands,
             event_kind=event_kind,
             correlation_id=correlation_id,
         )
         return await self._transport.deliver(
-            MdmCallbackDeliveryRequest(
+            MdmResultDeliveryRequest(
                 batch_id=batch.id,
                 external_batch_id=batch.external_batch_id,
                 source_system=batch.source_system,
-                callback_transport=batch.callback_transport,
-                callback_target=batch.callback_target,
+                result_transport=batch.callback_transport,
+                result_target=batch.callback_target,
                 entity_type=EnergyEntity.DEVICE_COMMAND_BATCH.value,
                 event_kind=event_kind,
                 idempotency_key=idempotency_key,
@@ -152,12 +249,12 @@ class MdmCommandCallbackGateway(MdmCommandCallbackPort):
                 command_count=len(commands),
                 parts=parts,
                 mdm_category=EnergyConnectionCategory.MDM.value,
-                default_kafka_topic=ENERGY_MDM_CALLBACK_TOPIC,
+                default_kafka_topic=ENERGY_MDM_RESULT_TOPIC,
             )
         )
 
 
-class CisBillingGateway(CisBillingPort):
+class CisBillingStatusAdapter(CisBillingPort):
     """Maps Root-2 CisBillingStatusClient wire DTOs -> Energy MeterBillingStatusSnapshot."""
 
     def __init__(self, *, client: CisBillingStatusClient) -> None:
@@ -179,8 +276,14 @@ class CisBillingGateway(CisBillingPort):
 
 __all__ = [
     "ENERGY_HES_COMMANDS_TOPIC_PREFIX",
-    "ENERGY_MDM_CALLBACK_TOPIC",
-    "CisBillingGateway",
-    "HesDeviceCommandGateway",
-    "MdmCommandCallbackGateway",
+    "ENERGY_MDM_RESULT_TOPIC",
+    "CisBillingPort",
+    "CisBillingStatusAdapter",
+    "ConnectionHesDeviceCommandAdapter",
+    "HesCommandCancelResult",
+    "HesCommandDispatchResult",
+    "HesDeviceCommandPort",
+    "MdmCommandResultAdapter",
+    "MdmCommandResultPort",
+    "MdmResultEventKind",
 ]

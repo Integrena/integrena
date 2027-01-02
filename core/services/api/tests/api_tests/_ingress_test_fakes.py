@@ -95,7 +95,7 @@ class InMemoryCommandCorrelationResolver(CommandCorrelationResolverPort):
             return self.targets.get((None, correlation_value), CommandSignalTarget())
         return CommandSignalTarget()
 
-    async def record_late_callback(
+    async def record_late_response(
         self,
         *,
         matched_command_id: str,

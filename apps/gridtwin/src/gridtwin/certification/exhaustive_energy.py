@@ -181,7 +181,7 @@ async def check_exhaustive_remaining_energy_workflows(cell: LiveCellClient) -> S
             timeout=25.0,
         )
         if is_valid_workflow_outcome(disc_res):
-            completed.append("energy.RemoteDisconnectBatchWorkflow")
+            completed.append("energy.RemoteDisconnectWorkflow")
 
     conn_rows = await cell.fetch_strings(
         "SELECT id FROM connections WHERE slug = :slug LIMIT 1",

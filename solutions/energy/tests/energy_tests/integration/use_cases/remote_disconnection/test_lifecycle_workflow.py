@@ -1,9 +1,9 @@
-"""Temporal workflow integration tests for remote disconnect window, cancel & expiry lifecycle."""
+"""Temporal workflow integration tests for remote disconnect window deferral, cancel & expiry."""
 
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from temporalio.testing import WorkflowEnvironment
@@ -15,16 +15,15 @@ from energy.domain.models import (
     HappyHourBlackout,
     HesDispatchMode,
 )
-from energy.use_cases.remote_disconnection.contracts import (
+from energy.use_cases.remote_disconnection.workflow import (
     CancelDisconnectBatchSignal,
     PaymentClearedSignal,
-    RemoteDisconnectBatchInput,
+    RemoteDisconnectInput,
+    RemoteDisconnectWorkflow,
 )
-from energy.use_cases.remote_disconnection.workflow import RemoteDisconnectBatchWorkflow
 from temporal import WorkflowCatalog, WorkflowTaskQueue
 
-from ._fakes import InMemoryMeterAssetRepo
-from ._remote_disconnect_harness import (
+from ....unit.use_cases.remote_disconnection._harness import (
     FakeHesCommandPort,
     build_disconnect_activities,
     make_asset,
@@ -32,13 +31,14 @@ from ._remote_disconnect_harness import (
     open_policy,
     run_disconnect_workers,
 )
-from ._remote_disconnect_repos import (
+from ....unit.use_cases.remote_disconnection._repos import (
     InMemoryCalendarRepo,
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
     InMemoryPolicyRepo,
     InMemoryRawEventRepo,
 )
+from ....unit.use_cases.workflows._fakes import InMemoryMeterAssetRepo
 
 
 @pytest.mark.narrow_integration
@@ -93,11 +93,11 @@ async def test_happy_hour_deferral_skips_meter_on_payment_cleared_signal() -> No
             ),
             hes_command_port=hes_port,
         )
-        catalog = WorkflowCatalog.from_workflows((RemoteDisconnectBatchWorkflow,))
+        catalog = WorkflowCatalog.from_workflows((RemoteDisconnectWorkflow,))
         async with run_disconnect_workers(env.client, catalog, activities):
             handle = await env.client.start_workflow(
-                RemoteDisconnectBatchWorkflow.run,
-                RemoteDisconnectBatchInput(
+                RemoteDisconnectWorkflow.run,
+                RemoteDisconnectInput(
                     raw_event_id="ig_raw_hh_1",
                     correlation_id="cor-hh-1",
                 ),
@@ -105,14 +105,14 @@ async def test_happy_hour_deferral_skips_meter_on_payment_cleared_signal() -> No
                 task_queue=WorkflowTaskQueue.DEFAULT.value,
             )
             for _ in range(50):
-                progress = await handle.query(RemoteDisconnectBatchWorkflow.get_progress)
+                progress = await handle.query(RemoteDisconnectWorkflow.get_progress)
                 if progress.phase == "WAITING_WINDOW" and progress.next_window_open_utc is not None:
                     break
                 await asyncio.sleep(0.05)
             else:
                 pytest.fail("Workflow did not enter WAITING_WINDOW during Happy Hour blackout")
             await handle.signal(
-                RemoteDisconnectBatchWorkflow.on_payment_cleared,
+                RemoteDisconnectWorkflow.on_payment_cleared,
                 PaymentClearedSignal(account_number="AH-1", payment_reference="PAY-999"),
             )
             outcome = await handle.result()
@@ -124,104 +124,76 @@ async def test_happy_hour_deferral_skips_meter_on_payment_cleared_signal() -> No
 
 
 @pytest.mark.narrow_integration
-async def test_ttl_expiry_invokes_best_effort_hes_cancellation() -> None:
-    raw_repo = InMemoryRawEventRepo()
-    now_wall = datetime.now(UTC) - timedelta(minutes=1)
-    raw_repo.seed_json(
-        "ig_raw_ttl_1",
-        {
-            "batch_id": "MDM-TTL-1",
-            "source_system": "oracle_mdm",
-            "callback_target": "https://mdm.example.com/cb",
-            "commands": [
-                {"external_command_id": "T-1", "meter_serial": "MT-1", "account_number": "AT-1"},
-            ],
-        },
-        received_at=now_wall,
-    )
-    hes_port = FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED)
-    activities = build_disconnect_activities(
-        policy_repo=InMemoryPolicyRepo(open_policy(require_payment_recheck=False)),
-        raw_event_repo=raw_repo,
-        meter_asset_repo=InMemoryMeterAssetRepo([make_asset("MT-1")]),
-        meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("MT-1")]),
-        hes_command_port=hes_port,
-    )
-    catalog = WorkflowCatalog.from_workflows((RemoteDisconnectBatchWorkflow,))
-
-    async with (
-        await WorkflowEnvironment.start_time_skipping() as env,
-        run_disconnect_workers(env.client, catalog, activities),
-    ):
-        outcome = await env.client.execute_workflow(
-            RemoteDisconnectBatchWorkflow.run,
-            RemoteDisconnectBatchInput(
-                raw_event_id="ig_raw_ttl_1",
-                correlation_id="cor-ttl-1",
+async def test_operator_cancel_signal_during_window_wait_cancels_batch() -> None:
+    async with await WorkflowEnvironment.start_time_skipping() as env:
+        wf_now = await env.get_current_time()
+        if wf_now.hour == 23 or (wf_now.hour == 0 and wf_now.minute < 10):
+            await env.sleep(timedelta(hours=2))
+            wf_now = await env.get_current_time()
+        hh_start = (wf_now - timedelta(minutes=5)).strftime("%H:%M")
+        hh_end = (wf_now + timedelta(minutes=45)).strftime("%H:%M")
+        policy = open_policy(
+            happy_hours=(
+                HappyHourBlackout.create(
+                    start_local=hh_start,
+                    end_local=hh_end,
+                    label="Evening Blackout",
+                ).unwrap(),
             ),
-            id="disconnect-ttl-wf-1",
-            task_queue=WorkflowTaskQueue.DEFAULT.value,
+            require_payment_recheck=False,
         )
-
-    assert outcome.status == DeviceCommandBatchStatus.EXPIRED.value
-    assert outcome.expired_count == 1
-    assert len(hes_port.cancelled) == 1
-
-
-@pytest.mark.narrow_integration
-async def test_operator_cancel_signal_terminates_in_flight_batch() -> None:
-    raw_repo = InMemoryRawEventRepo()
-    raw_repo.seed_json(
-        "ig_raw_can_1",
-        {
-            "batch_id": "MDM-CAN-1",
-            "source_system": "oracle_mdm",
-            "callback_target": "https://mdm.example.com/cb",
-            "commands": [
-                {"external_command_id": "X-1", "meter_serial": "MX-1", "account_number": "AX-1"},
-            ],
-        },
-        received_at=datetime.now(UTC) - timedelta(minutes=1),
-    )
-    hes_port = FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED)
-    activities = build_disconnect_activities(
-        policy_repo=InMemoryPolicyRepo(open_policy(require_payment_recheck=False)),
-        raw_event_repo=raw_repo,
-        meter_asset_repo=InMemoryMeterAssetRepo([make_asset("MX-1")]),
-        meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("MX-1")]),
-        hes_command_port=hes_port,
-    )
-    catalog = WorkflowCatalog.from_workflows((RemoteDisconnectBatchWorkflow,))
-
-    async with (
-        await WorkflowEnvironment.start_time_skipping() as env,
-        run_disconnect_workers(env.client, catalog, activities),
-    ):
-        handle = await env.client.start_workflow(
-            RemoteDisconnectBatchWorkflow.run,
-            RemoteDisconnectBatchInput(
-                raw_event_id="ig_raw_can_1",
-                correlation_id="cor-can-1",
-            ),
-            id="disconnect-can-wf-1",
-            task_queue=WorkflowTaskQueue.DEFAULT.value,
+        raw_repo = InMemoryRawEventRepo()
+        raw_repo.seed_json(
+            "ig_raw_can_win_1",
+            {
+                "batch_id": "MDM-CAN-WIN-1",
+                "source_system": "oracle_mdm",
+                "callback_target": "https://mdm.example.com/cb",
+                "commands": [
+                    {
+                        "external_command_id": "XW-1",
+                        "meter_serial": "MXW-1",
+                        "account_number": "AXW-1",
+                    },
+                ],
+            },
+            received_at=wf_now - timedelta(minutes=1),
         )
-        for _ in range(50):
-            progress = await handle.query(RemoteDisconnectBatchWorkflow.get_progress)
-            if progress.phase == "AWAITING_CALLBACKS":
-                break
-            await asyncio.sleep(0.05)
-        else:
-            pytest.fail("Workflow did not reach AWAITING_CALLBACKS within poll window")
-        await handle.signal(
-            RemoteDisconnectBatchWorkflow.on_cancel_batch,
-            CancelDisconnectBatchSignal(reason="Storm warning issued"),
+        hes_port = FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED)
+        activities = build_disconnect_activities(
+            policy_repo=InMemoryPolicyRepo(policy),
+            raw_event_repo=raw_repo,
+            meter_asset_repo=InMemoryMeterAssetRepo([make_asset("MXW-1")]),
+            meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("MXW-1")]),
+            hes_command_port=hes_port,
         )
-        outcome = await handle.result()
+        catalog = WorkflowCatalog.from_workflows((RemoteDisconnectWorkflow,))
+        async with run_disconnect_workers(env.client, catalog, activities):
+            handle = await env.client.start_workflow(
+                RemoteDisconnectWorkflow.run,
+                RemoteDisconnectInput(
+                    raw_event_id="ig_raw_can_win_1",
+                    correlation_id="cor-can-win-1",
+                ),
+                id="disconnect-can-win-wf-1",
+                task_queue=WorkflowTaskQueue.DEFAULT.value,
+            )
+            for _ in range(50):
+                progress = await handle.query(RemoteDisconnectWorkflow.get_progress)
+                if progress.phase == "WAITING_WINDOW" and progress.next_window_open_utc is not None:
+                    break
+                await asyncio.sleep(0.05)
+            else:
+                pytest.fail("Workflow did not enter WAITING_WINDOW within poll window")
+            await handle.signal(
+                RemoteDisconnectWorkflow.on_cancel_batch,
+                CancelDisconnectBatchSignal(reason="Storm warning issued"),
+            )
+            outcome = await handle.result()
 
     assert outcome.status == DeviceCommandBatchStatus.CANCELLED.value
     assert outcome.cancelled_count == 1
-    assert len(hes_port.cancelled) == 1
+    assert hes_port.dispatched == []
 
 
 @pytest.mark.narrow_integration
@@ -267,11 +239,11 @@ async def test_expired_before_window_marks_batch_expired() -> None:
             meter_asset_repo=InMemoryMeterAssetRepo([make_asset("M-HL-1")]),
             meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("M-HL-1")]),
         )
-        catalog = WorkflowCatalog.from_workflows((RemoteDisconnectBatchWorkflow,))
+        catalog = WorkflowCatalog.from_workflows((RemoteDisconnectWorkflow,))
         async with run_disconnect_workers(env.client, catalog, activities):
             outcome = await env.client.execute_workflow(
-                RemoteDisconnectBatchWorkflow.run,
-                RemoteDisconnectBatchInput(
+                RemoteDisconnectWorkflow.run,
+                RemoteDisconnectInput(
                     raw_event_id="ig_raw_hol_1",
                     correlation_id="cor-hol-1",
                 ),

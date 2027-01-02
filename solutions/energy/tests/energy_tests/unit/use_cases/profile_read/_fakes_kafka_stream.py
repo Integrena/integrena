@@ -112,7 +112,7 @@ class _FakeWorkflowLinkRepo:
             )
         )
 
-    async def record_late_callback_links_batch(
+    async def record_late_response_links_batch(
         self,
         *,
         entries: Sequence[tuple[WorkflowLink, str, str, str | None]],
@@ -276,7 +276,7 @@ def _make_batch_and_cmd() -> tuple[ProfileReadBatch, ProfileReadCommand, Workflo
         parent_workflow_type=WORKFLOW_INSTANTANEOUS_METER,
         child_workflow_id="ig_trc_child_init",
         child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.RUNNING,
         correlation_key="zonos:JOB-OK-1",
         item_label="MTR-1001",

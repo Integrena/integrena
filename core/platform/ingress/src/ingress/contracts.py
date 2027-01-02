@@ -81,6 +81,9 @@ class OutboundEmission:
     record_count: int
     payload_bytes: bytes
     audit_json: JsonDict | None = None
+    response_payload_json: JsonDict | None = None
+    http_status_code: int | None = None
+    external_ack_id: str | None = None
     contains_pii: bool = False
 
 
@@ -127,6 +130,7 @@ class InboundMessageOutcomeDto:
 
 
 InboundCorrelationKeyExtractor = Callable[[InboundMessage], str | None]
+InboundVendorExtractor = Callable[[InboundMessage], str | None]
 InboundBatchProcessorFn = Callable[[Sequence[InboundMessage]], Awaitable[Sequence[InboundOutcome]]]
 
 
@@ -139,6 +143,7 @@ class InboundBindingConfig:
     event_type: str
     process_batch: InboundBatchProcessorFn
     extract_correlation_key: InboundCorrelationKeyExtractor | None = None
+    extract_vendor: InboundVendorExtractor | None = None
     require_correlation_match: bool = False
     orphan_quarantine_code: str = IngressErrorCode.ORPHAN_CORRELATION.value
     orphan_remediation_hint: str = (

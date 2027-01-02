@@ -123,7 +123,7 @@ def _start_async_spec() -> StreamTriggerSpec:
         trigger_name="remote_disconnect_commands",
         topic="energy.commands.inbound",
         consumer_group="g-cmd",
-        workflow_type_name="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type_name="sample.CommandWorkflow",
         task_queue=WorkflowTaskQueue.DEFAULT,
         dispatch_mode=StreamDispatchMode.START_ASYNC,
     )
@@ -134,7 +134,7 @@ def _signal_spec() -> StreamTriggerSpec:
         trigger_name="hes_command_responses",
         topic="energy.hes.command_responses",
         consumer_group="g-hes",
-        workflow_type_name="energy.RemoteDisconnectBatchWorkflow",
+        workflow_type_name="sample.CommandWorkflow",
         task_queue=WorkflowTaskQueue.DEFAULT,
         dispatch_mode=StreamDispatchMode.SIGNAL_WORKFLOW,
         signal_name="hes_command_result",

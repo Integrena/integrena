@@ -8,7 +8,13 @@ from datetime import datetime
 
 import structlog
 
-from audit import OperatorAuditEntry, PlatformAuditAction
+from audit import (
+    MAX_OPERATOR_REASON_LENGTH,
+    MIN_OPERATOR_REASON_LENGTH,
+    OperatorAuditEntry,
+    PlatformAuditAction,
+    validate_operator_reason,
+)
 from http_api.ports import AuthenticatedOperator, PlatformOpsStorePort
 from security import scrub_string_value
 from seedwork import (
@@ -22,26 +28,8 @@ from seedwork import (
 
 logger = structlog.get_logger(__name__)
 
-MIN_OPERATOR_REASON_LENGTH = 5
-MAX_OPERATOR_REASON_LENGTH = 500
 MAX_AUDIT_RESOURCE_ID_LENGTH = 128
 _SAFE_RUN_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,128}$")
-
-
-def validate_operator_reason(raw_reason: str) -> Result[str, DomainError]:
-    """Validate and trim a NERC CIP operator audit reason (5..500 non-whitespace chars)."""
-    cleaned = raw_reason.strip()
-    if len(cleaned) < MIN_OPERATOR_REASON_LENGTH or len(cleaned) > MAX_OPERATOR_REASON_LENGTH:
-        return Result.fail(
-            ValidationError(
-                code="INVALID_OPERATOR_REASON",
-                message=(
-                    f"Operator audit reason must be between {MIN_OPERATOR_REASON_LENGTH} and "
-                    f"{MAX_OPERATOR_REASON_LENGTH} non-whitespace characters."
-                ),
-            )
-        )
-    return Result.ok(cleaned)
 
 
 def validate_audit_resource_id(

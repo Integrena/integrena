@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from enum import StrEnum
 from typing import NoReturn
 
 import structlog
@@ -184,6 +185,14 @@ def serialize_pipeline_summary(
     )
 
 
+class WorkflowRecordsTabMode(StrEnum):
+    """Display mode for the optional run-level records tab in the Operations Cockpit."""
+
+    HIDDEN = "hidden"
+    SYNCED = "synced"
+    ITEMS = "items"
+
+
 class WorkflowDetailResponse(BaseModel):
     summary: WorkflowSummaryResponse
     steps: list[WorkflowTimelineStepResponse]
@@ -196,6 +205,7 @@ class WorkflowDetailResponse(BaseModel):
     deliveries: list[RecordLineageDeliveryResponse] = Field(default_factory=list)
     batch_records: list[WorkflowBatchRecordResponse] = Field(default_factory=list)
     batch_records_total: int = 0
+    records_tab_mode: WorkflowRecordsTabMode = WorkflowRecordsTabMode.HIDDEN
     traces: list[WorkflowTraceLineageResponse] = Field(default_factory=list)
     pipeline_summary: WorkflowRunPipelineSummaryResponse | None = None
 

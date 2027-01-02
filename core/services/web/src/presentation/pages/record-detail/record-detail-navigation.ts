@@ -11,26 +11,13 @@ export interface RecordDetailWorkflowScope {
   readonly workflowId: string;
 }
 
-export interface RecordDetailWorkflowDefinitionScope {
-  readonly workflowType: string;
-  readonly connectionId?: string;
-  readonly entityId?: string;
-}
-
 export function resolveRecordDetailBackButton(params: {
   readonly connectionScope?: RecordDetailConnectionScope;
   readonly workflowScope?: RecordDetailWorkflowScope;
-  readonly workflowDefinitionScope?: RecordDetailWorkflowDefinitionScope;
   readonly resolvedEntityKey: string;
   readonly onNavigate: CockpitNavigateFn;
 }): { readonly label: string; readonly onClick: () => void } {
-  const {
-    connectionScope,
-    workflowScope,
-    workflowDefinitionScope,
-    resolvedEntityKey,
-    onNavigate,
-  } = params;
+  const { connectionScope, workflowScope, resolvedEntityKey, onNavigate } = params;
   if (connectionScope?.workflowId) {
     const runWorkflowId = connectionScope.workflowId;
     return {
@@ -62,23 +49,6 @@ export function resolveRecordDetailBackButton(params: {
         onNavigate({
           to: '/workflows/$workflowId',
           workflowId: workflowScope.workflowId,
-        }),
-    };
-  }
-  if (workflowDefinitionScope) {
-    return {
-      label: 'Back to Workflow',
-      onClick: () =>
-        onNavigate({
-          to: '/workflows/definitions/$workflowType',
-          workflowType: workflowDefinitionScope.workflowType,
-          ...(workflowDefinitionScope.connectionId
-            ? { connectionId: workflowDefinitionScope.connectionId }
-            : {}),
-          ...(workflowDefinitionScope.entityId
-            ? { entityId: workflowDefinitionScope.entityId }
-            : {}),
-          tab: 'data',
         }),
     };
   }

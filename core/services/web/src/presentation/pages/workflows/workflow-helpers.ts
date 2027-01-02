@@ -154,12 +154,7 @@ export function resolveWorkflowDetailBackButton(params: {
     );
     return {
       label: `Back to ${detail.summary.displayName ?? detail.summary.workflowType}`,
-      onClick: () =>
-        onNavigate(
-          defTarget.to === '/workflows/definitions/$workflowType'
-            ? { ...defTarget, tab: 'runs' }
-            : defTarget,
-        ),
+      onClick: () => onNavigate(defTarget),
     };
   }
   return {

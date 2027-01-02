@@ -1,7 +1,11 @@
 import { Button } from '@integrena/ui';
 import { ArrowUpRight, Pause, Play, RefreshCw, Zap } from 'lucide-react';
 import React from 'react';
-import type { WorkflowCatalogItem, WorkflowScheduleSummary } from '../../../domain';
+import {
+  WorkflowBulkViewKind,
+  type WorkflowCatalogItem,
+  type WorkflowScheduleSummary,
+} from '../../../domain';
 import type { CockpitNavigateFn } from '../../shared';
 
 export interface WorkflowDefinitionHeaderActionsProps {
@@ -29,6 +33,11 @@ export function WorkflowDefinitionHeaderActions({
   onRefresh,
   onNavigate,
 }: WorkflowDefinitionHeaderActionsProps): React.JSX.Element {
+  const singleEntityKey =
+    workflow && !workflow.connectionId && workflow.entityKeys.length === 1
+      ? workflow.entityKeys[0]
+      : null;
+
   return (
     <>
       {singleSchedule && !singleSchedule.paused && canOperate ? (
@@ -58,6 +67,42 @@ export function WorkflowDefinitionHeaderActions({
             <Pause aria-hidden="true" className="h-3.5 w-3.5" />
           )}
           <span>{singleSchedule.paused ? 'Resume' : 'Pause'}</span>
+        </Button>
+      ) : null}
+      {workflow?.bulkView === WorkflowBulkViewKind.BULK_EXTRACTIONS ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          onClick={() => onNavigate({ to: '/extractions' })}
+        >
+          <span>Open Extractions</span>
+          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </Button>
+      ) : null}
+      {workflow?.bulkView === WorkflowBulkViewKind.INGEST_BATCHES ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          onClick={() => onNavigate({ to: '/batches' })}
+        >
+          <span>Open Batches</span>
+          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
+        </Button>
+      ) : null}
+      {singleEntityKey ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="gap-1.5"
+          onClick={() => onNavigate({ to: '/explorer', entityKey: singleEntityKey })}
+        >
+          <span>Open Data</span>
+          <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
         </Button>
       ) : null}
       {workflow?.connectionId && workflow.connectionEntityId ? (

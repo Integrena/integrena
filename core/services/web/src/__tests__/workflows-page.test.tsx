@@ -117,9 +117,12 @@ describe('WorkflowsPage', () => {
     });
     expect(screen.getByText('Billing Profile Read (Meter)')).toBeInTheDocument();
     expect(screen.getByText('SAP IS-U → Meter Assets')).toBeInTheDocument();
-    // Separate Tag and Trigger columns with standard pagination and zero internal taskQueue noise
+    // Separate Tag, Trigger, Latest Run, and Next Run columns with zero unnamed action column or taskQueue noise
     expect(screen.getByRole('columnheader', { name: 'Tag' })).toBeInTheDocument();
     expect(screen.getByRole('columnheader', { name: 'Trigger' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Latest Run' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Next Run' })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: /Action/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: /Tags & Trigger/i })).not.toBeInTheDocument();
     expect(screen.queryByText('integrena-default')).not.toBeInTheDocument();
     expect(screen.getByText(/Page 1 of 1/i)).toBeInTheDocument();

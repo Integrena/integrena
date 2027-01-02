@@ -16,7 +16,7 @@ from energy.use_cases.bulk_ami_extract.contracts import (
     SliceDeliverRequestDto,
 )
 from energy.use_cases.outage_detection.contracts import OutageEscalationSweepInput
-from energy.use_cases.remote_disconnection.contracts import RemoteDisconnectBatchInput
+from energy.use_cases.remote_disconnection.workflow import RemoteDisconnectInput
 from temporal import DEFAULT_EGRESS_RATE_LIMIT_RPS, WorkflowTaskQueue, egress_task_queue
 
 
@@ -117,9 +117,9 @@ async def test_remote_disconnect_input_decodes_webhook_claim_check_via_temporal_
     }
     converter = DataConverter.default
     encoded = await converter.encode([claim_check_wire_payload])
-    decoded = await converter.decode(encoded, [RemoteDisconnectBatchInput])
+    decoded = await converter.decode(encoded, [RemoteDisconnectInput])
     dto = decoded[0]
-    assert isinstance(dto, RemoteDisconnectBatchInput)
+    assert isinstance(dto, RemoteDisconnectInput)
     assert dto.trace_id == "ig_trc_123"
     assert dto.correlation_id is None
     assert dto.effective_correlation_id == "ig_trc_123"

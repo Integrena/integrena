@@ -1,39 +1,43 @@
-"""Unit tests verifying full Platform WorkflowCorrelation lifecycle for remote disconnection."""
+"""Unit tests verifying zero dual correlation across RemoteDisconnect Step 1 & Step 2."""
 
 from __future__ import annotations
 
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from correlation import (
     CorrelationRepositoryPort,
-    PlatformStreamCorrelationResolver,
     WorkflowCorrelation,
+    WorkflowLinkStatus,
 )
-from energy.domain.models import HesDispatchMode
-from energy.use_cases.remote_disconnection.contracts import (
+from energy.domain.models import DeviceCommandBatchStatus, DeviceCommandStatus, HesDispatchMode
+from energy.use_cases.remote_disconnection.workflow import (
+    WORKFLOW_REMOTE_DISCONNECT_RESPONSE,
     DispatchHesChunkRequestDto,
     FinalizationReason,
     FinalizeDisconnectBatchRequestDto,
-    HesCommandResultSignal,
     InitializeBatchRequestDto,
     PlanDispatchRequestDto,
-    ProcessSignalsBatchRequestDto,
+    ProcessDisconnectResponseInput,
+    RemoteDisconnectInboundOutcome,
+    RemoteDisconnectResponseWorkflowInput,
 )
 from http_api import PlatformCommandCorrelationResolver
 from seedwork import DomainError, JsonDict, Result
 
-from ._fakes import InMemoryMeterAssetRepo
-from ._remote_disconnect_harness import (
+from ..profile_read._fakes_async import InMemoryWorkflowLinkRepo
+from ..workflows._fakes import InMemoryMeterAssetRepo
+from ._harness import (
     FakeHesCommandPort,
+    FakeMdmResultPort,
     build_disconnect_activities,
     make_asset,
     make_binding,
     open_policy,
 )
-from ._remote_disconnect_repos import (
+from ._repos import (
     InMemoryDeviceCommandRepo,
     InMemoryHesBindingRepo,
     InMemoryPolicyRepo,
@@ -180,15 +184,18 @@ class _InMemoryCorrelationRepo(CorrelationRepositoryPort):
 
 @pytest.mark.unit
 @pytest.mark.asyncio
-async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() -> None:
+async def test_disconnect_correlation_lifecycle_uses_workflow_link_after_dispatch() -> None:
     corr_repo = _InMemoryCorrelationRepo()
+    link_repo = InMemoryWorkflowLinkRepo()
     cmd_repo = InMemoryDeviceCommandRepo()
     raw_repo = InMemoryRawEventRepo()
+    mdm_cb = FakeMdmResultPort()
     raw_repo.seed_json(
         "ig_raw_life_1",
         {
             "batch_id": "EXT-LIFE-1",
             "source_system": "oracle_mdm",
+            "callback_target": "https://mdm.example.com/cb",
             "commands": [{"meter_serial": "MTR-LIFE-1", "account_number": "ACCT-9001"}],
         },
         received_at=_NOW,
@@ -201,7 +208,10 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
         meter_asset_repo=InMemoryMeterAssetRepo([make_asset("MTR-LIFE-1")]),
         meter_hes_binding_repo=InMemoryHesBindingRepo([make_binding("MTR-LIFE-1", "landis_gyr")]),
         hes_command_port=FakeHesCommandPort(mode=HesDispatchMode.ASYNC_ACCEPTED),
+        mdm_result_port=mdm_cb,
         correlation_repo=corr_repo,
+        workflow_link_repo=link_repo,
+        clock=lambda: _NOW + timedelta(seconds=30),
     )
 
     init_res = await activities.initialize_disconnect_batch(
@@ -210,7 +220,7 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
             raw_event_id="ig_raw_life_1",
             correlation_id="corr-life-1",
             endpoint_slug="mdm-commands",
-            now_utc=_NOW,
+            now_utc=_NOW.isoformat(),
         )
     )
     cmd_resolver = PlatformCommandCorrelationResolver(
@@ -232,7 +242,7 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
             batch_id=init_res.batch_id,
             policy_key=init_res.policy_key,
             correlation_id="corr-life-1",
-            now_utc=_NOW,
+            now_utc=_NOW.isoformat(),
         )
     )
     assert plan_res.eligible_count == 1
@@ -242,58 +252,12 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
             hes_vendor="landis_gyr",
             hes_connection_id=None,
             correlation_id="corr-life-1",
-            now_utc=_NOW,
+            now_utc=_NOW.isoformat(),
         )
     )
     assert dispatch_res.async_dispatched_count == 1
-    stream_resolver = PlatformStreamCorrelationResolver(
-        corr_repo,
-        module_name="energy",
-        fallback_key_paths=("hes_command_id",),
-        vendor_key_path="hes_vendor",
-        clock=lambda: _NOW,
-    )
-    hes_target = (
-        await stream_resolver.resolve_signal_target(
-            correlation_key="unknown",
-            payload={"hes_vendor": "landis_gyr", "hes_command_id": "hes-async-MTR-LIFE-1"},
-        )
-    ).unwrap()
-    assert hes_target is not None
-    assert hes_target.workflow_id == "wf-disc-life-1"
-    assert hes_target.is_terminal is False
 
-    wrong_vendor = (
-        await stream_resolver.resolve_signal_target(
-            correlation_key="unknown",
-            payload={"hes_vendor": "itron", "hes_command_id": "hes-async-MTR-LIFE-1"},
-        )
-    ).unwrap()
-    assert wrong_vendor is None
-
-    await activities.process_disconnect_signals_batch(
-        ProcessSignalsBatchRequestDto(
-            batch_id=init_res.batch_id,
-            correlation_id="corr-life-1",
-            now_utc=_NOW,
-            hes_signals=(
-                HesCommandResultSignal(
-                    raw_event_id="",
-                    correlation_key="hes-async-MTR-LIFE-1",
-                    hes_command_id="hes-async-MTR-LIFE-1",
-                    status="SUCCEEDED",
-                ),
-            ),
-        )
-    )
-    late_target = (
-        await stream_resolver.resolve_signal_target(
-            correlation_key="unknown",
-            payload={"hes_vendor": "landis_gyr", "hes_command_id": "hes-async-MTR-LIFE-1"},
-        )
-    ).unwrap()
-    assert late_target is not None
-    assert late_target.is_terminal is True
+    # Pre-dispatch payment_cleared correlation closed immediately on HES dispatch (zero dual correlation).
     post_pay_target = await cmd_resolver.resolve_signal_targets(
         endpoint_slug="cis-payments",
         bound_connection_id=None,
@@ -302,6 +266,69 @@ async def test_disconnect_correlation_lifecycle_init_dispatch_signal_terminal() 
         correlation_value="ACCT-9001",
     )
     assert post_pay_target.workflow_ids == ()
+
+    # Async HES correlation lives exclusively on Root-1 WorkflowLink.
+    assert len(link_repo.links) == 1
+    initial_link = link_repo.links[0]
+    assert initial_link.correlation_key == "landis_gyr:hes-async-MTR-LIFE-1"
+    assert initial_link.status is WorkflowLinkStatus.WAITING
+
+    # Step 2 inbound callback binds WorkflowLink, marks command terminal, and finalizes batch.
+    raw_repo.seed_json(
+        "ig_raw_hes_cb_1",
+        {
+            "source_system": "landis_gyr",
+            "hes_vendor": "landis_gyr",
+            "hes_command_id": "hes-async-MTR-LIFE-1",
+            "status": "SUCCEEDED",
+        },
+        received_at=_NOW + timedelta(seconds=30),
+    )
+    cb_outcome = await activities.process_inbound_response(
+        ProcessDisconnectResponseInput(
+            child_workflow_id="wf-disc-resp-1",
+            child_workflow_type=WORKFLOW_REMOTE_DISCONNECT_RESPONSE,
+            request=RemoteDisconnectResponseWorkflowInput(
+                raw_event_id="ig_raw_hes_cb_1",
+                trace_id="trace-resp-1",
+                endpoint_slug="hes-disconnect-responses",
+            ),
+        )
+    )
+    assert cb_outcome.outcome == RemoteDisconnectInboundOutcome.SUCCESS.value
+    assert cb_outcome.parent_workflow_id == "wf-disc-life-1"
+    completed_link = link_repo.links[0]
+    assert completed_link.status is WorkflowLinkStatus.COMPLETED
+    saved_batch = await cmd_repo.get_batch_by_id(init_res.batch_id)
+    assert saved_batch is not None and saved_batch.status is DeviceCommandBatchStatus.COMPLETED
+    cmds = await cmd_repo.list_commands_by_batch(init_res.batch_id)
+    assert cmds[0].status is DeviceCommandStatus.SUCCEEDED
+    assert len(mdm_cb.deliveries) == 1
+
+    # Duplicate callback after completion is suppressed as DUPLICATE_IGNORED.
+    raw_repo.seed_json(
+        "ig_raw_hes_cb_dup",
+        {
+            "source_system": "landis_gyr",
+            "hes_vendor": "landis_gyr",
+            "hes_command_id": "hes-async-MTR-LIFE-1",
+            "status": "SUCCEEDED",
+        },
+        received_at=_NOW + timedelta(seconds=45),
+    )
+    dup_outcome = await activities.process_inbound_response(
+        ProcessDisconnectResponseInput(
+            child_workflow_id="wf-disc-resp-2",
+            child_workflow_type=WORKFLOW_REMOTE_DISCONNECT_RESPONSE,
+            request=RemoteDisconnectResponseWorkflowInput(
+                raw_event_id="ig_raw_hes_cb_dup",
+                trace_id="trace-resp-2",
+                endpoint_slug="hes-disconnect-responses",
+            ),
+        )
+    )
+    assert dup_outcome.outcome == RemoteDisconnectInboundOutcome.DUPLICATE_IGNORED.value
+    assert len(mdm_cb.deliveries) == 1
 
 
 @pytest.mark.unit
@@ -330,7 +357,7 @@ async def test_disconnect_finalizer_marks_expired_correlation_terminal() -> None
             raw_event_id="ig_raw_exp_1",
             correlation_id="corr-exp-1",
             endpoint_slug="mdm-commands",
-            now_utc=_NOW,
+            now_utc=_NOW.isoformat(),
         )
     )
     await activities.finalize_disconnect_batch(
@@ -338,7 +365,7 @@ async def test_disconnect_finalizer_marks_expired_correlation_terminal() -> None
             batch_id=init_res.batch_id,
             policy_key=init_res.policy_key,
             correlation_id="corr-exp-1",
-            now_utc=_NOW,
+            now_utc=_NOW.isoformat(),
             finalization_reason=FinalizationReason.EXPIRED_BEFORE_WINDOW,
         )
     )

@@ -10,7 +10,7 @@ Safely orchestrate bulk credit-driven remote smart-meter disconnections requeste
 When customers have overdue unpaid bills, MDM sends Integrena a batch of meters to disconnect remotely. Disconnecting power is safety-critical and heavily regulated — Integrena must never cut power to a hospital or life-support home, never disconnect during a holiday, weekend, or "happy hour" blackout, and never disconnect someone who just paid their bill 5 minutes ago.
 
 1. **MDM submits a disconnect batch (Upstream External System):** MDM sends a batch of 1 to 10,000+ meters over either **Inbound Webhook** (signed HMAC/Bearer/mTLS) or **Kafka / Redpanda** — specifying whether it wants **all results in one final summary** (`AGGREGATED_FINAL`) or **each meter reported as soon as HES finishes** (`STREAMING`).
-2. **Intake & durable batch creation (Integrena):** Integrena records the raw inbound request in `raw_event_audit`, creates durable `device_command_batches` and per-meter `device_commands` rows, and starts one **`energy.RemoteDisconnectBatchWorkflow`** on Temporal's `default` lane.
+2. **Intake & durable batch creation (Integrena):** Integrena records the raw inbound request in `raw_event_audit`, creates durable `device_command_batches` and per-meter `device_commands` rows, and starts Step 1 **`energy.RemoteDisconnectWorkflow`** (*Send to HES*) on Temporal's `default` lane.
 3. **Wait for an allowed business window (Integrena):** The workflow reads the active named **Remote Disconnection Policy** from PostgreSQL (`policies`) and the **Utility Holiday & Moratorium Calendar** (`utility_calendar_events`). If it is currently outside business hours, a weekend, Friday afternoon cutoff, a **Happy Hour blackout**, a **Public Holiday / Festival**, the **day before a holiday**, or an active **Weather Moratorium**, Temporal durably pauses until the next allowed window opens — or expires the batch cleanly if the TTL passes first.
 4. **Live safety & payment recheck (Integrena ↔ CIS):** Right before calling any HES, Integrena evaluates every meter in strict priority order:
    - **Hard Safety Blocks (never override):** Life-support medical premises, critical infrastructure (hospitals/emergency), feeder moratorium, active billing dispute/payment plan, or active power outage on the meter.
@@ -18,8 +18,8 @@ When customers have overdue unpaid bills, MDM sends Integrena a batch of meters 
    - **Meter State & HES Binding:** Verifies the meter is energized and resolves which HES vendor (Itron, Landis+Gyr, Siemens, ZONOS) and protocol (REST or Kafka) owns it.
 5. **Rate-paced multi-HES execution (Integrena ↔ HES):** Integrena groups eligible meters by HES vendor and dispatches them within each HES's configured commands-per-minute rate cap:
    - **Synchronous HES (e.g., Itron):** Returns an immediate success or relay-fault outcome on the same call.
-   - **Asynchronous HES (e.g., Landis+Gyr / Kafka):** Returns `ACCEPTED` immediately; the workflow waits for async completion signals (via Webhook or Kafka) until all meters settle or TTL expires.
-   - **TTL Expiry & Late Callbacks:** Any meter still waiting when TTL expires is marked `EXPIRED`, Integrena sends a best-effort cancel to HES, and if HES still reports back later, Integrena audits it in `late_callback_json` without corrupting the terminal record.
+   - **Asynchronous HES (e.g., Landis+Gyr / Kafka):** Returns `ACCEPTED` immediately; Step 1 registers a Root-1 `WorkflowLink` (`{vendor}:{hes_command_id}` + `secondary_key=command_id`) and completes immediately without sleeping. When HES later sends an async completion callback (Webhook, Kafka, or API), Root-1 Platform Ingress binds the `WorkflowLink` and runs Step 2 **`energy.RemoteDisconnectResponseWorkflow`** (*Receive from HES*) to transition the meter command and atomically finalize the batch once all meters settle.
+   - **TTL Expiry & Late Callbacks:** Platform `CorrelationExpirySweepWorkflow` claims overdue `WAITING` links after TTL expires, marks waiting commands `EXPIRED`, issues a best-effort cancel to HES, and atomically finalizes the batch. If HES reports back later (after expiry or operator cancel), Root-1 suppresses the callback as `LATE_SUPPRESSED` and Integrena audits it in `late_callback_json` without corrupting the terminal record.
 6. **Report back to MDM (Downstream External System):** Integrena sends idempotent callbacks (Webhook or Kafka, recorded in `delivery_ledger`) either **as each meter completes (`STREAMING`)** or **once all meters are settled (`AGGREGATED_FINAL`)**.
 
 ---
@@ -35,7 +35,7 @@ flowchart LR
 
     subgraph INTEGRENA["Integrena Core (Our Platform)"]
         INGRESS["Universal Ingress Gateway\n(Webhook Routes) &\nGeneric Stream Bridge (Kafka)"]
-        WF["Temporal Default Lane\nenergy.RemoteDisconnectBatchWorkflow"]
+        WF["Temporal Default Lane\nStep 1: energy.RemoteDisconnectWorkflow\nStep 2: energy.RemoteDisconnectResponseWorkflow"]
         POLDB[("PostgreSQL\npolicies (Generic Registry)\n& operational_calendar_events")]
         CMDDB[("PostgreSQL\nraw_event_audit,\ndevice_command_batches,\ndevice_commands & delivery_ledger")]
         MASTER[("PostgreSQL\nMaster Data & Meter Events\nmeter_assets, meter_hes_bindings,\ngrid_topology, meter_events")]
@@ -96,7 +96,7 @@ Every policy is created and managed in the generic **Platform Policy Registry** 
 | **6. Per-Meter Commands** | **PostgreSQL 16** | **`device_commands`** | Durable per-meter execution record (`meter_serial`, `hes_vendor`, `status`, `outcome_reason_code`, full `rule_evaluation_json`, `late_callback_json`, and links to HES & MDM deliveries). |
 | **7. Outbound HES & MDM Proof** | **PostgreSQL 16** | **`delivery_ledger`** | Two-Phase idempotent delivery receipts for every outbound HES command, HES cancel, and MDM callback (REST or Kafka). |
 | **8. Kafka Streams (Optional)** | **Redpanda (Kafka)** | `energy.commands.inbound`, `energy.hes.commands.<vendor>`, `energy.hes.command_responses`, `energy.mdm.command_callbacks` | Event transport when MDM or HES communicates over Kafka instead of REST/Webhook. |
-| **9. Workflow State & Timers** | **Temporal Server** | Workflow `energy.RemoteDisconnectBatchWorkflow` (`default` queue) | Durable window-wait timers, signal handling (`hes_command_result`, `payment_cleared`, `cancel_batch`), and full step-by-step execution history. |
+| **9. Workflow State & Timers** | **Temporal Server** | Step 1 `energy.RemoteDisconnectWorkflow` & Step 2 `energy.RemoteDisconnectResponseWorkflow` (`default` queue) | Durable window-wait timers & pre-dispatch signals (`payment_cleared`, `cancel_batch`), Root-1 `WorkflowLink` parent→child correlation, and full step-by-step execution history. |
 
 ---
 

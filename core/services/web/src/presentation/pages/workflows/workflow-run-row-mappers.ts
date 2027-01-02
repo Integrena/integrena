@@ -71,7 +71,7 @@ export function mapWorkflowLinkToRunRow(
   const displayName = isWaiting
     ? link.waitingOnLabel
       ? `Waiting on ${link.waitingOnLabel}`
-      : 'Waiting for async callback'
+      : 'Waiting for async response'
     : formatWorkflowLinkDisplayName(
         link.childDisplayName ?? link.parentDisplayName,
         link.childWorkflowType ?? link.parentWorkflowType,

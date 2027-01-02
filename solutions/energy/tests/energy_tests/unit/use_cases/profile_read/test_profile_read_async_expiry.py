@@ -130,7 +130,7 @@ async def test_async_callback_suppresses_late_idor_malformed_sweeps_expired() ->
                     parent_workflow_id=batch.temporal_workflow_id,
                     parent_workflow_type="energy.InstantaneousMeterProfileReadWorkflow",
                     child_workflow_type=WORKFLOW_INSTANTANEOUS_METER_RESPONSE,
-                    link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+                    link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
                     status=WorkflowLinkStatus.WAITING,
                     correlation_key="zonos:hes-job-exp",
                     connection_id="ig_con_hes1",

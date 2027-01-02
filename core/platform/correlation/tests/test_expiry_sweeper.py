@@ -29,6 +29,12 @@ class _InMemoryExpiryLinkRepo:
         self.links: list[WorkflowLink] = list(links)
         self.fail = fail
 
+    async def cancel_waiting_links_by_parent(
+        self, *, parent_workflow_id: str, now_utc: datetime | None = None
+    ) -> Result[int, DomainError]:
+        _ = (parent_workflow_id, now_utc)
+        return Result.ok(0)
+
     async def claim_expired_waiting_links(
         self, *, module_name: str, now_utc: datetime | None = None, limit: int = 250
     ) -> Result[tuple[WorkflowLink, ...], DomainError]:
@@ -79,7 +85,7 @@ def _waiting_link(module_name: str, key: str, *, offset_seconds: int) -> Workflo
         parent_workflow_id=f"{module_name}:root",
         parent_workflow_type=f"{module_name}.DispatchWorkflow",
         child_workflow_type=f"{module_name}.ResponseWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=WorkflowLinkStatus.WAITING,
         correlation_key=key,
         expires_at_utc=_T0 + timedelta(seconds=offset_seconds),

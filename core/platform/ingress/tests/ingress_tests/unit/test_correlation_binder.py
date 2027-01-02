@@ -67,7 +67,7 @@ def _make_link(
         parent_workflow_id="root:1",
         parent_workflow_type="demo.DispatchWorkflow",
         child_workflow_type="demo.ResponseWorkflow",
-        link_kind=WorkflowLinkKind.ASYNC_CALLBACK,
+        link_kind=WorkflowLinkKind.ASYNC_RESPONSE,
         status=status,
         correlation_key=key,
         connection_id="ig_con_1",
@@ -124,3 +124,90 @@ async def test_bind_inbound_correlations_classifies_outcomes_with_replay() -> No
     assert bound.pre_outcomes[3].quarantine_code == "ORPHAN_TEST"
     assert len(bound.late_records) == 1
     assert 5 not in bound.pre_outcomes
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_bind_inbound_correlations_uses_extract_vendor_for_unbound_streams() -> None:
+    waiting = _make_link(
+        "acme:J-STREAM", status=WorkflowLinkStatus.WAITING, expires_at_offset_s=300
+    )
+    link_repo = InMemoryWorkflowLinkRepo((waiting,))
+
+    binding = InboundBindingConfig(
+        handler_key="demo.stream",
+        module_name="demo",
+        event_type="demo.event",
+        process_batch=_noop_handler,
+        extract_correlation_key=lambda m: (
+            f"{m.payload['partner_vendor']}:{m.payload['jobId']}"
+            if "partner_vendor" in m.payload and "jobId" in m.payload
+            else None
+        ),
+        extract_vendor=lambda m: str(m.payload.get("partner_vendor") or "") or None,
+        require_correlation_match=True,
+    )
+
+    unbound_kafka_msg = InboundMessage(
+        trace_id="t_stream_ok",
+        transport=InboundTransport.KAFKA,
+        source_system="demo.shared.responses.topic",
+        payload={"partner_vendor": "acme", "jobId": "J-STREAM"},
+        payload_sha256="b" * 64,
+        payload_bytes=48,
+        received_at_utc=T0_UTC,
+        handler_key="demo.stream",
+        event_type="demo.event",
+        connection_id=None,
+    )
+    res = await bind_inbound_correlations(
+        binding=binding,
+        messages=(unbound_kafka_msg,),
+        workflow_link_repo=cast(WorkflowLinkRepositoryPort, link_repo),
+        now_utc=T0_UTC,
+    )
+    assert res.is_ok
+    bound = res.unwrap()
+    assert bound.ready_indices == (0,)
+    assert bound.ready_messages[0].matched_link is not None
+    assert bound.ready_messages[0].matched_link.id == waiting.id
+
+
+@pytest.mark.unit
+@pytest.mark.asyncio
+async def test_bind_inbound_correlations_blocks_vendor_spoofing_when_connection_bound() -> None:
+    waiting = _make_link("acme:J-IDOR", status=WorkflowLinkStatus.WAITING, expires_at_offset_s=300)
+    link_repo = InMemoryWorkflowLinkRepo((waiting,))
+
+    binding = InboundBindingConfig(
+        handler_key="demo.webhook",
+        module_name="demo",
+        event_type="demo.event",
+        process_batch=_noop_handler,
+        extract_correlation_key=lambda m: f"acme:{m.payload['jobId']}",
+        extract_vendor=lambda m: str(m.payload.get("partner_vendor") or "") or None,
+        require_correlation_match=True,
+    )
+
+    spoofed_msg = InboundMessage(
+        trace_id="t_idor",
+        transport=InboundTransport.WEBHOOK,
+        source_system="other_vendor",
+        payload={"partner_vendor": "acme", "jobId": "J-IDOR"},
+        payload_sha256="c" * 64,
+        payload_bytes=48,
+        received_at_utc=T0_UTC,
+        handler_key="demo.webhook",
+        event_type="demo.event",
+        connection_id="ig_con_other",
+    )
+    res = await bind_inbound_correlations(
+        binding=binding,
+        messages=(spoofed_msg,),
+        workflow_link_repo=cast(WorkflowLinkRepositoryPort, link_repo),
+        now_utc=T0_UTC,
+    )
+    assert res.is_ok
+    bound = res.unwrap()
+    assert bound.ready_indices == ()
+    assert bound.pre_outcomes[0].disposition is InboundDisposition.QUARANTINED
